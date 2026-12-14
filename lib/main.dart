@@ -212,15 +212,15 @@ class _LibraryPageState extends State<LibraryPage> {
     final clientId = controller.text.trim();
     if (saved != true || clientId.isEmpty) return;
     await prefs.setString('readcon_google_drive_client_id', clientId);
-    if (initializedGoogleClientId != null && initializedGoogleClientId != clientId) {
-      await googleSignIn.signOut();
-      initializedGoogleClientId = null;
-    }
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cliente OAuth do Google Drive salvo.')));
+    final restartRequired = initializedGoogleClientId != null && initializedGoogleClientId != clientId;
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(restartRequired ? 'Cliente OAuth salvo. Feche e reabra o ReadCon para aplicar a alteração.' : 'Cliente OAuth do Google Drive salvo.')));
   }
 
   Future<String> _getGoogleDriveAccessToken(String clientId, {required bool interactiveAuth}) async {
-    if (initializedGoogleClientId != clientId) {
+    if (initializedGoogleClientId != null && initializedGoogleClientId != clientId) {
+      throw const StateError('O ID do cliente Google foi alterado. Feche e reabra o ReadCon para aplicar a nova configuração.');
+    }
+    if (initializedGoogleClientId == null) {
       await googleSignIn.initialize(serverClientId: clientId);
       initializedGoogleClientId = clientId;
     }
