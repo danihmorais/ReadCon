@@ -120,7 +120,7 @@ class _LibraryPageState extends State<LibraryPage> {
   final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; bool loading = true; bool syncingGoogleDrive = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
   @override void initState() { super.initState(); _load(); }
   @override void dispose() { googleDriveDebounce?.cancel(); tts.stop(); super.dispose(); }
-  Future<void> _load() async { final p = await SharedPreferences.getInstance(); final list = p.getStringList('books') ?? []; if (!mounted) return; setState(() { books.addAll(list.map((e) => Book.fromJson(jsonDecode(e)))); catalogs.addAll(p.getStringList('catalogs')??[]); readingDays.addAll(p.getStringList('readingDays')??[]); minutes = p.getInt('minutes') ?? 0; dailyGoal = p.getInt('goal') ?? 20; loading = false; }); }
+  Future<void> _load() async { final p = await SharedPreferences.getInstance(); final list = p.getStringList('books') ?? []; if (!mounted) return; setState(() { books.addAll(list.map((e) => Book.fromJson(jsonDecode(e)))); catalogs.addAll(p.getStringList('catalogs')??[]); readingDays.addAll(p.getStringList('readingDays')??[]); minutes = p.getInt('minutes') ?? 0; dailyGoal = p.getInt('goal') ?? 20; loading = false; }); if (p.getBool('readcon_google_drive_linked') ?? false) { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _syncGoogleDrive(interactiveAuth: false); }); } }
   Future<void> _save({bool scheduleSync = true}) async { final p = await SharedPreferences.getInstance(); await p.setStringList('books', books.map((e) => jsonEncode(e.toJson())).toList()); await p.setStringList('catalogs', catalogs); await p.setStringList('readingDays', readingDays.toList()); await p.setInt('minutes', minutes); await p.setInt('goal', dailyGoal); final revision = (p.getInt('readcon_local_revision') ?? 0) + 1; await p.setInt('readcon_local_revision', revision); if (scheduleSync) _scheduleGoogleDriveSync(p); }
   Future<void> _import() async {
     final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['txt','md','html','htm','epub','pdf','cbz','mobi','azw','azw3','fb2','docx','odt','rtf']);
@@ -315,6 +315,7 @@ class _LibraryPageState extends State<LibraryPage> {
     setState(() => syncingGoogleDrive = true);
     try {
       final token = await _getGoogleDriveAccessToken(clientId, interactiveAuth: interactiveAuth);
+      await prefs.setBool('readcon_google_drive_linked', true);
       final remoteData = await _findGoogleDriveBackup(token);
       final remoteExists = remoteData != null;
       final remoteTag = remoteData?['md5Checksum']?.toString() ?? remoteData?['modifiedTime']?.toString();
