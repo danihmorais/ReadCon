@@ -28,8 +28,8 @@ A sincronização usa a pasta privada `appDataFolder` do Google Drive e o escopo
 3. Configure a tela de consentimento OAuth e adicione a conta Google usada no teste, caso o aplicativo esteja em modo de teste.
 4. Crie um cliente OAuth Android com o pacote `app.readcon.reader` e a impressão digital SHA-1 do certificado usado para compilar e instalar o aplicativo.
 5. Crie também um cliente OAuth do tipo Aplicativo da Web no mesmo projeto.
-6. No ReadCon, abra o menu de cópias e sincronização, escolha “Configurar Google Drive” e informe o ID do cliente OAuth do tipo Aplicativo da Web.
-7. Escolha “Sincronizar Google Drive” e autorize o acesso solicitado.
+6. O ID do cliente OAuth do tipo Aplicativo da Web do projeto já vem configurado no código do ReadCon; não é necessário digitá-lo no aplicativo.
+7. No ReadCon, escolha “Sincronizar Google Drive” no menu de cópias e sincronização e autorize o acesso solicitado.
 
 Para compilações assinadas com outro certificado, cadastre também a respectiva impressão digital SHA-1 no cliente Android. A API Drive e as credenciais OAuth precisam pertencer ao mesmo projeto Google Cloud.
 
