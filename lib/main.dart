@@ -176,7 +176,7 @@ class _LibraryPageState extends State<LibraryPage> {
         return;
       }
       if (response.statusCode != HttpStatus.ok) {
-        throw HttpException('O GitHub respondeu com HTTP \${response.statusCode}.');
+        throw HttpException('O GitHub respondeu com HTTP ${response.statusCode}.');
       }
       if (response.contentLength > 1024 * 1024) {
         throw const FormatException('A resposta do GitHub excedeu o tamanho esperado.');
@@ -198,7 +198,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (comparison >= 0) {
         if (!automatic && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('O ReadCon está atualizado. Versão instalada: \${installed.version}.')),
+            SnackBar(content: Text('O ReadCon está atualizado. Versão instalada: ${installed.version}.')),
           );
         }
         return;
@@ -277,9 +277,9 @@ class _LibraryPageState extends State<LibraryPage> {
     final localPublishedAt = publishedAt?.toLocal();
     final publishedLabel = localPublishedAt == null
         ? ''
-        : 'Publicada em \${localPublishedAt.year.toString().padLeft(4, '0')}-'
-            '\${localPublishedAt.month.toString().padLeft(2, '0')}-'
-            '\${localPublishedAt.day.toString().padLeft(2, '0')}';
+        : 'Publicada em ${localPublishedAt.year.toString().padLeft(4, '0')}-'
+            '${localPublishedAt.month.toString().padLeft(2, '0')}-'
+            '${localPublishedAt.day.toString().padLeft(2, '0')}';
 
     await showDialog<void>(
       context: context,
