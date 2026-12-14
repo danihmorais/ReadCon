@@ -245,6 +245,7 @@ class _LibraryPageState extends State<LibraryPage> {
       for (final entry in headers.entries) { request.headers.set(entry.key, entry.value); }
       if (body != null) {
         request.headers.set(HttpHeaders.contentTypeHeader, contentType);
+        request.contentLength = body.length;
         request.add(body);
       }
       final response = await request.close();
@@ -256,8 +257,8 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<Map<String, dynamic>> _googleDriveJson(String method, Uri uri, String token, {Uint8List? body, String contentType = 'application/json'}) async {
-    final response = await _googleDriveRequest(method, uri, token: token, body: body, contentType: contentType);
+  Future<Map<String, dynamic>> _googleDriveJson(String method, Uri uri, String token, {Uint8List? body, String contentType = 'application/json', Map<String, String> headers = const {}}) async {
+    final response = await _googleDriveRequest(method, uri, token: token, body: body, contentType: contentType, headers: headers);
     final data = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.text) as Map<String, dynamic>;
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw HttpException(data['error'] is Map ? data['error']['message']?.toString() ?? response.text : response.text);
@@ -293,7 +294,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (init.statusCode < 200 || init.statusCode >= 300) throw HttpException('Não foi possível iniciar o envio ao Google Drive: ${init.text}');
     final uploadLocation = init.location;
     if (uploadLocation == null || uploadLocation.isEmpty) throw const HttpException('O Google Drive não retornou o endereço da transferência.');
-    return _googleDriveJson('PUT', Uri.parse(uploadLocation), token, body: media, contentType: 'application/json');
+    return _googleDriveJson('PUT', Uri.parse(uploadLocation), token, body: media, contentType: 'application/json', headers: {'Content-Range': 'bytes 0-${media.length - 1}/${media.length}'});
   }
 
   Future<String?> _chooseSyncDirection() => showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Duas versões foram alteradas'), content: const Text('A biblioteca local e o arquivo do Google Drive mudaram desde a última sincronização. Qual versão deseja manter?'), actions: [
