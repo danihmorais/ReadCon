@@ -7,7 +7,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:pdf_manipulator/pdf_manipulator.dart';
+import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
@@ -170,7 +170,8 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _addCatalog() async { final c=TextEditingController(); await showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Adicionar catálogo OPDS'),content:TextField(controller:c,keyboardType:TextInputType.url,decoration:const InputDecoration(hintText:'https://exemplo.org/catalog.atom')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(d),child:const Text('Adicionar'))])); final url=c.text.trim(); if(url.isEmpty)return; if(!catalogs.contains(url)){setState(()=>catalogs.add(url));await _save();} await _openCatalog(url); }
   Future<void> _openCatalog(String raw) async { try { final uri=Uri.parse(raw); final client=HttpClient(); final req=await client.getUrl(uri); req.followRedirects=true; final response=await req.close(); if(response.statusCode<200||response.statusCode>=400)throw HttpException('Resposta ${response.statusCode}'); final xml=XmlDocument.parse(await response.transform(utf8.decoder).join()); client.close(); final entries=xml.findAllElements('entry').map((entry){final titles=entry.findElements('title'); final title=titles.isEmpty?'Livro':titles.first.innerText.trim(); final links=entry.findElements('link').toList(); final acquisitions=links.where((e)=>(e.getAttribute('rel')??'').contains('acquisition')).toList(); final link=acquisitions.isNotEmpty?acquisitions.first.getAttribute('href'):links.isNotEmpty?links.first.getAttribute('href'):null; return (title:title,href:link);}).where((e)=>e.href!=null).toList(); if(!mounted)return; await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(d)=>SafeArea(child:SizedBox(height:MediaQuery.sizeOf(d).height*.75,child:ListView(children:[ListTile(title:Text('Livros · ${entries.length}',style:const TextStyle(fontWeight:FontWeight.bold))),...entries.map((e)=>ListTile(title:Text(e.title),trailing:const Icon(Icons.download_outlined),onTap:(){Navigator.pop(d);_downloadCatalogBook(uri.resolve(e.href!),e.title);} ))])))); } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha ao abrir o catálogo: $e')));} }
   Future<void> _downloadCatalogBook(Uri uri,String title) async { try { final client=HttpClient(); final req=await client.getUrl(uri); req.followRedirects=true; final response=await req.close(); if(response.statusCode<200||response.statusCode>=400)throw HttpException('Resposta ${response.statusCode}'); final builder=BytesBuilder(copy:false); await for(final chunk in response) { builder.add(chunk); if(builder.length>8*1024*1024)throw const FormatException('O livro excede o limite local de 8 MB.'); } client.close(); final bytes=builder.takeBytes(); setState(()=>books.add(Book(name:'$title.epub',ext:'epub',data:base64Encode(bytes))));await _save(); } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível baixar o livro: $e')));} }
-  Future<void> _backup() async { final payload=jsonEncode({'schema':1,'books':books.map((b)=>b.toJson()).toList(),'minutes':minutes,'goal':dailyGoal,'readingDays':readingDays.toList(),'catalogs':catalogs}); await FilePicker.saveFile(fileName:'readcon-backup.json',mimeType:'application/json',bytes:Uint8List.fromList(utf8.encode(payload))); }
+  Map<String, dynamic> _backupPayload() => {'schema': 1, 'books': books.map((b) => b.toJson()).toList(), 'minutes': minutes, 'goal': dailyGoal, 'readingDays': readingDays.toList(), 'catalogs': catalogs};
+  Future<void> _backup() async { final payload=jsonEncode(_backupPayload()); await FilePicker.saveFile(fileName:'readcon-backup.json',mimeType:'application/json',bytes:Uint8List.fromList(utf8.encode(payload))); }
   Future<void> _restore() async { final files=await FilePicker.pickFiles(type:FileType.custom,allowedExtensions:['json']); if(files.isEmpty)return; try { final data=jsonDecode(utf8.decode(await files.first.readAsBytes())) as Map<String,dynamic>; if(data['schema']!=1||data['books'] is! List)throw const FormatException('Arquivo de cópia incompatível.'); final restored=(data['books'] as List).map((v)=>Book.fromJson(Map<String,dynamic>.from(v))).toList(); final yes=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('Restaurar biblioteca?'),content:Text('A cópia contém ${restored.length} livros e seus marca-textos. Ela substituirá a biblioteca atual.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Restaurar'))])); if(yes==true){setState((){books..clear()..addAll(restored);minutes=data['minutes']??0;dailyGoal=data['goal']??20;readingDays..clear()..addAll((data['readingDays'] as List? ?? []).cast<String>());catalogs..clear()..addAll((data['catalogs'] as List? ?? []).cast<String>());});await _save();} } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível restaurar: $e'))); } }
   void _goal() async { final c=TextEditingController(text:'$dailyGoal'); await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('Meta diária de leitura'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(suffixText:'minutos')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:(){setState(()=>dailyGoal=int.tryParse(c.text)??20);_save();Navigator.pop(d);},child:const Text('Salvar'))])); }
   void _stats() { var streak=0; var day=DateTime.now(); if(!readingDays.contains(day.toIso8601String().substring(0,10)))day=day.subtract(const Duration(days:1)); while(readingDays.contains(day.toIso8601String().substring(0,10))){streak++;day=day.subtract(const Duration(days:1));} final highlights=books.fold<int>(0,(n,b)=>n+b.highlights.length); final cards=books.fold<int>(0,(n,b)=>n+b.flashcards.length); showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Estatísticas de leitura'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Tempo registrado: $minutes minutos'),Text('Sequência atual: $streak ${streak==1?'dia':'dias'}'),Text('Dias com leitura: ${readingDays.length}'),Text('Livros na biblioteca: ${books.length}'),Text('Marca-textos: $highlights'),Text('Flashcards: $cards'),const SizedBox(height:10),const Text('O tempo é contado enquanto um livro está aberto.')]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Fechar'))])); }
@@ -219,7 +220,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<String> _getGoogleDriveAccessToken(String clientId, {required bool interactiveAuth}) async {
     if (initializedGoogleClientId != null && initializedGoogleClientId != clientId) {
-      throw const StateError('O ID do cliente Google foi alterado. Feche e reabra o ReadCon para aplicar a nova configuração.');
+      throw StateError('O ID do cliente Google foi alterado. Feche e reabra o ReadCon para aplicar a nova configuração.');
     }
     if (initializedGoogleClientId == null) {
       await googleSignIn.initialize(serverClientId: clientId);
@@ -432,7 +433,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   @override
-  void dispose() { readingTimer?.cancel(); sleepTimer?.cancel(); tts.stop(); scroll.dispose(); comicController.dispose(); pdfController.dispose(); super.dispose(); }
+  void dispose() { readingTimer?.cancel(); sleepTimer?.cancel(); tts.stop(); scroll.dispose(); comicController.dispose(); super.dispose(); }
 
   Future<void> _toggleStylusMode() async {
     setState(()=>stylusMode=!stylusMode);final p=await SharedPreferences.getInstance();await p.setBool('readcon_stylus_highlighter',stylusMode);
@@ -564,8 +565,8 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _rebuildPdf() async {
     final source = base64Decode(widget.book.pdfOriginalData ?? widget.book.data);
-    final pdf = Pdf();
-    final output = MemorySink();
+    final pdf = pdfm.Pdf();
+    final output = pdfm.MemorySink();
     final groups = <String, List<PdfHighlightBox>>{};
     final colors = <String, int>{};
     for (final mark in widget.book.highlights) {
@@ -576,22 +577,21 @@ class _ReaderPageState extends State<ReaderPage> {
       }
     }
     try {
-      await pdf.rewrite(PdfInput(MemorySource(source)), output, (editor) async {
+      await pdf.rewrite(pdfm.PdfInput(pdfm.MemorySource(source)), output, (editor) async {
         for (final entry in groups.entries) {
           final boxes = entry.value;
           if (boxes.isEmpty) continue;
           final first = boxes.first;
           final png = await _highlightPng(boxes, colors[entry.key]!, first.pageWidth, first.pageHeight);
-          await editor.addImageStamp(MemorySource(png), bounds: PdfRect(x: 0, y: 0, width: first.pageWidth, height: first.pageHeight), pages: PdfPages.single(first.page - 1));
+          await editor.addImageStamp(pdfm.MemorySource(png), bounds: pdfm.PdfRect(x: 0, y: 0, width: first.pageWidth, height: first.pageHeight), pages: pdfm.PdfPages.single(first.page - 1));
         }
         for (final image in widget.book.images) {
-          await editor.addImageStamp(MemorySource(base64Decode(image.data)), bounds: PdfRect(x: image.x, y: image.y, width: image.width, height: image.height), pages: PdfPages.single(image.page - 1));
+          await editor.addImageStamp(pdfm.MemorySource(base64Decode(image.data)), bounds: pdfm.PdfRect(x: image.x, y: image.y, width: image.width, height: image.height), pages: pdfm.PdfPages.single(image.page - 1));
         }
       });
       widget.book.data = base64Encode(output.takeBytes());
       await widget.onSave();
       final currentPage = pdfController.pageNumber ?? 1;
-      final previousController = pdfController;
       final nextController = PdfViewerController();
       void restorePage() {
         if (!nextController.isReady) return;
@@ -603,7 +603,7 @@ class _ReaderPageState extends State<ReaderPage> {
         bytes = base64Decode(widget.book.data);
         pdfController = nextController;
       });
-      WidgetsBinding.instance.addPostFrameCallback((_) => previousController.dispose());
+
     } finally {
       await pdf.dispose();
     }
@@ -611,8 +611,8 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _insertImage() async {
     final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['png', 'jpg', 'jpeg']);
-    if (picked == null || picked.files.isEmpty) return;
-    final file = picked.files.first;
+    if (picked == null || picked.isEmpty) return;
+    final file = picked.first;
     final imageBytes = await file.readAsBytes();
     final pageNumber = pdfController.pageNumber ?? 1;
     if (pageNumber < 1 || pageNumber > pdfController.pages.length) return;
