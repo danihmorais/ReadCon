@@ -23,7 +23,7 @@ Aplicativo Flutter Android independente. O APK release fica em `build/app/output
 
 ## Atualizações pelo GitHub
 
-O aplicativo consulta a Release estável mais recente do repositório. A verificação automática ocorre, no máximo, uma vez a cada 24 horas; também é possível tocar no ícone **Verificar atualizações** na biblioteca. Quando existe uma versão mais nova, o ReadCon mostra a versão instalada, a versão disponível e as notas. Se a Release tiver um único APK anexado, o botão **Baixar APK** abre o download direto; caso contrário, abre a página da Release.
+O aplicativo consulta a Release estável mais recente do repositório. A verificação automática ocorre, no máximo, uma vez a cada 24 horas; também é possível abrir o menu **Cópias, sincronização e atualizações** e escolher **Verificar atualizações**. Quando existe uma versão mais nova, o ReadCon mostra a versão instalada, a versão disponível e as notas. Se a Release tiver um único APK anexado, o botão **Baixar APK** abre o download direto; caso contrário, abre a página da Release.
 
 ### Preparar a assinatura dos APKs
 
