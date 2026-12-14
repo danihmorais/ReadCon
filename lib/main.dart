@@ -61,10 +61,11 @@ class BookImage {
 }
 
 class _DriveResponse {
-  const _DriveResponse(this.statusCode, this.body, this.etag);
+  const _DriveResponse(this.statusCode, this.body, this.etag, this.location);
   final int statusCode;
   final Uint8List body;
   final String? etag;
+  final String? location;
   String get text => utf8.decode(body, allowMalformed: true);
 }
 
@@ -236,11 +237,12 @@ class _LibraryPageState extends State<LibraryPage> {
     return authorization.accessToken;
   }
 
-  Future<_DriveResponse> _googleDriveRequest(String method, Uri uri, {required String token, Uint8List? body, String contentType = 'application/json'}) async {
+  Future<_DriveResponse> _googleDriveRequest(String method, Uri uri, {required String token, Uint8List? body, String contentType = 'application/json', Map<String, String> headers = const {}}) async {
     final client = HttpClient();
     try {
       final request = await client.openUrl(method, uri);
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      for (final entry in headers.entries) { request.headers.set(entry.key, entry.value); }
       if (body != null) {
         request.headers.set(HttpHeaders.contentTypeHeader, contentType);
         request.add(body);
@@ -248,7 +250,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final response = await request.close();
       final builder = BytesBuilder(copy: false);
       await for (final chunk in response) { builder.add(chunk); }
-      return _DriveResponse(response.statusCode, builder.takeBytes(), response.headers.value('etag'));
+      return _DriveResponse(response.statusCode, builder.takeBytes(), response.headers.value('etag'), response.headers.value('location'));
     } finally {
       client.close();
     }
@@ -276,18 +278,22 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<Map<String, dynamic>> _uploadGoogleDriveBackup(String token, String payload, {String? fileId}) async {
-    if (fileId != null) {
-      final uri = Uri.https('www.googleapis.com', '/upload/drive/v3/files/$fileId', {'uploadType': 'media', 'fields': 'id,name,modifiedTime,md5Checksum'});
-      return _googleDriveJson('PATCH', uri, token, body: Uint8List.fromList(utf8.encode(payload)));
-    }
-    final boundary = 'readcon_${DateTime.now().microsecondsSinceEpoch}';
-    final metadata = jsonEncode({'name': 'ReadCon-backup.json', 'mimeType': 'application/json', 'parents': ['appDataFolder']});
-    final bytes = BytesBuilder(copy: false)
-      ..add(utf8.encode('--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$metadata\r\n'))
-      ..add(utf8.encode('--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$payload\r\n'))
-      ..add(utf8.encode('--$boundary--\r\n'));
-    final uri = Uri.https('www.googleapis.com', '/upload/drive/v3/files', {'uploadType': 'multipart', 'fields': 'id,name,modifiedTime,md5Checksum'});
-    return _googleDriveJson('POST', uri, token, body: bytes.takeBytes(), contentType: 'multipart/related; boundary=$boundary');
+    final media = Uint8List.fromList(utf8.encode(payload));
+    final metadata = jsonEncode({
+      if (fileId == null) 'name': 'ReadCon-backup.json',
+      if (fileId == null) 'mimeType': 'application/json',
+      if (fileId == null) 'parents': ['appDataFolder'],
+    });
+    final path = fileId == null ? '/upload/drive/v3/files' : '/upload/drive/v3/files/$fileId';
+    final initUri = Uri.https('www.googleapis.com', path, {'uploadType': 'resumable', 'fields': 'id,name,modifiedTime,md5Checksum'});
+    final init = await _googleDriveRequest(fileId == null ? 'POST' : 'PATCH', initUri, token: token, body: Uint8List.fromList(utf8.encode(metadata)), headers: {
+      'X-Upload-Content-Type': 'application/json',
+      'X-Upload-Content-Length': media.length.toString(),
+    });
+    if (init.statusCode < 200 || init.statusCode >= 300) throw HttpException('Não foi possível iniciar o envio ao Google Drive: ${init.text}');
+    final uploadLocation = init.location;
+    if (uploadLocation == null || uploadLocation.isEmpty) throw const HttpException('O Google Drive não retornou o endereço da transferência.');
+    return _googleDriveJson('PUT', Uri.parse(uploadLocation), token, body: media, contentType: 'application/json');
   }
 
   Future<String?> _chooseSyncDirection() => showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Duas versões foram alteradas'), content: const Text('A biblioteca local e o arquivo do Google Drive mudaram desde a última sincronização. Qual versão deseja manter?'), actions: [
