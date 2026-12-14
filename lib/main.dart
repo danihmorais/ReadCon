@@ -1006,13 +1006,30 @@ class _ReaderPageState extends State<ReaderPage> {
                     final area = pageRect.size;
                     return [
                       Positioned.fill(
-                        child: Listener(
-                          behavior: HitTestBehavior.opaque,
-                          onPointerDown: (event) => _pointerDown(event, area, pageNumber: page.pageNumber),
-                          onPointerMove: (event) => _pointerMove(event, area),
-                          onPointerUp: (event) => _pointerUp(event, area, pageNumber: page.pageNumber),
-                          onPointerCancel: _pointerCancel,
-                          child: const SizedBox.expand(),
+                        child: Stack(
+                          children: [
+                            IgnorePointer(
+                              child: CustomPaint(
+                                painter: _InkPainter(
+                                  strokes: const [],
+                                  page: page.pageNumber,
+                                  active: activeInkPoints == null || inkPage != page.pageNumber
+                                      ? null
+                                      : InkStroke(page: inkPage, points: activeInkPoints!),
+                                ),
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: Listener(
+                                behavior: HitTestBehavior.opaque,
+                                onPointerDown: (event) => _pointerDown(event, area, pageNumber: page.pageNumber),
+                                onPointerMove: (event) => _pointerMove(event, area),
+                                onPointerUp: (event) => _pointerUp(event, area, pageNumber: page.pageNumber),
+                                onPointerCancel: _pointerCancel,
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ];
