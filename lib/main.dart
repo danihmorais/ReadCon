@@ -23,6 +23,8 @@ import 'package:xml/xml.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+const googleDriveWebClientId = '1079674733533-4aj1p6q89og76hk845nbl09lb75d8eke.apps.googleusercontent.com';
+
 final readingNotifications = FlutterLocalNotificationsPlugin();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -198,14 +200,15 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _scheduleGoogleDriveSync(SharedPreferences prefs) {
-    if ((prefs.getString('readcon_google_drive_client_id') ?? '').trim().isEmpty || syncingGoogleDrive) return;
+    if (!(prefs.getBool('readcon_google_drive_linked') ?? false) || syncingGoogleDrive) return;
     googleDriveDebounce?.cancel();
     googleDriveDebounce = Timer(const Duration(seconds: 6), () => _syncGoogleDrive(interactiveAuth: false));
   }
 
   Future<void> _configureGoogleDrive() async {
     final prefs = await SharedPreferences.getInstance();
-    final controller = TextEditingController(text: prefs.getString('readcon_google_drive_client_id') ?? '');
+    final savedClientId = (prefs.getString('readcon_google_drive_client_id') ?? '').trim();
+    final controller = TextEditingController(text: savedClientId.isEmpty ? googleDriveWebClientId : savedClientId);
     final saved = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Configurar Google Drive'), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Informe o ID do cliente OAuth do tipo Aplicativo da Web criado no Google Cloud para o ReadCon. No Android, cadastre também o pacote app.readcon.reader e a impressão digital SHA-1 do certificado.'),
       const SizedBox(height: 12),
@@ -307,12 +310,9 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
     if (syncingGoogleDrive) return;
     final prefs = await SharedPreferences.getInstance();
-    final clientId = (prefs.getString('readcon_google_drive_client_id') ?? '').trim();
-    if (clientId.isEmpty) {
-      if (!interactiveAuth) return;
-      await _configureGoogleDrive();
-      return;
-    }
+    final savedClientId = (prefs.getString('readcon_google_drive_client_id') ?? '').trim();
+    final clientId = savedClientId.isEmpty ? googleDriveWebClientId : savedClientId;
+    if (savedClientId.isEmpty) await prefs.setString('readcon_google_drive_client_id', clientId);
     setState(() => syncingGoogleDrive = true);
     try {
       final token = await _getGoogleDriveAccessToken(clientId, interactiveAuth: interactiveAuth);
