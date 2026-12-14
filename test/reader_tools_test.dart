@@ -1,0 +1,39 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:readcon/main.dart';
+
+void main() {
+  test('findTextOccurrences finds all case-insensitive occurrences', () {
+    expect(
+      findTextOccurrences('Casa, casa e CASAMENTO', 'casa'),
+      [0, 6, 13],
+    );
+  });
+
+  test('findTextOccurrences includes overlapping matches', () {
+    expect(findTextOccurrences('banana banana', 'ana'), [1, 3, 8, 10]);
+  });
+
+  test('findTextOccurrences handles empty and missing queries', () {
+    expect(findTextOccurrences('Texto para pesquisa', ''), isEmpty);
+    expect(findTextOccurrences('Texto para pesquisa', 'ausente'), isEmpty);
+  });
+  test('compareSemanticVersions compares stable numeric components', () {
+    expect(compareSemanticVersions('1.0.0', 'v1.0.1'), lessThan(0));
+    expect(compareSemanticVersions('2.0.0', '1.99.99'), greaterThan(0));
+    expect(compareSemanticVersions('1.2.3', 'v1.2.3'), 0);
+    expect(compareSemanticVersions('1.2.3+4', '1.2.3+9'), 0);
+  });
+
+  test('compareSemanticVersions follows prerelease ordering', () {
+    expect(compareSemanticVersions('1.0.0-alpha', '1.0.0-beta'), lessThan(0));
+    expect(compareSemanticVersions('1.0.0-beta.2', '1.0.0-beta.10'), lessThan(0));
+    expect(compareSemanticVersions('1.0.0-rc.1', '1.0.0'), lessThan(0));
+    expect(compareSemanticVersions('1.0.0', '1.0.0-rc.1'), greaterThan(0));
+  });
+
+  test('compareSemanticVersions rejects tags outside semantic version format', () {
+    expect(() => compareSemanticVersions('1.0', '1.0.1'), throwsFormatException);
+    expect(() => compareSemanticVersions('1.0.0', 'release-latest'), throwsFormatException);
+  });
+
+}
