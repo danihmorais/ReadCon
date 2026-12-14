@@ -17,6 +17,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unseal/unseal.dart' as unseal;
 import 'package:xml/xml.dart';
@@ -119,10 +121,225 @@ class LibraryPage extends StatefulWidget {
   @override State<LibraryPage> createState() => _LibraryPageState();
 }
 class _LibraryPageState extends State<LibraryPage> {
-  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; bool loading = true; bool syncingGoogleDrive = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
+  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; bool loading = true; bool syncingGoogleDrive = false; bool checkingUpdates = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
   @override void initState() { super.initState(); _load(); }
   @override void dispose() { googleDriveDebounce?.cancel(); tts.stop(); super.dispose(); }
-  Future<void> _load() async { final p = await SharedPreferences.getInstance(); final list = p.getStringList('books') ?? []; if (!mounted) return; setState(() { books.addAll(list.map((e) => Book.fromJson(jsonDecode(e)))); catalogs.addAll(p.getStringList('catalogs')??[]); readingDays.addAll(p.getStringList('readingDays')??[]); minutes = p.getInt('minutes') ?? 0; dailyGoal = p.getInt('goal') ?? 20; loading = false; }); if (p.getBool('readcon_google_drive_linked') ?? false) { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _syncGoogleDrive(interactiveAuth: false); }); } }
+  Future<void> _load() async {
+    final p = await SharedPreferences.getInstance();
+    final list = p.getStringList('books') ?? [];
+    if (!mounted) return;
+    setState(() {
+      books.addAll(list.map((e) => Book.fromJson(jsonDecode(e))));
+      catalogs.addAll(p.getStringList('catalogs') ?? []);
+      readingDays.addAll(p.getStringList('readingDays') ?? []);
+      minutes = p.getInt('minutes') ?? 0;
+      dailyGoal = p.getInt('goal') ?? 20;
+      loading = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _checkForUpdates(automatic: true);
+      if (p.getBool('readcon_google_drive_linked') ?? false) {
+        _syncGoogleDrive(interactiveAuth: false);
+      }
+    });
+  }
+  Future<void> _checkForUpdates({bool automatic = false}) async {
+    if (checkingUpdates || !mounted) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
+    final lastCheck = prefs.getInt('readcon_update_last_check_ms') ?? 0;
+    if (automatic && now.millisecondsSinceEpoch - lastCheck < const Duration(hours: 24).inMilliseconds) {
+      return;
+    }
+
+    setState(() => checkingUpdates = true);
+    HttpClient? client;
+    try {
+      final installed = await PackageInfo.fromPlatform();
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+      final uri = Uri.https('api.github.com', '/repos/danihmorais/ReadCon/releases/latest');
+      final request = await client.getUrl(uri).timeout(const Duration(seconds: 12));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      request.headers.set(HttpHeaders.userAgentHeader, 'ReadCon-Android');
+      request.headers.set('X-GitHub-Api-Version', '2026-03-10');
+      final response = await request.close().timeout(const Duration(seconds: 12));
+
+      if (response.statusCode == HttpStatus.notFound) {
+        await prefs.setInt('readcon_update_last_check_ms', now.millisecondsSinceEpoch);
+        if (!automatic && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Ainda não há versões publicadas na página de Releases do ReadCon no GitHub.')),
+          );
+        }
+        return;
+      }
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException('O GitHub respondeu com HTTP \${response.statusCode}.');
+      }
+      if (response.contentLength > 1024 * 1024) {
+        throw const FormatException('A resposta do GitHub excedeu o tamanho esperado.');
+      }
+
+      final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 12));
+      final release = jsonDecode(body);
+      if (release is! Map<String, dynamic>) {
+        throw const FormatException('O GitHub retornou dados de versão inválidos.');
+      }
+
+      await prefs.setInt('readcon_update_last_check_ms', now.millisecondsSinceEpoch);
+      final latestVersion = (release['tag_name'] ?? '').toString().trim();
+      if (latestVersion.isEmpty) {
+        throw const FormatException('A Release não informa uma tag de versão.');
+      }
+
+      final comparison = compareSemanticVersions(installed.version, latestVersion);
+      if (comparison >= 0) {
+        if (!automatic && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('O ReadCon está atualizado. Versão instalada: \${installed.version}.')),
+          );
+        }
+        return;
+      }
+
+      final alreadyNotified = prefs.getString('readcon_update_notified_tag') == latestVersion;
+      if (automatic && alreadyNotified) return;
+      await prefs.setString('readcon_update_notified_tag', latestVersion);
+      if (!mounted) return;
+      await _showAvailableUpdate(
+        release: release,
+        installedVersion: installed.version,
+        latestVersion: latestVersion,
+      );
+    } catch (e) {
+      if (!automatic && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível verificar atualizações no GitHub: $e')),
+        );
+      }
+    } finally {
+      client?.close(force: true);
+      if (mounted) setState(() => checkingUpdates = false);
+    }
+  }
+
+  Uri? _validGitHubReleaseUrl(String? value) {
+    if (value == null || value.isEmpty) return null;
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 'github.com' ||
+        !uri.path.startsWith('/danihmorais/ReadCon/releases/')) {
+      return null;
+    }
+    return uri;
+  }
+
+  Future<void> _openGitHubReleaseUrl(Uri uri) async {
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível abrir o link do GitHub.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível abrir o link do GitHub: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _showAvailableUpdate({
+    required Map<String, dynamic> release,
+    required String installedVersion,
+    required String latestVersion,
+  }) async {
+    final releaseUrl = _validGitHubReleaseUrl(release['html_url']?.toString()) ??
+        Uri.https('github.com', '/danihmorais/ReadCon/releases/latest');
+    final assets = (release['assets'] as List? ?? const [])
+        .whereType<Map>()
+        .map((asset) => Map<String, dynamic>.from(asset))
+        .where((asset) => (asset['name']?.toString() ?? '').toLowerCase().endsWith('.apk'))
+        .toList();
+    final apkUrl = assets.length == 1
+        ? _validGitHubReleaseUrl(assets.single['browser_download_url']?.toString())
+        : null;
+    final title = (release['name']?.toString().trim().isNotEmpty ?? false)
+        ? release['name'].toString().trim()
+        : latestVersion;
+    final notes = (release['body'] ?? '').toString().trim();
+    final publishedAt = DateTime.tryParse((release['published_at'] ?? '').toString());
+    final localPublishedAt = publishedAt?.toLocal();
+    final publishedLabel = localPublishedAt == null
+        ? ''
+        : 'Publicada em \${localPublishedAt.year.toString().padLeft(4, '0')}-'
+            '\${localPublishedAt.month.toString().padLeft(2, '0')}-'
+            '\${localPublishedAt.day.toString().padLeft(2, '0')}';
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Row(children: [
+          const Icon(Icons.system_update_alt),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Nova versão disponível')),
+        ]),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 6),
+              Text('Instalada: $installedVersion  ·  Disponível: $latestVersion'),
+              if (publishedLabel.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(publishedLabel, style: Theme.of(context).textTheme.bodySmall),
+              ],
+              const SizedBox(height: 16),
+              Text('Novidades', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 6),
+              SelectableText(notes.isEmpty ? 'Consulte a página da versão no GitHub para ver os detalhes.' : notes),
+              const SizedBox(height: 12),
+              Text(
+                apkUrl == null
+                    ? 'O APK não está anexado como arquivo único. Abra a página da versão para consultar os arquivos disponíveis.'
+                    : 'O download será aberto no navegador. Depois, confirme a instalação do APK no Android.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Depois'),
+          ),
+          TextButton.icon(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _openGitHubReleaseUrl(releaseUrl);
+            },
+            icon: const Icon(Icons.open_in_new),
+            label: const Text('Ver Release'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _openGitHubReleaseUrl(apkUrl ?? releaseUrl);
+            },
+            icon: Icon(apkUrl == null ? Icons.download_outlined : Icons.download),
+            label: Text(apkUrl == null ? 'Abrir download' : 'Baixar APK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _save({bool scheduleSync = true}) async { final p = await SharedPreferences.getInstance(); await p.setStringList('books', books.map((e) => jsonEncode(e.toJson())).toList()); await p.setStringList('catalogs', catalogs); await p.setStringList('readingDays', readingDays.toList()); await p.setInt('minutes', minutes); await p.setInt('goal', dailyGoal); final revision = (p.getInt('readcon_local_revision') ?? 0) + 1; await p.setInt('readcon_local_revision', revision); if (scheduleSync) _scheduleGoogleDriveSync(p); }
   Future<void> _import() async {
     final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['txt','md','html','htm','epub','pdf','cbz','mobi','azw','azw3','fb2','docx','odt','rtf']);
@@ -157,7 +374,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
   void _open(Book b) { Navigator.push(context, MaterialPageRoute(builder: (_) => ReaderPage(book: b, onSave: _save, onMinute: () { setState(() { minutes++; readingDays.add(DateTime.now().toIso8601String().substring(0,10)); }); _save(); }))).then((_) => setState(() {})); }
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias e sincronização', onSelected: (v) { if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder(); else if(v=='drive-config')_configureGoogleDrive(); else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')), PopupMenuItem(value: 'drive-config', child: Text('Configurar Google Drive')), PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
+    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)), IconButton(tooltip: 'Verificar atualizações', onPressed: checkingUpdates ? null : () => _checkForUpdates(), icon: checkingUpdates ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.system_update_alt)),PopupMenuButton<String>(tooltip: 'Cópias e sincronização', onSelected: (v) { if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder(); else if(v=='drive-config')_configureGoogleDrive(); else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')), PopupMenuItem(value: 'drive-config', child: Text('Configurar Google Drive')), PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
     body: loading ? const Center(child: CircularProgressIndicator()) : tab == 0 ? _library() : _discover(),
     bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: const [NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Biblioteca'), NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'Descobrir')]),
     floatingActionButton: FloatingActionButton.extended(onPressed: _import, icon: const Icon(Icons.add), label: const Text('Importar')));
@@ -382,6 +599,46 @@ class _LibraryPageState extends State<LibraryPage> {
   void _bookMenu(Book b) => showModalBottomSheet(context:context,builder:(c)=>SafeArea(child:Wrap(children:[ListTile(leading:const Icon(Icons.edit_note),title:const Text('Anotações e destaques'),onTap:(){Navigator.pop(c);_note(b);}),ListTile(leading:const Icon(Icons.style_outlined),title:Text('Estudar flashcards (${b.flashcards.length})'),onTap:(){Navigator.pop(c);Navigator.push(context,MaterialPageRoute(builder:(_)=>StudyPage(book:b,onSave:_save)));}),ListTile(leading:const Icon(Icons.delete_outline),title:const Text('Remover da biblioteca'),onTap:(){setState(()=>books.remove(b));_save();Navigator.pop(c);})])));
   void _note(Book b) async {final c=TextEditingController(text:b.note);await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('Notas do livro'),content:TextField(controller:c,maxLines:6,decoration:const InputDecoration(hintText:'Guarde uma citação, destaque ou nota…')),actions:[FilledButton(onPressed:(){b.note=c.text;_save();Navigator.pop(d);},child:const Text('Salvar'))]));}
   IconData _icon(String e) => e=='pdf'?Icons.picture_as_pdf:e=='cbz'?Icons.collections_bookmark:e=='epub'?Icons.auto_stories:Icons.description;
+}
+
+int compareSemanticVersions(String left, String right) {
+  final pattern = RegExp(r'^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$');
+  final leftMatch = pattern.firstMatch(left.trim());
+  final rightMatch = pattern.firstMatch(right.trim());
+  if (leftMatch == null || rightMatch == null) {
+    throw FormatException('Versão inválida. Use o formato X.Y.Z.', left);
+  }
+
+  for (var i = 1; i <= 3; i++) {
+    final comparison = int.parse(leftMatch.group(i)!).compareTo(int.parse(rightMatch.group(i)!));
+    if (comparison != 0) return comparison;
+  }
+
+  final leftPrerelease = leftMatch.group(4);
+  final rightPrerelease = rightMatch.group(4);
+  if (leftPrerelease == null && rightPrerelease == null) return 0;
+  if (leftPrerelease == null) return 1;
+  if (rightPrerelease == null) return -1;
+
+  final leftParts = leftPrerelease.split('.');
+  final rightParts = rightPrerelease.split('.');
+  for (var i = 0; i < leftParts.length || i < rightParts.length; i++) {
+    if (i >= leftParts.length) return -1;
+    if (i >= rightParts.length) return 1;
+    final leftPart = leftParts[i];
+    final rightPart = rightParts[i];
+    if (leftPart == rightPart) continue;
+
+    final leftNumber = int.tryParse(leftPart);
+    final rightNumber = int.tryParse(rightPart);
+    if (leftNumber != null && rightNumber != null) {
+      return leftNumber.compareTo(rightNumber);
+    }
+    if (leftNumber != null) return -1;
+    if (rightNumber != null) return 1;
+    return leftPart.compareTo(rightPart);
+  }
+  return 0;
 }
 
 List<int> findTextOccurrences(String source, String query) {
