@@ -6,7 +6,7 @@ import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart';
 
 import 'package:archive/archive.dart';
@@ -60,8 +60,8 @@ class BookImage {
   factory BookImage.fromJson(Map<String, dynamic> j) => BookImage(name: j['name'] ?? 'Imagem', page: j['page'], x: (j['x'] as num).toDouble(), y: (j['y'] as num).toDouble(), width: (j['width'] as num).toDouble(), height: (j['height'] as num).toDouble(), data: j['data']);
 }
 
-class _OneDriveResponse {
-  const _OneDriveResponse(this.statusCode, this.body, this.etag);
+class _DriveResponse {
+  const _DriveResponse(this.statusCode, this.body, this.etag);
   final int statusCode;
   final Uint8List body;
   final String? etag;
@@ -116,11 +116,11 @@ class LibraryPage extends StatefulWidget {
   @override State<LibraryPage> createState() => _LibraryPageState();
 }
 class _LibraryPageState extends State<LibraryPage> {
-  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final FlutterSecureStorage secureStorage = const FlutterSecureStorage(); bool loading = true; bool syncingOneDrive = false; Timer? oneDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
+  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; bool loading = true; bool syncingGoogleDrive = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
   @override void initState() { super.initState(); _load(); }
-  @override void dispose() { oneDriveDebounce?.cancel(); tts.stop(); super.dispose(); }
+  @override void dispose() { googleDriveDebounce?.cancel(); tts.stop(); super.dispose(); }
   Future<void> _load() async { final p = await SharedPreferences.getInstance(); final list = p.getStringList('books') ?? []; if (!mounted) return; setState(() { books.addAll(list.map((e) => Book.fromJson(jsonDecode(e)))); catalogs.addAll(p.getStringList('catalogs')??[]); readingDays.addAll(p.getStringList('readingDays')??[]); minutes = p.getInt('minutes') ?? 0; dailyGoal = p.getInt('goal') ?? 20; loading = false; }); }
-  Future<void> _save({bool scheduleSync = true}) async { final p = await SharedPreferences.getInstance(); await p.setStringList('books', books.map((e) => jsonEncode(e.toJson())).toList()); await p.setStringList('catalogs', catalogs); await p.setStringList('readingDays', readingDays.toList()); await p.setInt('minutes', minutes); await p.setInt('goal', dailyGoal); final revision = (p.getInt('readcon_local_revision') ?? 0) + 1; await p.setInt('readcon_local_revision', revision); if (scheduleSync) _scheduleOneDriveSync(p); }
+  Future<void> _save({bool scheduleSync = true}) async { final p = await SharedPreferences.getInstance(); await p.setStringList('books', books.map((e) => jsonEncode(e.toJson())).toList()); await p.setStringList('catalogs', catalogs); await p.setStringList('readingDays', readingDays.toList()); await p.setInt('minutes', minutes); await p.setInt('goal', dailyGoal); final revision = (p.getInt('readcon_local_revision') ?? 0) + 1; await p.setInt('readcon_local_revision', revision); if (scheduleSync) _scheduleGoogleDriveSync(p); }
   Future<void> _import() async {
     final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['txt','md','html','htm','epub','pdf','cbz','mobi','azw','azw3','fb2','docx','odt','rtf']);
     for (final f in files) { final ext = (f.extension ?? '').toLowerCase(); if (!['txt','md','html','htm','epub','pdf','cbz','mobi','azw','azw3','fb2','docx','odt','rtf'].contains(ext)) continue; final bytes = await f.readAsBytes(); if (bytes.length > 8 * 1024 * 1024) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${f.name}: limite local de 8 MB'))); continue; }
@@ -154,7 +154,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
   void _open(Book b) { Navigator.push(context, MaterialPageRoute(builder: (_) => ReaderPage(book: b, onSave: _save, onMinute: () { setState(() { minutes++; readingDays.add(DateTime.now().toIso8601String().substring(0,10)); }); _save(); }))).then((_) => setState(() {})); }
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias e sincronização', onSelected: (v) { if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder(); else if(v=='onedrive-config')_configureOneDrive(); else if(v=='onedrive-sync')_syncOneDrive(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'onedrive-sync', child: Text('Sincronizar OneDrive')), PopupMenuItem(value: 'onedrive-config', child: Text('Configurar OneDrive')), PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
+    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias e sincronização', onSelected: (v) { if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder(); else if(v=='drive-config')_configureGoogleDrive(); else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')), PopupMenuItem(value: 'drive-config', child: Text('Configurar Google Drive')), PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
     body: loading ? const Center(child: CircularProgressIndicator()) : tab == 0 ? _library() : _discover(),
     bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: const [NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Biblioteca'), NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'Descobrir')]),
     floatingActionButton: FloatingActionButton.extended(onPressed: _import, icon: const Icon(Icons.add), label: const Text('Importar')));
@@ -195,32 +195,52 @@ class _LibraryPageState extends State<LibraryPage> {
     }));
   }
 
-  void _scheduleOneDriveSync(SharedPreferences prefs) {
-    if ((prefs.getString('readcon_onedrive_client_id') ?? '').trim().isEmpty || syncingOneDrive) return;
-    oneDriveDebounce?.cancel();
-    oneDriveDebounce = Timer(const Duration(seconds: 6), () => _syncOneDrive(interactiveAuth: false));
+  void _scheduleGoogleDriveSync(SharedPreferences prefs) {
+    if ((prefs.getString('readcon_google_drive_client_id') ?? '').trim().isEmpty || syncingGoogleDrive) return;
+    googleDriveDebounce?.cancel();
+    googleDriveDebounce = Timer(const Duration(seconds: 6), () => _syncGoogleDrive(interactiveAuth: false));
   }
 
-  Future<void> _configureOneDrive() async {
+  Future<void> _configureGoogleDrive() async {
     final prefs = await SharedPreferences.getInstance();
-    final controller = TextEditingController(text: prefs.getString('readcon_onedrive_client_id') ?? '');
-    final saved = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Configurar OneDrive'), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Informe o ID do aplicativo (Client ID) registrado no Microsoft Entra.'),
+    final controller = TextEditingController(text: prefs.getString('readcon_google_drive_client_id') ?? '');
+    final saved = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Configurar Google Drive'), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Informe o ID do cliente OAuth do tipo Aplicativo da Web criado no Google Cloud para o ReadCon. No Android, cadastre também o pacote app.readcon.reader e a impressão digital SHA-1 do certificado.'),
       const SizedBox(height: 12),
-      TextField(controller: controller, decoration: const InputDecoration(labelText: 'Client ID', border: OutlineInputBorder())),
+      TextField(controller: controller, decoration: const InputDecoration(labelText: 'ID do cliente OAuth', border: OutlineInputBorder())),
     ]), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salvar'))]));
-    if (saved != true || controller.text.trim().isEmpty) return;
-    await prefs.setString('readcon_onedrive_client_id', controller.text.trim());
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Client ID do OneDrive salvo.')));
+    final clientId = controller.text.trim();
+    if (saved != true || clientId.isEmpty) return;
+    await prefs.setString('readcon_google_drive_client_id', clientId);
+    if (initializedGoogleClientId != null && initializedGoogleClientId != clientId) {
+      await googleSignIn.signOut();
+      initializedGoogleClientId = null;
+    }
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cliente OAuth do Google Drive salvo.')));
   }
 
-  String _encodeForm(Map<String, String> values) => values.entries.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
+  Future<String> _getGoogleDriveAccessToken(String clientId, {required bool interactiveAuth}) async {
+    if (initializedGoogleClientId != clientId) {
+      await googleSignIn.initialize(serverClientId: clientId);
+      initializedGoogleClientId = clientId;
+    }
+    GoogleSignInAccount? account = await googleSignIn.attemptLightweightAuthentication();
+    if (account == null && interactiveAuth) account = await googleSignIn.authenticate();
+    if (account == null) throw const HttpException('Entre na conta Google pelo menu Sincronizar Google Drive.');
+    const scopes = ['https://www.googleapis.com/auth/drive.appdata'];
+    GoogleSignInClientAuthorization? authorization = await account.authorizationClient.authorizationForScopes(scopes);
+    if (authorization == null) {
+      if (!interactiveAuth) throw const HttpException('A autorização do Google Drive precisa ser renovada. Abra o menu e sincronize novamente.');
+      authorization = await account.authorizationClient.authorizeScopes(scopes);
+    }
+    return authorization.accessToken;
+  }
 
-  Future<_OneDriveResponse> _oneDriveRequest(String method, Uri uri, {String? token, Uint8List? body, String contentType = 'application/json'}) async {
+  Future<_DriveResponse> _googleDriveRequest(String method, Uri uri, {required String token, Uint8List? body, String contentType = 'application/json'}) async {
     final client = HttpClient();
     try {
       final request = await client.openUrl(method, uri);
-      if (token != null) request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       if (body != null) {
         request.headers.set(HttpHeaders.contentTypeHeader, contentType);
         request.add(body);
@@ -228,123 +248,72 @@ class _LibraryPageState extends State<LibraryPage> {
       final response = await request.close();
       final builder = BytesBuilder(copy: false);
       await for (final chunk in response) { builder.add(chunk); }
-      return _OneDriveResponse(response.statusCode, builder.takeBytes(), response.headers.value('etag'));
+      return _DriveResponse(response.statusCode, builder.takeBytes(), response.headers.value('etag'));
     } finally {
       client.close();
     }
   }
 
-  Future<Map<String, dynamic>> _oauthForm(String path, Map<String, String> values) async {
-    final response = await _oneDriveRequest('POST', Uri.https('login.microsoftonline.com', path), body: Uint8List.fromList(utf8.encode(_encodeForm(values))), contentType: 'application/x-www-form-urlencoded');
-    final data = jsonDecode(response.text) as Map<String, dynamic>;
-    if (response.statusCode < 200 || response.statusCode >= 300) throw HttpException(data['error_description']?.toString() ?? data['error']?.toString() ?? 'Falha na autenticação Microsoft.');
+  Future<Map<String, dynamic>> _googleDriveJson(String method, Uri uri, String token, {Uint8List? body, String contentType = 'application/json'}) async {
+    final response = await _googleDriveRequest(method, uri, token: token, body: body, contentType: contentType);
+    final data = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.text) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw HttpException(data['error'] is Map ? data['error']['message']?.toString() ?? response.text : response.text);
+    }
     return data;
   }
 
-  Future<String> _storeOneDriveTokens(Map<String, dynamic> data) async {
-    final accessToken = data['access_token']?.toString();
-    if (accessToken == null || accessToken.isEmpty) throw const FormatException('A Microsoft não retornou um token de acesso.');
-    final prefs = await SharedPreferences.getInstance();
-    final expiresIn = (data['expires_in'] as num?)?.toInt() ?? 3600;
-    await prefs.setInt('readcon_onedrive_expires_at', DateTime.now().millisecondsSinceEpoch + expiresIn * 1000);
-    await secureStorage.write(key: 'readcon_onedrive_access_token', value: accessToken);
-    final refreshToken = data['refresh_token']?.toString();
-    if (refreshToken != null && refreshToken.isNotEmpty) await secureStorage.write(key: 'readcon_onedrive_refresh_token', value: refreshToken);
-    return accessToken;
+  Future<Map<String, dynamic>?> _findGoogleDriveBackup(String token) async {
+    final uri = Uri.https('www.googleapis.com', '/drive/v3/files', {
+      'q': "name = 'ReadCon-backup.json' and 'appDataFolder' in parents and trashed = false",
+      'spaces': 'appDataFolder',
+      'fields': 'files(id,name,modifiedTime,md5Checksum)',
+      'pageSize': '1',
+    });
+    final data = await _googleDriveJson('GET', uri, token);
+    final files = (data['files'] as List? ?? []).cast<Map<String, dynamic>>();
+    return files.isEmpty ? null : files.first;
   }
 
-  Future<String> _getOneDriveToken(String clientId, {required bool interactiveAuth}) async {
-    final prefs = await SharedPreferences.getInstance();
-    final expiresAt = prefs.getInt('readcon_onedrive_expires_at') ?? 0;
-    final currentToken = await secureStorage.read(key: 'readcon_onedrive_access_token');
-    if (currentToken != null && expiresAt > DateTime.now().millisecondsSinceEpoch + 120000) return currentToken;
-    final refreshToken = await secureStorage.read(key: 'readcon_onedrive_refresh_token');
-    if (refreshToken != null) {
-      try {
-        final data = await _oauthForm('/common/oauth2/v2.0/token', {'client_id': clientId, 'grant_type': 'refresh_token', 'refresh_token': refreshToken, 'scope': 'offline_access Files.ReadWrite.AppFolder'});
-        return await _storeOneDriveTokens(data);
-      } catch (_) {
-        await secureStorage.delete(key: 'readcon_onedrive_access_token');
-        await secureStorage.delete(key: 'readcon_onedrive_refresh_token');
-      }
+  Future<Map<String, dynamic>> _uploadGoogleDriveBackup(String token, String payload, {String? fileId}) async {
+    if (fileId != null) {
+      final uri = Uri.https('www.googleapis.com', '/upload/drive/v3/files/$fileId', {'uploadType': 'media', 'fields': 'id,name,modifiedTime,md5Checksum'});
+      return _googleDriveJson('PATCH', uri, token, body: Uint8List.fromList(utf8.encode(payload)));
     }
-    if (!interactiveAuth) throw const HttpException('A sessão do OneDrive expirou. Abra o menu e sincronize novamente para autenticar.');
-    final device = await _oauthForm('/common/oauth2/v2.0/devicecode', {'client_id': clientId, 'scope': 'offline_access Files.ReadWrite.AppFolder'});
-    final userCode = device['user_code']?.toString() ?? '';
-    final deviceCode = device['device_code']?.toString() ?? '';
-    final verificationUri = device['verification_uri']?.toString() ?? 'https://microsoft.com/devicelogin';
-    final approved = await showDialog<bool>(context: context, barrierDismissible: false, builder: (d) => AlertDialog(title: const Text('Entrar no OneDrive'), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Abra a página abaixo, entre na sua conta Microsoft e informe o código:'),
-      const SizedBox(height: 10),
-      SelectableText(verificationUri),
-      const SizedBox(height: 16),
-      Center(child: SelectableText(userCode, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold, letterSpacing: 2))),
-      const SizedBox(height: 8),
-      const Text('Depois de autorizar, volte ao ReadCon.'),
-    ]), actions: [TextButton.icon(onPressed: () => Clipboard.setData(ClipboardData(text: userCode)), icon: const Icon(Icons.copy), label: const Text('Copiar código')), TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Já autorizei'))]));
-    if (approved != true) throw const HttpException('Autenticação do OneDrive cancelada.');
-    var cancelled = false;
-    final waitingDialog = showDialog<void>(context: context, barrierDismissible: false, builder: (d) => AlertDialog(title: const Text('Aguardando autorização'), content: const Row(children: [CircularProgressIndicator(), SizedBox(width: 18), Expanded(child: Text('A Microsoft está confirmando o acesso.'))]), actions: [TextButton(onPressed: () { cancelled = true; Navigator.pop(d); }, child: const Text('Cancelar'))]));
-    await Future.delayed(const Duration(milliseconds: 80));
-    final expiry = DateTime.now().add(Duration(seconds: (device['expires_in'] as num?)?.toInt() ?? 900));
-    var interval = (device['interval'] as num?)?.toInt() ?? 5;
-    try {
-      while (!cancelled && DateTime.now().isBefore(expiry)) {
-        await Future.delayed(Duration(seconds: interval));
-        if (cancelled) break;
-        final response = await _oneDriveRequest('POST', Uri.https('login.microsoftonline.com', '/common/oauth2/v2.0/token'), body: Uint8List.fromList(utf8.encode(_encodeForm({'client_id': clientId, 'grant_type': 'urn:ietf:params:oauth:grant-type:device_code', 'device_code': deviceCode}))), contentType: 'application/x-www-form-urlencoded');
-        final data = jsonDecode(response.text) as Map<String, dynamic>;
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          if (mounted && Navigator.of(context, rootNavigator: true).canPop()) Navigator.of(context, rootNavigator: true).pop();
-          await waitingDialog;
-          return _storeOneDriveTokens(data);
-        }
-        final error = data['error']?.toString();
-        if (error == 'authorization_pending') continue;
-        if (error == 'slow_down') { interval += 5; continue; }
-        throw HttpException(data['error_description']?.toString() ?? error ?? 'Falha na autenticação Microsoft.');
-      }
-      if (mounted && Navigator.of(context, rootNavigator: true).canPop()) Navigator.of(context, rootNavigator: true).pop();
-      await waitingDialog;
-      throw const HttpException('A autenticação do OneDrive expirou ou foi cancelada.');
-    } catch (_) {
-      if (mounted && Navigator.of(context, rootNavigator: true).canPop()) Navigator.of(context, rootNavigator: true).pop();
-      await waitingDialog;
-      rethrow;
-    }
+    final boundary = 'readcon_${DateTime.now().microsecondsSinceEpoch}';
+    final metadata = jsonEncode({'name': 'ReadCon-backup.json', 'mimeType': 'application/json', 'parents': ['appDataFolder']});
+    final bytes = BytesBuilder(copy: false)
+      ..add(utf8.encode('--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$metadata\r\n'))
+      ..add(utf8.encode('--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$payload\r\n'))
+      ..add(utf8.encode('--$boundary--\r\n'));
+    final uri = Uri.https('www.googleapis.com', '/upload/drive/v3/files', {'uploadType': 'multipart', 'fields': 'id,name,modifiedTime,md5Checksum'});
+    return _googleDriveJson('POST', uri, token, body: bytes.takeBytes(), contentType: 'multipart/related; boundary=$boundary');
   }
 
-  Map<String, dynamic> _backupPayload() => {'schema': 1, 'books': books.map((b) => b.toJson()).toList(), 'minutes': minutes, 'goal': dailyGoal, 'readingDays': readingDays.toList(), 'catalogs': catalogs};
-
-  Future<String?> _chooseSyncDirection() => showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Duas versões foram alteradas'), content: const Text('A biblioteca local e o arquivo do OneDrive mudaram desde a última sincronização. Qual versão deseja manter?'), actions: [
+  Future<String?> _chooseSyncDirection() => showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Duas versões foram alteradas'), content: const Text('A biblioteca local e o arquivo do Google Drive mudaram desde a última sincronização. Qual versão deseja manter?'), actions: [
     TextButton(onPressed: () => Navigator.pop(d, 'cancel'), child: const Text('Cancelar')),
-    TextButton(onPressed: () => Navigator.pop(d, 'remote'), child: const Text('Usar OneDrive')),
+    TextButton(onPressed: () => Navigator.pop(d, 'remote'), child: const Text('Usar Google Drive')),
     FilledButton(onPressed: () => Navigator.pop(d, 'local'), child: const Text('Usar biblioteca local')),
   ]));
 
-  Future<void> _syncOneDrive({bool interactiveAuth = true}) async {
-    if (syncingOneDrive) return;
+  Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
+    if (syncingGoogleDrive) return;
     final prefs = await SharedPreferences.getInstance();
-    final clientId = (prefs.getString('readcon_onedrive_client_id') ?? '').trim();
+    final clientId = (prefs.getString('readcon_google_drive_client_id') ?? '').trim();
     if (clientId.isEmpty) {
       if (!interactiveAuth) return;
-      await _configureOneDrive();
+      await _configureGoogleDrive();
       return;
     }
-    setState(() => syncingOneDrive = true);
+    setState(() => syncingGoogleDrive = true);
     try {
-      final token = await _getOneDriveToken(clientId, interactiveAuth: interactiveAuth);
-      final root = await _oneDriveRequest('GET', Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot'), token: token);
-      if (root.statusCode < 200 || root.statusCode >= 300) throw HttpException('Não foi possível acessar a pasta do aplicativo no OneDrive: ${root.text}');
-      final metadataUri = Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot:/ReadCon-backup.json', {'select': 'id,name,eTag,lastModifiedDateTime'});
-      final metadata = await _oneDriveRequest('GET', metadataUri, token: token);
-      final remoteExists = metadata.statusCode >= 200 && metadata.statusCode < 300;
-      if (!remoteExists && metadata.statusCode != 404) throw HttpException('Falha ao consultar a cópia no OneDrive: ${metadata.text}');
-      final remoteData = remoteExists ? jsonDecode(metadata.text) as Map<String, dynamic> : <String, dynamic>{};
-      final remoteTag = remoteData['eTag']?.toString() ?? metadata.etag ?? remoteData['lastModifiedDateTime']?.toString();
-      final lastTag = prefs.getString('readcon_onedrive_etag');
+      final token = await _getGoogleDriveAccessToken(clientId, interactiveAuth: interactiveAuth);
+      final remoteData = await _findGoogleDriveBackup(token);
+      final remoteExists = remoteData != null;
+      final remoteTag = remoteData?['md5Checksum']?.toString() ?? remoteData?['modifiedTime']?.toString();
+      final lastTag = prefs.getString('readcon_google_drive_checksum');
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
-      final lastRevision = prefs.getInt('readcon_onedrive_synced_revision');
+      final lastRevision = prefs.getInt('readcon_google_drive_synced_revision');
       final localChanged = lastRevision == null ? books.isNotEmpty : localRevision != lastRevision;
       final remoteChanged = remoteExists && (lastTag == null || remoteTag != lastTag);
       var direction = '';
@@ -359,15 +328,17 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       if (direction == 'cancel') return;
       if (direction == 'none') {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('OneDrive e biblioteca já estão sincronizados.')));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Google Drive e biblioteca já estão sincronizados.')));
         return;
       }
       if (direction == 'remote') {
-        final fileUri = Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot:/ReadCon-backup.json:/content');
-        final response = await _oneDriveRequest('GET', fileUri, token: token);
-        if (response.statusCode < 200 || response.statusCode >= 300) throw HttpException('Falha ao baixar a cópia do OneDrive: ${response.text}');
+        final fileId = remoteData!['id']?.toString();
+        if (fileId == null || fileId.isEmpty) throw const FormatException('O arquivo de backup do Google Drive não possui um identificador válido.');
+        final fileUri = Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {'alt': 'media'});
+        final response = await _googleDriveRequest('GET', fileUri, token: token);
+        if (response.statusCode < 200 || response.statusCode >= 300) throw HttpException('Falha ao baixar a cópia do Google Drive: ${response.text}');
         final data = jsonDecode(response.text) as Map<String, dynamic>;
-        if (data['schema'] != 1 || data['books'] is! List) throw const FormatException('A cópia do OneDrive não é compatível com esta versão do ReadCon.');
+        if (data['schema'] != 1 || data['books'] is! List) throw const FormatException('A cópia do Google Drive não é compatível com esta versão do ReadCon.');
         final restored = (data['books'] as List).map((v) => Book.fromJson(Map<String, dynamic>.from(v))).toList();
         setState(() {
           books..clear()..addAll(restored);
@@ -377,24 +348,23 @@ class _LibraryPageState extends State<LibraryPage> {
           catalogs..clear()..addAll((data['catalogs'] as List? ?? []).cast<String>());
         });
         await _save(scheduleSync: false);
-        final revision = prefs.getInt('readcon_local_revision') ?? 0;
-        await prefs.setInt('readcon_onedrive_synced_revision', revision);
-        if (remoteTag != null) await prefs.setString('readcon_onedrive_etag', remoteTag);
       } else {
-        final fileUri = Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot:/ReadCon-backup.json:/content');
-        final body = Uint8List.fromList(utf8.encode(jsonEncode(_backupPayload())));
-        final response = await _oneDriveRequest('PUT', fileUri, token: token, body: body);
-        if (response.statusCode < 200 || response.statusCode >= 300) throw HttpException('Falha ao enviar a biblioteca ao OneDrive: ${response.text}');
-        final uploaded = jsonDecode(response.text) as Map<String, dynamic>;
-        final tag = uploaded['eTag']?.toString() ?? response.etag;
-        if (tag != null) await prefs.setString('readcon_onedrive_etag', tag);
-        await prefs.setInt('readcon_onedrive_synced_revision', localRevision);
+        final payload = jsonEncode(_backupPayload());
+        final uploaded = await _uploadGoogleDriveBackup(token, payload, fileId: remoteData?['id']?.toString());
+        final tag = uploaded['md5Checksum']?.toString() ?? uploaded['modifiedTime']?.toString();
+        if (tag != null) await prefs.setString('readcon_google_drive_checksum', tag);
+        await prefs.setInt('readcon_google_drive_synced_revision', localRevision);
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(direction == 'remote' ? 'Biblioteca baixada do OneDrive.' : 'Biblioteca enviada ao OneDrive.')));
+      if (direction == 'remote') {
+        final tag = remoteData?['md5Checksum']?.toString() ?? remoteData?['modifiedTime']?.toString();
+        if (tag != null) await prefs.setString('readcon_google_drive_checksum', tag);
+        await prefs.setInt('readcon_google_drive_synced_revision', prefs.getInt('readcon_local_revision') ?? 0);
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(direction == 'remote' ? 'Biblioteca baixada do Google Drive.' : 'Biblioteca enviada ao Google Drive.')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível sincronizar com o OneDrive: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível sincronizar com o Google Drive: $e')));
     } finally {
-      if (mounted) setState(() => syncingOneDrive = false);
+      if (mounted) setState(() => syncingGoogleDrive = false);
     }
   }
 
@@ -416,7 +386,7 @@ class _ReaderPageState extends State<ReaderPage> {
   late List<ArchiveFile> comicPages;
   final scroll = ScrollController();
   final comicController=PageController();
-  final pdfController=PdfViewerController();
+  late PdfViewerController pdfController;
   Timer? readingTimer;
   int? selectionStart, selectionEnd;
   int comicPageIndex = 0;
@@ -434,6 +404,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((prefs){if(mounted)setState(()=>stylusMode=prefs.getBool('readcon_stylus_highlighter')??false);});
+    pdfController = PdfViewerController();
     readingTimer = Timer.periodic(const Duration(minutes: 1), (_) => widget.onMinute());
     bytes = base64Decode(widget.book.data);
     text = utf8.decode(bytes, allowMalformed: true);
@@ -614,14 +585,17 @@ class _ReaderPageState extends State<ReaderPage> {
       final currentPage = pdfController.pageNumber ?? 1;
       final previousController = pdfController;
       final nextController = PdfViewerController();
+      void restorePage() {
+        if (!nextController.isReady) return;
+        nextController.removeListener(restorePage);
+        if (mounted) nextController.goToPage(pageNumber: currentPage.clamp(1, nextController.pageCount));
+      }
+      nextController.addListener(restorePage);
       setState(() {
         bytes = base64Decode(widget.book.data);
         pdfController = nextController;
       });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        previousController.dispose();
-        if (mounted && nextController.isReady) nextController.goToPage(pageNumber: currentPage.clamp(1, nextController.pageCount));
-      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => previousController.dispose());
     } finally {
       await pdf.dispose();
     }
@@ -642,7 +616,6 @@ class _ReaderPageState extends State<ReaderPage> {
     codec.dispose();
     final widthController = TextEditingController(text: (page.width * .35).toStringAsFixed(0));
     final initialWidth = page.width * .35;
-    final initialHeight = initialWidth / ratio;
     final confirmed = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: Text('Inserir imagem · página $pageNumber'), content: Column(mainAxisSize: MainAxisSize.min, children: [
       Text('A imagem será centralizada na página. Informe a largura em pontos; a proporção original será mantida.'),
       const SizedBox(height: 12),
