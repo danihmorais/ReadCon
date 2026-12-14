@@ -64,6 +64,49 @@ class BookImage {
   factory BookImage.fromJson(Map<String, dynamic> j) => BookImage(name: j['name'] ?? 'Imagem', page: j['page'], x: (j['x'] as num).toDouble(), y: (j['y'] as num).toDouble(), width: (j['width'] as num).toDouble(), height: (j['height'] as num).toDouble(), data: j['data']);
 }
 
+class BookTextAnnotation {
+  BookTextAnnotation({
+    required this.page,
+    required this.pageWidth,
+    required this.pageHeight,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.fontSize,
+    required this.text,
+    this.color = 0xff202020,
+  });
+
+  final int page;
+  final double pageWidth, pageHeight, x, y, width, fontSize;
+  final String text;
+  final int color;
+
+  Map<String, dynamic> toJson() => {
+    'page': page,
+    'pageWidth': pageWidth,
+    'pageHeight': pageHeight,
+    'x': x,
+    'y': y,
+    'width': width,
+    'fontSize': fontSize,
+    'text': text,
+    'color': color,
+  };
+
+  factory BookTextAnnotation.fromJson(Map<String, dynamic> json) => BookTextAnnotation(
+    page: (json['page'] as num).toInt(),
+    pageWidth: (json['pageWidth'] as num).toDouble(),
+    pageHeight: (json['pageHeight'] as num).toDouble(),
+    x: (json['x'] as num).toDouble(),
+    y: (json['y'] as num).toDouble(),
+    width: (json['width'] as num).toDouble(),
+    fontSize: (json['fontSize'] as num?)?.toDouble() ?? 18,
+    text: (json['text'] ?? '').toString(),
+    color: (json['color'] as num?)?.toInt() ?? 0xff202020,
+  );
+}
+
 class _DriveResponse {
   const _DriveResponse(this.statusCode, this.body, this.etag, this.location);
   final int statusCode;
@@ -91,7 +134,7 @@ class InkStroke {
 }
 
 class Book {
-  Book({required this.name, required this.ext, required this.data, this.progress = 0, this.note = '', List<BookHighlight>? highlights, List<BookFlashcard>? flashcards, List<InkStroke>? inkStrokes, String? pdfOriginalData, List<BookImage>? images}) : highlights = highlights ?? [], flashcards = flashcards ?? [], inkStrokes = inkStrokes ?? [], pdfOriginalData = pdfOriginalData ?? (ext == 'pdf' ? data : null), images = images ?? [];
+  Book({required this.name, required this.ext, required this.data, this.progress = 0, this.note = '', List<BookHighlight>? highlights, List<BookFlashcard>? flashcards, List<InkStroke>? inkStrokes, String? pdfOriginalData, List<BookImage>? images, List<BookTextAnnotation>? textAnnotations}) : highlights = highlights ?? [], flashcards = flashcards ?? [], inkStrokes = inkStrokes ?? [], pdfOriginalData = pdfOriginalData ?? (ext == 'pdf' ? data : null), images = images ?? [], textAnnotations = textAnnotations ?? [];
   String name, ext, data, note;
   String? pdfOriginalData;
   double progress;
@@ -99,8 +142,9 @@ class Book {
   final List<BookFlashcard> flashcards;
   final List<InkStroke> inkStrokes;
   final List<BookImage> images;
-  Map<String, dynamic> toJson() => {'name': name, 'ext': ext, 'data': data, 'pdfOriginalData': pdfOriginalData, 'images': images.map((e) => e.toJson()).toList(), 'progress': progress, 'note': note, 'highlights': highlights.map((h) => h.toJson()).toList(), 'flashcards': flashcards.map((c) => c.toJson()).toList(), 'inkStrokes': inkStrokes.map((s) => s.toJson()).toList()};
-  factory Book.fromJson(Map<String, dynamic> j) => Book(name: j['name'], ext: j['ext'], data: j['data'], pdfOriginalData: j['pdfOriginalData'], images: (j['images'] as List? ?? []).map((e) => BookImage.fromJson(Map<String, dynamic>.from(e))).toList(), progress: (j['progress'] as num?)?.toDouble() ?? 0, note: j['note'] ?? '', highlights: (j['highlights'] as List? ?? []).map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h))).toList(), flashcards: (j['flashcards'] as List? ?? []).map((c) => BookFlashcard.fromJson(Map<String, dynamic>.from(c))).toList(), inkStrokes: (j['inkStrokes'] as List? ?? []).map((s) => InkStroke.fromJson(Map<String, dynamic>.from(s))).toList());
+  final List<BookTextAnnotation> textAnnotations;
+  Map<String, dynamic> toJson() => {'name': name, 'ext': ext, 'data': data, 'pdfOriginalData': pdfOriginalData, 'images': images.map((e) => e.toJson()).toList(), 'textAnnotations': textAnnotations.map((e) => e.toJson()).toList(), 'progress': progress, 'note': note, 'highlights': highlights.map((h) => h.toJson()).toList(), 'flashcards': flashcards.map((c) => c.toJson()).toList(), 'inkStrokes': inkStrokes.map((s) => s.toJson()).toList()};
+  factory Book.fromJson(Map<String, dynamic> j) => Book(name: j['name'], ext: j['ext'], data: j['data'], pdfOriginalData: j['pdfOriginalData'], images: (j['images'] as List? ?? []).map((e) => BookImage.fromJson(Map<String, dynamic>.from(e))).toList(), textAnnotations: (j['textAnnotations'] as List? ?? []).map((e) => BookTextAnnotation.fromJson(Map<String, dynamic>.from(e))).toList(), progress: (j['progress'] as num?)?.toDouble() ?? 0, note: j['note'] ?? '', highlights: (j['highlights'] as List? ?? []).map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h))).toList(), flashcards: (j['flashcards'] as List? ?? []).map((c) => BookFlashcard.fromJson(Map<String, dynamic>.from(c))).toList(), inkStrokes: (j['inkStrokes'] as List? ?? []).map((s) => InkStroke.fromJson(Map<String, dynamic>.from(s))).toList());
 }
 
 class ReadConApp extends StatefulWidget {
@@ -121,7 +165,7 @@ class LibraryPage extends StatefulWidget {
   @override State<LibraryPage> createState() => _LibraryPageState();
 }
 class _LibraryPageState extends State<LibraryPage> {
-  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; bool loading = true; bool syncingGoogleDrive = false; bool checkingUpdates = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
+  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; GoogleSignInAccount? cachedGoogleAccount; bool loading = true; bool syncingGoogleDrive = false; bool checkingUpdates = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
   @override void initState() { super.initState(); _load(); }
   @override void dispose() { googleDriveDebounce?.cancel(); tts.stop(); super.dispose(); }
   Future<void> _load() async {
@@ -374,7 +418,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
   void _open(Book b) { Navigator.push(context, MaterialPageRoute(builder: (_) => ReaderPage(book: b, onSave: _save, onMinute: () { setState(() { minutes++; readingDays.add(DateTime.now().toIso8601String().substring(0,10)); }); _save(); }))).then((_) => setState(() {})); }
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias, sincronização e atualizações', onSelected: (v) { if(v=='updates')_checkForUpdates(); else if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder(); else if(v=='drive-config')_configureGoogleDrive(); else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => [PopupMenuItem(value: 'updates', child: Row(children: [Icon(checkingUpdates ? Icons.sync : Icons.system_update_alt), const SizedBox(width: 10), Text(checkingUpdates ? 'Verificando atualizações…' : 'Verificar atualizações')])), const PopupMenuDivider(), const PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')), PopupMenuItem(value: 'drive-config', child: Text('Configurar Google Drive')), PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
+    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias, sincronização e atualizações', onSelected: (v) { if(v=='updates')_checkForUpdates(); else if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder();  else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => [PopupMenuItem(value: 'updates', child: Row(children: [Icon(checkingUpdates ? Icons.sync : Icons.system_update_alt), const SizedBox(width: 10), Text(checkingUpdates ? 'Verificando atualizações…' : 'Verificar atualizações')])), const PopupMenuDivider(), const PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')),  PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
     body: loading ? const Center(child: CircularProgressIndicator()) : tab == 0 ? _library() : _discover(),
     bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: const [NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Biblioteca'), NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'Descobrir')]),
     floatingActionButton: FloatingActionButton.extended(onPressed: _import, icon: const Icon(Icons.add), label: const Text('Importar')));
@@ -422,37 +466,35 @@ class _LibraryPageState extends State<LibraryPage> {
     googleDriveDebounce = Timer(const Duration(seconds: 6), () => _syncGoogleDrive(interactiveAuth: false));
   }
 
-  Future<void> _configureGoogleDrive() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedClientId = (prefs.getString('readcon_google_drive_client_id') ?? '').trim();
-    final controller = TextEditingController(text: savedClientId.isEmpty ? googleDriveWebClientId : savedClientId);
-    final saved = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Configurar Google Drive'), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Informe o ID do cliente OAuth do tipo Aplicativo da Web criado no Google Cloud para o ReadCon. No Android, cadastre também o pacote app.readcon.reader e a impressão digital SHA-1 do certificado.'),
-      const SizedBox(height: 12),
-      TextField(controller: controller, decoration: const InputDecoration(labelText: 'ID do cliente OAuth', border: OutlineInputBorder())),
-    ]), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salvar'))]));
-    final clientId = controller.text.trim();
-    if (saved != true || clientId.isEmpty) return;
-    await prefs.setString('readcon_google_drive_client_id', clientId);
-    final restartRequired = initializedGoogleClientId != null && initializedGoogleClientId != clientId;
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(restartRequired ? 'Cliente OAuth salvo. Feche e reabra o ReadCon para aplicar a alteração.' : 'Cliente OAuth do Google Drive salvo.')));
-  }
-
   Future<String> _getGoogleDriveAccessToken(String clientId, {required bool interactiveAuth}) async {
     if (initializedGoogleClientId != null && initializedGoogleClientId != clientId) {
-      throw StateError('O ID do cliente Google foi alterado. Feche e reabra o ReadCon para aplicar a nova configuração.');
+      throw StateError('A configuração interna do Google Drive mudou. Reinicie o ReadCon.');
     }
     if (initializedGoogleClientId == null) {
       await googleSignIn.initialize(serverClientId: clientId);
       initializedGoogleClientId = clientId;
     }
-    GoogleSignInAccount? account = await googleSignIn.attemptLightweightAuthentication();
-    if (account == null && interactiveAuth) account = await googleSignIn.authenticate();
-    if (account == null) throw const HttpException('Entre na conta Google pelo menu Sincronizar Google Drive.');
+
+    var account = cachedGoogleAccount;
+    if (account == null) {
+      if (interactiveAuth) {
+        account = await googleSignIn.authenticate();
+      } else {
+        final attempt = googleSignIn.attemptLightweightAuthentication();
+        if (attempt != null) account = await attempt;
+      }
+      cachedGoogleAccount = account;
+    }
+    if (account == null) {
+      throw const HttpException('Toque em “Sincronizar Google Drive” e selecione sua conta Google.');
+    }
+
     const scopes = ['https://www.googleapis.com/auth/drive.appdata'];
-    GoogleSignInClientAuthorization? authorization = await account.authorizationClient.authorizationForScopes(scopes);
+    var authorization = await account.authorizationClient.authorizationForScopes(scopes);
     if (authorization == null) {
-      if (!interactiveAuth) throw const HttpException('A autorização do Google Drive precisa ser renovada. Abra o menu e sincronize novamente.');
+      if (!interactiveAuth) {
+        throw const HttpException('A autorização do Google Drive precisa ser renovada. Toque em “Sincronizar Google Drive”.');
+      }
       authorization = await account.authorizationClient.authorizeScopes(scopes);
     }
     return authorization.accessToken;
@@ -527,9 +569,8 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
     if (syncingGoogleDrive) return;
     final prefs = await SharedPreferences.getInstance();
-    final savedClientId = (prefs.getString('readcon_google_drive_client_id') ?? '').trim();
-    final clientId = savedClientId.isEmpty ? googleDriveWebClientId : savedClientId;
-    if (savedClientId.isEmpty) await prefs.setString('readcon_google_drive_client_id', clientId);
+    await prefs.remove('readcon_google_drive_client_id');
+    const clientId = googleDriveWebClientId;
     setState(() => syncingGoogleDrive = true);
     try {
       final token = await _getGoogleDriveAccessToken(clientId, interactiveAuth: interactiveAuth);
@@ -661,6 +702,11 @@ class _ReaderPageState extends State<ReaderPage> {
   double size = 19;
   bool sepia = false;
   bool stylusMode = false;
+  bool insertTextMode = false;
+  bool isSpeaking = false;
+  int pdfRevision = 0;
+  Future<void>? _pdfRebuildInFlight;
+  bool _pdfRebuildRequested = false;
   final tts = FlutterTts();
   late Uint8List bytes;
   late String text;
@@ -729,27 +775,195 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   Future<void> _toggleStylusMode() async {
-    setState(()=>stylusMode=!stylusMode);final p=await SharedPreferences.getInstance();await p.setBool('readcon_stylus_highlighter',stylusMode);
-    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(stylusMode?'Modo S Pen ligado: arraste a caneta para grifar; toque com o dedo para virar a página.':'Modo S Pen desligado.')));
+    setState(() {
+      stylusMode = !stylusMode;
+      if (stylusMode) insertTextMode = false;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('readcon_stylus_highlighter', stylusMode);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(stylusMode
+            ? 'Escrita livre ativada. Use a S Pen sobre a página; toque com o dedo para virar.'
+            : 'Escrita livre desativada.'),
+      ));
+    }
   }
 
-  Future<void> _undoInkStroke() async { final page=_currentInkPage(MediaQuery.sizeOf(context)); final index=widget.book.inkStrokes.lastIndexWhere((s)=>s.page==page); if(index<0)return; setState(()=>widget.book.inkStrokes.removeAt(index));await widget.onSave(); }
-  int _currentInkPage(Size size){if(widget.book.ext=='cbz')return comicPageIndex;if(widget.book.ext=='pdf'){try{return pdfController.pageNumber??1;}catch(_){return 1;}}return scroll.hasClients&&size.height>0?(scroll.offset/size.height).floor():0;}
-  bool _isStylus(PointerEvent e)=>e.kind==PointerDeviceKind.stylus||e.kind==PointerDeviceKind.invertedStylus;
-  void _pointerDown(PointerDownEvent e,Size area){
-    if(_isStylus(e)){inkPointerId=e.pointer;inkPage=_currentInkPage(area);activeInkPoints=[Offset((e.localPosition.dx/area.width).clamp(0,1),(e.localPosition.dy/area.height).clamp(0,1))];setState((){});return;}
-    if(e.kind==PointerDeviceKind.touch){fingerPointerId=e.pointer;fingerDownPosition=e.localPosition;}
+  Future<void> _toggleTextInsertionMode() async {
+    setState(() {
+      insertTextMode = !insertTextMode;
+      if (insertTextMode) stylusMode = false;
+      activeInkPoints = null;
+      inkPointerId = null;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('readcon_stylus_highlighter', stylusMode);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(insertTextMode
+            ? 'Toque no local da página em que deseja inserir o texto.'
+            : 'Inserção de texto desativada.'),
+      ));
+    }
   }
-  void _pointerMove(PointerMoveEvent e,Size area){
-    if(_isStylus(e)&&e.pointer==inkPointerId&&activeInkPoints!=null){activeInkPoints!.add(Offset((e.localPosition.dx/area.width).clamp(0,1),(e.localPosition.dy/area.height).clamp(0,1)));setState((){});return;}
-    if(e.pointer==fingerPointerId&&fingerDownPosition!=null&&(e.localPosition-fingerDownPosition!).distance>12){fingerPointerId=null;fingerDownPosition=null;}
+
+  Future<void> _undoInkStroke() async {
+    final page = _currentInkPage(MediaQuery.sizeOf(context));
+    final index = widget.book.inkStrokes.lastIndexWhere((stroke) => stroke.page == page);
+    if (index < 0) return;
+    final removed = widget.book.inkStrokes.removeAt(index);
+    try {
+      if (widget.book.ext == 'pdf') {
+        await _rebuildPdf();
+      } else {
+        await widget.onSave();
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      widget.book.inkStrokes.insert(index, removed);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível desfazer o traço: $error')),
+        );
+      }
+    }
   }
-  void _pointerUp(PointerUpEvent e,Size area){
-    if(_isStylus(e)&&e.pointer==inkPointerId&&activeInkPoints!=null){widget.book.inkStrokes.add(InkStroke(page:inkPage,points:List<Offset>.of(activeInkPoints!)));activeInkPoints=null;inkPointerId=null;setState((){});widget.onSave();return;}
-    if(e.kind==PointerDeviceKind.touch&&e.pointer==fingerPointerId&&fingerDownPosition!=null&&(e.localPosition-fingerDownPosition!).distance<=12){_turnPageByFinger(e.localPosition,area);}
-    fingerPointerId=null;fingerDownPosition=null;
+
+  int _currentInkPage(Size size) {
+    if (widget.book.ext == 'cbz') return comicPageIndex;
+    if (widget.book.ext == 'pdf') {
+      try { return pdfController.pageNumber ?? 1; } catch (_) { return 1; }
+    }
+    return scroll.hasClients && size.height > 0 ? (scroll.offset / size.height).floor() : 0;
   }
-  void _pointerCancel(PointerCancelEvent e){if(e.pointer==inkPointerId){activeInkPoints=null;inkPointerId=null;setState((){});}if(e.pointer==fingerPointerId){fingerPointerId=null;fingerDownPosition=null;}}
+
+  int _virtualPageAt(Offset position, Size area) {
+    final documentY = (scroll.hasClients ? scroll.offset : 0.0) + position.dy;
+    return area.height > 0 ? (documentY / area.height).floor() : 0;
+  }
+
+  double _virtualPageY(Offset position, Size area, int page) {
+    final documentY = (scroll.hasClients ? scroll.offset : 0.0) + position.dy;
+    return (documentY - page * area.height).clamp(0.0, area.height).toDouble();
+  }
+
+  bool _isStylus(PointerEvent event) =>
+      event.kind == PointerDeviceKind.stylus || event.kind == PointerDeviceKind.invertedStylus;
+
+  void _pointerDown(
+    PointerDownEvent event,
+    Size area, {
+    int? pageNumber,
+  }) {
+    if (insertTextMode) return;
+    if (stylusMode && _isStylus(event)) {
+      inkPointerId = event.pointer;
+      inkPage = pageNumber ?? (widget.book.ext == 'cbz'
+          ? comicPageIndex
+          : _virtualPageAt(event.localPosition, area));
+      final y = pageNumber == null && widget.book.ext != 'cbz'
+          ? _virtualPageY(event.localPosition, area, inkPage)
+          : event.localPosition.dy;
+      activeInkPoints = [
+        Offset(
+          (event.localPosition.dx / area.width).clamp(0.0, 1.0).toDouble(),
+          (y / area.height).clamp(0.0, 1.0).toDouble(),
+        ),
+      ];
+      setState(() {});
+      return;
+    }
+    if (event.kind == PointerDeviceKind.touch) {
+      fingerPointerId = event.pointer;
+      fingerDownPosition = event.localPosition;
+    }
+  }
+
+  void _pointerMove(PointerMoveEvent event, Size area) {
+    if (stylusMode && _isStylus(event) &&
+        event.pointer == inkPointerId && activeInkPoints != null) {
+      final y = widget.book.ext == 'pdf' || widget.book.ext == 'cbz'
+          ? event.localPosition.dy
+          : _virtualPageY(event.localPosition, area, inkPage);
+      activeInkPoints!.add(Offset(
+        (event.localPosition.dx / area.width).clamp(0.0, 1.0).toDouble(),
+        (y / area.height).clamp(0.0, 1.0).toDouble(),
+      ));
+      setState(() {});
+      return;
+    }
+    if (event.pointer == fingerPointerId && fingerDownPosition != null &&
+        (event.localPosition - fingerDownPosition!).distance > 12) {
+      fingerPointerId = null;
+      fingerDownPosition = null;
+    }
+  }
+
+  void _pointerUp(
+    PointerUpEvent event,
+    Size area, {
+    int? pageNumber,
+  }) {
+    if (insertTextMode &&
+        (event.kind == PointerDeviceKind.touch || _isStylus(event))) {
+      unawaited(_insertTextAt(
+        event.localPosition,
+        area,
+        pageNumber: pageNumber,
+      ));
+      return;
+    }
+
+    if (stylusMode && _isStylus(event) &&
+        event.pointer == inkPointerId && activeInkPoints != null) {
+      final stroke = InkStroke(page: inkPage, points: List<Offset>.of(activeInkPoints!));
+      widget.book.inkStrokes.add(stroke);
+      activeInkPoints = null;
+      inkPointerId = null;
+      setState(() {});
+      () async {
+        try {
+          if (widget.book.ext == 'pdf') {
+            await _rebuildPdf();
+          } else {
+            await widget.onSave();
+          }
+        } catch (error) {
+          widget.book.inkStrokes.remove(stroke);
+          if (mounted) {
+            setState(() {});
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Não foi possível salvar a escrita: $error')),
+            );
+          }
+        }
+      }();
+      return;
+    }
+
+    if (event.kind == PointerDeviceKind.touch &&
+        event.pointer == fingerPointerId &&
+        fingerDownPosition != null &&
+        (event.localPosition - fingerDownPosition!).distance <= 12) {
+      _turnPageByFinger(event.localPosition, area);
+    }
+    fingerPointerId = null;
+    fingerDownPosition = null;
+  }
+
+  void _pointerCancel(PointerCancelEvent event) {
+    if (event.pointer == inkPointerId) {
+      activeInkPoints = null;
+      inkPointerId = null;
+      if (mounted) setState(() {});
+    }
+    if (event.pointer == fingerPointerId) {
+      fingerPointerId = null;
+      fingerDownPosition = null;
+    }
+  }
   void _turnPageByFinger(Offset tap,Size area){
     final step=tap.dx<area.width*.35?-1:1;
     if(widget.book.ext=='cbz'){if(comicPages.isEmpty||!comicController.hasClients)return;final next=(comicPageIndex+step).clamp(0,comicPages.length-1);comicController.animateToPage(next,duration:const Duration(milliseconds:220),curve:Curves.easeOut);return;}
@@ -765,32 +979,259 @@ class _ReaderPageState extends State<ReaderPage> {
       appBar: AppBar(title: Text(widget.book.name, maxLines: 1, overflow: TextOverflow.ellipsis), actions: [
         if(widget.book.ext=='cbz') IconButton(tooltip:'OCR da página do quadrinho', onPressed:_ocrComicPage, icon:const Icon(Icons.document_scanner_outlined)),
         if(isPdf) IconButton(tooltip: 'Inserir imagem no PDF', onPressed: _insertImage, icon: const Icon(Icons.add_photo_alternate_outlined)),
-        IconButton(tooltip: 'Marca-textos salvos', onPressed: _showHighlights, icon: const Icon(Icons.edit_note)),
+        IconButton(tooltip: 'Marcações e textos salvos', onPressed: _showHighlights, icon: const Icon(Icons.edit_note)),
         IconButton(tooltip:'Buscar no livro',onPressed:_searchBook,icon:const Icon(Icons.search)),
         IconButton(tooltip: 'Diminuir texto', onPressed: () => setState(() => size = (size - 1).clamp(14, 34)), icon: const Icon(Icons.text_decrease)),
         IconButton(tooltip: 'Aumentar texto', onPressed: () => setState(() => size = (size + 1).clamp(14, 34)), icon: const Icon(Icons.text_increase)),
         IconButton(tooltip: 'Tema sépia', onPressed: () => setState(() => sepia = !sepia), icon: const Icon(Icons.palette_outlined)),
-        PopupMenuButton<String>(itemBuilder: (_) => [PopupMenuItem(value:'stylus',child:Row(children:[Icon(stylusMode?Icons.check_box:Icons.check_box_outline_blank),const SizedBox(width:10),const Text('S Pen grifa; toque vira página') ])),if(stylusMode)const PopupMenuItem(value:'undo-ink',child:Text('Desfazer último traço da caneta')),const PopupMenuItem(value: 'tts', child: Text('Ler em voz alta')), const PopupMenuItem(value:'voice',child:Text('Velocidade da voz')),const PopupMenuItem(value:'sleep',child:Text('Temporizador de leitura')), const PopupMenuItem(value: 'note', child: Text('Anotação do livro'))], onSelected: (v) async {
+        PopupMenuButton<String>(itemBuilder: (_) => [PopupMenuItem(value:'stylus',child:Row(children:[Icon(stylusMode?Icons.check_box:Icons.check_box_outline_blank),const SizedBox(width:10),const Text('Escrever à mão livre') ])),if(stylusMode)const PopupMenuItem(value:'undo-ink',child:Text('Desfazer último traço')),if(isSpeaking)const PopupMenuItem(value:'stop',child:Text('Parar leitura')),const PopupMenuItem(value: 'tts', child: Text('Ler em voz alta')), const PopupMenuItem(value:'voice',child:Text('Velocidade da voz')),const PopupMenuItem(value:'sleep',child:Text('Temporizador de leitura')), const PopupMenuItem(value: 'note', child: Text('Anotação do livro'))], onSelected: (v) async {
           if(v=='stylus'){await _toggleStylusMode();return;}
           if(v=='undo-ink'){await _undoInkStroke();return;}
+          if(v=='stop'){await _stopSpeaking();return;}
           if (v == 'tts') { await _speak(); }
           if (v == 'voice') await _voiceSettings();
           if (v == 'sleep') await _sleepSettings();
-          if (v == 'note') { final c = TextEditingController(text: widget.book.note); await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Anotação do livro'), content: TextField(controller: c, maxLines: 5), actions: [FilledButton(onPressed: () { widget.book.note = c.text; widget.onSave(); Navigator.pop(d); }, child: const Text('Salvar'))])); }
+          if (v == 'note') { final c = TextEditingController(text: widget.book.note); await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Anotação do livro'), content: TextField(controller: c, maxLines: 5), actions: [FilledButton(onPressed: () async { widget.book.note = c.text; await widget.onSave(); if (d.mounted) Navigator.pop(d); }, child: const Text('Salvar'))])); c.dispose(); }
         }),
       ]),
       body: LayoutBuilder(builder:(context,constraints){
-        final reader = isPdf ? PdfViewer.data(bytes, sourceName: widget.book.name, controller:pdfController, params: PdfViewerParams(pagePaintCallbacks: [pdfTextSearcher.pageTextMatchPaintCallback], textSelectionParams: PdfTextSelectionParams(onTextSelectionChange: (selection) async { if (!selection.hasSelectedText) { if (mounted) setState(() { selectedText = ''; selectedPdfBoxes = []; selectedTextIsOcr = false; }); return; } final quote = (await selection.getSelectedText()).trim(); final ranges = await selection.getSelectedTextRanges(); final boxes = <PdfHighlightBox>[]; for (final range in ranges) { if (range.pageNumber < 1 || range.pageNumber > pdfController.pages.length) continue; final page = pdfController.pages[range.pageNumber - 1]; for (final fragment in range.enumerateFragmentBoundingRects()) { final rect = fragment.bounds; if (rect.isEmpty) continue; boxes.add(PdfHighlightBox(page: range.pageNumber, pageWidth: page.width, pageHeight: page.height, left: rect.left, bottom: rect.bottom, right: rect.right, top: rect.top)); } } if (mounted) setState(() { selectedText = quote; selectedPdfBoxes = boxes; selectedTextIsOcr = false; }); })))
-          : widget.book.ext == 'cbz' ? PageView.builder(controller:comicController,physics:stylusMode?const NeverScrollableScrollPhysics():null,itemCount: comicPages.length, itemBuilder: (c,i) => InteractiveViewer(child: Center(child: Image.memory(Uint8List.fromList(comicPages[i].content as List<int>), fit: BoxFit.contain))), onPageChanged: (i) { setState(() { comicPageIndex=i; recognizedComicText=''; selectedText=''; selectedTextIsOcr=false; }); if(comicPages.isNotEmpty) { widget.book.progress = (i + 1) / comicPages.length; widget.onSave(); } })
-          : NotificationListener<ScrollNotification>(onNotification: (n) { if (n.metrics.maxScrollExtent > 0) { widget.book.progress = (n.metrics.pixels / n.metrics.maxScrollExtent).clamp(0, 1); widget.onSave(); } return false; }, child: ListView(controller: scroll,physics:stylusMode?const NeverScrollableScrollPhysics():null, padding: const EdgeInsets.fromLTRB(26,28,26,100), children: [
-              Text(widget.book.name.replaceAll(RegExp(r'\.[^.]+$'), ''), style: TextStyle(fontSize: size + 8, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 26),
-              SelectableText.rich(TextSpan(style: TextStyle(fontSize: size, height: 1.75), children: _textSpans()), onSelectionChanged: (s, cause) {
-                if (s.isValid && !s.isCollapsed && s.start >= 0 && s.end <= text.length) setState(() { selectionStart = s.start; selectionEnd = s.end; selectedText = text.substring(s.start, s.end).trim(); selectedTextIsOcr = false; });
-              }),
-            ]));
-        if(!stylusMode)return reader;
-        return Stack(fit:StackFit.expand,children:[IgnorePointer(child:reader),CustomPaint(painter:_InkPainter(strokes:widget.book.inkStrokes,page:_currentInkPage(constraints.biggest),active:activeInkPoints==null?null:InkStroke(page:inkPage,points:activeInkPoints!))),Positioned(top:8,left:12,right:12,child:IgnorePointer(child:Center(child:Container(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),decoration:BoxDecoration(color:Colors.black.withOpacity(.55),borderRadius:BorderRadius.circular(16)),child:const Text('S Pen: grifar  ·  toque à esquerda/direita: virar página',style:TextStyle(color:Colors.white,fontSize:12)))))),Positioned.fill(child:Listener(behavior:HitTestBehavior.opaque,onPointerDown:(e)=>_pointerDown(e,constraints.biggest),onPointerMove:(e)=>_pointerMove(e,constraints.biggest),onPointerUp:(e)=>_pointerUp(e,constraints.biggest),onPointerCancel:(e)=>_pointerCancel(e),child:const SizedBox.expand()))]);
+        final reader = isPdf
+            ? PdfViewer.data(
+                bytes,
+                key: ValueKey<int>(pdfRevision),
+                sourceName: widget.book.name,
+                controller: pdfController,
+                params: PdfViewerParams(
+                  pagePaintCallbacks: [pdfTextSearcher.pageTextMatchPaintCallback],
+                  pageOverlaysBuilder: (overlayContext, pageRect, page) {
+                    if (!stylusMode && !insertTextMode) return const [];
+                    final area = pageRect.size;
+                    return [
+                      Positioned.fill(
+                        child: Stack(
+                          children: [
+                            IgnorePointer(
+                              child: CustomPaint(
+                                painter: _InkPainter(
+                                  strokes: const [],
+                                  page: page.pageNumber,
+                                  active: activeInkPoints == null || inkPage != page.pageNumber
+                                      ? null
+                                      : InkStroke(page: inkPage, points: activeInkPoints!),
+                                ),
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: Listener(
+                                behavior: HitTestBehavior.opaque,
+                                onPointerDown: (event) => _pointerDown(event, area, pageNumber: page.pageNumber),
+                                onPointerMove: (event) => _pointerMove(event, area),
+                                onPointerUp: (event) => _pointerUp(event, area, pageNumber: page.pageNumber),
+                                onPointerCancel: _pointerCancel,
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ];
+                  },
+                  textSelectionParams: PdfTextSelectionParams(
+                    onTextSelectionChange: (selection) async {
+                      if (!selection.hasSelectedText) {
+                        if (mounted) {
+                          setState(() {
+                            selectedText = '';
+                            selectedPdfBoxes = [];
+                            selectedTextIsOcr = false;
+                          });
+                        }
+                        return;
+                      }
+                      final quote = (await selection.getSelectedText()).trim();
+                      final ranges = await selection.getSelectedTextRanges();
+                      final boxes = <PdfHighlightBox>[];
+                      for (final range in ranges) {
+                        if (range.pageNumber < 1 || range.pageNumber > pdfController.pages.length) continue;
+                        final page = pdfController.pages[range.pageNumber - 1];
+                        for (final fragment in range.enumerateFragmentBoundingRects()) {
+                          final rect = fragment.bounds;
+                          if (rect.isEmpty) continue;
+                          boxes.add(PdfHighlightBox(
+                            page: range.pageNumber,
+                            pageWidth: page.width,
+                            pageHeight: page.height,
+                            left: rect.left,
+                            bottom: rect.bottom,
+                            right: rect.right,
+                            top: rect.top,
+                          ));
+                        }
+                      }
+                      if (mounted) {
+                        setState(() {
+                          selectedText = quote;
+                          selectedPdfBoxes = boxes;
+                          selectedTextIsOcr = false;
+                        });
+                      }
+                    },
+                  ),
+                ),
+              )
+            : widget.book.ext == 'cbz'
+                ? PageView.builder(
+                    controller: comicController,
+                    physics: stylusMode || insertTextMode ? const NeverScrollableScrollPhysics() : null,
+                    itemCount: comicPages.length,
+                    itemBuilder: (pageContext, index) => LayoutBuilder(
+                      builder: (pageContext, pageConstraints) {
+                        final area = Size(pageConstraints.maxWidth, pageConstraints.maxHeight);
+                        final pageReader = InteractiveViewer(
+                          child: Center(
+                            child: Image.memory(
+                              Uint8List.fromList(comicPages[index].content as List<int>),
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        );
+                        final pageNotes = widget.book.textAnnotations.where((annotation) => annotation.page == index);
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (stylusMode || insertTextMode) IgnorePointer(child: pageReader) else pageReader,
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _InkPainter(
+                                    strokes: widget.book.inkStrokes,
+                                    page: index,
+                                    active: activeInkPoints == null || inkPage != index
+                                        ? null
+                                        : InkStroke(page: inkPage, points: activeInkPoints!),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            ...pageNotes.map((annotation) => _positionTextAnnotation(annotation, area)),
+                            if (stylusMode || insertTextMode)
+                              Positioned.fill(
+                                child: Listener(
+                                  behavior: HitTestBehavior.opaque,
+                                  onPointerDown: (event) => _pointerDown(event, area, pageNumber: index),
+                                  onPointerMove: (event) => _pointerMove(event, area),
+                                  onPointerUp: (event) => _pointerUp(event, area, pageNumber: index),
+                                  onPointerCancel: _pointerCancel,
+                                  child: const SizedBox.expand(),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    onPageChanged: (index) {
+                      setState(() {
+                        comicPageIndex = index;
+                        recognizedComicText = '';
+                        selectedText = '';
+                        selectedTextIsOcr = false;
+                      });
+                      if (comicPages.isNotEmpty) {
+                        widget.book.progress = (index + 1) / comicPages.length;
+                        widget.onSave();
+                      }
+                    },
+                  )
+                : NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.metrics.maxScrollExtent > 0) {
+                        widget.book.progress = (notification.metrics.pixels / notification.metrics.maxScrollExtent).clamp(0.0, 1.0);
+                        if (notification is ScrollEndNotification) widget.onSave();
+                      }
+                      return false;
+                    },
+                    child: ListView(
+                      controller: scroll,
+                      physics: stylusMode || insertTextMode ? const NeverScrollableScrollPhysics() : null,
+                      padding: const EdgeInsets.fromLTRB(26, 28, 26, 100),
+                      children: [
+                        Text(
+                          widget.book.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
+                          style: TextStyle(fontSize: size + 8, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 26),
+                        SelectableText.rich(
+                          TextSpan(style: TextStyle(fontSize: size, height: 1.75), children: _textSpans()),
+                          onSelectionChanged: (selection, cause) {
+                            if (selection.isValid && !selection.isCollapsed && selection.start >= 0 && selection.end <= text.length) {
+                              setState(() {
+                                selectionStart = selection.start;
+                                selectionEnd = selection.end;
+                                selectedText = text.substring(selection.start, selection.end).trim();
+                                selectedTextIsOcr = false;
+                              });
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+
+        if (isPdf || widget.book.ext == 'cbz') return reader;
+
+        final area = constraints.biggest;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (stylusMode || insertTextMode) IgnorePointer(child: reader) else reader,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: scroll,
+                  builder: (context, _) {
+                    final offset = scroll.hasClients ? scroll.offset : 0.0;
+                    final firstPage = area.height > 0 ? (offset / area.height).floor() : 0;
+                    final pageOffset = area.height > 0 ? offset - firstPage * area.height : 0.0;
+                    final visibleNotes = widget.book.textAnnotations.where(
+                      (annotation) => annotation.page >= firstPage - 1 && annotation.page <= firstPage + 2,
+                    );
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _VirtualPageInkPainter(
+                              strokes: widget.book.inkStrokes,
+                              active: activeInkPoints == null ? null : InkStroke(page: inkPage, points: activeInkPoints!),
+                              firstPage: firstPage,
+                              pageHeight: area.height,
+                              pageOffset: pageOffset,
+                            ),
+                          ),
+                        ),
+                        ...visibleNotes.map((annotation) => _positionTextAnnotation(
+                          annotation,
+                          area,
+                          topOffset: (annotation.page - firstPage) * area.height - pageOffset,
+                        )),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+            if (stylusMode || insertTextMode)
+              Positioned.fill(
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (event) => _pointerDown(event, area),
+                  onPointerMove: (event) => _pointerMove(event, area),
+                  onPointerUp: (event) => _pointerUp(event, area),
+                  onPointerCancel: _pointerCancel,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+          ],
+        );
       }),
       bottomNavigationBar: SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
@@ -803,7 +1244,21 @@ class _ReaderPageState extends State<ReaderPage> {
               if (selectedText.isNotEmpty) IconButton(tooltip: 'Traduzir trecho', onPressed: _translateSelection, icon: const Icon(Icons.translate)),
               if (selectedText.isNotEmpty) IconButton(tooltip: 'Pesquisar termo no dicionário inglês', onPressed: _lookupTerm, icon: const Icon(Icons.menu_book_outlined)),
               if (selectedText.isNotEmpty) IconButton(tooltip: 'Criar flashcard com o trecho', onPressed: _addFlashcard, icon: const Icon(Icons.style_outlined)),
-              IconButton(tooltip: 'Parar voz', onPressed: () { stopReadingRequested = true; tts.stop(); }, icon: const Icon(Icons.stop_circle_outlined)),
+              TextButton.icon(
+                onPressed: _toggleStylusMode,
+                icon: Icon(stylusMode ? Icons.edit_off : Icons.draw_outlined),
+                label: Text(stylusMode ? 'Concluir escrita' : 'Escrever'),
+              ),
+              TextButton.icon(
+                onPressed: _toggleTextInsertionMode,
+                icon: Icon(insertTextMode ? Icons.close : Icons.text_fields),
+                label: Text(insertTextMode ? 'Cancelar texto' : 'Inserir texto'),
+              ),
+              IconButton(
+                tooltip: 'Parar leitura',
+                onPressed: isSpeaking ? _stopSpeaking : null,
+                icon: const Icon(Icons.stop_circle_outlined),
+              ),
               IconButton(tooltip: 'Ler seleção ou página', onPressed: _speak, icon: const Icon(Icons.volume_up_outlined)),
               const SizedBox(width: 8),
               Text('${(widget.book.progress * 100).round()}%'),
@@ -864,6 +1319,125 @@ class _ReaderPageState extends State<ReaderPage> {
     return spans;
   }
 
+  Future<void> _insertTextAt(
+    Offset position,
+    Size area, {
+    int? pageNumber,
+  }) async {
+    final controller = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Inserir texto na página'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 6,
+          decoration: const InputDecoration(
+            hintText: 'Digite o texto que deseja inserir',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Inserir'),
+          ),
+        ],
+      ),
+    );
+    final value = controller.text.trim();
+    controller.dispose();
+    if (accepted != true || value.isEmpty || !mounted) return;
+
+    late final BookTextAnnotation annotation;
+    if (widget.book.ext == 'pdf') {
+      final number = (pageNumber ?? pdfController.pageNumber ?? 1)
+          .clamp(1, pdfController.pages.length).toInt();
+      final page = pdfController.pages[number - 1];
+      annotation = BookTextAnnotation(
+        page: number,
+        pageWidth: page.width,
+        pageHeight: page.height,
+        x: (position.dx / area.width * page.width).clamp(0.0, page.width).toDouble(),
+        y: (position.dy / area.height * page.height).clamp(0.0, page.height).toDouble(),
+        width: (page.width * .58).clamp(80.0, page.width).toDouble(),
+        fontSize: 16,
+        text: value,
+      );
+    } else {
+      final isComic = widget.book.ext == 'cbz';
+      final number = isComic ? (pageNumber ?? comicPageIndex) : _virtualPageAt(position, area);
+      final y = isComic ? position.dy : _virtualPageY(position, area, number);
+      annotation = BookTextAnnotation(
+        page: number,
+        pageWidth: area.width,
+        pageHeight: area.height,
+        x: position.dx.clamp(0.0, area.width).toDouble(),
+        y: y.clamp(0.0, area.height).toDouble(),
+        width: area.width * .58,
+        fontSize: 18,
+        text: value,
+      );
+    }
+
+    widget.book.textAnnotations.add(annotation);
+    try {
+      if (widget.book.ext == 'pdf') {
+        await _rebuildPdf();
+      } else {
+        await widget.onSave();
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      widget.book.textAnnotations.remove(annotation);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível inserir o texto: $error')),
+        );
+      }
+    }
+  }
+
+  Widget _positionTextAnnotation(
+    BookTextAnnotation annotation,
+    Size area, {
+    double topOffset = 0,
+  }) {
+    final scaleX = area.width / annotation.pageWidth;
+    final scaleY = area.height / annotation.pageHeight;
+    return Positioned(
+      left: annotation.x * scaleX,
+      top: annotation.y * scaleY + topOffset,
+      width: (annotation.width * scaleX).clamp(40.0, area.width).toDouble(),
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0x22ffeb3b),
+            borderRadius: BorderRadius.circular(3),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: Text(
+              annotation.text,
+              style: TextStyle(
+                color: Color(annotation.color),
+                fontSize: (annotation.fontSize * scaleY).clamp(10.0, 32.0).toDouble(),
+                height: 1.2,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _addHighlight() async {
     final start = selectionStart, end = selectionEnd; final quote = selectedText;
     if (quote.isEmpty || ((start == null || end == null) && widget.book.ext != 'pdf') || (widget.book.ext == 'pdf' && selectedPdfBoxes.isEmpty)) return;
@@ -880,6 +1454,91 @@ class _ReaderPageState extends State<ReaderPage> {
       await widget.onSave();
     }
     if (mounted) setState(() { selectedText = ''; selectedPdfBoxes = []; });
+  }
+
+  Future<Uint8List> _inkPng(
+    List<InkStroke> strokes,
+    double pageWidth,
+    double pageHeight,
+  ) async {
+    const scale = 2.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    for (final stroke in strokes) {
+      if (stroke.points.isEmpty) continue;
+      final paint = Paint()
+        ..color = Color(stroke.color)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke.width * (pageWidth / 400) * scale
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      if (stroke.points.length == 1) {
+        canvas.drawCircle(
+          Offset(
+            stroke.points.first.dx * pageWidth * scale,
+            stroke.points.first.dy * pageHeight * scale,
+          ),
+          paint.strokeWidth / 2,
+          paint..style = PaintingStyle.fill,
+        );
+      } else {
+        final path = Path()
+          ..moveTo(
+            stroke.points.first.dx * pageWidth * scale,
+            stroke.points.first.dy * pageHeight * scale,
+          );
+        for (final point in stroke.points.skip(1)) {
+          path.lineTo(point.dx * pageWidth * scale, point.dy * pageHeight * scale);
+        }
+        canvas.drawPath(path, paint);
+      }
+    }
+    final image = await recorder.endRecording().toImage(
+      (pageWidth * scale).ceil(),
+      (pageHeight * scale).ceil(),
+    );
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw const FormatException('Falha ao renderizar a escrita.');
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  Future<Uint8List> _textAnnotationsPng(
+    List<BookTextAnnotation> annotations,
+    double pageWidth,
+    double pageHeight,
+  ) async {
+    const scale = 2.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    for (final annotation in annotations) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: annotation.text,
+          style: TextStyle(
+            color: Color(annotation.color),
+            fontSize: annotation.fontSize * scale,
+            height: 1.2,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: annotation.width * scale);
+      painter.paint(canvas, Offset(annotation.x * scale, annotation.y * scale));
+    }
+    final image = await recorder.endRecording().toImage(
+      (pageWidth * scale).ceil(),
+      (pageHeight * scale).ceil(),
+    );
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw const FormatException('Falha ao renderizar o texto inserido.');
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
   }
 
   Future<Uint8List> _highlightPng(List<PdfHighlightBox> boxes, int color, double pageWidth, double pageHeight) async {
@@ -904,7 +1563,27 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
 
-  Future<void> _rebuildPdf() async {
+  Future<void> _rebuildPdf() {
+    _pdfRebuildRequested = true;
+    return _pdfRebuildInFlight ??= _drainPdfRebuildQueue();
+  }
+
+  Future<void> _drainPdfRebuildQueue() async {
+    try {
+      while (_pdfRebuildRequested) {
+        _pdfRebuildRequested = false;
+        await _rebuildPdfOnce();
+        if (_pdfRebuildRequested) {
+          await WidgetsBinding.instance.endOfFrame;
+        }
+      }
+    } finally {
+      _pdfRebuildInFlight = null;
+      if (_pdfRebuildRequested) unawaited(_rebuildPdf());
+    }
+  }
+
+  Future<void> _rebuildPdfOnce() async {
     final source = base64Decode(widget.book.pdfOriginalData ?? widget.book.data);
     final pdf = pdfm.Pdf();
     final output = pdfm.MemorySink();
@@ -926,6 +1605,36 @@ class _ReaderPageState extends State<ReaderPage> {
           final png = await _highlightPng(boxes, colors[entry.key]!, first.pageWidth, first.pageHeight);
           await editor.addImageStamp(pdfm.MemorySource(png), bounds: pdfm.PdfRect(x: 0, y: 0, width: first.pageWidth, height: first.pageHeight), pages: pdfm.PdfPages.single(first.page - 1));
         }
+        final inkByPage = <int, List<InkStroke>>{};
+        for (final stroke in widget.book.inkStrokes) {
+          if (stroke.page >= 1 && stroke.page <= pdfController.pages.length) {
+            inkByPage.putIfAbsent(stroke.page, () => []).add(stroke);
+          }
+        }
+        for (final entry in inkByPage.entries) {
+          final page = pdfController.pages[entry.key - 1];
+          final png = await _inkPng(entry.value, page.width, page.height);
+          await editor.addImageStamp(
+            pdfm.MemorySource(png),
+            bounds: pdfm.PdfRect(x: 0, y: 0, width: page.width, height: page.height),
+            pages: pdfm.PdfPages.single(entry.key - 1),
+          );
+        }
+        final textByPage = <int, List<BookTextAnnotation>>{};
+        for (final annotation in widget.book.textAnnotations) {
+          if (annotation.page >= 1 && annotation.page <= pdfController.pages.length) {
+            textByPage.putIfAbsent(annotation.page, () => []).add(annotation);
+          }
+        }
+        for (final entry in textByPage.entries) {
+          final page = pdfController.pages[entry.key - 1];
+          final png = await _textAnnotationsPng(entry.value, page.width, page.height);
+          await editor.addImageStamp(
+            pdfm.MemorySource(png),
+            bounds: pdfm.PdfRect(x: 0, y: 0, width: page.width, height: page.height),
+            pages: pdfm.PdfPages.single(entry.key - 1),
+          );
+        }
         for (final image in widget.book.images) {
           await editor.addImageStamp(pdfm.MemorySource(base64Decode(image.data)), bounds: pdfm.PdfRect(x: image.x, y: image.y, width: image.width, height: image.height), pages: pdfm.PdfPages.single(image.page - 1));
         }
@@ -945,6 +1654,7 @@ class _ReaderPageState extends State<ReaderPage> {
       final nextSearcher = PdfTextSearcher(nextController)..addListener(_onPdfSearchChanged);
       setState(() {
         bytes = base64Decode(widget.book.data);
+        pdfRevision++;
         pdfController = nextController;
         pdfTextSearcher = nextSearcher;
         activeSearchQuery = '';
@@ -1221,9 +1931,116 @@ class _ReaderPageState extends State<ReaderPage> {
     finally { await recognizer?.close(); if(await file.exists())await file.delete(); }
   }
 
-  void _showHighlights() => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (c) => SafeArea(child: widget.book.highlights.isEmpty
-      ? const Padding(padding: EdgeInsets.all(24), child: Text('Ainda não há marca-textos. Selecione uma frase no livro e toque em “Grifar trecho”.'))
-      : ListView(shrinkWrap: true, children: [const ListTile(title: Text('Marca-textos salvos', style: TextStyle(fontWeight: FontWeight.bold))), ...widget.book.highlights.asMap().entries.map((e) => ListTile(leading: CircleAvatar(backgroundColor: Color(e.value.color)), title: Text(e.value.quote, maxLines: 3, overflow: TextOverflow.ellipsis), subtitle: e.value.note.isEmpty ? null : Text(e.value.note), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { setState(() => widget.book.highlights.removeAt(e.key)); if (widget.book.ext == 'pdf') { await _rebuildPdf(); } else { await widget.onSave(); } if (c.mounted) Navigator.pop(c); }))) ])));
+  void _showHighlights() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheetContext) => SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * .72,
+        child: ListView(
+          children: [
+            const ListTile(
+              title: Text('Marcações e textos salvos', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            if (widget.book.highlights.isEmpty &&
+                widget.book.textAnnotations.isEmpty &&
+                widget.book.inkStrokes.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Ainda não há marcações nem escrita salva.'),
+              ),
+            ...widget.book.highlights.asMap().entries.map((entry) => ListTile(
+              leading: CircleAvatar(backgroundColor: Color(entry.value.color)),
+              title: Text(entry.value.quote, maxLines: 3, overflow: TextOverflow.ellipsis),
+              subtitle: entry.value.note.isEmpty ? null : Text(entry.value.note),
+              trailing: IconButton(
+                tooltip: 'Excluir marcação salva',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final removed = widget.book.highlights.removeAt(entry.key);
+                  if (mounted) setState(() {});
+                  try {
+                    if (widget.book.ext == 'pdf') {
+                      await _rebuildPdf();
+                    } else {
+                      await widget.onSave();
+                    }
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  } catch (error) {
+                    widget.book.highlights.insert(entry.key, removed);
+                    if (mounted) {
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Não foi possível excluir a marcação: $error')),
+                      );
+                    }
+                  }
+                },
+              ),
+            )),
+            ...widget.book.inkStrokes.asMap().entries.map((entry) => ListTile(
+              leading: const Icon(Icons.draw_outlined),
+              title: const Text('Escrita à mão livre'),
+              subtitle: Text('Página ' + (entry.value.page + (widget.book.ext == 'pdf' ? 0 : 1)).toString()),
+              trailing: IconButton(
+                tooltip: 'Excluir escrita salva',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final removed = widget.book.inkStrokes.removeAt(entry.key);
+                  if (mounted) setState(() {});
+                  try {
+                    if (widget.book.ext == 'pdf') {
+                      await _rebuildPdf();
+                    } else {
+                      await widget.onSave();
+                    }
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  } catch (error) {
+                    widget.book.inkStrokes.insert(entry.key, removed);
+                    if (mounted) {
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Não foi possível excluir a escrita: $error')),
+                      );
+                    }
+                  }
+                },
+              ),
+            )),
+            ...widget.book.textAnnotations.asMap().entries.map((entry) => ListTile(
+              leading: const Icon(Icons.text_fields),
+              title: Text(entry.value.text, maxLines: 3, overflow: TextOverflow.ellipsis),
+              subtitle: Text('Texto inserido · página ' + (entry.value.page + (widget.book.ext == 'pdf' ? 0 : 1)).toString()),
+              trailing: IconButton(
+                tooltip: 'Excluir texto salvo',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final removed = widget.book.textAnnotations.removeAt(entry.key);
+                  if (mounted) setState(() {});
+                  try {
+                    if (widget.book.ext == 'pdf') {
+                      await _rebuildPdf();
+                    } else {
+                      await widget.onSave();
+                    }
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  } catch (error) {
+                    widget.book.textAnnotations.insert(entry.key, removed);
+                    if (mounted) {
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Não foi possível excluir o texto: $error')),
+                      );
+                    }
+                  }
+                },
+              ),
+            )),
+          ],
+        ),
+      ),
+    ),
+  );
 
   List<String> _speechChunks(String value) {
     const limit = 2600;
@@ -1243,7 +2060,19 @@ class _ReaderPageState extends State<ReaderPage> {
     return chunks;
   }
 
+  Future<void> _stopSpeaking() async {
+    stopReadingRequested = true;
+    sleepTimer?.cancel();
+    sleepTimer = null;
+    await tts.stop();
+    if (mounted) setState(() => isSpeaking = false);
+  }
+
   Future<void> _speak() async {
+    if (isSpeaking) {
+      await _stopSpeaking();
+      return;
+    }
     var content = selectedText.trim();
     try {
       if (content.isEmpty && widget.book.ext == 'pdf') {
@@ -1263,6 +2092,7 @@ class _ReaderPageState extends State<ReaderPage> {
       }
 
       stopReadingRequested = false;
+      if (mounted) setState(() => isSpeaking = true);
       await tts.setSpeechRate(speechRate);
       await tts.awaitSpeakCompletion(true);
       for (final chunk in _speechChunks(content)) {
@@ -1271,10 +2101,12 @@ class _ReaderPageState extends State<ReaderPage> {
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível iniciar a leitura em voz alta: $e')));
+    } finally {
+      if (mounted) setState(() => isSpeaking = false);
     }
   }
   Future<void> _voiceSettings() async { double value=speechRate; await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setDialog)=>AlertDialog(title:const Text('Velocidade da leitura em voz alta'),content:Column(mainAxisSize:MainAxisSize.min,children:[Slider(value:value,min:.25,max:.75,divisions:10,label:'${(value*100).round()}%',onChanged:(v)=>setDialog(()=>value=v)),Text('${(value*100).round()}% da velocidade normal')]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:(){setState(()=>speechRate=value);Navigator.pop(d);},child:const Text('Salvar'))]))); }
-  Future<void> _sleepSettings() async { final mins=await showModalBottomSheet<int?>(context:context,builder:(c)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[const ListTile(title:Text('Parar a voz após')),for(final m in [15,30,60])ListTile(title:Text('$m minutos'),onTap:()=>Navigator.pop(c,m)),ListTile(title:const Text('Desativar temporizador'),onTap:()=>Navigator.pop(c,0))]))); if(mins==null)return; sleepTimer?.cancel(); if(mins==0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Temporizador desativado.')));return;} sleepTimer=Timer(Duration(minutes:mins),(){stopReadingRequested=true;tts.stop();}); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('A voz vai parar em $mins minutos.'))); }
+  Future<void> _sleepSettings() async { final mins=await showModalBottomSheet<int?>(context:context,builder:(c)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[const ListTile(title:Text('Parar a voz após')),for(final m in [15,30,60])ListTile(title:Text('$m minutos'),onTap:()=>Navigator.pop(c,m)),ListTile(title:const Text('Desativar temporizador'),onTap:()=>Navigator.pop(c,0))]))); if(mins==null)return; sleepTimer?.cancel(); if(mins==0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Temporizador desativado.')));return;} sleepTimer=Timer(Duration(minutes:mins),(){_stopSpeaking();}); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('A voz vai parar em $mins minutos.'))); }
   void _goToTextMatch(int index) {
     if (textSearchMatches.isEmpty || text.isEmpty) return;
     final next = ((index % textSearchMatches.length) + textSearchMatches.length) % textSearchMatches.length;
@@ -1457,4 +2289,63 @@ class _InkPainter extends CustomPainter {
     }
   }
   @override bool shouldRepaint(covariant _InkPainter oldDelegate)=>true;
+}
+
+class _VirtualPageInkPainter extends CustomPainter {
+  _VirtualPageInkPainter({
+    required this.strokes,
+    required this.firstPage,
+    required this.pageHeight,
+    required this.pageOffset,
+    this.active,
+  });
+
+  final List<InkStroke> strokes;
+  final InkStroke? active;
+  final int firstPage;
+  final double pageHeight;
+  final double pageOffset;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final visible = [
+      ...strokes.where((stroke) =>
+          stroke.page >= firstPage - 1 && stroke.page <= firstPage + 2),
+      if (active != null) active!,
+    ];
+    for (final stroke in visible) {
+      if (stroke.points.isEmpty) continue;
+      final yOffset = (stroke.page - firstPage) * pageHeight - pageOffset;
+      final paint = Paint()
+        ..color = Color(stroke.color)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke.width * (size.width / 400).clamp(.7, 1.5)
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      Offset pointPosition(Offset point) => Offset(
+        point.dx * size.width,
+        yOffset + point.dy * pageHeight,
+      );
+      if (stroke.points.length == 1) {
+        canvas.drawCircle(
+          pointPosition(stroke.points.first),
+          paint.strokeWidth / 2,
+          paint..style = PaintingStyle.fill,
+        );
+      } else {
+        final path = Path()..moveTo(
+          pointPosition(stroke.points.first).dx,
+          pointPosition(stroke.points.first).dy,
+        );
+        for (final point in stroke.points.skip(1)) {
+          final position = pointPosition(point);
+          path.lineTo(position.dx, position.dy);
+        }
+        canvas.drawPath(path, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VirtualPageInkPainter oldDelegate) => true;
 }
