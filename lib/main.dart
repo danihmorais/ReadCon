@@ -384,6 +384,21 @@ class _LibraryPageState extends State<LibraryPage> {
   IconData _icon(String e) => e=='pdf'?Icons.picture_as_pdf:e=='cbz'?Icons.collections_bookmark:e=='epub'?Icons.auto_stories:Icons.description;
 }
 
+List<int> findTextOccurrences(String source, String query) {
+  final needle = query.trim().toLowerCase();
+  if (needle.isEmpty) return const [];
+  final searchable = source.toLowerCase();
+  final matches = <int>[];
+  var cursor = 0;
+  while (cursor <= searchable.length - needle.length) {
+    final position = searchable.indexOf(needle, cursor);
+    if (position < 0) break;
+    matches.add(position);
+    cursor = position + 1;
+  }
+  return matches;
+}
+
 class ReaderPage extends StatefulWidget { const ReaderPage({super.key,required this.book,required this.onSave,required this.onMinute}); final Book book; final Future<void> Function() onSave; final VoidCallback onMinute; @override State<ReaderPage> createState()=>_ReaderPageState(); }
 class _ReaderPageState extends State<ReaderPage> {
   double size = 19;
@@ -396,6 +411,13 @@ class _ReaderPageState extends State<ReaderPage> {
   final scroll = ScrollController();
   final comicController=PageController();
   late PdfViewerController pdfController;
+  late PdfTextSearcher pdfTextSearcher;
+  String activeSearchQuery = '';
+  List<int> textSearchMatches = [];
+  int textSearchIndex = -1;
+  String recognizedComicText = '';
+  bool selectedTextIsOcr = false;
+  bool stopReadingRequested = false;
   Timer? readingTimer;
   int? selectionStart, selectionEnd;
   int comicPageIndex = 0;
@@ -414,6 +436,7 @@ class _ReaderPageState extends State<ReaderPage> {
     super.initState();
     SharedPreferences.getInstance().then((prefs){if(mounted)setState(()=>stylusMode=prefs.getBool('readcon_stylus_highlighter')??false);});
     pdfController = PdfViewerController();
+    pdfTextSearcher = PdfTextSearcher(pdfController)..addListener(_onPdfSearchChanged);
     readingTimer = Timer.periodic(const Duration(minutes: 1), (_) => widget.onMinute());
     bytes = base64Decode(widget.book.data);
     text = utf8.decode(bytes, allowMalformed: true);
@@ -433,7 +456,20 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   @override
-  void dispose() { readingTimer?.cancel(); sleepTimer?.cancel(); tts.stop(); scroll.dispose(); comicController.dispose(); super.dispose(); }
+  void dispose() {
+    readingTimer?.cancel();
+    sleepTimer?.cancel();
+    pdfTextSearcher.removeListener(_onPdfSearchChanged);
+    pdfTextSearcher.dispose();
+    tts.stop();
+    scroll.dispose();
+    comicController.dispose();
+    super.dispose();
+  }
+
+  void _onPdfSearchChanged() {
+    if (mounted) setState(() {});
+  }
 
   Future<void> _toggleStylusMode() async {
     setState(()=>stylusMode=!stylusMode);final p=await SharedPreferences.getInstance();await p.setBool('readcon_stylus_highlighter',stylusMode);
@@ -487,26 +523,37 @@ class _ReaderPageState extends State<ReaderPage> {
         }),
       ]),
       body: LayoutBuilder(builder:(context,constraints){
-        final reader = isPdf ? PdfViewer.data(bytes, sourceName: widget.book.name, controller:pdfController, params: PdfViewerParams(textSelectionParams: PdfTextSelectionParams(onTextSelectionChange: (selection) async { if (!selection.hasSelectedText) { if (mounted) setState(() { selectedText = ''; selectedPdfBoxes = []; }); return; } final quote = (await selection.getSelectedText()).trim(); final ranges = await selection.getSelectedTextRanges(); final boxes = <PdfHighlightBox>[]; for (final range in ranges) { if (range.pageNumber < 1 || range.pageNumber > pdfController.pages.length) continue; final page = pdfController.pages[range.pageNumber - 1]; for (final fragment in range.enumerateFragmentBoundingRects()) { final rect = fragment.bounds; if (rect.isEmpty) continue; boxes.add(PdfHighlightBox(page: range.pageNumber, pageWidth: page.width, pageHeight: page.height, left: rect.left, bottom: rect.bottom, right: rect.right, top: rect.top)); } } if (mounted) setState(() { selectedText = quote; selectedPdfBoxes = boxes; }); })))
-          : widget.book.ext == 'cbz' ? PageView.builder(controller:comicController,physics:stylusMode?const NeverScrollableScrollPhysics():null,itemCount: comicPages.length, itemBuilder: (c,i) => InteractiveViewer(child: Center(child: Image.memory(Uint8List.fromList(comicPages[i].content as List<int>), fit: BoxFit.contain))), onPageChanged: (i) { comicPageIndex=i; if(comicPages.isNotEmpty) { widget.book.progress = (i + 1) / comicPages.length; widget.onSave(); } })
+        final reader = isPdf ? PdfViewer.data(bytes, sourceName: widget.book.name, controller:pdfController, params: PdfViewerParams(pagePaintCallbacks: [pdfTextSearcher.pageTextMatchPaintCallback], textSelectionParams: PdfTextSelectionParams(onTextSelectionChange: (selection) async { if (!selection.hasSelectedText) { if (mounted) setState(() { selectedText = ''; selectedPdfBoxes = []; selectedTextIsOcr = false; }); return; } final quote = (await selection.getSelectedText()).trim(); final ranges = await selection.getSelectedTextRanges(); final boxes = <PdfHighlightBox>[]; for (final range in ranges) { if (range.pageNumber < 1 || range.pageNumber > pdfController.pages.length) continue; final page = pdfController.pages[range.pageNumber - 1]; for (final fragment in range.enumerateFragmentBoundingRects()) { final rect = fragment.bounds; if (rect.isEmpty) continue; boxes.add(PdfHighlightBox(page: range.pageNumber, pageWidth: page.width, pageHeight: page.height, left: rect.left, bottom: rect.bottom, right: rect.right, top: rect.top)); } } if (mounted) setState(() { selectedText = quote; selectedPdfBoxes = boxes; selectedTextIsOcr = false; }); })))
+          : widget.book.ext == 'cbz' ? PageView.builder(controller:comicController,physics:stylusMode?const NeverScrollableScrollPhysics():null,itemCount: comicPages.length, itemBuilder: (c,i) => InteractiveViewer(child: Center(child: Image.memory(Uint8List.fromList(comicPages[i].content as List<int>), fit: BoxFit.contain))), onPageChanged: (i) { setState(() { comicPageIndex=i; recognizedComicText=''; selectedText=''; selectedTextIsOcr=false; }); if(comicPages.isNotEmpty) { widget.book.progress = (i + 1) / comicPages.length; widget.onSave(); } })
           : NotificationListener<ScrollNotification>(onNotification: (n) { if (n.metrics.maxScrollExtent > 0) { widget.book.progress = (n.metrics.pixels / n.metrics.maxScrollExtent).clamp(0, 1); widget.onSave(); } return false; }, child: ListView(controller: scroll,physics:stylusMode?const NeverScrollableScrollPhysics():null, padding: const EdgeInsets.fromLTRB(26,28,26,100), children: [
               Text(widget.book.name.replaceAll(RegExp(r'\.[^.]+$'), ''), style: TextStyle(fontSize: size + 8, fontWeight: FontWeight.bold)),
               const SizedBox(height: 26),
               SelectableText.rich(TextSpan(style: TextStyle(fontSize: size, height: 1.75), children: _textSpans()), onSelectionChanged: (s, cause) {
-                if (s.isValid && !s.isCollapsed && s.start >= 0 && s.end <= text.length) setState(() { selectionStart = s.start; selectionEnd = s.end; selectedText = text.substring(s.start, s.end).trim(); });
+                if (s.isValid && !s.isCollapsed && s.start >= 0 && s.end <= text.length) setState(() { selectionStart = s.start; selectionEnd = s.end; selectedText = text.substring(s.start, s.end).trim(); selectedTextIsOcr = false; });
               }),
             ]));
         if(!stylusMode)return reader;
         return Stack(fit:StackFit.expand,children:[IgnorePointer(child:reader),CustomPaint(painter:_InkPainter(strokes:widget.book.inkStrokes,page:_currentInkPage(constraints.biggest),active:activeInkPoints==null?null:InkStroke(page:inkPage,points:activeInkPoints!))),Positioned(top:8,left:12,right:12,child:IgnorePointer(child:Center(child:Container(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),decoration:BoxDecoration(color:Colors.black.withOpacity(.55),borderRadius:BorderRadius.circular(16)),child:const Text('S Pen: grifar  ·  toque à esquerda/direita: virar página',style:TextStyle(color:Colors.white,fontSize:12)))))),Positioned.fill(child:Listener(behavior:HitTestBehavior.opaque,onPointerDown:(e)=>_pointerDown(e,constraints.biggest),onPointerMove:(e)=>_pointerMove(e,constraints.biggest),onPointerUp:(e)=>_pointerUp(e,constraints.biggest),onPointerCancel:(e)=>_pointerCancel(e),child:const SizedBox.expand()))]);
       }),
-      bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), child: Row(children: [
-        if (selectedText.isNotEmpty) TextButton.icon(onPressed: _addHighlight, icon: const Icon(Icons.edit_note), label: const Text('Grifar')),
-        if (selectedText.isNotEmpty) IconButton(tooltip:'Traduzir trecho',onPressed:_translateSelection,icon:const Icon(Icons.translate)),
-        if (selectedText.isNotEmpty) IconButton(tooltip: 'Criar flashcard com o trecho', onPressed: _addFlashcard, icon: const Icon(Icons.style_outlined)),
-        IconButton(tooltip: 'Parar voz', onPressed: () => tts.stop(), icon: const Icon(Icons.stop_circle_outlined)),
-        IconButton(tooltip: 'Ler em voz alta', onPressed: _speak, icon: const Icon(Icons.volume_up_outlined)),
-        const Spacer(), Text('${(widget.book.progress * 100).round()}%'),
-      ]))),
+      bottomNavigationBar: SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (selectedText.isNotEmpty && !selectedTextIsOcr) TextButton.icon(onPressed: _addHighlight, icon: const Icon(Icons.edit_note), label: const Text('Grifar')),
+              if (selectedText.isNotEmpty) IconButton(tooltip: 'Traduzir trecho', onPressed: _translateSelection, icon: const Icon(Icons.translate)),
+              if (selectedText.isNotEmpty) IconButton(tooltip: 'Pesquisar termo no dicionário inglês', onPressed: _lookupTerm, icon: const Icon(Icons.menu_book_outlined)),
+              if (selectedText.isNotEmpty) IconButton(tooltip: 'Criar flashcard com o trecho', onPressed: _addFlashcard, icon: const Icon(Icons.style_outlined)),
+              IconButton(tooltip: 'Parar voz', onPressed: () { stopReadingRequested = true; tts.stop(); }, icon: const Icon(Icons.stop_circle_outlined)),
+              IconButton(tooltip: 'Ler seleção ou página', onPressed: _speak, icon: const Icon(Icons.volume_up_outlined)),
+              const SizedBox(width: 8),
+              Text('\${(widget.book.progress * 100).round()}%'),
+            ]),
+          ),
+        ),
+      ])),
     );
   }
 
@@ -599,9 +646,14 @@ class _ReaderPageState extends State<ReaderPage> {
         if (mounted) nextController.goToPage(pageNumber: currentPage.clamp(1, nextController.pageCount));
       }
       nextController.addListener(restorePage);
+      pdfTextSearcher.removeListener(_onPdfSearchChanged);
+      pdfTextSearcher.dispose();
+      final nextSearcher = PdfTextSearcher(nextController)..addListener(_onPdfSearchChanged);
       setState(() {
         bytes = base64Decode(widget.book.data);
         pdfController = nextController;
+        pdfTextSearcher = nextSearcher;
+        activeSearchQuery = '';
       });
 
     } finally {
@@ -659,14 +711,192 @@ class _ReaderPageState extends State<ReaderPage> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Flashcard adicionado ao livro.')));
   }
 
+  String _translationLanguageName(TranslateLanguage language) {
+    const names = <String, String>{
+      'arabic': 'Árabe',
+      'chinese': 'Chinês',
+      'dutch': 'Holandês',
+      'english': 'Inglês',
+      'french': 'Francês',
+      'german': 'Alemão',
+      'greek': 'Grego',
+      'hindi': 'Hindi',
+      'indonesian': 'Indonésio',
+      'italian': 'Italiano',
+      'japanese': 'Japonês',
+      'korean': 'Coreano',
+      'polish': 'Polonês',
+      'portuguese': 'Português',
+      'russian': 'Russo',
+      'spanish': 'Espanhol',
+      'swedish': 'Sueco',
+      'thai': 'Tailandês',
+      'turkish': 'Turco',
+      'ukrainian': 'Ucraniano',
+      'vietnamese': 'Vietnamita',
+    };
+    return names[language.name] ?? language.name;
+  }
+
   Future<void> _translateSelection() async {
-    if(selectedText.isEmpty)return;
+    final original = selectedText.trim();
+    if (original.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Selecione um trecho para traduzir.')));
+      return;
+    }
+
+    var sourceLanguage = TranslateLanguage.english;
+    var targetLanguage = TranslateLanguage.portuguese;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Traduzir trecho'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButtonFormField<TranslateLanguage>(
+              value: sourceLanguage,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Idioma original'),
+              items: TranslateLanguage.values.map((language) => DropdownMenuItem(
+                value: language,
+                child: Text(_translationLanguageName(language)),
+              )).toList(),
+              onChanged: (value) {
+                if (value != null) setDialogState(() => sourceLanguage = value);
+              },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<TranslateLanguage>(
+              value: targetLanguage,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Traduzir para'),
+              items: TranslateLanguage.values.map((language) => DropdownMenuItem(
+                value: language,
+                child: Text(_translationLanguageName(language)),
+              )).toList(),
+              onChanged: (value) {
+                if (value != null) setDialogState(() => targetLanguage = value);
+              },
+            ),
+            const SizedBox(height: 12),
+            const Text('Os modelos necessários são baixados automaticamente na primeira utilização. Depois, a tradução funciona no próprio dispositivo.'),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Traduzir')),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    if (sourceLanguage == targetLanguage) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Escolha idiomas diferentes.')));
+      return;
+    }
+
+    OnDeviceTranslator? translator;
     try {
-      final translator=OnDeviceTranslator(sourceLanguage:TranslateLanguage.english,targetLanguage:TranslateLanguage.portuguese);
-      final translated=await translator.translateText(selectedText); await translator.close();
-      if(!mounted)return;
-      await showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Tradução offline · Inglês → Português'),content:SelectableText(translated),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Fechar'))]));
-    } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha na tradução. Na primeira utilização, o modelo precisa ser baixado: $e'))); }
+      translator = OnDeviceTranslator(sourceLanguage: sourceLanguage, targetLanguage: targetLanguage);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Preparando a tradução no dispositivo…')));
+      final translated = await translator.translateText(original);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Tradução · \${_translationLanguageName(sourceLanguage)} → \${_translationLanguageName(targetLanguage)}'),
+          content: SizedBox(width: 480, child: SingleChildScrollView(child: SelectableText(translated))),
+          actions: [
+            TextButton(
+              onPressed: () => Clipboard.setData(ClipboardData(text: translated)),
+              child: const Text('Copiar'),
+            ),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Fechar')),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível traduzir o trecho: $e')));
+    } finally {
+      await translator?.close();
+    }
+  }
+
+  Future<void> _lookupTerm() async {
+    final controller = TextEditingController(text: selectedText.trim());
+    final term = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Pesquisar termo'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.none,
+          decoration: const InputDecoration(labelText: 'Termo em inglês', hintText: 'Ex.: procurement'),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text), child: const Text('Pesquisar')),
+        ],
+      ),
+    );
+    final query = term?.trim() ?? '';
+    if (query.isEmpty) return;
+    if (query.length > 80) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pesquise uma palavra ou expressão curta.')));
+      return;
+    }
+
+    final client = HttpClient();
+    try {
+      final uri = Uri.https('api.dictionaryapi.dev', '/api/v2/entries/en/\${Uri.encodeComponent(query)}');
+      final request = await client.getUrl(uri).timeout(const Duration(seconds: 12));
+      final response = await request.close().timeout(const Duration(seconds: 12));
+      final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 12));
+      if (response.statusCode == 404) {
+        if (mounted) await showDialog<void>(context: context, builder: (d) => AlertDialog(
+          title: Text(query),
+          content: const Text('Nenhuma definição foi encontrada no dicionário inglês. Verifique a grafia ou tente pesquisar uma palavra isolada.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Fechar'))],
+        ));
+        return;
+      }
+      if (response.statusCode != 200) throw HttpException('O dicionário respondeu \${response.statusCode}.');
+      final decoded = jsonDecode(body);
+      final entries = decoded is List ? decoded : const [];
+      final definitions = <String>[];
+      for (final entry in entries) {
+        final phonetic = entry['phonetic']?.toString();
+        if (phonetic != null && phonetic.isNotEmpty) definitions.add('Pronúncia: $phonetic');
+        final meanings = entry['meanings'] as List? ?? const [];
+        for (final meaning in meanings) {
+          final partOfSpeech = meaning['partOfSpeech']?.toString() ?? '';
+          if (partOfSpeech.isNotEmpty) definitions.add(partOfSpeech);
+          final items = meaning['definitions'] as List? ?? const [];
+          for (final item in items.take(4)) {
+            final definition = item['definition']?.toString() ?? '';
+            if (definition.isEmpty) continue;
+            definitions.add('• $definition');
+            final example = item['example']?.toString();
+            if (example != null && example.isNotEmpty) definitions.add('Exemplo: $example');
+          }
+        }
+      }
+      final result = definitions.isEmpty ? 'Nenhuma definição disponível para este termo.' : definitions.join('\\n\\n');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text('Dicionário inglês · $query'),
+          content: SizedBox(width: 480, child: SingleChildScrollView(child: SelectableText(result))),
+          actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Fechar'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível consultar o dicionário. Verifique a conexão com a internet. ($e)')));
+    } finally {
+      client.close(force: true);
+    }
   }
 
   Future<void> _ocrComicPage() async {
@@ -680,6 +910,11 @@ class _ReaderPageState extends State<ReaderPage> {
       recognizer=TextRecognizer(script:script);
       final result=await recognizer.processImage(InputImage.fromFilePath(file.path));
       if(!mounted)return;
+      setState(() {
+        recognizedComicText = result.text.trim();
+        selectedText = recognizedComicText;
+        selectedTextIsOcr = recognizedComicText.isNotEmpty;
+      });
       await showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Texto reconhecido'),content:SizedBox(width:420,child:SingleChildScrollView(child:SelectableText(result.text.isEmpty?'Nenhum texto reconhecido nesta página.':result.text))),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Fechar'))]));
     } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não consegui reconhecer esta página: $e'))); }
     finally { await recognizer?.close(); if(await file.exists())await file.delete(); }
@@ -689,10 +924,175 @@ class _ReaderPageState extends State<ReaderPage> {
       ? const Padding(padding: EdgeInsets.all(24), child: Text('Ainda não há marca-textos. Selecione uma frase no livro e toque em “Grifar trecho”.'))
       : ListView(shrinkWrap: true, children: [const ListTile(title: Text('Marca-textos salvos', style: TextStyle(fontWeight: FontWeight.bold))), ...widget.book.highlights.asMap().entries.map((e) => ListTile(leading: CircleAvatar(backgroundColor: Color(e.value.color)), title: Text(e.value.quote, maxLines: 3, overflow: TextOverflow.ellipsis), subtitle: e.value.note.isEmpty ? null : Text(e.value.note), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { setState(() => widget.book.highlights.removeAt(e.key)); if (widget.book.ext == 'pdf') { await _rebuildPdf(); } else { await widget.onSave(); } if (c.mounted) Navigator.pop(c); }))) ])));
 
-  Future<void> _speak() async { await tts.setSpeechRate(speechRate); await tts.speak(text); }
+  List<String> _speechChunks(String value) {
+    const limit = 2600;
+    final chunks = <String>[];
+    var remaining = value.trim();
+    while (remaining.isNotEmpty) {
+      if (remaining.length <= limit) {
+        chunks.add(remaining);
+        break;
+      }
+      var end = remaining.lastIndexOf(RegExp(r'[.!?;:\\n]'), limit);
+      if (end < (limit * .55).round()) end = remaining.lastIndexOf(' ', limit);
+      if (end <= 0) end = limit;
+      chunks.add(remaining.substring(0, end + 1).trim());
+      remaining = remaining.substring(end + 1).trimLeft();
+    }
+    return chunks;
+  }
+
+  Future<void> _speak() async {
+    var content = selectedText.trim();
+    try {
+      if (content.isEmpty && widget.book.ext == 'pdf') {
+        final pageNumber = (pdfController.pageNumber ?? 1).clamp(1, pdfController.pageCount);
+        content = (await pdfController.pages[pageNumber - 1].loadStructuredText()).fullText.trim();
+      } else if (content.isEmpty && widget.book.ext == 'cbz') {
+        content = recognizedComicText.trim();
+      } else if (content.isEmpty) {
+        content = text.trim();
+      }
+      if (content.isEmpty) {
+        final message = widget.book.ext == 'cbz'
+            ? 'Execute o OCR da página para disponibilizar o texto para leitura em voz alta.'
+            : 'Não foi encontrado texto legível nesta página ou documento.';
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        return;
+      }
+
+      stopReadingRequested = false;
+      await tts.setSpeechRate(speechRate);
+      await tts.awaitSpeakCompletion(true);
+      for (final chunk in _speechChunks(content)) {
+        if (stopReadingRequested) break;
+        await tts.speak(chunk);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível iniciar a leitura em voz alta: $e')));
+    }
+  }
   Future<void> _voiceSettings() async { double value=speechRate; await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setDialog)=>AlertDialog(title:const Text('Velocidade da leitura em voz alta'),content:Column(mainAxisSize:MainAxisSize.min,children:[Slider(value:value,min:.25,max:.75,divisions:10,label:'${(value*100).round()}%',onChanged:(v)=>setDialog(()=>value=v)),Text('${(value*100).round()}% da velocidade normal')]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:(){setState(()=>speechRate=value);Navigator.pop(d);},child:const Text('Salvar'))]))); }
   Future<void> _sleepSettings() async { final mins=await showModalBottomSheet<int?>(context:context,builder:(c)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[const ListTile(title:Text('Parar a voz após')),for(final m in [15,30,60])ListTile(title:Text('$m minutos'),onTap:()=>Navigator.pop(c,m)),ListTile(title:const Text('Desativar temporizador'),onTap:()=>Navigator.pop(c,0))]))); if(mins==null)return; sleepTimer?.cancel(); if(mins==0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Temporizador desativado.')));return;} sleepTimer=Timer(Duration(minutes:mins),()=>tts.stop()); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('A voz vai parar em $mins minutos.'))); }
-  Future<void> _searchBook() async { final c=TextEditingController(); final query=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:const Text('Buscar no livro'),content:TextField(controller:c,autofocus:true,decoration:const InputDecoration(hintText:'Palavra ou frase')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(d,c.text),child:const Text('Buscar'))])); if(query==null||query.trim().isEmpty||text.isEmpty)return; final position=text.toLowerCase().indexOf(query.trim().toLowerCase()); if(position<0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Trecho não encontrado.')));return;} if(scroll.hasClients)scroll.animateTo(scroll.position.maxScrollExtent*position/text.length,duration:const Duration(milliseconds:350),curve:Curves.easeOut); }
+  void _goToTextMatch(int index) {
+    if (textSearchMatches.isEmpty || text.isEmpty) return;
+    final next = ((index % textSearchMatches.length) + textSearchMatches.length) % textSearchMatches.length;
+    setState(() => textSearchIndex = next);
+    if (scroll.hasClients) {
+      final target = scroll.position.maxScrollExtent * (textSearchMatches[next] / text.length);
+      scroll.animateTo(target.clamp(0.0, scroll.position.maxScrollExtent), duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+    }
+  }
+
+  void _clearBookSearch() {
+    if (widget.book.ext == 'pdf') pdfTextSearcher.resetTextSearch();
+    setState(() {
+      activeSearchQuery = '';
+      textSearchMatches = [];
+      textSearchIndex = -1;
+    });
+  }
+
+  Widget _searchStatusBar(bool isPdf) {
+    final count = isPdf ? (pdfTextSearcher.totalMatchCount ?? pdfTextSearcher.matches.length) : textSearchMatches.length;
+    final current = isPdf ? (pdfTextSearcher.currentIndex ?? -1) + 1 : textSearchIndex + 1;
+    final message = isPdf && pdfTextSearcher.isSearching
+        ? 'Pesquisando PDF · $count encontrados'
+        : count == 0
+            ? 'Nenhuma ocorrência encontrada'
+            : '$current de $count ocorrências';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+      child: Row(children: [
+        const Icon(Icons.search, size: 18),
+        const SizedBox(width: 8),
+        Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall)),
+        IconButton(
+          tooltip: 'Ocorrência anterior',
+          visualDensity: VisualDensity.compact,
+          onPressed: count == 0 ? null : () {
+            if (isPdf) {
+              pdfTextSearcher.goToPrevMatch();
+            } else {
+              _goToTextMatch(textSearchIndex - 1);
+            }
+          },
+          icon: const Icon(Icons.keyboard_arrow_up),
+        ),
+        IconButton(
+          tooltip: 'Próxima ocorrência',
+          visualDensity: VisualDensity.compact,
+          onPressed: count == 0 ? null : () {
+            if (isPdf) {
+              pdfTextSearcher.goToNextMatch();
+            } else {
+              _goToTextMatch(textSearchIndex + 1);
+            }
+          },
+          icon: const Icon(Icons.keyboard_arrow_down),
+        ),
+        IconButton(
+          tooltip: 'Fechar pesquisa',
+          visualDensity: VisualDensity.compact,
+          onPressed: _clearBookSearch,
+          icon: const Icon(Icons.close),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _searchBook() async {
+    final controller = TextEditingController(text: activeSearchQuery);
+    final query = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Buscar no livro'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Palavra ou frase'),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text), child: const Text('Buscar')),
+        ],
+      ),
+    );
+    final value = query?.trim() ?? '';
+    if (value.isEmpty || !mounted) return;
+
+    if (widget.book.ext == 'pdf') {
+      if (!pdfController.isReady) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('O PDF ainda está sendo carregado.')));
+        return;
+      }
+      setState(() {
+        activeSearchQuery = value;
+        textSearchMatches = [];
+        textSearchIndex = -1;
+      });
+      pdfTextSearcher.resetTextSearch();
+      pdfTextSearcher.startTextSearch(value, caseInsensitive: true, goToFirstMatch: true);
+      return;
+    }
+
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Este arquivo não possui texto extraível. Em quadrinhos, use primeiro o OCR da página.')));
+      return;
+    }
+    final matches = findTextOccurrences(text, value);
+    setState(() {
+      activeSearchQuery = value;
+      textSearchMatches = matches;
+      textSearchIndex = matches.isEmpty ? -1 : 0;
+    });
+    if (matches.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nenhuma ocorrência encontrada.')));
+    } else {
+      _goToTextMatch(0);
+    }
+  }
 }
 
 class StudyPage extends StatefulWidget {
