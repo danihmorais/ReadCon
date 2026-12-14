@@ -882,7 +882,7 @@ class _ReaderPageState extends State<ReaderPage> {
           }
         }
       }
-      final result = definitions.isEmpty ? 'Nenhuma definição disponível para este termo.' : definitions.join('\\n\\n');
+      final result = definitions.isEmpty ? 'Nenhuma definição disponível para este termo.' : definitions.join('\n\n');
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -933,7 +933,7 @@ class _ReaderPageState extends State<ReaderPage> {
         chunks.add(remaining);
         break;
       }
-      var end = remaining.lastIndexOf(RegExp(r'[.!?;:\\n]'), limit);
+      var end = remaining.lastIndexOf(RegExp(r'[.!?;:\n]'), limit);
       if (end < (limit * .55).round()) end = remaining.lastIndexOf(' ', limit);
       if (end <= 0) end = limit;
       chunks.add(remaining.substring(0, end + 1).trim());
@@ -1010,9 +1010,9 @@ class _ReaderPageState extends State<ReaderPage> {
         IconButton(
           tooltip: 'Ocorrência anterior',
           visualDensity: VisualDensity.compact,
-          onPressed: count == 0 ? null : () {
+          onPressed: count == 0 ? null : () async {
             if (isPdf) {
-              pdfTextSearcher.goToPrevMatch();
+              await pdfTextSearcher.goToPrevMatch();
             } else {
               _goToTextMatch(textSearchIndex - 1);
             }
@@ -1022,9 +1022,9 @@ class _ReaderPageState extends State<ReaderPage> {
         IconButton(
           tooltip: 'Próxima ocorrência',
           visualDensity: VisualDensity.compact,
-          onPressed: count == 0 ? null : () {
+          onPressed: count == 0 ? null : () async {
             if (isPdf) {
-              pdfTextSearcher.goToNextMatch();
+              await pdfTextSearcher.goToNextMatch();
             } else {
               _goToTextMatch(textSearchIndex + 1);
             }
