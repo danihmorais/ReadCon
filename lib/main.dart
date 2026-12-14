@@ -772,7 +772,8 @@ class _ReaderPageState extends State<ReaderPage> {
       'ukrainian': 'Ucraniano',
       'vietnamese': 'Vietnamita',
     };
-    return names[language.name] ?? language.name;
+    final label = language.name;
+    return names[label] ?? '${label[0].toUpperCase()}${label.substring(1)}';
   }
 
   Future<void> _translateSelection() async {
@@ -859,7 +860,8 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   Future<void> _lookupTerm() async {
-    final controller = TextEditingController(text: selectedText.trim());
+    final selectedWord = RegExp(r"[A-Za-z][A-Za-z'-]*").firstMatch(selectedText)?.group(0) ?? selectedText.trim();
+    final controller = TextEditingController(text: selectedWord);
     final term = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -884,9 +886,14 @@ class _ReaderPageState extends State<ReaderPage> {
       return;
     }
 
+    if (!RegExp(r"^[A-Za-z][A-Za-z' -]*$").hasMatch(query)) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe um termo em inglês usando letras, espaços ou hífen.')));
+      return;
+    }
+
     final client = HttpClient();
     try {
-      final uri = Uri.https('api.dictionaryapi.dev', '/api/v2/entries/en/${Uri.encodeComponent(query)}');
+      final uri = Uri.https('api.dictionaryapi.dev', '/api/v2/entries/en/$query');
       final request = await client.getUrl(uri).timeout(const Duration(seconds: 12));
       final response = await request.close().timeout(const Duration(seconds: 12));
       final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 12));
@@ -925,7 +932,7 @@ class _ReaderPageState extends State<ReaderPage> {
         context: context,
         builder: (d) => AlertDialog(
           title: Text('Dicionário inglês · $query'),
-          content: SizedBox(width: 480, child: SingleChildScrollView(child: SelectableText(result))),
+          content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(result), const SizedBox(height: 10), const Text('Fonte: Free Dictionary API', style: TextStyle(fontSize: 12, color: Colors.grey))]))),
           actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Fechar'))],
         ),
       );
@@ -1010,7 +1017,7 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
   Future<void> _voiceSettings() async { double value=speechRate; await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setDialog)=>AlertDialog(title:const Text('Velocidade da leitura em voz alta'),content:Column(mainAxisSize:MainAxisSize.min,children:[Slider(value:value,min:.25,max:.75,divisions:10,label:'${(value*100).round()}%',onChanged:(v)=>setDialog(()=>value=v)),Text('${(value*100).round()}% da velocidade normal')]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:(){setState(()=>speechRate=value);Navigator.pop(d);},child:const Text('Salvar'))]))); }
-  Future<void> _sleepSettings() async { final mins=await showModalBottomSheet<int?>(context:context,builder:(c)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[const ListTile(title:Text('Parar a voz após')),for(final m in [15,30,60])ListTile(title:Text('$m minutos'),onTap:()=>Navigator.pop(c,m)),ListTile(title:const Text('Desativar temporizador'),onTap:()=>Navigator.pop(c,0))]))); if(mins==null)return; sleepTimer?.cancel(); if(mins==0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Temporizador desativado.')));return;} sleepTimer=Timer(Duration(minutes:mins),()=>tts.stop()); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('A voz vai parar em $mins minutos.'))); }
+  Future<void> _sleepSettings() async { final mins=await showModalBottomSheet<int?>(context:context,builder:(c)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[const ListTile(title:Text('Parar a voz após')),for(final m in [15,30,60])ListTile(title:Text('$m minutos'),onTap:()=>Navigator.pop(c,m)),ListTile(title:const Text('Desativar temporizador'),onTap:()=>Navigator.pop(c,0))]))); if(mins==null)return; sleepTimer?.cancel(); if(mins==0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Temporizador desativado.')));return;} sleepTimer=Timer(Duration(minutes:mins),(){stopReadingRequested=true;tts.stop();}); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('A voz vai parar em $mins minutos.'))); }
   void _goToTextMatch(int index) {
     if (textSearchMatches.isEmpty || text.isEmpty) return;
     final next = ((index % textSearchMatches.length) + textSearchMatches.length) % textSearchMatches.length;
