@@ -1,25 +1,52 @@
-﻿# ReadCon
+# ReadCon
 
 Aplicativo Flutter Android independente. O APK release fica em `build/app/outputs/flutter-apk/app-release.apk`.
 
-## Recursos implementados
+## Recursos
 
-- Biblioteca local, busca de títulos, progresso e meta diária, sequência de dias de leitura e estatísticas.
-- Importação e leitura de TXT, Markdown, HTML, EPUB, PDF e CBZ. Converte MOBI, AZW/AZW3, FB2, DOCX, ODT e RTF em EPUB refluível. Arquivos de entrada limitados a 8 MB.
-- Seleção e marca-texto de trechos em livros de texto e EPUB, quatro cores, nota opcional, persistência, lista de grifos e remoção.
-- Opção “S Pen grifa; toque vira página”: ao ativá-la no menu do leitor, arrastar a S Pen desenha traços amarelos salvos no livro; toques do dedo nas laterais anterior/próxima viram a página e arrastar com o dedo não rola. Funciona em texto, EPUB, PDF e CBZ. “Desfazer último traço da caneta” remove o grifo mais recente da página atual.
+- Biblioteca local, busca de títulos, progresso, meta diária, sequência de dias de leitura e estatísticas.
+- Importação e leitura de TXT, Markdown, HTML, EPUB, PDF e CBZ. Converte MOBI, AZW/AZW3, FB2, DOCX, ODT e RTF em EPUB refluível.
+- Marca-texto em texto selecionável de livros e EPUB, com quatro cores, notas, persistência, lista de marcações e remoção.
+- No PDF, a seleção usa os limites reais dos fragmentos de texto. O ReadCon grava o destaque como conteúdo de imagem no próprio PDF, mantendo a posição quando o arquivo é aberto em outros leitores.
+- Inserção de imagens PNG e JPEG em páginas de PDF, com proporção preservada.
+- Pesquisa global de marcações, trechos grifados e notas em todos os livros da biblioteca.
+- Sincronização com Google Drive: cópia automática após alterações e sincronização manual, com detecção de conflito entre versões local e remota.
+- Opção “S Pen grifa; toque vira página”: ao ativá-la no menu do leitor, arrastar a S Pen desenha traços amarelos salvos no livro; toques do dedo nas laterais anterior/próxima viram a página e arrastar com o dedo não rola. Funciona em texto, EPUB, PDF e CBZ.
 - Notas por livro, flashcards criados a partir de trechos e revisão interativa.
 - Leitura em voz alta do sistema, velocidade ajustável e temporizador de parada.
-- Tradução local inglês → português (baixa os modelos no primeiro uso), OCR das páginas CBZ com seleção de script, tema escuro/sépia e busca no texto.
-- Salvar artigos/capítulos por URL para leitura offline; catálogos OPDS com download de aquisições.
-- Exportar/restaurar biblioteca, incluindo arquivos, marca-textos, traços de caneta, notas, flashcards, progresso e estatísticas.
+- Tradução local inglês → português, OCR das páginas CBZ, tema escuro/sépia e busca no texto.
+- Salvar artigos/capítulos por URL para leitura offline e catálogos OPDS com download de aquisições.
+- Exportar/restaurar biblioteca, incluindo arquivos, marca-textos, imagens inseridas, traços de caneta, notas, flashcards, progresso e estatísticas.
 - Lembrete diário configurável por notificação local do Android.
 
-## Limites conhecidos
+## Configurar o Google Drive
 
-Os traços da caneta são sobrepostos à área visível e associados à página atual; mudar bastante o zoom/orientação pode deslocá-los em PDF. Sincronização automática com Google Drive e widget Android não estão incluídos. A cópia JSON pode ser salva em um provedor de arquivos como Drive quando o seletor Android o oferecer, mas isso não é sincronização automática. Tradução de IA conectada, escolha geral de idioma de tradução, busca por conteúdo em toda a biblioteca e navegação por capítulos também não estão implementados.
+A sincronização usa a pasta privada `appDataFolder` do Google Drive e o escopo `drive.appdata`. Os arquivos ficam ocultos na interface comum do Drive e são acessíveis ao ReadCon nos dispositivos que usam o mesmo projeto OAuth.
+
+1. Crie ou selecione um projeto no Google Cloud Console.
+2. Ative a Google Drive API.
+3. Configure a tela de consentimento OAuth e adicione a conta Google usada no teste, caso o aplicativo esteja em modo de teste.
+4. Crie um cliente OAuth Android com o pacote `app.readcon.reader` e a impressão digital SHA-1 do certificado usado para compilar e instalar o aplicativo.
+5. Crie também um cliente OAuth do tipo Aplicativo da Web no mesmo projeto.
+6. No ReadCon, abra o menu de cópias e sincronização, escolha “Configurar Google Drive” e informe o ID do cliente OAuth do tipo Aplicativo da Web.
+7. Escolha “Sincronizar Google Drive” e autorize o acesso solicitado.
+
+Para compilações assinadas com outro certificado, cadastre também a respectiva impressão digital SHA-1 no cliente Android. A API Drive e as credenciais OAuth precisam pertencer ao mesmo projeto Google Cloud.
+
+## Limites
+
+- O marca-texto no PDF depende de texto selecionável. PDFs digitalizados sem camada de texto não permitem selecionar e grifar palavras.
+- As imagens adicionadas diretamente ao PDF aceitam PNG e JPEG e são posicionadas no centro da página atual.
+- A pasta privada do aplicativo é separada dos arquivos comuns do Drive; o backup não aparece na listagem normal de arquivos do usuário.
+- O tamanho do backup depende do volume de livros e imagens armazenados na biblioteca.
 
 ## Compilar
 
-Requer Flutter, Java e Android SDK configurados no ambiente. Para compilar, execute `flutter pub get` e `flutter build apk --release`.
+Requer Flutter, Java e Android SDK configurados no ambiente. Execute:
 
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --release
+```
