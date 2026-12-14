@@ -994,17 +994,226 @@ class _ReaderPageState extends State<ReaderPage> {
         }),
       ]),
       body: LayoutBuilder(builder:(context,constraints){
-        final reader = isPdf ? PdfViewer.data(bytes, sourceName: widget.book.name, controller:pdfController, params: PdfViewerParams(pagePaintCallbacks: [pdfTextSearcher.pageTextMatchPaintCallback], textSelectionParams: PdfTextSelectionParams(onTextSelectionChange: (selection) async { if (!selection.hasSelectedText) { if (mounted) setState(() { selectedText = ''; selectedPdfBoxes = []; selectedTextIsOcr = false; }); return; } final quote = (await selection.getSelectedText()).trim(); final ranges = await selection.getSelectedTextRanges(); final boxes = <PdfHighlightBox>[]; for (final range in ranges) { if (range.pageNumber < 1 || range.pageNumber > pdfController.pages.length) continue; final page = pdfController.pages[range.pageNumber - 1]; for (final fragment in range.enumerateFragmentBoundingRects()) { final rect = fragment.bounds; if (rect.isEmpty) continue; boxes.add(PdfHighlightBox(page: range.pageNumber, pageWidth: page.width, pageHeight: page.height, left: rect.left, bottom: rect.bottom, right: rect.right, top: rect.top)); } } if (mounted) setState(() { selectedText = quote; selectedPdfBoxes = boxes; selectedTextIsOcr = false; }); })))
-          : widget.book.ext == 'cbz' ? PageView.builder(controller:comicController,physics:stylusMode?const NeverScrollableScrollPhysics():null,itemCount: comicPages.length, itemBuilder: (c,i) => InteractiveViewer(child: Center(child: Image.memory(Uint8List.fromList(comicPages[i].content as List<int>), fit: BoxFit.contain))), onPageChanged: (i) { setState(() { comicPageIndex=i; recognizedComicText=''; selectedText=''; selectedTextIsOcr=false; }); if(comicPages.isNotEmpty) { widget.book.progress = (i + 1) / comicPages.length; widget.onSave(); } })
-          : NotificationListener<ScrollNotification>(onNotification: (n) { if (n.metrics.maxScrollExtent > 0) { widget.book.progress = (n.metrics.pixels / n.metrics.maxScrollExtent).clamp(0, 1); widget.onSave(); } return false; }, child: ListView(controller: scroll,physics:stylusMode?const NeverScrollableScrollPhysics():null, padding: const EdgeInsets.fromLTRB(26,28,26,100), children: [
-              Text(widget.book.name.replaceAll(RegExp(r'\.[^.]+$'), ''), style: TextStyle(fontSize: size + 8, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 26),
-              SelectableText.rich(TextSpan(style: TextStyle(fontSize: size, height: 1.75), children: _textSpans()), onSelectionChanged: (s, cause) {
-                if (s.isValid && !s.isCollapsed && s.start >= 0 && s.end <= text.length) setState(() { selectionStart = s.start; selectionEnd = s.end; selectedText = text.substring(s.start, s.end).trim(); selectedTextIsOcr = false; });
-              }),
-            ]));
-        if(!stylusMode)return reader;
-        return Stack(fit:StackFit.expand,children:[IgnorePointer(child:reader),CustomPaint(painter:_InkPainter(strokes:widget.book.inkStrokes,page:_currentInkPage(constraints.biggest),active:activeInkPoints==null?null:InkStroke(page:inkPage,points:activeInkPoints!))),Positioned(top:8,left:12,right:12,child:IgnorePointer(child:Center(child:Container(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),decoration:BoxDecoration(color:Colors.black.withOpacity(.55),borderRadius:BorderRadius.circular(16)),child:const Text('S Pen: grifar  ·  toque à esquerda/direita: virar página',style:TextStyle(color:Colors.white,fontSize:12)))))),Positioned.fill(child:Listener(behavior:HitTestBehavior.opaque,onPointerDown:(e)=>_pointerDown(e,constraints.biggest),onPointerMove:(e)=>_pointerMove(e,constraints.biggest),onPointerUp:(e)=>_pointerUp(e,constraints.biggest),onPointerCancel:(e)=>_pointerCancel(e),child:const SizedBox.expand()))]);
+        final reader = isPdf
+            ? PdfViewer.data(
+                bytes,
+                key: ValueKey<int>(pdfRevision),
+                sourceName: widget.book.name,
+                controller: pdfController,
+                params: PdfViewerParams(
+                  pagePaintCallbacks: [pdfTextSearcher.pageTextMatchPaintCallback],
+                  pageOverlaysBuilder: (overlayContext, pageRect, page) {
+                    if (!stylusMode && !insertTextMode) return const [];
+                    final area = pageRect.size;
+                    return [
+                      Positioned.fill(
+                        child: Listener(
+                          behavior: HitTestBehavior.opaque,
+                          onPointerDown: (event) => _pointerDown(event, area, pageNumber: page.pageNumber),
+                          onPointerMove: (event) => _pointerMove(event, area),
+                          onPointerUp: (event) => _pointerUp(event, area, pageNumber: page.pageNumber),
+                          onPointerCancel: _pointerCancel,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ];
+                  },
+                  textSelectionParams: PdfTextSelectionParams(
+                    onTextSelectionChange: (selection) async {
+                      if (!selection.hasSelectedText) {
+                        if (mounted) {
+                          setState(() {
+                            selectedText = '';
+                            selectedPdfBoxes = [];
+                            selectedTextIsOcr = false;
+                          });
+                        }
+                        return;
+                      }
+                      final quote = (await selection.getSelectedText()).trim();
+                      final ranges = await selection.getSelectedTextRanges();
+                      final boxes = <PdfHighlightBox>[];
+                      for (final range in ranges) {
+                        if (range.pageNumber < 1 || range.pageNumber > pdfController.pages.length) continue;
+                        final page = pdfController.pages[range.pageNumber - 1];
+                        for (final fragment in range.enumerateFragmentBoundingRects()) {
+                          final rect = fragment.bounds;
+                          if (rect.isEmpty) continue;
+                          boxes.add(PdfHighlightBox(
+                            page: range.pageNumber,
+                            pageWidth: page.width,
+                            pageHeight: page.height,
+                            left: rect.left,
+                            bottom: rect.bottom,
+                            right: rect.right,
+                            top: rect.top,
+                          ));
+                        }
+                      }
+                      if (mounted) {
+                        setState(() {
+                          selectedText = quote;
+                          selectedPdfBoxes = boxes;
+                          selectedTextIsOcr = false;
+                        });
+                      }
+                    },
+                  ),
+                ),
+              )
+            : widget.book.ext == 'cbz'
+                ? PageView.builder(
+                    controller: comicController,
+                    physics: stylusMode || insertTextMode ? const NeverScrollableScrollPhysics() : null,
+                    itemCount: comicPages.length,
+                    itemBuilder: (pageContext, index) => LayoutBuilder(
+                      builder: (pageContext, pageConstraints) {
+                        final area = Size(pageConstraints.maxWidth, pageConstraints.maxHeight);
+                        final pageReader = InteractiveViewer(
+                          child: Center(
+                            child: Image.memory(
+                              Uint8List.fromList(comicPages[index].content as List<int>),
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        );
+                        final pageNotes = widget.book.textAnnotations.where((annotation) => annotation.page == index);
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (stylusMode || insertTextMode) IgnorePointer(child: pageReader) else pageReader,
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _InkPainter(
+                                    strokes: widget.book.inkStrokes,
+                                    page: index,
+                                    active: activeInkPoints == null || inkPage != index
+                                        ? null
+                                        : InkStroke(page: inkPage, points: activeInkPoints!),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            ...pageNotes.map((annotation) => _positionTextAnnotation(annotation, area)),
+                            if (stylusMode || insertTextMode)
+                              Positioned.fill(
+                                child: Listener(
+                                  behavior: HitTestBehavior.opaque,
+                                  onPointerDown: (event) => _pointerDown(event, area, pageNumber: index),
+                                  onPointerMove: (event) => _pointerMove(event, area),
+                                  onPointerUp: (event) => _pointerUp(event, area, pageNumber: index),
+                                  onPointerCancel: _pointerCancel,
+                                  child: const SizedBox.expand(),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    onPageChanged: (index) {
+                      setState(() {
+                        comicPageIndex = index;
+                        recognizedComicText = '';
+                        selectedText = '';
+                        selectedTextIsOcr = false;
+                      });
+                      if (comicPages.isNotEmpty) {
+                        widget.book.progress = (index + 1) / comicPages.length;
+                        widget.onSave();
+                      }
+                    },
+                  )
+                : NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.metrics.maxScrollExtent > 0) {
+                        widget.book.progress = (notification.metrics.pixels / notification.metrics.maxScrollExtent).clamp(0.0, 1.0);
+                        if (notification is ScrollEndNotification) widget.onSave();
+                      }
+                      return false;
+                    },
+                    child: ListView(
+                      controller: scroll,
+                      physics: stylusMode || insertTextMode ? const NeverScrollableScrollPhysics() : null,
+                      padding: const EdgeInsets.fromLTRB(26, 28, 26, 100),
+                      children: [
+                        Text(
+                          widget.book.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
+                          style: TextStyle(fontSize: size + 8, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 26),
+                        SelectableText.rich(
+                          TextSpan(style: TextStyle(fontSize: size, height: 1.75), children: _textSpans()),
+                          onSelectionChanged: (selection, cause) {
+                            if (selection.isValid && !selection.isCollapsed && selection.start >= 0 && selection.end <= text.length) {
+                              setState(() {
+                                selectionStart = selection.start;
+                                selectionEnd = selection.end;
+                                selectedText = text.substring(selection.start, selection.end).trim();
+                                selectedTextIsOcr = false;
+                              });
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+
+        if (isPdf || widget.book.ext == 'cbz') return reader;
+
+        final area = constraints.biggest;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (stylusMode || insertTextMode) IgnorePointer(child: reader) else reader,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: scroll,
+                  builder: (context, _) {
+                    final offset = scroll.hasClients ? scroll.offset : 0.0;
+                    final firstPage = area.height > 0 ? (offset / area.height).floor() : 0;
+                    final pageOffset = area.height > 0 ? offset - firstPage * area.height : 0.0;
+                    final visibleNotes = widget.book.textAnnotations.where(
+                      (annotation) => annotation.page >= firstPage - 1 && annotation.page <= firstPage + 2,
+                    );
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _VirtualPageInkPainter(
+                              strokes: widget.book.inkStrokes,
+                              active: activeInkPoints == null ? null : InkStroke(page: inkPage, points: activeInkPoints!),
+                              firstPage: firstPage,
+                              pageHeight: area.height,
+                              pageOffset: pageOffset,
+                            ),
+                          ),
+                        ),
+                        ...visibleNotes.map((annotation) => _positionTextAnnotation(
+                          annotation,
+                          area,
+                          topOffset: (annotation.page - firstPage) * area.height - pageOffset,
+                        )),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+            if (stylusMode || insertTextMode)
+              Positioned.fill(
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (event) => _pointerDown(event, area),
+                  onPointerMove: (event) => _pointerMove(event, area),
+                  onPointerUp: (event) => _pointerUp(event, area),
+                  onPointerCancel: _pointerCancel,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+          ],
+        );
       }),
       bottomNavigationBar: SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
