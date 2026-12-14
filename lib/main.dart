@@ -1920,10 +1920,12 @@ class _ReaderPageState extends State<ReaderPage> {
             const ListTile(
               title: Text('Marcações e textos salvos', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
-            if (widget.book.highlights.isEmpty && widget.book.textAnnotations.isEmpty)
+            if (widget.book.highlights.isEmpty &&
+                widget.book.textAnnotations.isEmpty &&
+                widget.book.inkStrokes.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(24),
-                child: Text('Ainda não há marcações nem textos inseridos.'),
+                child: Text('Ainda não há marcações nem escrita salva.'),
               ),
             ...widget.book.highlights.asMap().entries.map((entry) => ListTile(
               leading: CircleAvatar(backgroundColor: Color(entry.value.color)),
@@ -1948,6 +1950,35 @@ class _ReaderPageState extends State<ReaderPage> {
                       setState(() {});
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('Não foi possível excluir a marcação: $error')),
+                      );
+                    }
+                  }
+                },
+              ),
+            )),
+            ...widget.book.inkStrokes.asMap().entries.map((entry) => ListTile(
+              leading: const Icon(Icons.draw_outlined),
+              title: const Text('Escrita à mão livre'),
+              subtitle: Text('Página ' + (entry.value.page + (widget.book.ext == 'pdf' ? 0 : 1)).toString()),
+              trailing: IconButton(
+                tooltip: 'Excluir escrita salva',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final removed = widget.book.inkStrokes.removeAt(entry.key);
+                  if (mounted) setState(() {});
+                  try {
+                    if (widget.book.ext == 'pdf') {
+                      await _rebuildPdf();
+                    } else {
+                      await widget.onSave();
+                    }
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  } catch (error) {
+                    widget.book.inkStrokes.insert(entry.key, removed);
+                    if (mounted) {
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Não foi possível excluir a escrita: $error')),
                       );
                     }
                   }
