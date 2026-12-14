@@ -1,0 +1,65 @@
+name: ReadCon Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter test
+
+      - name: Preparar assinatura persistente do Android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "Configure o secret ANDROID_KEYSTORE_BASE64." && exit 1)
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || (echo "Configure o secret ANDROID_KEYSTORE_PASSWORD." && exit 1)
+          test -n "$ANDROID_KEY_ALIAS" || (echo "Configure o secret ANDROID_KEY_ALIAS." && exit 1)
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/readcon-release.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/readcon-release.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/readcon-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Compilar APK da versão marcada
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "A tag deve seguir o formato vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          if (( MAJOR > 2099 || MINOR > 999 || PATCH > 999 )); then
+            echo "A versão excede os limites do código de versão Android."
+            exit 1
+          fi
+          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          flutter build apk --release --build-name="$VERSION" --build-number="$VERSION_CODE"
+
+      - name: Publicar GitHub Release com APK
+        uses: softprops/action-gh-release@v3
+        with:
+          name: ReadCon ${{ github.ref_name }}
+          generate_release_notes: true
+          files: build/app/outputs/flutter-apk/app-release.apk
+          fail_on_unmatched_files: true
