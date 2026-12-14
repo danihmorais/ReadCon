@@ -1573,6 +1573,9 @@ class _ReaderPageState extends State<ReaderPage> {
       while (_pdfRebuildRequested) {
         _pdfRebuildRequested = false;
         await _rebuildPdfOnce();
+        if (_pdfRebuildRequested) {
+          await WidgetsBinding.instance.endOfFrame;
+        }
       }
     } finally {
       _pdfRebuildInFlight = null;
