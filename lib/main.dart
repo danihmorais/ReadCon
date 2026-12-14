@@ -2220,3 +2220,62 @@ class _InkPainter extends CustomPainter {
   }
   @override bool shouldRepaint(covariant _InkPainter oldDelegate)=>true;
 }
+
+class _VirtualPageInkPainter extends CustomPainter {
+  _VirtualPageInkPainter({
+    required this.strokes,
+    required this.firstPage,
+    required this.pageHeight,
+    required this.pageOffset,
+    this.active,
+  });
+
+  final List<InkStroke> strokes;
+  final InkStroke? active;
+  final int firstPage;
+  final double pageHeight;
+  final double pageOffset;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final visible = [
+      ...strokes.where((stroke) =>
+          stroke.page >= firstPage - 1 && stroke.page <= firstPage + 2),
+      if (active != null) active!,
+    ];
+    for (final stroke in visible) {
+      if (stroke.points.isEmpty) continue;
+      final yOffset = (stroke.page - firstPage) * pageHeight - pageOffset;
+      final paint = Paint()
+        ..color = Color(stroke.color)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke.width * (size.width / 400).clamp(.7, 1.5)
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      Offset pointPosition(Offset point) => Offset(
+        point.dx * size.width,
+        yOffset + point.dy * pageHeight,
+      );
+      if (stroke.points.length == 1) {
+        canvas.drawCircle(
+          pointPosition(stroke.points.first),
+          paint.strokeWidth / 2,
+          paint..style = PaintingStyle.fill,
+        );
+      } else {
+        final path = Path()..moveTo(
+          pointPosition(stroke.points.first).dx,
+          pointPosition(stroke.points.first).dy,
+        );
+        for (final point in stroke.points.skip(1)) {
+          final position = pointPosition(point);
+          path.lineTo(position.dx, position.dy);
+        }
+        canvas.drawPath(path, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VirtualPageInkPainter oldDelegate) => true;
+}
