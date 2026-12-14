@@ -18,6 +18,45 @@ Aplicativo Flutter Android independente. O APK release fica em `build/app/output
 - Salvar artigos/capítulos por URL para leitura offline e catálogos OPDS com download de aquisições.
 - Exportar/restaurar biblioteca, incluindo arquivos, marca-textos, imagens inseridas, traços de caneta, notas, flashcards, progresso e estatísticas.
 - Lembrete diário configurável por notificação local do Android.
+- Verificação automática de atualizações no GitHub a cada 24 horas, verificação manual, aviso com notas da versão e abertura do download do APK publicado em Releases.
+
+
+## Atualizações pelo GitHub
+
+O aplicativo consulta a Release estável mais recente do repositório. A verificação automática ocorre, no máximo, uma vez a cada 24 horas; também é possível tocar no ícone **Verificar atualizações** na biblioteca. Quando existe uma versão mais nova, o ReadCon mostra a versão instalada, a versão disponível e as notas. Se a Release tiver um único APK anexado, o botão **Baixar APK** abre o download direto; caso contrário, abre a página da Release.
+
+### Preparar a assinatura dos APKs
+
+O Android só aceita uma atualização sobre uma instalação existente quando o APK novo é assinado com a mesma chave da instalação atual. O workflow de Release usa uma chave persistente guardada nos Secrets do GitHub. Para manter as instalações feitas com o APK de desenvolvimento local, use o mesmo arquivo `.android/debug.keystore` da máquina que gerou o APK instalado.
+
+No PowerShell, gere o conteúdo Base64 da chave:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.android\debug.keystore"))
+```
+
+No repositório, abra **Settings → Secrets and variables → Actions** e cadastre:
+
+| Secret | Valor |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Resultado Base64 do comando acima |
+| `ANDROID_KEYSTORE_PASSWORD` | `android` para a chave debug padrão |
+| `ANDROID_KEY_ALIAS` | `androiddebugkey` para a chave debug padrão |
+| `ANDROID_KEY_PASSWORD` | `android` para a chave debug padrão |
+
+Mantenha a chave privada em local seguro; não a adicione ao Git. Caso a instalação atual tenha sido assinada com outra chave, use essa chave em vez da debug padrão. Se a assinatura não corresponder, será necessário desinstalar a versão anterior antes de instalar a primeira versão assinada com a nova chave.
+
+### Publicar uma versão
+
+Depois de configurar os Secrets, publique uma tag SemVer estável no formato `vMAJOR.MINOR.PATCH`. Exemplo:
+
+```sh
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+O workflow executa os testes, gera o APK com o número de versão e código de versão derivados da tag e publica automaticamente uma GitHub Release com o arquivo `app-release.apk` e notas geradas pelo GitHub. O código de versão é crescente para que o Android reconheça o APK como atualização. O aplicativo consulta essa Release e direciona o usuário ao arquivo publicado.
+
 
 ## Configurar o Google Drive
 
