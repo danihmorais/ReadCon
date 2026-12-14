@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,6 +36,45 @@ void main() {
     expect(restored.pdfBoxes.single.page, 2);
     expect(restored.pdfBoxes.single.left, 72);
     expect(restored.pdfBoxes.single.top, 716);
+  });
+
+  test('typed text and freehand writing survive book serialization', () {
+    final book = Book(
+      name: 'Anotações.pdf',
+      ext: 'pdf',
+      data: '',
+      textAnnotations: [
+        BookTextAnnotation(
+          page: 2,
+          pageWidth: 595,
+          pageHeight: 842,
+          x: 72,
+          y: 120,
+          width: 260,
+          fontSize: 18,
+          text: 'Texto digitado',
+        ),
+      ],
+      inkStrokes: [
+        InkStroke(
+          page: 2,
+          points: const [Offset(.1, .2), Offset(.3, .4)],
+        ),
+      ],
+    );
+
+    final encoded = jsonEncode(book.toJson());
+    final restored = Book.fromJson(
+      Map<String, dynamic>.from(jsonDecode(encoded) as Map),
+    );
+
+    expect(restored.textAnnotations, hasLength(1));
+    expect(restored.textAnnotations.single.text, 'Texto digitado');
+    expect(restored.textAnnotations.single.page, 2);
+    expect(restored.textAnnotations.single.x, 72);
+    expect(restored.inkStrokes, hasLength(1));
+    expect(restored.inkStrokes.single.page, 2);
+    expect(restored.inkStrokes.single.points, [const Offset(.1, .2), const Offset(.3, .4)]);
   });
 
   testWidgets('ReadCon opens the library', (tester) async {
