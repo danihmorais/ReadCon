@@ -64,6 +64,49 @@ class BookImage {
   factory BookImage.fromJson(Map<String, dynamic> j) => BookImage(name: j['name'] ?? 'Imagem', page: j['page'], x: (j['x'] as num).toDouble(), y: (j['y'] as num).toDouble(), width: (j['width'] as num).toDouble(), height: (j['height'] as num).toDouble(), data: j['data']);
 }
 
+class BookTextAnnotation {
+  BookTextAnnotation({
+    required this.page,
+    required this.pageWidth,
+    required this.pageHeight,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.fontSize,
+    required this.text,
+    this.color = 0xff202020,
+  });
+
+  final int page;
+  final double pageWidth, pageHeight, x, y, width, fontSize;
+  final String text;
+  final int color;
+
+  Map<String, dynamic> toJson() => {
+    'page': page,
+    'pageWidth': pageWidth,
+    'pageHeight': pageHeight,
+    'x': x,
+    'y': y,
+    'width': width,
+    'fontSize': fontSize,
+    'text': text,
+    'color': color,
+  };
+
+  factory BookTextAnnotation.fromJson(Map<String, dynamic> json) => BookTextAnnotation(
+    page: (json['page'] as num).toInt(),
+    pageWidth: (json['pageWidth'] as num).toDouble(),
+    pageHeight: (json['pageHeight'] as num).toDouble(),
+    x: (json['x'] as num).toDouble(),
+    y: (json['y'] as num).toDouble(),
+    width: (json['width'] as num).toDouble(),
+    fontSize: (json['fontSize'] as num?)?.toDouble() ?? 18,
+    text: (json['text'] ?? '').toString(),
+    color: (json['color'] as num?)?.toInt() ?? 0xff202020,
+  );
+}
+
 class _DriveResponse {
   const _DriveResponse(this.statusCode, this.body, this.etag, this.location);
   final int statusCode;
@@ -91,7 +134,7 @@ class InkStroke {
 }
 
 class Book {
-  Book({required this.name, required this.ext, required this.data, this.progress = 0, this.note = '', List<BookHighlight>? highlights, List<BookFlashcard>? flashcards, List<InkStroke>? inkStrokes, String? pdfOriginalData, List<BookImage>? images}) : highlights = highlights ?? [], flashcards = flashcards ?? [], inkStrokes = inkStrokes ?? [], pdfOriginalData = pdfOriginalData ?? (ext == 'pdf' ? data : null), images = images ?? [];
+  Book({required this.name, required this.ext, required this.data, this.progress = 0, this.note = '', List<BookHighlight>? highlights, List<BookFlashcard>? flashcards, List<InkStroke>? inkStrokes, String? pdfOriginalData, List<BookImage>? images, List<BookTextAnnotation>? textAnnotations}) : highlights = highlights ?? [], flashcards = flashcards ?? [], inkStrokes = inkStrokes ?? [], pdfOriginalData = pdfOriginalData ?? (ext == 'pdf' ? data : null), images = images ?? [], textAnnotations = textAnnotations ?? [];
   String name, ext, data, note;
   String? pdfOriginalData;
   double progress;
@@ -99,8 +142,9 @@ class Book {
   final List<BookFlashcard> flashcards;
   final List<InkStroke> inkStrokes;
   final List<BookImage> images;
-  Map<String, dynamic> toJson() => {'name': name, 'ext': ext, 'data': data, 'pdfOriginalData': pdfOriginalData, 'images': images.map((e) => e.toJson()).toList(), 'progress': progress, 'note': note, 'highlights': highlights.map((h) => h.toJson()).toList(), 'flashcards': flashcards.map((c) => c.toJson()).toList(), 'inkStrokes': inkStrokes.map((s) => s.toJson()).toList()};
-  factory Book.fromJson(Map<String, dynamic> j) => Book(name: j['name'], ext: j['ext'], data: j['data'], pdfOriginalData: j['pdfOriginalData'], images: (j['images'] as List? ?? []).map((e) => BookImage.fromJson(Map<String, dynamic>.from(e))).toList(), progress: (j['progress'] as num?)?.toDouble() ?? 0, note: j['note'] ?? '', highlights: (j['highlights'] as List? ?? []).map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h))).toList(), flashcards: (j['flashcards'] as List? ?? []).map((c) => BookFlashcard.fromJson(Map<String, dynamic>.from(c))).toList(), inkStrokes: (j['inkStrokes'] as List? ?? []).map((s) => InkStroke.fromJson(Map<String, dynamic>.from(s))).toList());
+  final List<BookTextAnnotation> textAnnotations;
+  Map<String, dynamic> toJson() => {'name': name, 'ext': ext, 'data': data, 'pdfOriginalData': pdfOriginalData, 'images': images.map((e) => e.toJson()).toList(), 'textAnnotations': textAnnotations.map((e) => e.toJson()).toList(), 'progress': progress, 'note': note, 'highlights': highlights.map((h) => h.toJson()).toList(), 'flashcards': flashcards.map((c) => c.toJson()).toList(), 'inkStrokes': inkStrokes.map((s) => s.toJson()).toList()};
+  factory Book.fromJson(Map<String, dynamic> j) => Book(name: j['name'], ext: j['ext'], data: j['data'], pdfOriginalData: j['pdfOriginalData'], images: (j['images'] as List? ?? []).map((e) => BookImage.fromJson(Map<String, dynamic>.from(e))).toList(), textAnnotations: (j['textAnnotations'] as List? ?? []).map((e) => BookTextAnnotation.fromJson(Map<String, dynamic>.from(e))).toList(), progress: (j['progress'] as num?)?.toDouble() ?? 0, note: j['note'] ?? '', highlights: (j['highlights'] as List? ?? []).map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h))).toList(), flashcards: (j['flashcards'] as List? ?? []).map((c) => BookFlashcard.fromJson(Map<String, dynamic>.from(c))).toList(), inkStrokes: (j['inkStrokes'] as List? ?? []).map((s) => InkStroke.fromJson(Map<String, dynamic>.from(s))).toList());
 }
 
 class ReadConApp extends StatefulWidget {
@@ -121,7 +165,7 @@ class LibraryPage extends StatefulWidget {
   @override State<LibraryPage> createState() => _LibraryPageState();
 }
 class _LibraryPageState extends State<LibraryPage> {
-  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; bool loading = true; bool syncingGoogleDrive = false; bool checkingUpdates = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
+  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; GoogleSignInAccount? cachedGoogleAccount; bool loading = true; bool syncingGoogleDrive = false; bool checkingUpdates = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
   @override void initState() { super.initState(); _load(); }
   @override void dispose() { googleDriveDebounce?.cancel(); tts.stop(); super.dispose(); }
   Future<void> _load() async {
@@ -374,7 +418,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
   void _open(Book b) { Navigator.push(context, MaterialPageRoute(builder: (_) => ReaderPage(book: b, onSave: _save, onMinute: () { setState(() { minutes++; readingDays.add(DateTime.now().toIso8601String().substring(0,10)); }); _save(); }))).then((_) => setState(() {})); }
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias, sincronização e atualizações', onSelected: (v) { if(v=='updates')_checkForUpdates(); else if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder(); else if(v=='drive-config')_configureGoogleDrive(); else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => [PopupMenuItem(value: 'updates', child: Row(children: [Icon(checkingUpdates ? Icons.sync : Icons.system_update_alt), const SizedBox(width: 10), Text(checkingUpdates ? 'Verificando atualizações…' : 'Verificar atualizações')])), const PopupMenuDivider(), const PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')), PopupMenuItem(value: 'drive-config', child: Text('Configurar Google Drive')), PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
+    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias, sincronização e atualizações', onSelected: (v) { if(v=='updates')_checkForUpdates(); else if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder();  else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => [PopupMenuItem(value: 'updates', child: Row(children: [Icon(checkingUpdates ? Icons.sync : Icons.system_update_alt), const SizedBox(width: 10), Text(checkingUpdates ? 'Verificando atualizações…' : 'Verificar atualizações')])), const PopupMenuDivider(), const PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')),  PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
     body: loading ? const Center(child: CircularProgressIndicator()) : tab == 0 ? _library() : _discover(),
     bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: const [NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Biblioteca'), NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'Descobrir')]),
     floatingActionButton: FloatingActionButton.extended(onPressed: _import, icon: const Icon(Icons.add), label: const Text('Importar')));
@@ -422,37 +466,35 @@ class _LibraryPageState extends State<LibraryPage> {
     googleDriveDebounce = Timer(const Duration(seconds: 6), () => _syncGoogleDrive(interactiveAuth: false));
   }
 
-  Future<void> _configureGoogleDrive() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedClientId = (prefs.getString('readcon_google_drive_client_id') ?? '').trim();
-    final controller = TextEditingController(text: savedClientId.isEmpty ? googleDriveWebClientId : savedClientId);
-    final saved = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Configurar Google Drive'), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Informe o ID do cliente OAuth do tipo Aplicativo da Web criado no Google Cloud para o ReadCon. No Android, cadastre também o pacote app.readcon.reader e a impressão digital SHA-1 do certificado.'),
-      const SizedBox(height: 12),
-      TextField(controller: controller, decoration: const InputDecoration(labelText: 'ID do cliente OAuth', border: OutlineInputBorder())),
-    ]), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salvar'))]));
-    final clientId = controller.text.trim();
-    if (saved != true || clientId.isEmpty) return;
-    await prefs.setString('readcon_google_drive_client_id', clientId);
-    final restartRequired = initializedGoogleClientId != null && initializedGoogleClientId != clientId;
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(restartRequired ? 'Cliente OAuth salvo. Feche e reabra o ReadCon para aplicar a alteração.' : 'Cliente OAuth do Google Drive salvo.')));
-  }
-
   Future<String> _getGoogleDriveAccessToken(String clientId, {required bool interactiveAuth}) async {
     if (initializedGoogleClientId != null && initializedGoogleClientId != clientId) {
-      throw StateError('O ID do cliente Google foi alterado. Feche e reabra o ReadCon para aplicar a nova configuração.');
+      throw StateError('A configuração interna do Google Drive mudou. Reinicie o ReadCon.');
     }
     if (initializedGoogleClientId == null) {
       await googleSignIn.initialize(serverClientId: clientId);
       initializedGoogleClientId = clientId;
     }
-    GoogleSignInAccount? account = await googleSignIn.attemptLightweightAuthentication();
-    if (account == null && interactiveAuth) account = await googleSignIn.authenticate();
-    if (account == null) throw const HttpException('Entre na conta Google pelo menu Sincronizar Google Drive.');
+
+    var account = cachedGoogleAccount;
+    if (account == null) {
+      if (interactiveAuth) {
+        account = await googleSignIn.authenticate();
+      } else {
+        final attempt = googleSignIn.attemptLightweightAuthentication();
+        if (attempt != null) account = await attempt;
+      }
+      cachedGoogleAccount = account;
+    }
+    if (account == null) {
+      throw const HttpException('Toque em “Sincronizar Google Drive” e selecione sua conta Google.');
+    }
+
     const scopes = ['https://www.googleapis.com/auth/drive.appdata'];
-    GoogleSignInClientAuthorization? authorization = await account.authorizationClient.authorizationForScopes(scopes);
+    var authorization = await account.authorizationClient.authorizationForScopes(scopes);
     if (authorization == null) {
-      if (!interactiveAuth) throw const HttpException('A autorização do Google Drive precisa ser renovada. Abra o menu e sincronize novamente.');
+      if (!interactiveAuth) {
+        throw const HttpException('A autorização do Google Drive precisa ser renovada. Toque em “Sincronizar Google Drive”.');
+      }
       authorization = await account.authorizationClient.authorizeScopes(scopes);
     }
     return authorization.accessToken;
@@ -527,9 +569,8 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
     if (syncingGoogleDrive) return;
     final prefs = await SharedPreferences.getInstance();
-    final savedClientId = (prefs.getString('readcon_google_drive_client_id') ?? '').trim();
-    final clientId = savedClientId.isEmpty ? googleDriveWebClientId : savedClientId;
-    if (savedClientId.isEmpty) await prefs.setString('readcon_google_drive_client_id', clientId);
+    await prefs.remove('readcon_google_drive_client_id');
+    const clientId = googleDriveWebClientId;
     setState(() => syncingGoogleDrive = true);
     try {
       final token = await _getGoogleDriveAccessToken(clientId, interactiveAuth: interactiveAuth);
