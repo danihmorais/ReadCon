@@ -702,6 +702,9 @@ class _ReaderPageState extends State<ReaderPage> {
   double size = 19;
   bool sepia = false;
   bool stylusMode = false;
+  bool insertTextMode = false;
+  bool isSpeaking = false;
+  int pdfRevision = 0;
   final tts = FlutterTts();
   late Uint8List bytes;
   late String text;
@@ -770,27 +773,197 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   Future<void> _toggleStylusMode() async {
-    setState(()=>stylusMode=!stylusMode);final p=await SharedPreferences.getInstance();await p.setBool('readcon_stylus_highlighter',stylusMode);
-    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(stylusMode?'Modo S Pen ligado: arraste a caneta para grifar; toque com o dedo para virar a página.':'Modo S Pen desligado.')));
+    setState(() {
+      stylusMode = !stylusMode;
+      if (stylusMode) insertTextMode = false;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('readcon_stylus_highlighter', stylusMode);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(stylusMode
+            ? 'Escrita livre ativada. Use a S Pen sobre a página; toque com o dedo para virar.'
+            : 'Escrita livre desativada.'),
+      ));
+    }
   }
 
-  Future<void> _undoInkStroke() async { final page=_currentInkPage(MediaQuery.sizeOf(context)); final index=widget.book.inkStrokes.lastIndexWhere((s)=>s.page==page); if(index<0)return; setState(()=>widget.book.inkStrokes.removeAt(index));await widget.onSave(); }
-  int _currentInkPage(Size size){if(widget.book.ext=='cbz')return comicPageIndex;if(widget.book.ext=='pdf'){try{return pdfController.pageNumber??1;}catch(_){return 1;}}return scroll.hasClients&&size.height>0?(scroll.offset/size.height).floor():0;}
-  bool _isStylus(PointerEvent e)=>e.kind==PointerDeviceKind.stylus||e.kind==PointerDeviceKind.invertedStylus;
-  void _pointerDown(PointerDownEvent e,Size area){
-    if(_isStylus(e)){inkPointerId=e.pointer;inkPage=_currentInkPage(area);activeInkPoints=[Offset((e.localPosition.dx/area.width).clamp(0,1),(e.localPosition.dy/area.height).clamp(0,1))];setState((){});return;}
-    if(e.kind==PointerDeviceKind.touch){fingerPointerId=e.pointer;fingerDownPosition=e.localPosition;}
+  void _toggleTextInsertionMode() {
+    setState(() {
+      insertTextMode = !insertTextMode;
+      if (insertTextMode) stylusMode = false;
+      activeInkPoints = null;
+      inkPointerId = null;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(insertTextMode
+            ? 'Toque no local da página em que deseja inserir o texto.'
+            : 'Inserção de texto desativada.'),
+      ));
+    }
   }
-  void _pointerMove(PointerMoveEvent e,Size area){
-    if(_isStylus(e)&&e.pointer==inkPointerId&&activeInkPoints!=null){activeInkPoints!.add(Offset((e.localPosition.dx/area.width).clamp(0,1),(e.localPosition.dy/area.height).clamp(0,1)));setState((){});return;}
-    if(e.pointer==fingerPointerId&&fingerDownPosition!=null&&(e.localPosition-fingerDownPosition!).distance>12){fingerPointerId=null;fingerDownPosition=null;}
+
+  Future<void> _undoInkStroke() async {
+    final page = _currentInkPage(MediaQuery.sizeOf(context));
+    final index = widget.book.inkStrokes.lastIndexWhere((stroke) => stroke.page == page);
+    if (index < 0) return;
+    final removed = widget.book.inkStrokes.removeAt(index);
+    try {
+      if (widget.book.ext == 'pdf') {
+        await _rebuildPdf();
+      } else {
+        await widget.onSave();
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      widget.book.inkStrokes.insert(index, removed);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível desfazer o traço: $error')),
+        );
+      }
+    }
   }
-  void _pointerUp(PointerUpEvent e,Size area){
-    if(_isStylus(e)&&e.pointer==inkPointerId&&activeInkPoints!=null){widget.book.inkStrokes.add(InkStroke(page:inkPage,points:List<Offset>.of(activeInkPoints!)));activeInkPoints=null;inkPointerId=null;setState((){});widget.onSave();return;}
-    if(e.kind==PointerDeviceKind.touch&&e.pointer==fingerPointerId&&fingerDownPosition!=null&&(e.localPosition-fingerDownPosition!).distance<=12){_turnPageByFinger(e.localPosition,area);}
-    fingerPointerId=null;fingerDownPosition=null;
+
+  int _currentInkPage(Size size) {
+    if (widget.book.ext == 'cbz') return comicPageIndex;
+    if (widget.book.ext == 'pdf') {
+      try { return pdfController.pageNumber ?? 1; } catch (_) { return 1; }
+    }
+    return scroll.hasClients && size.height > 0 ? (scroll.offset / size.height).floor() : 0;
   }
-  void _pointerCancel(PointerCancelEvent e){if(e.pointer==inkPointerId){activeInkPoints=null;inkPointerId=null;setState((){});}if(e.pointer==fingerPointerId){fingerPointerId=null;fingerDownPosition=null;}}
+
+  int _virtualPageAt(Offset position, Size area) {
+    final documentY = (scroll.hasClients ? scroll.offset : 0.0) + position.dy;
+    return area.height > 0 ? (documentY / area.height).floor() : 0;
+  }
+
+  double _virtualPageY(Offset position, Size area, int page) {
+    final documentY = (scroll.hasClients ? scroll.offset : 0.0) + position.dy;
+    return (documentY - page * area.height).clamp(0.0, area.height).toDouble();
+  }
+
+  bool _isStylus(PointerEvent event) =>
+      event.kind == PointerDeviceKind.stylus || event.kind == PointerDeviceKind.invertedStylus;
+
+  void _pointerDown(
+    PointerDownEvent event,
+    Size area, {
+    int? pageNumber,
+  }) {
+    if (insertTextMode) return;
+    if (stylusMode && _isStylus(event)) {
+      inkPointerId = event.pointer;
+      inkPage = pageNumber ?? (widget.book.ext == 'cbz'
+          ? comicPageIndex
+          : _virtualPageAt(event.localPosition, area));
+      final y = pageNumber == null && widget.book.ext != 'cbz'
+          ? _virtualPageY(event.localPosition, area, inkPage)
+          : event.localPosition.dy;
+      activeInkPoints = [
+        Offset(
+          (event.localPosition.dx / area.width).clamp(0.0, 1.0),
+          (y / area.height).clamp(0.0, 1.0),
+        ),
+      ];
+      setState(() {});
+      return;
+    }
+    if (event.kind == PointerDeviceKind.touch) {
+      fingerPointerId = event.pointer;
+      fingerDownPosition = event.localPosition;
+    }
+  }
+
+  void _pointerMove(PointerMoveEvent event, Size area) {
+    if (stylusMode && _isStylus(event) &&
+        event.pointer == inkPointerId && activeInkPoints != null) {
+      final y = widget.book.ext == 'pdf' || widget.book.ext == 'cbz'
+          ? event.localPosition.dy
+          : _virtualPageY(event.localPosition, area, inkPage);
+      activeInkPoints!.add(Offset(
+        (event.localPosition.dx / area.width).clamp(0.0, 1.0),
+        (y / area.height).clamp(0.0, 1.0),
+      ));
+      setState(() {});
+      return;
+    }
+    if (event.pointer == fingerPointerId && fingerDownPosition != null &&
+        (event.localPosition - fingerDownPosition!).distance > 12) {
+      fingerPointerId = null;
+      fingerDownPosition = null;
+    }
+  }
+
+  void _pointerUp(
+    PointerUpEvent event,
+    Size area, {
+    int? pageNumber,
+    double? pageWidth,
+    double? pageHeight,
+  }) {
+    if (insertTextMode &&
+        (event.kind == PointerDeviceKind.touch || _isStylus(event))) {
+      unawaited(_insertTextAt(
+        event.localPosition,
+        area,
+        pageNumber: pageNumber,
+        pageWidth: pageWidth,
+        pageHeight: pageHeight,
+      ));
+      return;
+    }
+
+    if (stylusMode && _isStylus(event) &&
+        event.pointer == inkPointerId && activeInkPoints != null) {
+      final stroke = InkStroke(page: inkPage, points: List<Offset>.of(activeInkPoints!));
+      widget.book.inkStrokes.add(stroke);
+      activeInkPoints = null;
+      inkPointerId = null;
+      setState(() {});
+      () async {
+        try {
+          if (widget.book.ext == 'pdf') {
+            await _rebuildPdf();
+          } else {
+            await widget.onSave();
+          }
+        } catch (error) {
+          widget.book.inkStrokes.remove(stroke);
+          if (mounted) {
+            setState(() {});
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Não foi possível salvar a escrita: $error')),
+            );
+          }
+        }
+      }();
+      return;
+    }
+
+    if (event.kind == PointerDeviceKind.touch &&
+        event.pointer == fingerPointerId &&
+        fingerDownPosition != null &&
+        (event.localPosition - fingerDownPosition!).distance <= 12) {
+      _turnPageByFinger(event.localPosition, area);
+    }
+    fingerPointerId = null;
+    fingerDownPosition = null;
+  }
+
+  void _pointerCancel(PointerCancelEvent event) {
+    if (event.pointer == inkPointerId) {
+      activeInkPoints = null;
+      inkPointerId = null;
+      if (mounted) setState(() {});
+    }
+    if (event.pointer == fingerPointerId) {
+      fingerPointerId = null;
+      fingerDownPosition = null;
+    }
+  }
   void _turnPageByFinger(Offset tap,Size area){
     final step=tap.dx<area.width*.35?-1:1;
     if(widget.book.ext=='cbz'){if(comicPages.isEmpty||!comicController.hasClients)return;final next=(comicPageIndex+step).clamp(0,comicPages.length-1);comicController.animateToPage(next,duration:const Duration(milliseconds:220),curve:Curves.easeOut);return;}
