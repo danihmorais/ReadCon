@@ -2,7 +2,12 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:pdf_manipulator/pdf_manipulator.dart';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
@@ -27,14 +32,40 @@ Future<void> main() async {
   runApp(const ReadConApp());
 }
 
+class PdfHighlightBox {
+  PdfHighlightBox({required this.page, required this.pageWidth, required this.pageHeight, required this.left, required this.bottom, required this.right, required this.top});
+  final int page;
+  final double pageWidth, pageHeight, left, bottom, right, top;
+  Map<String, dynamic> toJson() => {'page': page, 'pageWidth': pageWidth, 'pageHeight': pageHeight, 'left': left, 'bottom': bottom, 'right': right, 'top': top};
+  factory PdfHighlightBox.fromJson(Map<String, dynamic> j) => PdfHighlightBox(page: j['page'], pageWidth: (j['pageWidth'] as num).toDouble(), pageHeight: (j['pageHeight'] as num).toDouble(), left: (j['left'] as num).toDouble(), bottom: (j['bottom'] as num).toDouble(), right: (j['right'] as num).toDouble(), top: (j['top'] as num).toDouble());
+}
+
 class BookHighlight {
-  BookHighlight({required this.start, required this.end, required this.quote, this.color = 0xffffeb3b, this.note = ''});
+  BookHighlight({required this.start, required this.end, required this.quote, this.color = 0xffffeb3b, this.note = '', List<PdfHighlightBox>? pdfBoxes}) : pdfBoxes = pdfBoxes ?? [];
   final int start, end;
   final String quote;
   int color;
   String note;
-  Map<String, dynamic> toJson() => {'start': start, 'end': end, 'quote': quote, 'color': color, 'note': note};
-  factory BookHighlight.fromJson(Map<String, dynamic> j) => BookHighlight(start: j['start'], end: j['end'], quote: j['quote'], color: j['color'] ?? 0xffffeb3b, note: j['note'] ?? '');
+  final List<PdfHighlightBox> pdfBoxes;
+  Map<String, dynamic> toJson() => {'start': start, 'end': end, 'quote': quote, 'color': color, 'note': note, 'pdfBoxes': pdfBoxes.map((e) => e.toJson()).toList()};
+  factory BookHighlight.fromJson(Map<String, dynamic> j) => BookHighlight(start: j['start'] ?? 0, end: j['end'] ?? 0, quote: j['quote'] ?? '', color: j['color'] ?? 0xffffeb3b, note: j['note'] ?? '', pdfBoxes: (j['pdfBoxes'] as List? ?? []).map((e) => PdfHighlightBox.fromJson(Map<String, dynamic>.from(e))).toList());
+}
+
+class BookImage {
+  BookImage({required this.name, required this.page, required this.x, required this.y, required this.width, required this.height, required this.data});
+  final String name, data;
+  final int page;
+  final double x, y, width, height;
+  Map<String, dynamic> toJson() => {'name': name, 'page': page, 'x': x, 'y': y, 'width': width, 'height': height, 'data': data};
+  factory BookImage.fromJson(Map<String, dynamic> j) => BookImage(name: j['name'] ?? 'Imagem', page: j['page'], x: (j['x'] as num).toDouble(), y: (j['y'] as num).toDouble(), width: (j['width'] as num).toDouble(), height: (j['height'] as num).toDouble(), data: j['data']);
+}
+
+class _OneDriveResponse {
+  const _OneDriveResponse(this.statusCode, this.body, this.etag);
+  final int statusCode;
+  final Uint8List body;
+  final String? etag;
+  String get text => utf8.decode(body, allowMalformed: true);
 }
 
 class BookFlashcard {
@@ -55,14 +86,16 @@ class InkStroke {
 }
 
 class Book {
-  Book({required this.name, required this.ext, required this.data, this.progress = 0, this.note = '', List<BookHighlight>? highlights, List<BookFlashcard>? flashcards, List<InkStroke>? inkStrokes}) : highlights = highlights ?? [], flashcards = flashcards ?? [], inkStrokes=inkStrokes??[];
+  Book({required this.name, required this.ext, required this.data, this.progress = 0, this.note = '', List<BookHighlight>? highlights, List<BookFlashcard>? flashcards, List<InkStroke>? inkStrokes, String? pdfOriginalData, List<BookImage>? images}) : highlights = highlights ?? [], flashcards = flashcards ?? [], inkStrokes = inkStrokes ?? [], pdfOriginalData = pdfOriginalData ?? (ext == 'pdf' ? data : null), images = images ?? [];
   String name, ext, data, note;
+  String? pdfOriginalData;
   double progress;
   final List<BookHighlight> highlights;
   final List<BookFlashcard> flashcards;
   final List<InkStroke> inkStrokes;
-  Map<String, dynamic> toJson() => {'name': name, 'ext': ext, 'data': data, 'progress': progress, 'note': note, 'highlights': highlights.map((h) => h.toJson()).toList(), 'flashcards':flashcards.map((c)=>c.toJson()).toList(), 'inkStrokes':inkStrokes.map((s)=>s.toJson()).toList()};
-  factory Book.fromJson(Map<String, dynamic> j) => Book(name: j['name'], ext: j['ext'], data: j['data'], progress: (j['progress'] as num?)?.toDouble() ?? 0, note: j['note'] ?? '', highlights: (j['highlights'] as List? ?? []).map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h))).toList(), flashcards:(j['flashcards'] as List? ?? []).map((c)=>BookFlashcard.fromJson(Map<String,dynamic>.from(c))).toList(), inkStrokes:(j['inkStrokes'] as List? ?? []).map((s)=>InkStroke.fromJson(Map<String,dynamic>.from(s))).toList());
+  final List<BookImage> images;
+  Map<String, dynamic> toJson() => {'name': name, 'ext': ext, 'data': data, 'pdfOriginalData': pdfOriginalData, 'images': images.map((e) => e.toJson()).toList(), 'progress': progress, 'note': note, 'highlights': highlights.map((h) => h.toJson()).toList(), 'flashcards': flashcards.map((c) => c.toJson()).toList(), 'inkStrokes': inkStrokes.map((s) => s.toJson()).toList()};
+  factory Book.fromJson(Map<String, dynamic> j) => Book(name: j['name'], ext: j['ext'], data: j['data'], pdfOriginalData: j['pdfOriginalData'], images: (j['images'] as List? ?? []).map((e) => BookImage.fromJson(Map<String, dynamic>.from(e))).toList(), progress: (j['progress'] as num?)?.toDouble() ?? 0, note: j['note'] ?? '', highlights: (j['highlights'] as List? ?? []).map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h))).toList(), flashcards: (j['flashcards'] as List? ?? []).map((c) => BookFlashcard.fromJson(Map<String, dynamic>.from(c))).toList(), inkStrokes: (j['inkStrokes'] as List? ?? []).map((s) => InkStroke.fromJson(Map<String, dynamic>.from(s))).toList());
 }
 
 class ReadConApp extends StatefulWidget {
@@ -83,10 +116,11 @@ class LibraryPage extends StatefulWidget {
   @override State<LibraryPage> createState() => _LibraryPageState();
 }
 class _LibraryPageState extends State<LibraryPage> {
-  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); bool loading = true; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
+  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final FlutterSecureStorage secureStorage = const FlutterSecureStorage(); bool loading = true; bool syncingOneDrive = false; Timer? oneDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
   @override void initState() { super.initState(); _load(); }
+  @override void dispose() { oneDriveDebounce?.cancel(); tts.stop(); super.dispose(); }
   Future<void> _load() async { final p = await SharedPreferences.getInstance(); final list = p.getStringList('books') ?? []; if (!mounted) return; setState(() { books.addAll(list.map((e) => Book.fromJson(jsonDecode(e)))); catalogs.addAll(p.getStringList('catalogs')??[]); readingDays.addAll(p.getStringList('readingDays')??[]); minutes = p.getInt('minutes') ?? 0; dailyGoal = p.getInt('goal') ?? 20; loading = false; }); }
-  Future<void> _save() async { final p = await SharedPreferences.getInstance(); await p.setStringList('books', books.map((e) => jsonEncode(e.toJson())).toList()); await p.setStringList('catalogs',catalogs); await p.setStringList('readingDays',readingDays.toList()); await p.setInt('minutes', minutes); await p.setInt('goal', dailyGoal); }
+  Future<void> _save({bool scheduleSync = true}) async { final p = await SharedPreferences.getInstance(); await p.setStringList('books', books.map((e) => jsonEncode(e.toJson())).toList()); await p.setStringList('catalogs', catalogs); await p.setStringList('readingDays', readingDays.toList()); await p.setInt('minutes', minutes); await p.setInt('goal', dailyGoal); final revision = (p.getInt('readcon_local_revision') ?? 0) + 1; await p.setInt('readcon_local_revision', revision); if (scheduleSync) _scheduleOneDriveSync(p); }
   Future<void> _import() async {
     final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['txt','md','html','htm','epub','pdf','cbz','mobi','azw','azw3','fb2','docx','odt','rtf']);
     for (final f in files) { final ext = (f.extension ?? '').toLowerCase(); if (!['txt','md','html','htm','epub','pdf','cbz','mobi','azw','azw3','fb2','docx','odt','rtf'].contains(ext)) continue; final bytes = await f.readAsBytes(); if (bytes.length > 8 * 1024 * 1024) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${f.name}: limite local de 8 MB'))); continue; }
@@ -120,7 +154,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
   void _open(Book b) { Navigator.push(context, MaterialPageRoute(builder: (_) => ReaderPage(book: b, onSave: _save, onMinute: () { setState(() { minutes++; readingDays.add(DateTime.now().toIso8601String().substring(0,10)); }); _save(); }))).then((_) => setState(() {})); }
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias e lembretes', onSelected: (v) { if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else _cancelReminder(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
+    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias e sincronização', onSelected: (v) { if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder(); else if(v=='onedrive-config')_configureOneDrive(); else if(v=='onedrive-sync')_syncOneDrive(); }, itemBuilder: (_) => const [PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'onedrive-sync', child: Text('Sincronizar OneDrive')), PopupMenuItem(value: 'onedrive-config', child: Text('Configurar OneDrive')), PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
     body: loading ? const Center(child: CircularProgressIndicator()) : tab == 0 ? _library() : _discover(),
     bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: const [NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Biblioteca'), NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'Descobrir')]),
     floatingActionButton: FloatingActionButton.extended(onPressed: _import, icon: const Icon(Icons.add), label: const Text('Importar')));
@@ -139,6 +173,231 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _restore() async { final files=await FilePicker.pickFiles(type:FileType.custom,allowedExtensions:['json']); if(files.isEmpty)return; try { final data=jsonDecode(utf8.decode(await files.first.readAsBytes())) as Map<String,dynamic>; if(data['schema']!=1||data['books'] is! List)throw const FormatException('Arquivo de cópia incompatível.'); final restored=(data['books'] as List).map((v)=>Book.fromJson(Map<String,dynamic>.from(v))).toList(); final yes=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('Restaurar biblioteca?'),content:Text('A cópia contém ${restored.length} livros e seus marca-textos. Ela substituirá a biblioteca atual.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Restaurar'))])); if(yes==true){setState((){books..clear()..addAll(restored);minutes=data['minutes']??0;dailyGoal=data['goal']??20;readingDays..clear()..addAll((data['readingDays'] as List? ?? []).cast<String>());catalogs..clear()..addAll((data['catalogs'] as List? ?? []).cast<String>());});await _save();} } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível restaurar: $e'))); } }
   void _goal() async { final c=TextEditingController(text:'$dailyGoal'); await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('Meta diária de leitura'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(suffixText:'minutos')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:(){setState(()=>dailyGoal=int.tryParse(c.text)??20);_save();Navigator.pop(d);},child:const Text('Salvar'))])); }
   void _stats() { var streak=0; var day=DateTime.now(); if(!readingDays.contains(day.toIso8601String().substring(0,10)))day=day.subtract(const Duration(days:1)); while(readingDays.contains(day.toIso8601String().substring(0,10))){streak++;day=day.subtract(const Duration(days:1));} final highlights=books.fold<int>(0,(n,b)=>n+b.highlights.length); final cards=books.fold<int>(0,(n,b)=>n+b.flashcards.length); showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Estatísticas de leitura'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Tempo registrado: $minutes minutos'),Text('Sequência atual: $streak ${streak==1?'dia':'dias'}'),Text('Dias com leitura: ${readingDays.length}'),Text('Livros na biblioteca: ${books.length}'),Text('Marca-textos: $highlights'),Text('Flashcards: $cards'),const SizedBox(height:10),const Text('O tempo é contado enquanto um livro está aberto.')]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Fechar'))])); }
+  Future<void> _searchAnnotations() async {
+    final controller = TextEditingController();
+    await showDialog<void>(context: context, builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, setDialogState) {
+      final query = controller.text.trim().toLowerCase();
+      final results = <({Book book, String kind, String content})>[];
+      if (query.isNotEmpty) {
+        for (final book in books) {
+          if (book.note.trim().isNotEmpty && book.note.toLowerCase().contains(query)) results.add((book: book, kind: 'Nota do livro', content: book.note));
+          for (final highlight in book.highlights) {
+            if (highlight.quote.toLowerCase().contains(query)) results.add((book: book, kind: 'Marca-texto', content: highlight.quote));
+            if (highlight.note.trim().isNotEmpty && highlight.note.toLowerCase().contains(query)) results.add((book: book, kind: 'Nota da marcação', content: highlight.note));
+          }
+        }
+      }
+      return AlertDialog(title: const Text('Pesquisar marcações e notas'), content: SizedBox(width: 520, height: 460, child: Column(children: [
+        TextField(controller: controller, autofocus: true, onChanged: (_) => setDialogState(() {}), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Palavra ou frase')),
+        const SizedBox(height: 10),
+        Expanded(child: query.isEmpty ? const Center(child: Text('Digite para pesquisar em todos os livros.')) : results.isEmpty ? const Center(child: Text('Nenhuma marcação ou nota encontrada.')) : ListView.separated(itemCount: results.length, separatorBuilder: (_, __) => const Divider(height: 1), itemBuilder: (c, i) { final result = results[i]; return ListTile(title: Text(result.book.name, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(result.kind, style: const TextStyle(fontWeight: FontWeight.w600)), Text(result.content, maxLines: 3, overflow: TextOverflow.ellipsis)]), onTap: () { Navigator.pop(dialogContext); _open(result.book); }); })),
+      ])), actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Fechar'))]);
+    }));
+  }
+
+  void _scheduleOneDriveSync(SharedPreferences prefs) {
+    if ((prefs.getString('readcon_onedrive_client_id') ?? '').trim().isEmpty || syncingOneDrive) return;
+    oneDriveDebounce?.cancel();
+    oneDriveDebounce = Timer(const Duration(seconds: 6), () => _syncOneDrive(interactiveAuth: false));
+  }
+
+  Future<void> _configureOneDrive() async {
+    final prefs = await SharedPreferences.getInstance();
+    final controller = TextEditingController(text: prefs.getString('readcon_onedrive_client_id') ?? '');
+    final saved = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Configurar OneDrive'), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Informe o ID do aplicativo (Client ID) registrado no Microsoft Entra.'),
+      const SizedBox(height: 12),
+      TextField(controller: controller, decoration: const InputDecoration(labelText: 'Client ID', border: OutlineInputBorder())),
+    ]), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Salvar'))]));
+    if (saved != true || controller.text.trim().isEmpty) return;
+    await prefs.setString('readcon_onedrive_client_id', controller.text.trim());
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Client ID do OneDrive salvo.')));
+  }
+
+  String _encodeForm(Map<String, String> values) => values.entries.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
+
+  Future<_OneDriveResponse> _oneDriveRequest(String method, Uri uri, {String? token, Uint8List? body, String contentType = 'application/json'}) async {
+    final client = HttpClient();
+    try {
+      final request = await client.openUrl(method, uri);
+      if (token != null) request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      if (body != null) {
+        request.headers.set(HttpHeaders.contentTypeHeader, contentType);
+        request.add(body);
+      }
+      final response = await request.close();
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response) { builder.add(chunk); }
+      return _OneDriveResponse(response.statusCode, builder.takeBytes(), response.headers.value('etag'));
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Map<String, dynamic>> _oauthForm(String path, Map<String, String> values) async {
+    final response = await _oneDriveRequest('POST', Uri.https('login.microsoftonline.com', path), body: Uint8List.fromList(utf8.encode(_encodeForm(values))), contentType: 'application/x-www-form-urlencoded');
+    final data = jsonDecode(response.text) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) throw HttpException(data['error_description']?.toString() ?? data['error']?.toString() ?? 'Falha na autenticação Microsoft.');
+    return data;
+  }
+
+  Future<String> _storeOneDriveTokens(Map<String, dynamic> data) async {
+    final accessToken = data['access_token']?.toString();
+    if (accessToken == null || accessToken.isEmpty) throw const FormatException('A Microsoft não retornou um token de acesso.');
+    final prefs = await SharedPreferences.getInstance();
+    final expiresIn = (data['expires_in'] as num?)?.toInt() ?? 3600;
+    await prefs.setInt('readcon_onedrive_expires_at', DateTime.now().millisecondsSinceEpoch + expiresIn * 1000);
+    await secureStorage.write(key: 'readcon_onedrive_access_token', value: accessToken);
+    final refreshToken = data['refresh_token']?.toString();
+    if (refreshToken != null && refreshToken.isNotEmpty) await secureStorage.write(key: 'readcon_onedrive_refresh_token', value: refreshToken);
+    return accessToken;
+  }
+
+  Future<String> _getOneDriveToken(String clientId, {required bool interactiveAuth}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final expiresAt = prefs.getInt('readcon_onedrive_expires_at') ?? 0;
+    final currentToken = await secureStorage.read(key: 'readcon_onedrive_access_token');
+    if (currentToken != null && expiresAt > DateTime.now().millisecondsSinceEpoch + 120000) return currentToken;
+    final refreshToken = await secureStorage.read(key: 'readcon_onedrive_refresh_token');
+    if (refreshToken != null) {
+      try {
+        final data = await _oauthForm('/common/oauth2/v2.0/token', {'client_id': clientId, 'grant_type': 'refresh_token', 'refresh_token': refreshToken, 'scope': 'offline_access Files.ReadWrite.AppFolder'});
+        return await _storeOneDriveTokens(data);
+      } catch (_) {
+        await secureStorage.delete(key: 'readcon_onedrive_access_token');
+        await secureStorage.delete(key: 'readcon_onedrive_refresh_token');
+      }
+    }
+    if (!interactiveAuth) throw const HttpException('A sessão do OneDrive expirou. Abra o menu e sincronize novamente para autenticar.');
+    final device = await _oauthForm('/common/oauth2/v2.0/devicecode', {'client_id': clientId, 'scope': 'offline_access Files.ReadWrite.AppFolder'});
+    final userCode = device['user_code']?.toString() ?? '';
+    final deviceCode = device['device_code']?.toString() ?? '';
+    final verificationUri = device['verification_uri']?.toString() ?? 'https://microsoft.com/devicelogin';
+    final approved = await showDialog<bool>(context: context, barrierDismissible: false, builder: (d) => AlertDialog(title: const Text('Entrar no OneDrive'), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Abra a página abaixo, entre na sua conta Microsoft e informe o código:'),
+      const SizedBox(height: 10),
+      SelectableText(verificationUri),
+      const SizedBox(height: 16),
+      Center(child: SelectableText(userCode, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold, letterSpacing: 2))),
+      const SizedBox(height: 8),
+      const Text('Depois de autorizar, volte ao ReadCon.'),
+    ]), actions: [TextButton.icon(onPressed: () => Clipboard.setData(ClipboardData(text: userCode)), icon: const Icon(Icons.copy), label: const Text('Copiar código')), TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Já autorizei'))]));
+    if (approved != true) throw const HttpException('Autenticação do OneDrive cancelada.');
+    var cancelled = false;
+    final waitingDialog = showDialog<void>(context: context, barrierDismissible: false, builder: (d) => AlertDialog(title: const Text('Aguardando autorização'), content: const Row(children: [CircularProgressIndicator(), SizedBox(width: 18), Expanded(child: Text('A Microsoft está confirmando o acesso.'))]), actions: [TextButton(onPressed: () { cancelled = true; Navigator.pop(d); }, child: const Text('Cancelar'))]));
+    await Future.delayed(const Duration(milliseconds: 80));
+    final expiry = DateTime.now().add(Duration(seconds: (device['expires_in'] as num?)?.toInt() ?? 900));
+    var interval = (device['interval'] as num?)?.toInt() ?? 5;
+    try {
+      while (!cancelled && DateTime.now().isBefore(expiry)) {
+        await Future.delayed(Duration(seconds: interval));
+        if (cancelled) break;
+        final response = await _oneDriveRequest('POST', Uri.https('login.microsoftonline.com', '/common/oauth2/v2.0/token'), body: Uint8List.fromList(utf8.encode(_encodeForm({'client_id': clientId, 'grant_type': 'urn:ietf:params:oauth:grant-type:device_code', 'device_code': deviceCode}))), contentType: 'application/x-www-form-urlencoded');
+        final data = jsonDecode(response.text) as Map<String, dynamic>;
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          if (mounted && Navigator.of(context, rootNavigator: true).canPop()) Navigator.of(context, rootNavigator: true).pop();
+          await waitingDialog;
+          return _storeOneDriveTokens(data);
+        }
+        final error = data['error']?.toString();
+        if (error == 'authorization_pending') continue;
+        if (error == 'slow_down') { interval += 5; continue; }
+        throw HttpException(data['error_description']?.toString() ?? error ?? 'Falha na autenticação Microsoft.');
+      }
+      if (mounted && Navigator.of(context, rootNavigator: true).canPop()) Navigator.of(context, rootNavigator: true).pop();
+      await waitingDialog;
+      throw const HttpException('A autenticação do OneDrive expirou ou foi cancelada.');
+    } catch (_) {
+      if (mounted && Navigator.of(context, rootNavigator: true).canPop()) Navigator.of(context, rootNavigator: true).pop();
+      await waitingDialog;
+      rethrow;
+    }
+  }
+
+  Map<String, dynamic> _backupPayload() => {'schema': 1, 'books': books.map((b) => b.toJson()).toList(), 'minutes': minutes, 'goal': dailyGoal, 'readingDays': readingDays.toList(), 'catalogs': catalogs};
+
+  Future<String?> _chooseSyncDirection() => showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Duas versões foram alteradas'), content: const Text('A biblioteca local e o arquivo do OneDrive mudaram desde a última sincronização. Qual versão deseja manter?'), actions: [
+    TextButton(onPressed: () => Navigator.pop(d, 'cancel'), child: const Text('Cancelar')),
+    TextButton(onPressed: () => Navigator.pop(d, 'remote'), child: const Text('Usar OneDrive')),
+    FilledButton(onPressed: () => Navigator.pop(d, 'local'), child: const Text('Usar biblioteca local')),
+  ]));
+
+  Future<void> _syncOneDrive({bool interactiveAuth = true}) async {
+    if (syncingOneDrive) return;
+    final prefs = await SharedPreferences.getInstance();
+    final clientId = (prefs.getString('readcon_onedrive_client_id') ?? '').trim();
+    if (clientId.isEmpty) {
+      if (!interactiveAuth) return;
+      await _configureOneDrive();
+      return;
+    }
+    setState(() => syncingOneDrive = true);
+    try {
+      final token = await _getOneDriveToken(clientId, interactiveAuth: interactiveAuth);
+      final root = await _oneDriveRequest('GET', Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot'), token: token);
+      if (root.statusCode < 200 || root.statusCode >= 300) throw HttpException('Não foi possível acessar a pasta do aplicativo no OneDrive: ${root.text}');
+      final metadataUri = Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot:/ReadCon-backup.json', {'select': 'id,name,eTag,lastModifiedDateTime'});
+      final metadata = await _oneDriveRequest('GET', metadataUri, token: token);
+      final remoteExists = metadata.statusCode >= 200 && metadata.statusCode < 300;
+      if (!remoteExists && metadata.statusCode != 404) throw HttpException('Falha ao consultar a cópia no OneDrive: ${metadata.text}');
+      final remoteData = remoteExists ? jsonDecode(metadata.text) as Map<String, dynamic> : <String, dynamic>{};
+      final remoteTag = remoteData['eTag']?.toString() ?? metadata.etag ?? remoteData['lastModifiedDateTime']?.toString();
+      final lastTag = prefs.getString('readcon_onedrive_etag');
+      final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
+      final lastRevision = prefs.getInt('readcon_onedrive_synced_revision');
+      final localChanged = lastRevision == null ? books.isNotEmpty : localRevision != lastRevision;
+      final remoteChanged = remoteExists && (lastTag == null || remoteTag != lastTag);
+      var direction = '';
+      if (remoteExists && localChanged && remoteChanged) {
+        direction = await _chooseSyncDirection() ?? 'cancel';
+      } else if (remoteExists && remoteChanged) {
+        direction = 'remote';
+      } else if (localChanged || !remoteExists) {
+        direction = 'local';
+      } else {
+        direction = 'none';
+      }
+      if (direction == 'cancel') return;
+      if (direction == 'none') {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('OneDrive e biblioteca já estão sincronizados.')));
+        return;
+      }
+      if (direction == 'remote') {
+        final fileUri = Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot:/ReadCon-backup.json:/content');
+        final response = await _oneDriveRequest('GET', fileUri, token: token);
+        if (response.statusCode < 200 || response.statusCode >= 300) throw HttpException('Falha ao baixar a cópia do OneDrive: ${response.text}');
+        final data = jsonDecode(response.text) as Map<String, dynamic>;
+        if (data['schema'] != 1 || data['books'] is! List) throw const FormatException('A cópia do OneDrive não é compatível com esta versão do ReadCon.');
+        final restored = (data['books'] as List).map((v) => Book.fromJson(Map<String, dynamic>.from(v))).toList();
+        setState(() {
+          books..clear()..addAll(restored);
+          minutes = (data['minutes'] as num?)?.toInt() ?? 0;
+          dailyGoal = (data['goal'] as num?)?.toInt() ?? 20;
+          readingDays..clear()..addAll((data['readingDays'] as List? ?? []).cast<String>());
+          catalogs..clear()..addAll((data['catalogs'] as List? ?? []).cast<String>());
+        });
+        await _save(scheduleSync: false);
+        final revision = prefs.getInt('readcon_local_revision') ?? 0;
+        await prefs.setInt('readcon_onedrive_synced_revision', revision);
+        if (remoteTag != null) await prefs.setString('readcon_onedrive_etag', remoteTag);
+      } else {
+        final fileUri = Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot:/ReadCon-backup.json:/content');
+        final body = Uint8List.fromList(utf8.encode(jsonEncode(_backupPayload())));
+        final response = await _oneDriveRequest('PUT', fileUri, token: token, body: body);
+        if (response.statusCode < 200 || response.statusCode >= 300) throw HttpException('Falha ao enviar a biblioteca ao OneDrive: ${response.text}');
+        final uploaded = jsonDecode(response.text) as Map<String, dynamic>;
+        final tag = uploaded['eTag']?.toString() ?? response.etag;
+        if (tag != null) await prefs.setString('readcon_onedrive_etag', tag);
+        await prefs.setInt('readcon_onedrive_synced_revision', localRevision);
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(direction == 'remote' ? 'Biblioteca baixada do OneDrive.' : 'Biblioteca enviada ao OneDrive.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível sincronizar com o OneDrive: $e')));
+    } finally {
+      if (mounted) setState(() => syncingOneDrive = false);
+    }
+  }
+
   Future<void> _reminder() async { final now=TimeOfDay.now(); final time=await showTimePicker(context:context,initialTime:now); if(time==null)return; try { final android=readingNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>(); final permitted=await android?.requestNotificationsPermission(); if(permitted==false){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Permita notificações do ReadCon nas configurações do Android.')));return;} final current=tz.TZDateTime.now(tz.local); var next=tz.TZDateTime(tz.local,current.year,current.month,current.day,time.hour,time.minute); if(!next.isAfter(current))next=next.add(const Duration(days:1)); await readingNotifications.zonedSchedule(id:4101,title:'Hora de ler',body:'Reserve alguns minutos para continuar sua leitura.',scheduledDate:next,notificationDetails:const NotificationDetails(android:AndroidNotificationDetails('readcon_reading','Lembretes de leitura',channelDescription:'Lembrete diário da sua meta de leitura',importance:Importance.defaultImportance)),androidScheduleMode:AndroidScheduleMode.inexact,matchDateTimeComponents:DateTimeComponents.time); final p=await SharedPreferences.getInstance(); await p.setString('readcon_reminder','${time.hour.toString().padLeft(2,'0')}:${time.minute.toString().padLeft(2,'0')}'); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Lembrete diário definido para ${time.format(context)}.'))); } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível definir o lembrete: $e'))); } }
   Future<void> _cancelReminder() async { await readingNotifications.cancel(id:4101); final p=await SharedPreferences.getInstance(); await p.remove('readcon_reminder'); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Lembrete desativado.'))); }
   void _bookMenu(Book b) => showModalBottomSheet(context:context,builder:(c)=>SafeArea(child:Wrap(children:[ListTile(leading:const Icon(Icons.edit_note),title:const Text('Anotações e destaques'),onTap:(){Navigator.pop(c);_note(b);}),ListTile(leading:const Icon(Icons.style_outlined),title:Text('Estudar flashcards (${b.flashcards.length})'),onTap:(){Navigator.pop(c);Navigator.push(context,MaterialPageRoute(builder:(_)=>StudyPage(book:b,onSave:_save)));}),ListTile(leading:const Icon(Icons.delete_outline),title:const Text('Remover da biblioteca'),onTap:(){setState(()=>books.remove(b));_save();Navigator.pop(c);})])));
@@ -152,7 +411,7 @@ class _ReaderPageState extends State<ReaderPage> {
   bool sepia = false;
   bool stylusMode = false;
   final tts = FlutterTts();
-  late final Uint8List bytes;
+  late Uint8List bytes;
   late String text;
   late List<ArchiveFile> comicPages;
   final scroll = ScrollController();
@@ -162,6 +421,7 @@ class _ReaderPageState extends State<ReaderPage> {
   int? selectionStart, selectionEnd;
   int comicPageIndex = 0;
   String selectedText = '';
+  List<PdfHighlightBox> selectedPdfBoxes = [];
   double speechRate = .48;
   Timer? sleepTimer;
   int? inkPointerId;
@@ -193,7 +453,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   @override
-  void dispose() { readingTimer?.cancel(); sleepTimer?.cancel(); tts.stop(); scroll.dispose(); comicController.dispose(); super.dispose(); }
+  void dispose() { readingTimer?.cancel(); sleepTimer?.cancel(); tts.stop(); scroll.dispose(); comicController.dispose(); pdfController.dispose(); super.dispose(); }
 
   Future<void> _toggleStylusMode() async {
     setState(()=>stylusMode=!stylusMode);final p=await SharedPreferences.getInstance();await p.setBool('readcon_stylus_highlighter',stylusMode);
@@ -231,6 +491,7 @@ class _ReaderPageState extends State<ReaderPage> {
       backgroundColor: sepia ? const Color(0xfff1e7d1) : null,
       appBar: AppBar(title: Text(widget.book.name, maxLines: 1, overflow: TextOverflow.ellipsis), actions: [
         if(widget.book.ext=='cbz') IconButton(tooltip:'OCR da página do quadrinho', onPressed:_ocrComicPage, icon:const Icon(Icons.document_scanner_outlined)),
+        if(isPdf) IconButton(tooltip: 'Inserir imagem no PDF', onPressed: _insertImage, icon: const Icon(Icons.add_photo_alternate_outlined)),
         IconButton(tooltip: 'Marca-textos salvos', onPressed: _showHighlights, icon: const Icon(Icons.edit_note)),
         IconButton(tooltip:'Buscar no livro',onPressed:_searchBook,icon:const Icon(Icons.search)),
         IconButton(tooltip: 'Diminuir texto', onPressed: () => setState(() => size = (size - 1).clamp(14, 34)), icon: const Icon(Icons.text_decrease)),
@@ -246,7 +507,7 @@ class _ReaderPageState extends State<ReaderPage> {
         }),
       ]),
       body: LayoutBuilder(builder:(context,constraints){
-        final reader = isPdf ? PdfViewer.data(bytes, sourceName: widget.book.name, controller:pdfController, params: PdfViewerParams(textSelectionParams: PdfTextSelectionParams(onTextSelectionChange: (selection) async { if(!selection.hasSelectedText){if(mounted)setState(()=>selectedText='');return;} final quote=(await selection.getSelectedText()).trim(); if(mounted)setState(()=>selectedText=quote); })))
+        final reader = isPdf ? PdfViewer.data(bytes, sourceName: widget.book.name, controller:pdfController, params: PdfViewerParams(textSelectionParams: PdfTextSelectionParams(onTextSelectionChange: (selection) async { if (!selection.hasSelectedText) { if (mounted) setState(() { selectedText = ''; selectedPdfBoxes = []; }); return; } final quote = (await selection.getSelectedText()).trim(); final ranges = await selection.getSelectedTextRanges(); final boxes = <PdfHighlightBox>[]; for (final range in ranges) { if (range.pageNumber < 1 || range.pageNumber > pdfController.pages.length) continue; final page = pdfController.pages[range.pageNumber - 1]; for (final fragment in range.enumerateFragmentBoundingRects()) { final rect = fragment.bounds; if (rect.isEmpty) continue; boxes.add(PdfHighlightBox(page: range.pageNumber, pageWidth: page.width, pageHeight: page.height, left: rect.left, bottom: rect.bottom, right: rect.right, top: rect.top)); } } if (mounted) setState(() { selectedText = quote; selectedPdfBoxes = boxes; }); })))
           : widget.book.ext == 'cbz' ? PageView.builder(controller:comicController,physics:stylusMode?const NeverScrollableScrollPhysics():null,itemCount: comicPages.length, itemBuilder: (c,i) => InteractiveViewer(child: Center(child: Image.memory(Uint8List.fromList(comicPages[i].content as List<int>), fit: BoxFit.contain))), onPageChanged: (i) { comicPageIndex=i; if(comicPages.isNotEmpty) { widget.book.progress = (i + 1) / comicPages.length; widget.onSave(); } })
           : NotificationListener<ScrollNotification>(onNotification: (n) { if (n.metrics.maxScrollExtent > 0) { widget.book.progress = (n.metrics.pixels / n.metrics.maxScrollExtent).clamp(0, 1); widget.onSave(); } return false; }, child: ListView(controller: scroll,physics:stylusMode?const NeverScrollableScrollPhysics():null, padding: const EdgeInsets.fromLTRB(26,28,26,100), children: [
               Text(widget.book.name.replaceAll(RegExp(r'\.[^.]+$'), ''), style: TextStyle(fontSize: size + 8, fontWeight: FontWeight.bold)),
@@ -284,15 +545,128 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _addHighlight() async {
     final start = selectionStart, end = selectionEnd; final quote = selectedText;
-    if (quote.isEmpty || ((start == null || end == null) && widget.book.ext != 'pdf')) return;
+    if (quote.isEmpty || ((start == null || end == null) && widget.book.ext != 'pdf') || (widget.book.ext == 'pdf' && selectedPdfBoxes.isEmpty)) return;
     const colors = [0xffffeb3b, 0xff80cbc4, 0xffffab91, 0xffce93d8];
     final color = await showModalBottomSheet<int>(context: context, builder: (c) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Escolha a cor do marca-texto', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)), const SizedBox(height: 16), Wrap(spacing: 14, children: colors.map((v) => InkWell(onTap: () => Navigator.pop(c, v), child: CircleAvatar(backgroundColor: Color(v), child: const Icon(Icons.edit_note, color: Colors.black87)))).toList())]))));
     if (color == null || !mounted) return;
     final note = TextEditingController();
     final accepted = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Salvar marca-texto'), content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Container(width: double.infinity, padding: const EdgeInsets.all(10), color: Color(color), child: Text(quote, maxLines: 5, overflow: TextOverflow.ellipsis)), const SizedBox(height: 12), TextField(controller: note, decoration: const InputDecoration(labelText: 'Nota opcional'))]), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Grifar'))]));
     if (accepted != true) return;
-    widget.book.highlights.add(BookHighlight(start: start ?? 0, end: end ?? 0, quote: quote, color: color, note: note.text));
-    await widget.onSave(); if (mounted) setState(() => selectedText = '');
+    widget.book.highlights.add(BookHighlight(start: start ?? 0, end: end ?? 0, quote: quote, color: color, note: note.text, pdfBoxes: widget.book.ext == 'pdf' ? List<PdfHighlightBox>.of(selectedPdfBoxes) : []));
+    if (widget.book.ext == 'pdf') {
+      try { await _rebuildPdf(); } catch (e) { widget.book.highlights.removeLast(); if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível gravar a marcação no PDF: $e'))); return; }
+    } else {
+      await widget.onSave();
+    }
+    if (mounted) setState(() { selectedText = ''; selectedPdfBoxes = []; });
+  }
+
+  Future<Uint8List> _highlightPng(List<PdfHighlightBox> boxes, int color, double pageWidth, double pageHeight) async {
+    const scale = 2.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    final paint = ui.Paint()..color = Color(color).withOpacity(.34);
+    for (final box in boxes) {
+      final left = box.left * scale;
+      final top = (pageHeight - box.top) * scale;
+      final width = (box.right - box.left) * scale;
+      final height = (box.top - box.bottom) * scale;
+      if (width > 0 && height > 0) canvas.drawRect(Rect.fromLTWH(left, top, width, height), paint);
+    }
+    final image = await recorder.endRecording().toImage((pageWidth * scale).ceil(), (pageHeight * scale).ceil());
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw const FormatException('Falha ao renderizar o destaque.');
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  Future<void> _rebuildPdf() async {
+    final source = base64Decode(widget.book.pdfOriginalData ?? widget.book.data);
+    final pdf = Pdf();
+    final output = MemorySink();
+    final groups = <String, List<PdfHighlightBox>>{};
+    final colors = <String, int>{};
+    for (final mark in widget.book.highlights) {
+      for (final box in mark.pdfBoxes) {
+        final key = '${box.page}:${mark.color}';
+        groups.putIfAbsent(key, () => []).add(box);
+        colors[key] = mark.color;
+      }
+    }
+    try {
+      await pdf.rewrite(PdfInput(MemorySource(source)), output, (editor) async {
+        for (final entry in groups.entries) {
+          final boxes = entry.value;
+          if (boxes.isEmpty) continue;
+          final first = boxes.first;
+          final png = await _highlightPng(boxes, colors[entry.key]!, first.pageWidth, first.pageHeight);
+          await editor.addImageStamp(MemorySource(png), bounds: PdfRect(x: 0, y: 0, width: first.pageWidth, height: first.pageHeight), pages: PdfPages.single(first.page - 1));
+        }
+        for (final image in widget.book.images) {
+          await editor.addImageStamp(MemorySource(base64Decode(image.data)), bounds: PdfRect(x: image.x, y: image.y, width: image.width, height: image.height), pages: PdfPages.single(image.page - 1));
+        }
+      });
+      widget.book.data = base64Encode(output.takeBytes());
+      await widget.onSave();
+      final currentPage = pdfController.pageNumber ?? 1;
+      final previousController = pdfController;
+      final nextController = PdfViewerController();
+      setState(() {
+        bytes = base64Decode(widget.book.data);
+        pdfController = nextController;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        previousController.dispose();
+        if (mounted && nextController.isReady) nextController.goToPage(pageNumber: currentPage.clamp(1, nextController.pageCount));
+      });
+    } finally {
+      await pdf.dispose();
+    }
+  }
+
+  Future<void> _insertImage() async {
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['png', 'jpg', 'jpeg']);
+    if (picked == null || picked.files.isEmpty) return;
+    final file = picked.files.first;
+    final imageBytes = await file.readAsBytes();
+    final pageNumber = pdfController.pageNumber ?? 1;
+    if (pageNumber < 1 || pageNumber > pdfController.pages.length) return;
+    final page = pdfController.pages[pageNumber - 1];
+    final codec = await ui.instantiateImageCodec(imageBytes);
+    final frame = await codec.getNextFrame();
+    final ratio = frame.image.width / frame.image.height;
+    frame.image.dispose();
+    codec.dispose();
+    final widthController = TextEditingController(text: (page.width * .35).toStringAsFixed(0));
+    final initialWidth = page.width * .35;
+    final initialHeight = initialWidth / ratio;
+    final confirmed = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: Text('Inserir imagem · página $pageNumber'), content: Column(mainAxisSize: MainAxisSize.min, children: [
+      Text('A imagem será centralizada na página. Informe a largura em pontos; a proporção original será mantida.'),
+      const SizedBox(height: 12),
+      TextField(controller: widthController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Largura (pt)')),
+    ]), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Inserir'))]));
+    if (confirmed != true) return;
+    final width = double.tryParse(widthController.text.replaceAll(',', '.'));
+    if (width == null || width <= 0 || width > page.width) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe uma largura válida, menor ou igual à largura da página.')));
+      return;
+    }
+    final height = width / ratio;
+    if (height > page.height) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A imagem é maior que a página. Reduza a largura.')));
+      return;
+    }
+    widget.book.images.add(BookImage(name: file.name, page: pageNumber, x: (page.width - width) / 2, y: (page.height - height) / 2, width: width, height: height, data: base64Encode(imageBytes)));
+    try {
+      await _rebuildPdf();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Imagem inserida e salva no PDF.')));
+    } catch (e) {
+      widget.book.images.removeLast();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível inserir a imagem: $e')));
+    }
   }
 
   Future<void> _addFlashcard() async {
@@ -332,7 +706,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   void _showHighlights() => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (c) => SafeArea(child: widget.book.highlights.isEmpty
       ? const Padding(padding: EdgeInsets.all(24), child: Text('Ainda não há marca-textos. Selecione uma frase no livro e toque em “Grifar trecho”.'))
-      : ListView(shrinkWrap: true, children: [const ListTile(title: Text('Marca-textos salvos', style: TextStyle(fontWeight: FontWeight.bold))), ...widget.book.highlights.asMap().entries.map((e) => ListTile(leading: CircleAvatar(backgroundColor: Color(e.value.color)), title: Text(e.value.quote, maxLines: 3, overflow: TextOverflow.ellipsis), subtitle: e.value.note.isEmpty ? null : Text(e.value.note), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { setState(() => widget.book.highlights.removeAt(e.key)); await widget.onSave(); if (c.mounted) Navigator.pop(c); }))) ])));
+      : ListView(shrinkWrap: true, children: [const ListTile(title: Text('Marca-textos salvos', style: TextStyle(fontWeight: FontWeight.bold))), ...widget.book.highlights.asMap().entries.map((e) => ListTile(leading: CircleAvatar(backgroundColor: Color(e.value.color)), title: Text(e.value.quote, maxLines: 3, overflow: TextOverflow.ellipsis), subtitle: e.value.note.isEmpty ? null : Text(e.value.note), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { setState(() => widget.book.highlights.removeAt(e.key)); if (widget.book.ext == 'pdf') { await _rebuildPdf(); } else { await widget.onSave(); } if (c.mounted) Navigator.pop(c); }))) ])));
 
   Future<void> _speak() async { await tts.setSpeechRate(speechRate); await tts.speak(text); }
   Future<void> _voiceSettings() async { double value=speechRate; await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setDialog)=>AlertDialog(title:const Text('Velocidade da leitura em voz alta'),content:Column(mainAxisSize:MainAxisSize.min,children:[Slider(value:value,min:.25,max:.75,divisions:10,label:'${(value*100).round()}%',onChanged:(v)=>setDialog(()=>value=v)),Text('${(value*100).round()}% da velocidade normal')]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:(){setState(()=>speechRate=value);Navigator.pop(d);},child:const Text('Salvar'))]))); }
