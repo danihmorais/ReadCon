@@ -910,8 +910,6 @@ class _ReaderPageState extends State<ReaderPage> {
         event.localPosition,
         area,
         pageNumber: pageNumber,
-        pageWidth: pageWidth,
-        pageHeight: pageHeight,
       ));
       return;
     }
@@ -979,18 +977,19 @@ class _ReaderPageState extends State<ReaderPage> {
       appBar: AppBar(title: Text(widget.book.name, maxLines: 1, overflow: TextOverflow.ellipsis), actions: [
         if(widget.book.ext=='cbz') IconButton(tooltip:'OCR da página do quadrinho', onPressed:_ocrComicPage, icon:const Icon(Icons.document_scanner_outlined)),
         if(isPdf) IconButton(tooltip: 'Inserir imagem no PDF', onPressed: _insertImage, icon: const Icon(Icons.add_photo_alternate_outlined)),
-        IconButton(tooltip: 'Marca-textos salvos', onPressed: _showHighlights, icon: const Icon(Icons.edit_note)),
+        IconButton(tooltip: 'Marcações e textos salvos', onPressed: _showHighlights, icon: const Icon(Icons.edit_note)),
         IconButton(tooltip:'Buscar no livro',onPressed:_searchBook,icon:const Icon(Icons.search)),
         IconButton(tooltip: 'Diminuir texto', onPressed: () => setState(() => size = (size - 1).clamp(14, 34)), icon: const Icon(Icons.text_decrease)),
         IconButton(tooltip: 'Aumentar texto', onPressed: () => setState(() => size = (size + 1).clamp(14, 34)), icon: const Icon(Icons.text_increase)),
         IconButton(tooltip: 'Tema sépia', onPressed: () => setState(() => sepia = !sepia), icon: const Icon(Icons.palette_outlined)),
-        PopupMenuButton<String>(itemBuilder: (_) => [PopupMenuItem(value:'stylus',child:Row(children:[Icon(stylusMode?Icons.check_box:Icons.check_box_outline_blank),const SizedBox(width:10),const Text('S Pen grifa; toque vira página') ])),if(stylusMode)const PopupMenuItem(value:'undo-ink',child:Text('Desfazer último traço da caneta')),const PopupMenuItem(value: 'tts', child: Text('Ler em voz alta')), const PopupMenuItem(value:'voice',child:Text('Velocidade da voz')),const PopupMenuItem(value:'sleep',child:Text('Temporizador de leitura')), const PopupMenuItem(value: 'note', child: Text('Anotação do livro'))], onSelected: (v) async {
+        PopupMenuButton<String>(itemBuilder: (_) => [PopupMenuItem(value:'stylus',child:Row(children:[Icon(stylusMode?Icons.check_box:Icons.check_box_outline_blank),const SizedBox(width:10),const Text('Escrever à mão livre') ])),if(stylusMode)const PopupMenuItem(value:'undo-ink',child:Text('Desfazer último traço')),if(isSpeaking)const PopupMenuItem(value:'stop',child:Text('Parar leitura')),const PopupMenuItem(value: 'tts', child: Text('Ler em voz alta')), const PopupMenuItem(value:'voice',child:Text('Velocidade da voz')),const PopupMenuItem(value:'sleep',child:Text('Temporizador de leitura')), const PopupMenuItem(value: 'note', child: Text('Anotação do livro'))], onSelected: (v) async {
           if(v=='stylus'){await _toggleStylusMode();return;}
           if(v=='undo-ink'){await _undoInkStroke();return;}
+          if(v=='stop'){await _stopSpeaking();return;}
           if (v == 'tts') { await _speak(); }
           if (v == 'voice') await _voiceSettings();
           if (v == 'sleep') await _sleepSettings();
-          if (v == 'note') { final c = TextEditingController(text: widget.book.note); await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Anotação do livro'), content: TextField(controller: c, maxLines: 5), actions: [FilledButton(onPressed: () { widget.book.note = c.text; widget.onSave(); Navigator.pop(d); }, child: const Text('Salvar'))])); }
+          if (v == 'note') { final c = TextEditingController(text: widget.book.note); await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Anotação do livro'), content: TextField(controller: c, maxLines: 5), actions: [FilledButton(onPressed: () async { widget.book.note = c.text; await widget.onSave(); if (d.mounted) Navigator.pop(d); }, child: const Text('Salvar'))])); c.dispose(); }
         }),
       ]),
       body: LayoutBuilder(builder:(context,constraints){
@@ -1226,7 +1225,21 @@ class _ReaderPageState extends State<ReaderPage> {
               if (selectedText.isNotEmpty) IconButton(tooltip: 'Traduzir trecho', onPressed: _translateSelection, icon: const Icon(Icons.translate)),
               if (selectedText.isNotEmpty) IconButton(tooltip: 'Pesquisar termo no dicionário inglês', onPressed: _lookupTerm, icon: const Icon(Icons.menu_book_outlined)),
               if (selectedText.isNotEmpty) IconButton(tooltip: 'Criar flashcard com o trecho', onPressed: _addFlashcard, icon: const Icon(Icons.style_outlined)),
-              IconButton(tooltip: 'Parar voz', onPressed: () { stopReadingRequested = true; tts.stop(); }, icon: const Icon(Icons.stop_circle_outlined)),
+              TextButton.icon(
+                onPressed: _toggleStylusMode,
+                icon: Icon(stylusMode ? Icons.edit_off : Icons.draw_outlined),
+                label: Text(stylusMode ? 'Concluir escrita' : 'Escrever'),
+              ),
+              TextButton.icon(
+                onPressed: _toggleTextInsertionMode,
+                icon: Icon(insertTextMode ? Icons.close : Icons.text_fields),
+                label: Text(insertTextMode ? 'Cancelar texto' : 'Inserir texto'),
+              ),
+              IconButton(
+                tooltip: 'Parar leitura',
+                onPressed: isSpeaking ? _stopSpeaking : null,
+                icon: const Icon(Icons.stop_circle_outlined),
+              ),
               IconButton(tooltip: 'Ler seleção ou página', onPressed: _speak, icon: const Icon(Icons.volume_up_outlined)),
               const SizedBox(width: 8),
               Text('${(widget.book.progress * 100).round()}%'),
@@ -1291,8 +1304,6 @@ class _ReaderPageState extends State<ReaderPage> {
     Offset position,
     Size area, {
     int? pageNumber,
-    double? pageWidth,
-    double? pageHeight,
   }) async {
     final controller = TextEditingController();
     final accepted = await showDialog<bool>(
@@ -1881,9 +1892,85 @@ class _ReaderPageState extends State<ReaderPage> {
     finally { await recognizer?.close(); if(await file.exists())await file.delete(); }
   }
 
-  void _showHighlights() => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (c) => SafeArea(child: widget.book.highlights.isEmpty
-      ? const Padding(padding: EdgeInsets.all(24), child: Text('Ainda não há marca-textos. Selecione uma frase no livro e toque em “Grifar trecho”.'))
-      : ListView(shrinkWrap: true, children: [const ListTile(title: Text('Marca-textos salvos', style: TextStyle(fontWeight: FontWeight.bold))), ...widget.book.highlights.asMap().entries.map((e) => ListTile(leading: CircleAvatar(backgroundColor: Color(e.value.color)), title: Text(e.value.quote, maxLines: 3, overflow: TextOverflow.ellipsis), subtitle: e.value.note.isEmpty ? null : Text(e.value.note), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { setState(() => widget.book.highlights.removeAt(e.key)); if (widget.book.ext == 'pdf') { await _rebuildPdf(); } else { await widget.onSave(); } if (c.mounted) Navigator.pop(c); }))) ])));
+  void _showHighlights() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheetContext) => SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * .72,
+        child: ListView(
+          children: [
+            const ListTile(
+              title: Text('Marcações e textos salvos', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            if (widget.book.highlights.isEmpty && widget.book.textAnnotations.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Ainda não há marcações nem textos inseridos.'),
+              ),
+            ...widget.book.highlights.asMap().entries.map((entry) => ListTile(
+              leading: CircleAvatar(backgroundColor: Color(entry.value.color)),
+              title: Text(entry.value.quote, maxLines: 3, overflow: TextOverflow.ellipsis),
+              subtitle: entry.value.note.isEmpty ? null : Text(entry.value.note),
+              trailing: IconButton(
+                tooltip: 'Excluir marcação salva',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final removed = widget.book.highlights.removeAt(entry.key);
+                  if (mounted) setState(() {});
+                  try {
+                    if (widget.book.ext == 'pdf') {
+                      await _rebuildPdf();
+                    } else {
+                      await widget.onSave();
+                    }
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  } catch (error) {
+                    widget.book.highlights.insert(entry.key, removed);
+                    if (mounted) {
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Não foi possível excluir a marcação: $error')),
+                      );
+                    }
+                  }
+                },
+              ),
+            )),
+            ...widget.book.textAnnotations.asMap().entries.map((entry) => ListTile(
+              leading: const Icon(Icons.text_fields),
+              title: Text(entry.value.text, maxLines: 3, overflow: TextOverflow.ellipsis),
+              subtitle: Text('Texto inserido · página ' + (entry.value.page + (widget.book.ext == 'pdf' ? 0 : 1)).toString()),
+              trailing: IconButton(
+                tooltip: 'Excluir texto salvo',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final removed = widget.book.textAnnotations.removeAt(entry.key);
+                  if (mounted) setState(() {});
+                  try {
+                    if (widget.book.ext == 'pdf') {
+                      await _rebuildPdf();
+                    } else {
+                      await widget.onSave();
+                    }
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  } catch (error) {
+                    widget.book.textAnnotations.insert(entry.key, removed);
+                    if (mounted) {
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Não foi possível excluir o texto: $error')),
+                      );
+                    }
+                  }
+                },
+              ),
+            )),
+          ],
+        ),
+      ),
+    ),
+  );
 
   List<String> _speechChunks(String value) {
     const limit = 2600;
@@ -1903,7 +1990,19 @@ class _ReaderPageState extends State<ReaderPage> {
     return chunks;
   }
 
+  Future<void> _stopSpeaking() async {
+    stopReadingRequested = true;
+    sleepTimer?.cancel();
+    sleepTimer = null;
+    await tts.stop();
+    if (mounted) setState(() => isSpeaking = false);
+  }
+
   Future<void> _speak() async {
+    if (isSpeaking) {
+      await _stopSpeaking();
+      return;
+    }
     var content = selectedText.trim();
     try {
       if (content.isEmpty && widget.book.ext == 'pdf') {
@@ -1923,6 +2022,7 @@ class _ReaderPageState extends State<ReaderPage> {
       }
 
       stopReadingRequested = false;
+      if (mounted) setState(() => isSpeaking = true);
       await tts.setSpeechRate(speechRate);
       await tts.awaitSpeakCompletion(true);
       for (final chunk in _speechChunks(content)) {
@@ -1931,10 +2031,12 @@ class _ReaderPageState extends State<ReaderPage> {
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível iniciar a leitura em voz alta: $e')));
+    } finally {
+      if (mounted) setState(() => isSpeaking = false);
     }
   }
   Future<void> _voiceSettings() async { double value=speechRate; await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setDialog)=>AlertDialog(title:const Text('Velocidade da leitura em voz alta'),content:Column(mainAxisSize:MainAxisSize.min,children:[Slider(value:value,min:.25,max:.75,divisions:10,label:'${(value*100).round()}%',onChanged:(v)=>setDialog(()=>value=v)),Text('${(value*100).round()}% da velocidade normal')]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:(){setState(()=>speechRate=value);Navigator.pop(d);},child:const Text('Salvar'))]))); }
-  Future<void> _sleepSettings() async { final mins=await showModalBottomSheet<int?>(context:context,builder:(c)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[const ListTile(title:Text('Parar a voz após')),for(final m in [15,30,60])ListTile(title:Text('$m minutos'),onTap:()=>Navigator.pop(c,m)),ListTile(title:const Text('Desativar temporizador'),onTap:()=>Navigator.pop(c,0))]))); if(mins==null)return; sleepTimer?.cancel(); if(mins==0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Temporizador desativado.')));return;} sleepTimer=Timer(Duration(minutes:mins),(){stopReadingRequested=true;tts.stop();}); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('A voz vai parar em $mins minutos.'))); }
+  Future<void> _sleepSettings() async { final mins=await showModalBottomSheet<int?>(context:context,builder:(c)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[const ListTile(title:Text('Parar a voz após')),for(final m in [15,30,60])ListTile(title:Text('$m minutos'),onTap:()=>Navigator.pop(c,m)),ListTile(title:const Text('Desativar temporizador'),onTap:()=>Navigator.pop(c,0))]))); if(mins==null)return; sleepTimer?.cancel(); if(mins==0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Temporizador desativado.')));return;} sleepTimer=Timer(Duration(minutes:mins),(){_stopSpeaking();}); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('A voz vai parar em $mins minutos.'))); }
   void _goToTextMatch(int index) {
     if (textSearchMatches.isEmpty || text.isEmpty) return;
     final next = ((index % textSearchMatches.length) + textSearchMatches.length) % textSearchMatches.length;
