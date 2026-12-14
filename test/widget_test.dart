@@ -1,30 +1,48 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:readcon/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('PDF highlight geometry survives serialization', () {
+    final highlight = BookHighlight(
+      start: 0,
+      end: 5,
+      quote: 'Texto',
+      color: 0xffffeb3b,
+      note: 'Revisar',
+      pdfBoxes: [
+        PdfHighlightBox(
+          page: 2,
+          pageWidth: 595,
+          pageHeight: 842,
+          left: 72,
+          bottom: 700,
+          right: 180,
+          top: 716,
+        ),
+      ],
+    );
+    final restored = BookHighlight.fromJson(highlight.toJson());
+
+    expect(restored.quote, 'Texto');
+    expect(restored.note, 'Revisar');
+    expect(restored.pdfBoxes, hasLength(1));
+    expect(restored.pdfBoxes.single.page, 2);
+    expect(restored.pdfBoxes.single.left, 72);
+    expect(restored.pdfBoxes.single.top, 716);
+  });
+
+  testWidgets('ReadCon opens the library', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('ReadCon'), findsOneWidget);
+    expect(find.text('Minha biblioteca'), findsOneWidget);
+    expect(find.byTooltip('Pesquisar todas as marcações e notas'), findsOneWidget);
   });
 }
