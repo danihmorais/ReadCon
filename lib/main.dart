@@ -1078,6 +1078,127 @@ class _ReaderPageState extends State<ReaderPage> {
     return spans;
   }
 
+  Future<void> _insertTextAt(
+    Offset position,
+    Size area, {
+    int? pageNumber,
+    double? pageWidth,
+    double? pageHeight,
+  }) async {
+    final controller = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Inserir texto na página'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 6,
+          decoration: const InputDecoration(
+            hintText: 'Digite o texto que deseja inserir',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Inserir'),
+          ),
+        ],
+      ),
+    );
+    final value = controller.text.trim();
+    controller.dispose();
+    if (accepted != true || value.isEmpty || !mounted) return;
+
+    late final BookTextAnnotation annotation;
+    if (widget.book.ext == 'pdf') {
+      final number = (pageNumber ?? pdfController.pageNumber ?? 1)
+          .clamp(1, pdfController.pages.length);
+      final page = pdfController.pages[number - 1];
+      annotation = BookTextAnnotation(
+        page: number,
+        pageWidth: page.width,
+        pageHeight: page.height,
+        x: (position.dx / area.width * page.width).clamp(0.0, page.width).toDouble(),
+        y: (position.dy / area.height * page.height).clamp(0.0, page.height).toDouble(),
+        width: (page.width * .58).clamp(80.0, page.width),
+        fontSize: 16,
+        text: value,
+      );
+    } else {
+      final isComic = widget.book.ext == 'cbz';
+      final number = isComic ? (pageNumber ?? comicPageIndex) : _virtualPageAt(position, area);
+      final y = isComic ? position.dy : _virtualPageY(position, area, number);
+      annotation = BookTextAnnotation(
+        page: number,
+        pageWidth: area.width,
+        pageHeight: area.height,
+        x: position.dx.clamp(0.0, area.width).toDouble(),
+        y: y.clamp(0.0, area.height).toDouble(),
+        width: area.width * .58,
+        fontSize: 18,
+        text: value,
+      );
+    }
+
+    widget.book.textAnnotations.add(annotation);
+    try {
+      if (widget.book.ext == 'pdf') {
+        await _rebuildPdf();
+      } else {
+        await widget.onSave();
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      widget.book.textAnnotations.remove(annotation);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível inserir o texto: $error')),
+        );
+      }
+    }
+  }
+
+  Widget _positionTextAnnotation(
+    BookTextAnnotation annotation,
+    Size area, {
+    double topOffset = 0,
+  }) {
+    final scaleX = area.width / annotation.pageWidth;
+    final scaleY = area.height / annotation.pageHeight;
+    return Positioned(
+      left: annotation.x * scaleX,
+      top: annotation.y * scaleY + topOffset,
+      width: (annotation.width * scaleX).clamp(40.0, area.width),
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0x22ffeb3b),
+            borderRadius: BorderRadius.circular(3),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: Text(
+              annotation.text,
+              style: TextStyle(
+                color: Color(annotation.color),
+                fontSize: (annotation.fontSize * scaleY).clamp(10.0, 32.0),
+                height: 1.2,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _addHighlight() async {
     final start = selectionStart, end = selectionEnd; final quote = selectedText;
     if (quote.isEmpty || ((start == null || end == null) && widget.book.ext != 'pdf') || (widget.book.ext == 'pdf' && selectedPdfBoxes.isEmpty)) return;
@@ -1094,6 +1215,91 @@ class _ReaderPageState extends State<ReaderPage> {
       await widget.onSave();
     }
     if (mounted) setState(() { selectedText = ''; selectedPdfBoxes = []; });
+  }
+
+  Future<Uint8List> _inkPng(
+    List<InkStroke> strokes,
+    double pageWidth,
+    double pageHeight,
+  ) async {
+    const scale = 2.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    for (final stroke in strokes) {
+      if (stroke.points.isEmpty) continue;
+      final paint = Paint()
+        ..color = Color(stroke.color)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke.width * (pageWidth / 400) * scale
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      if (stroke.points.length == 1) {
+        canvas.drawCircle(
+          Offset(
+            stroke.points.first.dx * pageWidth * scale,
+            stroke.points.first.dy * pageHeight * scale,
+          ),
+          paint.strokeWidth / 2,
+          paint..style = PaintingStyle.fill,
+        );
+      } else {
+        final path = Path()
+          ..moveTo(
+            stroke.points.first.dx * pageWidth * scale,
+            stroke.points.first.dy * pageHeight * scale,
+          );
+        for (final point in stroke.points.skip(1)) {
+          path.lineTo(point.dx * pageWidth * scale, point.dy * pageHeight * scale);
+        }
+        canvas.drawPath(path, paint);
+      }
+    }
+    final image = await recorder.endRecording().toImage(
+      (pageWidth * scale).ceil(),
+      (pageHeight * scale).ceil(),
+    );
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw const FormatException('Falha ao renderizar a escrita.');
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  Future<Uint8List> _textAnnotationsPng(
+    List<BookTextAnnotation> annotations,
+    double pageWidth,
+    double pageHeight,
+  ) async {
+    const scale = 2.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    for (final annotation in annotations) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: annotation.text,
+          style: TextStyle(
+            color: Color(annotation.color),
+            fontSize: annotation.fontSize * scale,
+            height: 1.2,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: annotation.width * scale);
+      painter.paint(canvas, Offset(annotation.x * scale, annotation.y * scale));
+    }
+    final image = await recorder.endRecording().toImage(
+      (pageWidth * scale).ceil(),
+      (pageHeight * scale).ceil(),
+    );
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw const FormatException('Falha ao renderizar o texto inserido.');
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
   }
 
   Future<Uint8List> _highlightPng(List<PdfHighlightBox> boxes, int color, double pageWidth, double pageHeight) async {
@@ -1140,6 +1346,36 @@ class _ReaderPageState extends State<ReaderPage> {
           final png = await _highlightPng(boxes, colors[entry.key]!, first.pageWidth, first.pageHeight);
           await editor.addImageStamp(pdfm.MemorySource(png), bounds: pdfm.PdfRect(x: 0, y: 0, width: first.pageWidth, height: first.pageHeight), pages: pdfm.PdfPages.single(first.page - 1));
         }
+        final inkByPage = <int, List<InkStroke>>{};
+        for (final stroke in widget.book.inkStrokes) {
+          if (stroke.page >= 1 && stroke.page <= pdfController.pages.length) {
+            inkByPage.putIfAbsent(stroke.page, () => []).add(stroke);
+          }
+        }
+        for (final entry in inkByPage.entries) {
+          final page = pdfController.pages[entry.key - 1];
+          final png = await _inkPng(entry.value, page.width, page.height);
+          await editor.addImageStamp(
+            pdfm.MemorySource(png),
+            bounds: pdfm.PdfRect(x: 0, y: 0, width: page.width, height: page.height),
+            pages: pdfm.PdfPages.single(entry.key - 1),
+          );
+        }
+        final textByPage = <int, List<BookTextAnnotation>>{};
+        for (final annotation in widget.book.textAnnotations) {
+          if (annotation.page >= 1 && annotation.page <= pdfController.pages.length) {
+            textByPage.putIfAbsent(annotation.page, () => []).add(annotation);
+          }
+        }
+        for (final entry in textByPage.entries) {
+          final page = pdfController.pages[entry.key - 1];
+          final png = await _textAnnotationsPng(entry.value, page.width, page.height);
+          await editor.addImageStamp(
+            pdfm.MemorySource(png),
+            bounds: pdfm.PdfRect(x: 0, y: 0, width: page.width, height: page.height),
+            pages: pdfm.PdfPages.single(entry.key - 1),
+          );
+        }
         for (final image in widget.book.images) {
           await editor.addImageStamp(pdfm.MemorySource(base64Decode(image.data)), bounds: pdfm.PdfRect(x: image.x, y: image.y, width: image.width, height: image.height), pages: pdfm.PdfPages.single(image.page - 1));
         }
@@ -1159,6 +1395,7 @@ class _ReaderPageState extends State<ReaderPage> {
       final nextSearcher = PdfTextSearcher(nextController)..addListener(_onPdfSearchChanged);
       setState(() {
         bytes = base64Decode(widget.book.data);
+        pdfRevision++;
         pdfController = nextController;
         pdfTextSearcher = nextSearcher;
         activeSearchQuery = '';
