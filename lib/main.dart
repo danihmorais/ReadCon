@@ -549,7 +549,7 @@ class _ReaderPageState extends State<ReaderPage> {
               IconButton(tooltip: 'Parar voz', onPressed: () { stopReadingRequested = true; tts.stop(); }, icon: const Icon(Icons.stop_circle_outlined)),
               IconButton(tooltip: 'Ler seleção ou página', onPressed: _speak, icon: const Icon(Icons.volume_up_outlined)),
               const SizedBox(width: 8),
-              Text('\${(widget.book.progress * 100).round()}%'),
+              Text('${(widget.book.progress * 100).round()}%'),
             ]),
           ),
         ),
@@ -558,14 +558,51 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   List<InlineSpan> _textSpans() {
-    final marks = [...widget.book.highlights]..sort((a,b) => a.start.compareTo(b.start));
-    final spans = <InlineSpan>[]; var position = 0;
+    final marks = [...widget.book.highlights]..sort((a, b) => a.start.compareTo(b.start));
+    final boundaries = <int>{0, text.length};
     for (final mark in marks) {
-      final start = mark.start.clamp(position, text.length); final end = mark.end.clamp(start, text.length);
-      if (start > position) spans.add(TextSpan(text: text.substring(position, start)));
-      if (end > start) { spans.add(TextSpan(text: text.substring(start, end), style: TextStyle(backgroundColor: Color(mark.color), decoration: TextDecoration.underline, decorationColor: Color(mark.color), decorationThickness: 3))); position = end; }
+      boundaries.add(mark.start.clamp(0, text.length));
+      boundaries.add(mark.end.clamp(0, text.length));
     }
-    if (position < text.length) spans.add(TextSpan(text: text.substring(position)));
+    for (final match in textSearchMatches) {
+      boundaries.add(match.clamp(0, text.length));
+      boundaries.add((match + activeSearchQuery.length).clamp(0, text.length));
+    }
+
+    final positions = boundaries.toList()..sort();
+    final spans = <InlineSpan>[];
+    for (var i = 0; i < positions.length - 1; i++) {
+      final start = positions[i];
+      final end = positions[i + 1];
+      if (end <= start) continue;
+
+      BookHighlight? savedMark;
+      for (final mark in marks) {
+        if (mark.start <= start && mark.end >= end && mark.end > mark.start) {
+          savedMark = mark;
+        }
+      }
+      final matchIndex = textSearchMatches.indexWhere(
+        (match) => match <= start && match + activeSearchQuery.length >= end,
+      );
+      final isCurrentMatch = matchIndex >= 0 && matchIndex == textSearchIndex;
+      final searchColor = isCurrentMatch ? const Color(0xffffab91) : const Color(0xffffe082);
+      spans.add(TextSpan(
+        text: text.substring(start, end),
+        style: TextStyle(
+          backgroundColor: isCurrentMatch
+              ? searchColor
+              : matchIndex >= 0
+                  ? searchColor
+                  : savedMark == null
+                      ? null
+                      : Color(savedMark.color),
+          decoration: savedMark == null ? null : TextDecoration.underline,
+          decorationColor: savedMark == null ? null : Color(savedMark.color),
+          decorationThickness: savedMark == null ? null : 3,
+        ),
+      ));
+    }
     if (spans.isEmpty) spans.add(TextSpan(text: text));
     return spans;
   }
@@ -803,7 +840,7 @@ class _ReaderPageState extends State<ReaderPage> {
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text('Tradução · \${_translationLanguageName(sourceLanguage)} → \${_translationLanguageName(targetLanguage)}'),
+          title: Text('Tradução · ${_translationLanguageName(sourceLanguage)} → ${_translationLanguageName(targetLanguage)}'),
           content: SizedBox(width: 480, child: SingleChildScrollView(child: SelectableText(translated))),
           actions: [
             TextButton(
@@ -849,7 +886,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
     final client = HttpClient();
     try {
-      final uri = Uri.https('api.dictionaryapi.dev', '/api/v2/entries/en/\${Uri.encodeComponent(query)}');
+      final uri = Uri.https('api.dictionaryapi.dev', '/api/v2/entries/en/${Uri.encodeComponent(query)}');
       final request = await client.getUrl(uri).timeout(const Duration(seconds: 12));
       final response = await request.close().timeout(const Duration(seconds: 12));
       final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 12));
@@ -861,7 +898,7 @@ class _ReaderPageState extends State<ReaderPage> {
         ));
         return;
       }
-      if (response.statusCode != 200) throw HttpException('O dicionário respondeu \${response.statusCode}.');
+      if (response.statusCode != 200) throw HttpException('O dicionário respondeu ${response.statusCode}.');
       final decoded = jsonDecode(body);
       final entries = decoded is List ? decoded : const [];
       final definitions = <String>[];
