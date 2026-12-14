@@ -868,8 +868,8 @@ class _ReaderPageState extends State<ReaderPage> {
           : event.localPosition.dy;
       activeInkPoints = [
         Offset(
-          (event.localPosition.dx / area.width).clamp(0.0, 1.0),
-          (y / area.height).clamp(0.0, 1.0),
+          (event.localPosition.dx / area.width).clamp(0.0, 1.0).toDouble(),
+          (y / area.height).clamp(0.0, 1.0).toDouble(),
         ),
       ];
       setState(() {});
@@ -888,8 +888,8 @@ class _ReaderPageState extends State<ReaderPage> {
           ? event.localPosition.dy
           : _virtualPageY(event.localPosition, area, inkPage);
       activeInkPoints!.add(Offset(
-        (event.localPosition.dx / area.width).clamp(0.0, 1.0),
-        (y / area.height).clamp(0.0, 1.0),
+        (event.localPosition.dx / area.width).clamp(0.0, 1.0).toDouble(),
+        (y / area.height).clamp(0.0, 1.0).toDouble(),
       ));
       setState(() {});
       return;
@@ -1358,7 +1358,7 @@ class _ReaderPageState extends State<ReaderPage> {
     late final BookTextAnnotation annotation;
     if (widget.book.ext == 'pdf') {
       final number = (pageNumber ?? pdfController.pageNumber ?? 1)
-          .clamp(1, pdfController.pages.length);
+          .clamp(1, pdfController.pages.length).toInt();
       final page = pdfController.pages[number - 1];
       annotation = BookTextAnnotation(
         page: number,
@@ -1366,7 +1366,7 @@ class _ReaderPageState extends State<ReaderPage> {
         pageHeight: page.height,
         x: (position.dx / area.width * page.width).clamp(0.0, page.width).toDouble(),
         y: (position.dy / area.height * page.height).clamp(0.0, page.height).toDouble(),
-        width: (page.width * .58).clamp(80.0, page.width),
+        width: (page.width * .58).clamp(80.0, page.width).toDouble(),
         fontSize: 16,
         text: value,
       );
@@ -1415,7 +1415,7 @@ class _ReaderPageState extends State<ReaderPage> {
     return Positioned(
       left: annotation.x * scaleX,
       top: annotation.y * scaleY + topOffset,
-      width: (annotation.width * scaleX).clamp(40.0, area.width),
+      width: (annotation.width * scaleX).clamp(40.0, area.width).toDouble(),
       child: IgnorePointer(
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -1428,7 +1428,7 @@ class _ReaderPageState extends State<ReaderPage> {
               annotation.text,
               style: TextStyle(
                 color: Color(annotation.color),
-                fontSize: (annotation.fontSize * scaleY).clamp(10.0, 32.0),
+                fontSize: (annotation.fontSize * scaleY).clamp(10.0, 32.0).toDouble(),
                 height: 1.2,
               ),
             ),
