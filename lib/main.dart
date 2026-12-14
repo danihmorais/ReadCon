@@ -788,13 +788,15 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
 
-  void _toggleTextInsertionMode() {
+  Future<void> _toggleTextInsertionMode() async {
     setState(() {
       insertTextMode = !insertTextMode;
       if (insertTextMode) stylusMode = false;
       activeInkPoints = null;
       inkPointerId = null;
     });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('readcon_stylus_highlighter', stylusMode);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(insertTextMode
@@ -901,8 +903,6 @@ class _ReaderPageState extends State<ReaderPage> {
     PointerUpEvent event,
     Size area, {
     int? pageNumber,
-    double? pageWidth,
-    double? pageHeight,
   }) {
     if (insertTextMode &&
         (event.kind == PointerDeviceKind.touch || _isStylus(event))) {
