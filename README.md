@@ -14,7 +14,7 @@ Aplicativo Flutter Android independente. O APK release fica em `build/app/output
 - Opção “S Pen grifa; toque vira página”: ao ativá-la no menu do leitor, arrastar a S Pen desenha traços amarelos salvos no livro; toques do dedo nas laterais anterior/próxima viram a página e arrastar com o dedo não rola. Funciona em texto, EPUB, PDF e CBZ.
 - Notas por livro, flashcards criados a partir de trechos e revisão interativa.
 - Leitura em voz alta do sistema, velocidade ajustável e temporizador de parada.
-- Tradução local inglês → português, OCR das páginas CBZ, tema escuro/sépia e busca no texto.
+- Tradução de trechos selecionados entre os idiomas compatíveis com o ML Kit, processada no dispositivo após o download inicial dos modelos; leitura em voz alta do trecho selecionado, do texto/EPUB ou da página atual do PDF, com velocidade ajustável e temporizador; dicionário inglês online com definições e exemplos; pesquisa de todas as ocorrências com navegação e realce em texto, EPUB e PDF; OCR das páginas CBZ, tema escuro/sépia.
 - Salvar artigos/capítulos por URL para leitura offline e catálogos OPDS com download de aquisições.
 - Exportar/restaurar biblioteca, incluindo arquivos, marca-textos, imagens inseridas, traços de caneta, notas, flashcards, progresso e estatísticas.
 - Lembrete diário configurável por notificação local do Android.
