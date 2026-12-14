@@ -705,6 +705,8 @@ class _ReaderPageState extends State<ReaderPage> {
   bool insertTextMode = false;
   bool isSpeaking = false;
   int pdfRevision = 0;
+  Future<void>? _pdfRebuildInFlight;
+  bool _pdfRebuildRequested = false;
   final tts = FlutterTts();
   late Uint8List bytes;
   late String text;
@@ -1561,7 +1563,24 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
 
-  Future<void> _rebuildPdf() async {
+  Future<void> _rebuildPdf() {
+    _pdfRebuildRequested = true;
+    return _pdfRebuildInFlight ??= _drainPdfRebuildQueue();
+  }
+
+  Future<void> _drainPdfRebuildQueue() async {
+    try {
+      while (_pdfRebuildRequested) {
+        _pdfRebuildRequested = false;
+        await _rebuildPdfOnce();
+      }
+    } finally {
+      _pdfRebuildInFlight = null;
+      if (_pdfRebuildRequested) unawaited(_rebuildPdf());
+    }
+  }
+
+  Future<void> _rebuildPdfOnce() async {
     final source = base64Decode(widget.book.pdfOriginalData ?? widget.book.data);
     final pdf = pdfm.Pdf();
     final output = pdfm.MemorySink();
