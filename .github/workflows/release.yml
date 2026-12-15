@@ -24,10 +24,18 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.release.tag_name || github.ref }}
 
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
+      - name: Fixar JDK 17 no Flutter
+        run: flutter config --jdk-dir="$JAVA_HOME"
 
       - run: flutter --version
       - run: flutter pub get
