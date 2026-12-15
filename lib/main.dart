@@ -50,8 +50,9 @@ part 'reader_audio_tools.dart';
 part 'study_page.dart';
 part 'reader_painters.dart';
 
-const googleDriveWebClientId =
-    '1079674733533-4aj1p6q89og76hk845nbl09lb75d8eke.apps.googleusercontent.com';
+const googleDriveWebClientId = String.fromEnvironment(
+  'GOOGLE_OAUTH_WEB_CLIENT_ID',
+);
 const googleDriveDesktopClientId = String.fromEnvironment(
   'GOOGLE_OAUTH_DESKTOP_CLIENT_ID',
 );
