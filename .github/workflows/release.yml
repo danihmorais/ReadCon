@@ -185,8 +185,10 @@ The model files are downloaded and verified against their published Google Cloud
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
           RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
         run: |
+          test -n "$GOOGLE_OAUTH_WEB_CLIENT_ID" || (echo "Configure a variável de repositório GOOGLE_OAUTH_WEB_CLIENT_ID com o Client ID OAuth do tipo Web usado como serverClientId no Google Sign-In." && exit 1)
           VERSION="${RELEASE_TAG#v}"
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "A tag deve seguir o formato vMAJOR.MINOR.PATCH."
@@ -198,7 +200,7 @@ The model files are downloaded and verified against their published Google Cloud
             exit 1
           fi
           VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
-          flutter build apk --release --build-name="$VERSION" --build-number="$VERSION_CODE"
+          flutter build apk --release --build-name="$VERSION" --build-number="$VERSION_CODE" "--dart-define=GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
 
       - name: Informar tamanho e composição do APK universal
         run: |
