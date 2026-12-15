@@ -11,7 +11,7 @@ import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
@@ -490,7 +490,21 @@ class _LibraryPageState extends State<LibraryPage> {
   }
   void _open(Book b) { Navigator.push(context, MaterialPageRoute(builder: (_) => ReaderPage(book: b, onSave: _save, onMinute: () { setState(() { minutes++; readingDays.add(DateTime.now().toIso8601String().substring(0,10)); }); _save(); }))).then((_) => setState(() {})); }
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Row(mainAxisSize: MainAxisSize.min, children: [ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/readcon_logo.webp', width: 38, height: 38, fit: BoxFit.cover)), const SizedBox(width: 10), const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1))]), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias, sincronização e atualizações', onSelected: (v) { if(v=='updates')_checkForUpdates(); else if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder();  else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => [PopupMenuItem(value: 'updates', child: Row(children: [Icon(checkingUpdates ? Icons.sync : Icons.system_update_alt), const SizedBox(width: 10), Text(checkingUpdates ? 'Verificando atualizações…' : 'Verificar atualizações')])), const PopupMenuDivider(), const PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')),  PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
+    appBar: AppBar(title: Row(mainAxisSize: MainAxisSize.min, children: [ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/readcon_logo.webp', width: 38, height: 38, fit: BoxFit.cover)), const SizedBox(width: 10), const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1))]), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias, sincronização e atualizações', onSelected: (v) {
+        if (v == 'updates') {
+          _checkForUpdates();
+        } else if (v == 'backup') {
+          _backup();
+        } else if (v == 'restore') {
+          _restore();
+        } else if (v == 'remind') {
+          _reminder();
+        } else if (v == 'cancelReminder') {
+          _cancelReminder();
+        } else if (v == 'drive-sync') {
+          _syncGoogleDrive();
+        }
+      }, itemBuilder: (_) => [PopupMenuItem(value: 'updates', child: Row(children: [Icon(checkingUpdates ? Icons.sync : Icons.system_update_alt), const SizedBox(width: 10), Text(checkingUpdates ? 'Verificando atualizações…' : 'Verificar atualizações')])), const PopupMenuDivider(), const PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')),  PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
     body: loading ? const Center(child: CircularProgressIndicator()) : tab == 0 ? _library() : _discover(),
     bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: const [NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Biblioteca'), NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'Descobrir')]),
     floatingActionButton: FloatingActionButton.extended(onPressed: _import, icon: const Icon(Icons.add), label: const Text('Importar')));
@@ -507,7 +521,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _downloadCatalogBook(Uri uri,String title) async { try { final client=HttpClient(); final req=await client.getUrl(uri); req.followRedirects=true; final response=await req.close(); if(response.statusCode<200||response.statusCode>=400)throw HttpException('Resposta ${response.statusCode}'); final builder=BytesBuilder(copy:false); await for(final chunk in response) { builder.add(chunk); if(builder.length>8*1024*1024)throw const FormatException('O livro excede o limite local de 8 MB.'); } client.close(); final bytes=builder.takeBytes(); setState(()=>books.add(Book(name:'$title.epub',ext:'epub',data:base64Encode(bytes))));await _save(); } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível baixar o livro: $e')));} }
   Map<String, dynamic> _backupPayload() => {'schema': 1, 'books': books.map((b) => b.toJson()).toList(), 'minutes': minutes, 'goal': dailyGoal, 'readingDays': readingDays.toList(), 'catalogs': catalogs};
   Future<void> _backup() async { final payload=jsonEncode(_backupPayload()); await FilePicker.saveFile(fileName:'readcon-backup.json',mimeType:'application/json',bytes:Uint8List.fromList(utf8.encode(payload))); }
-  Future<void> _restore() async { final files=await FilePicker.pickFiles(type:FileType.custom,allowedExtensions:['json']); if(files.isEmpty)return; try { final data=jsonDecode(utf8.decode(await files.first.readAsBytes())) as Map<String,dynamic>; if(data['schema']!=1||data['books'] is! List)throw const FormatException('Arquivo de cópia incompatível.'); final restored=(data['books'] as List).map((v)=>Book.fromJson(Map<String,dynamic>.from(v))).toList(); final yes=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('Restaurar biblioteca?'),content:Text('A cópia contém ${restored.length} livros e seus marca-textos. Ela substituirá a biblioteca atual.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Restaurar'))])); if(yes==true){setState((){books..clear()..addAll(restored);minutes=data['minutes']??0;dailyGoal=data['goal']??20;readingDays..clear()..addAll((data['readingDays'] as List? ?? []).cast<String>());catalogs..clear()..addAll((data['catalogs'] as List? ?? []).cast<String>());});await _save();} } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível restaurar: $e'))); } }
+  Future<void> _restore() async { final files=await FilePicker.pickFiles(type:FileType.custom,allowedExtensions:['json']); if(files.isEmpty)return; try { final data=jsonDecode(utf8.decode(await files.first.readAsBytes())) as Map<String,dynamic>; if(data['schema']!=1||data['books'] is! List)throw const FormatException('Arquivo de cópia incompatível.'); final restored=(data['books'] as List).map((v)=>Book.fromJson(Map<String,dynamic>.from(v))).toList(); if (!mounted) return; final yes=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('Restaurar biblioteca?'),content:Text('A cópia contém ${restored.length} livros e seus marca-textos. Ela substituirá a biblioteca atual.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Restaurar'))])); if (!mounted) return; if(yes==true){setState((){books..clear()..addAll(restored);minutes=data['minutes']??0;dailyGoal=data['goal']??20;readingDays..clear()..addAll((data['readingDays'] as List? ?? []).cast<String>());catalogs..clear()..addAll((data['catalogs'] as List? ?? []).cast<String>());});await _save();} } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível restaurar: $e'))); } }
   void _goal() async { final c=TextEditingController(text:'$dailyGoal'); await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('Meta diária de leitura'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(suffixText:'minutos')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancelar')),FilledButton(onPressed:(){setState(()=>dailyGoal=int.tryParse(c.text)??20);_save();Navigator.pop(d);},child:const Text('Salvar'))])); }
   void _stats() { var streak=0; var day=DateTime.now(); if(!readingDays.contains(day.toIso8601String().substring(0,10)))day=day.subtract(const Duration(days:1)); while(readingDays.contains(day.toIso8601String().substring(0,10))){streak++;day=day.subtract(const Duration(days:1));} final highlights=books.fold<int>(0,(n,b)=>n+b.highlights.length); final cards=books.fold<int>(0,(n,b)=>n+b.flashcards.length); showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Estatísticas de leitura'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Tempo registrado: $minutes minutos'),Text('Sequência atual: $streak ${streak==1?'dia':'dias'}'),Text('Dias com leitura: ${readingDays.length}'),Text('Livros na biblioteca: ${books.length}'),Text('Marca-textos: $highlights'),Text('Flashcards: $cards'),const SizedBox(height:10),const Text('O tempo é contado enquanto um livro está aberto.')]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Fechar'))])); }
   Future<void> _searchAnnotations() async {
@@ -527,7 +541,7 @@ class _LibraryPageState extends State<LibraryPage> {
       return AlertDialog(title: const Text('Pesquisar marcações e notas'), content: SizedBox(width: 520, height: 460, child: Column(children: [
         TextField(controller: controller, autofocus: true, onChanged: (_) => setDialogState(() {}), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Palavra ou frase')),
         const SizedBox(height: 10),
-        Expanded(child: query.isEmpty ? const Center(child: Text('Digite para pesquisar em todos os livros.')) : results.isEmpty ? const Center(child: Text('Nenhuma marcação ou nota encontrada.')) : ListView.separated(itemCount: results.length, separatorBuilder: (_, __) => const Divider(height: 1), itemBuilder: (c, i) { final result = results[i]; return ListTile(title: Text(result.book.name, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(result.kind, style: const TextStyle(fontWeight: FontWeight.w600)), Text(result.content, maxLines: 3, overflow: TextOverflow.ellipsis)]), onTap: () { Navigator.pop(dialogContext); _open(result.book); }); })),
+        Expanded(child: query.isEmpty ? const Center(child: Text('Digite para pesquisar em todos os livros.')) : results.isEmpty ? const Center(child: Text('Nenhuma marcação ou nota encontrada.')) : ListView.separated(itemCount: results.length, separatorBuilder: (_, _) => const Divider(height: 1), itemBuilder: (c, i) { final result = results[i]; return ListTile(title: Text(result.book.name, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(result.kind, style: const TextStyle(fontWeight: FontWeight.w600)), Text(result.content, maxLines: 3, overflow: TextOverflow.ellipsis)]), onTap: () { Navigator.pop(dialogContext); _open(result.book); }); })),
       ])), actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Fechar'))]);
     }));
   }
@@ -1063,7 +1077,7 @@ class _ReaderPageState extends State<ReaderPage> {
           if (v == 'tts') { await _speak(); }
           if (v == 'voice') await _voiceSettings();
           if (v == 'sleep') await _sleepSettings();
-          if (v == 'note') { final c = TextEditingController(text: widget.book.note); await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Anotação do livro'), content: TextField(controller: c, maxLines: 5), actions: [FilledButton(onPressed: () async { widget.book.note = c.text; await widget.onSave(); if (d.mounted) Navigator.pop(d); }, child: const Text('Salvar'))])); c.dispose(); }
+          if (v == 'note') { if (!mounted) return; final c = TextEditingController(text: widget.book.note); await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Anotação do livro'), content: TextField(controller: c, maxLines: 5), actions: [FilledButton(onPressed: () async { widget.book.note = c.text; await widget.onSave(); if (d.mounted) Navigator.pop(d); }, child: const Text('Salvar'))])); c.dispose(); }
         }),
       ]),
       body: LayoutBuilder(builder:(context,constraints){
@@ -1617,7 +1631,7 @@ class _ReaderPageState extends State<ReaderPage> {
     const scale = 2.0;
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
-    final paint = ui.Paint()..color = Color(color).withOpacity(.34);
+    final paint = ui.Paint()..color = Color(color).withValues(alpha: .34);
     for (final box in boxes) {
       final left = box.left * scale;
       final top = (pageHeight - box.top) * scale;
@@ -1750,13 +1764,14 @@ class _ReaderPageState extends State<ReaderPage> {
     final ratio = frame.image.width / frame.image.height;
     frame.image.dispose();
     codec.dispose();
+    if (!mounted) return;
     final widthController = TextEditingController(text: (page.width * .35).toStringAsFixed(0));
     final confirmed = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: Text('Inserir imagem · página $pageNumber'), content: Column(mainAxisSize: MainAxisSize.min, children: [
       Text('A imagem será centralizada na página. Informe a largura em pontos; a proporção original será mantida.'),
       const SizedBox(height: 12),
       TextField(controller: widthController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Largura (pt)')),
     ]), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Inserir'))]));
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     final width = double.tryParse(widthController.text.replaceAll(',', '.'));
     if (width == null || width <= 0 || width > page.width) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe uma largura válida, menor ou igual à largura da página.')));
@@ -1830,7 +1845,7 @@ class _ReaderPageState extends State<ReaderPage> {
           title: const Text('Traduzir trecho'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             DropdownButtonFormField<TranslateLanguage>(
-              value: sourceLanguage,
+              initialValue: sourceLanguage,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Idioma original'),
               items: TranslateLanguage.values.map((language) => DropdownMenuItem(
@@ -1843,7 +1858,7 @@ class _ReaderPageState extends State<ReaderPage> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<TranslateLanguage>(
-              value: targetLanguage,
+              initialValue: targetLanguage,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Traduzir para'),
               items: TranslateLanguage.values.map((language) => DropdownMenuItem(
@@ -1936,11 +1951,11 @@ class _ReaderPageState extends State<ReaderPage> {
       final response = await request.close().timeout(const Duration(seconds: 12));
       final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 12));
       if (response.statusCode == 404) {
-        if (mounted) await showDialog<void>(context: context, builder: (d) => AlertDialog(
+        if (mounted) { await showDialog<void>(context: context, builder: (d) => AlertDialog(
           title: Text(query),
           content: const Text('Nenhuma definição foi encontrada no dicionário inglês. Verifique a grafia ou tente pesquisar uma palavra isolada.'),
           actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Fechar'))],
-        ));
+        )); }
         return;
       }
       if (response.statusCode != 200) throw HttpException('O dicionário respondeu ${response.statusCode}.');
@@ -2052,7 +2067,7 @@ class _ReaderPageState extends State<ReaderPage> {
             ...widget.book.inkStrokes.asMap().entries.map((entry) => ListTile(
               leading: const Icon(Icons.draw_outlined),
               title: const Text('Escrita à mão livre'),
-              subtitle: Text('Página ' + (entry.value.page + (widget.book.ext == 'pdf' ? 0 : 1)).toString()),
+              subtitle: Text('Página ${entry.value.page + (widget.book.ext == "pdf" ? 0 : 1)}'),
               trailing: IconButton(
                 tooltip: 'Excluir escrita salva',
                 icon: const Icon(Icons.delete_outline),
@@ -2081,7 +2096,7 @@ class _ReaderPageState extends State<ReaderPage> {
             ...widget.book.textAnnotations.asMap().entries.map((entry) => ListTile(
               leading: const Icon(Icons.text_fields),
               title: Text(entry.value.text, maxLines: 3, overflow: TextOverflow.ellipsis),
-              subtitle: Text('Texto inserido · página ' + (entry.value.page + (widget.book.ext == 'pdf' ? 0 : 1)).toString()),
+              subtitle: Text('Texto inserido · página ${entry.value.page + (widget.book.ext == "pdf" ? 0 : 1)}'),
               trailing: IconButton(
                 tooltip: 'Excluir texto salvo',
                 icon: const Icon(Icons.delete_outline),
@@ -2332,7 +2347,7 @@ class _StudyPageState extends State<StudyPage> {
           Text(reveal ? 'Resposta' : 'Toque no cartão para ver a resposta'),
           const SizedBox(height: 18),
           Row(children: [
-            IconButton(tooltip: 'Excluir cartão', onPressed: () async { setState(() { cards.removeAt(index); if(cards.isNotEmpty) index %= cards.length; else index = 0; reveal = false; }); await widget.onSave(); }, icon: const Icon(Icons.delete_outline)),
+            IconButton(tooltip: 'Excluir cartão', onPressed: () async { setState(() { cards.removeAt(index); if (cards.isNotEmpty) { index %= cards.length; } else { index = 0; } reveal = false; }); await widget.onSave(); }, icon: const Icon(Icons.delete_outline)),
             const Spacer(),
             if(cards.length > 1) FilledButton.icon(onPressed: () => setState(() { index = (index + 1) % cards.length; reveal = false; }), icon: const Icon(Icons.arrow_forward), label: const Text('Próximo')),
           ]),
@@ -2349,7 +2364,7 @@ class _InkPainter extends CustomPainter {
   final InkStroke? active;
   @override
   void paint(Canvas canvas,Size size){
-    final visible=[...strokes.where((s)=>s.page==page),if(active!=null)active!];
+    final visible = [...strokes.where((s) => s.page == page), ?active];
     for(final stroke in visible){
       if(stroke.points.isEmpty)continue;
       final paint=Paint()..color=Color(stroke.color)..style=PaintingStyle.stroke..strokeWidth=stroke.width*(size.width/400).clamp(.7,1.5)..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round;
@@ -2382,7 +2397,7 @@ class _VirtualPageInkPainter extends CustomPainter {
     final visible = [
       ...strokes.where((stroke) =>
           stroke.page >= firstPage - 1 && stroke.page <= firstPage + 2),
-      if (active != null) active!,
+      ?active,
     ];
     for (final stroke in visible) {
       if (stroke.points.isEmpty) continue;
