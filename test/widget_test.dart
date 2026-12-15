@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -85,5 +85,41 @@ void main() {
     expect(find.text('ReadCon'), findsOneWidget);
     expect(find.text('Minha biblioteca'), findsOneWidget);
     expect(find.byTooltip('Pesquisar todas as marcações e notas'), findsOneWidget);
+  });
+
+  testWidgets('ReadCon ignores corrupted stored book entries on startup', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'books': ['{not-valid-json'],
+    });
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Minha biblioteca'), findsOneWidget);
+    expect(find.text('0 livros'), findsOneWidget);
+  });
+
+  test('ReadConTts forwards commands to the native TTS channel', () async {
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('app.readcon.reader/tts');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return 1;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    final tts = ReadConTts();
+    await tts.setSpeechRate(0.48);
+    await tts.awaitSpeakCompletion(true);
+    await tts.speak('Capítulo um');
+    await tts.stop();
+
+    expect(calls.map((c) => c.method), ['setSpeechRate', 'awaitSpeakCompletion', 'speak', 'stop']);
+    expect(calls[0].arguments, 0.48);
+    expect(calls[1].arguments, isTrue);
+    expect(calls[2].arguments, 'Capítulo um');
   });
 }

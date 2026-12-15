@@ -12,7 +12,6 @@ import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
@@ -28,12 +27,66 @@ import 'package:timezone/timezone.dart' as tz;
 const googleDriveWebClientId = '1079674733533-4aj1p6q89og76hk845nbl09lb75d8eke.apps.googleusercontent.com';
 
 final readingNotifications = FlutterLocalNotificationsPlugin();
-Future<void> main() async {
+Future<void>? _notificationsInitFuture;
+
+Future<void> _ensureNotificationsInitialized() {
+  return _notificationsInitFuture ??= _initializeNotifications();
+}
+
+Future<void> _initializeNotifications() async {
+  try {
+    tzdata.initializeTimeZones();
+    tz.setLocalLocation(tz.getLocation('America/Sao_Paulo'));
+    await readingNotifications.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('ic_notification'),
+      ),
+    );
+  } catch (e) {
+    debugPrint('Notification initialization failed: $e');
+  }
+}
+
+class ReadConTts {
+  static const MethodChannel _channel = MethodChannel('app.readcon.reader/tts');
+
+  Future<void> setSpeechRate(double rate) async {
+    try {
+      await _channel.invokeMethod<dynamic>('setSpeechRate', rate);
+    } on MissingPluginException {
+      // Ignored in tests or unsupported platforms.
+    }
+  }
+
+  Future<void> awaitSpeakCompletion(bool awaitCompletion) async {
+    try {
+      await _channel.invokeMethod<dynamic>('awaitSpeakCompletion', awaitCompletion);
+    } on MissingPluginException {
+      // Ignored in tests or unsupported platforms.
+    }
+  }
+
+  Future<void> speak(String text) async {
+    try {
+      await _channel.invokeMethod<dynamic>('speak', text);
+    } on MissingPluginException {
+      // Ignored in tests or unsupported platforms.
+    }
+  }
+
+  Future<void> stop() async {
+    try {
+      await _channel.invokeMethod<dynamic>('stop');
+    } on MissingPluginException {
+      // Ignored in tests or unsupported platforms.
+    }
+  }
+}
+
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  tzdata.initializeTimeZones();
-  tz.setLocalLocation(tz.getLocation('America/Sao_Paulo'));
-  await readingNotifications.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
   runApp(const ReadConApp());
+  unawaited(_ensureNotificationsInitialized());
 }
 
 class PdfHighlightBox {
@@ -165,25 +218,44 @@ class LibraryPage extends StatefulWidget {
   @override State<LibraryPage> createState() => _LibraryPageState();
 }
 class _LibraryPageState extends State<LibraryPage> {
-  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final FlutterTts tts = FlutterTts(); final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; GoogleSignInAccount? cachedGoogleAccount; bool loading = true; bool syncingGoogleDrive = false; bool checkingUpdates = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
+  final List<Book> books = []; final List<String> catalogs=[]; final Set<String> readingDays={}; final GoogleSignIn googleSignIn = GoogleSignIn.instance; String? initializedGoogleClientId; GoogleSignInAccount? cachedGoogleAccount; bool loading = true; bool syncingGoogleDrive = false; bool checkingUpdates = false; Timer? googleDriveDebounce; int tab = 0; int dailyGoal = 20; int minutes = 0; String searchQuery='';
   @override void initState() { super.initState(); _load(); }
-  @override void dispose() { googleDriveDebounce?.cancel(); tts.stop(); super.dispose(); }
+  @override void dispose() { googleDriveDebounce?.cancel(); super.dispose(); }
   Future<void> _load() async {
-    final p = await SharedPreferences.getInstance();
-    final list = p.getStringList('books') ?? [];
+    SharedPreferences? p;
+    final loadedBooks = <Book>[];
+    final loadedCatalogs = <String>[];
+    final loadedReadingDays = <String>{};
+    var loadedMinutes = 0;
+    var loadedGoal = 20;
+    try {
+      p = await SharedPreferences.getInstance();
+      final list = p.getStringList('books') ?? [];
+      for (final item in list) {
+        try {
+          loadedBooks.add(Book.fromJson(jsonDecode(item) as Map<String, dynamic>));
+        } catch (_) {}
+      }
+      loadedCatalogs.addAll(p.getStringList('catalogs') ?? []);
+      loadedReadingDays.addAll(p.getStringList('readingDays') ?? []);
+      loadedMinutes = p.getInt('minutes') ?? 0;
+      loadedGoal = p.getInt('goal') ?? 20;
+    } catch (e) {
+      debugPrint('Failed to load library preferences: $e');
+    }
     if (!mounted) return;
     setState(() {
-      books.addAll(list.map((e) => Book.fromJson(jsonDecode(e))));
-      catalogs.addAll(p.getStringList('catalogs') ?? []);
-      readingDays.addAll(p.getStringList('readingDays') ?? []);
-      minutes = p.getInt('minutes') ?? 0;
-      dailyGoal = p.getInt('goal') ?? 20;
+      books.addAll(loadedBooks);
+      catalogs.addAll(loadedCatalogs);
+      readingDays.addAll(loadedReadingDays);
+      minutes = loadedMinutes;
+      dailyGoal = loadedGoal;
       loading = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _checkForUpdates(automatic: true);
-      if (p.getBool('readcon_google_drive_linked') ?? false) {
+      if (p?.getBool('readcon_google_drive_linked') ?? false) {
         _syncGoogleDrive(interactiveAuth: false);
       }
     });
@@ -635,8 +707,8 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _reminder() async { final now=TimeOfDay.now(); final time=await showTimePicker(context:context,initialTime:now); if(time==null)return; try { final android=readingNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>(); final permitted=await android?.requestNotificationsPermission(); if(permitted==false){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Permita notificações do ReadCon nas configurações do Android.')));return;} final current=tz.TZDateTime.now(tz.local); var next=tz.TZDateTime(tz.local,current.year,current.month,current.day,time.hour,time.minute); if(!next.isAfter(current))next=next.add(const Duration(days:1)); await readingNotifications.zonedSchedule(id:4101,title:'Hora de ler',body:'Reserve alguns minutos para continuar sua leitura.',scheduledDate:next,notificationDetails:const NotificationDetails(android:AndroidNotificationDetails('readcon_reading','Lembretes de leitura',channelDescription:'Lembrete diário da sua meta de leitura',importance:Importance.defaultImportance)),androidScheduleMode:AndroidScheduleMode.inexact,matchDateTimeComponents:DateTimeComponents.time); final p=await SharedPreferences.getInstance(); await p.setString('readcon_reminder','${time.hour.toString().padLeft(2,'0')}:${time.minute.toString().padLeft(2,'0')}'); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Lembrete diário definido para ${time.format(context)}.'))); } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível definir o lembrete: $e'))); } }
-  Future<void> _cancelReminder() async { await readingNotifications.cancel(id:4101); final p=await SharedPreferences.getInstance(); await p.remove('readcon_reminder'); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Lembrete desativado.'))); }
+  Future<void> _reminder() async { await _ensureNotificationsInitialized(); if(!mounted)return; final now=TimeOfDay.now(); final time=await showTimePicker(context:context,initialTime:now); if(time==null)return; try { final android=readingNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>(); final permitted=await android?.requestNotificationsPermission(); if(permitted==false){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Permita notificações do ReadCon nas configurações do Android.')));return;} final current=tz.TZDateTime.now(tz.local); var next=tz.TZDateTime(tz.local,current.year,current.month,current.day,time.hour,time.minute); if(!next.isAfter(current))next=next.add(const Duration(days:1)); await readingNotifications.zonedSchedule(id:4101,title:'Hora de ler',body:'Reserve alguns minutos para continuar sua leitura.',scheduledDate:next,notificationDetails:const NotificationDetails(android:AndroidNotificationDetails('readcon_reading','Lembretes de leitura',channelDescription:'Lembrete diário da sua meta de leitura',importance:Importance.defaultImportance)),androidScheduleMode:AndroidScheduleMode.inexact,matchDateTimeComponents:DateTimeComponents.time); final p=await SharedPreferences.getInstance(); await p.setString('readcon_reminder','${time.hour.toString().padLeft(2,'0')}:${time.minute.toString().padLeft(2,'0')}'); if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Lembrete diário definido para ${time.format(context)}.'))); } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Não foi possível definir o lembrete: $e'))); } }
+  Future<void> _cancelReminder() async { await _ensureNotificationsInitialized(); await readingNotifications.cancel(id:4101); final p=await SharedPreferences.getInstance(); await p.remove('readcon_reminder'); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Lembrete desativado.'))); }
   void _bookMenu(Book b) => showModalBottomSheet(context:context,builder:(c)=>SafeArea(child:Wrap(children:[ListTile(leading:const Icon(Icons.edit_note),title:const Text('Anotações e destaques'),onTap:(){Navigator.pop(c);_note(b);}),ListTile(leading:const Icon(Icons.style_outlined),title:Text('Estudar flashcards (${b.flashcards.length})'),onTap:(){Navigator.pop(c);Navigator.push(context,MaterialPageRoute(builder:(_)=>StudyPage(book:b,onSave:_save)));}),ListTile(leading:const Icon(Icons.delete_outline),title:const Text('Remover da biblioteca'),onTap:(){setState(()=>books.remove(b));_save();Navigator.pop(c);})])));
   void _note(Book b) async {final c=TextEditingController(text:b.note);await showDialog(context:context,builder:(d)=>AlertDialog(title:const Text('Notas do livro'),content:TextField(controller:c,maxLines:6,decoration:const InputDecoration(hintText:'Guarde uma citação, destaque ou nota…')),actions:[FilledButton(onPressed:(){b.note=c.text;_save();Navigator.pop(d);},child:const Text('Salvar'))]));}
   IconData _icon(String e) => e=='pdf'?Icons.picture_as_pdf:e=='cbz'?Icons.collections_bookmark:e=='epub'?Icons.auto_stories:Icons.description;
@@ -707,7 +779,7 @@ class _ReaderPageState extends State<ReaderPage> {
   int pdfRevision = 0;
   Future<void>? _pdfRebuildInFlight;
   bool _pdfRebuildRequested = false;
-  final tts = FlutterTts();
+  final tts = ReadConTts();
   late Uint8List bytes;
   late String text;
   late List<ArchiveFile> comicPages;
