@@ -78,6 +78,8 @@ jobs:
           flutter build apk --release --build-name="$VERSION" --build-number="$VERSION_CODE" --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
 
       - name: Informar tamanho e composição do APK universal
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -f "$APK"
@@ -109,11 +111,12 @@ jobs:
           for item in sorted(top, key=lambda entry: entry.compress_size, reverse=True)[:15]:
               print(f"  {item.compress_size:>12,} bytes  {item.filename}")
           PY
+          cp "$APK" "ReadCon-${RELEASE_TAG}-android-universal.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: readcon-android-release-asset
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: ReadCon-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}-android-universal.apk
           if-no-files-found: error
 
   windows:
@@ -160,12 +163,16 @@ jobs:
           if (-not (Test-Path (Join-Path $releaseDir 'readcon.exe'))) {
             throw 'O executável Windows compilado não foi encontrado.'
           }
-          Compress-Archive -Path "$releaseDir\*" -DestinationPath 'readcon-windows-x64.zip' -Force
+          $assetPrefix = "ReadCon-$env:RELEASE_TAG"
+          Compress-Archive -Path "$releaseDir\*" -DestinationPath "$assetPrefix-windows-x64.zip" -Force
 
       - name: Empacotar modelos offline PT-EN da Mozilla
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $assetPrefix = "ReadCon-$env:RELEASE_TAG"
           $bucket = 'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data'
           $models = @(
             @{
@@ -225,16 +232,16 @@ jobs:
               "License: Mozilla Public License 2.0; see LICENSE-MPL-2.0.txt."
               "The model files are downloaded and verified against their published Google Cloud Storage MD5 metadata during the release build."
             ) | Set-Content -Path (Join-Path $stage 'MODEL_INFO.txt') -Encoding utf8
-            Compress-Archive -Path "$stage\*" -DestinationPath "translation-$($model.Pair).zip" -Force
+            Compress-Archive -Path "$stage\*" -DestinationPath "$assetPrefix-translation-$($model.Pair).zip" -Force
           }
 
       - uses: actions/upload-artifact@v4
         with:
           name: readcon-windows-release-asset
           path: |
-            readcon-windows-x64.zip
-            translation-pt-en.zip
-            translation-en-pt.zip
+            ReadCon-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}-windows-x64.zip
+            ReadCon-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}-translation-pt-en.zip
+            ReadCon-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}-translation-en-pt.zip
           if-no-files-found: error
 
   ios:
@@ -328,21 +335,22 @@ jobs:
           }
 
           IPA_DIR="$RUNNER_TEMP/readcon-ipa"
+          IPA_PATH="$GITHUB_WORKSPACE/ReadCon-${RELEASE_TAG}-ios-unsigned.ipa"
           mkdir -p "$IPA_DIR/Payload"
           ditto "$APP_PATH" "$IPA_DIR/Payload/Runner.app"
           (
             cd "$IPA_DIR"
-            /usr/bin/zip -qry "$GITHUB_WORKSPACE/readcon-ios-unsigned.ipa" Payload
+            /usr/bin/zip -qry "$IPA_PATH" Payload
           )
 
-          /usr/bin/unzip -t "$GITHUB_WORKSPACE/readcon-ios-unsigned.ipa"
-          /usr/bin/unzip -Z1 "$GITHUB_WORKSPACE/readcon-ios-unsigned.ipa" | grep -Fx 'Payload/Runner.app/Info.plist'
-          ls -lh "$GITHUB_WORKSPACE/readcon-ios-unsigned.ipa"
+          /usr/bin/unzip -t "$IPA_PATH"
+          /usr/bin/unzip -Z1 "$IPA_PATH" | grep -Fx 'Payload/Runner.app/Info.plist'
+          ls -lh "$IPA_PATH"
 
       - uses: actions/upload-artifact@v4
         with:
           name: readcon-ios-release-asset
-          path: readcon-ios-unsigned.ipa
+          path: ReadCon-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}-ios-unsigned.ipa
           if-no-files-found: error
 
   prepare_release:
@@ -378,7 +386,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
-        run: gh release upload "$RELEASE_TAG" dist/app-release.apk --clobber
+        run: gh release upload "$RELEASE_TAG" "dist/ReadCon-${RELEASE_TAG}-android-universal.apk" --clobber
 
   publish_windows:
     runs-on: ubuntu-latest
@@ -399,9 +407,9 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
         run: |
           gh release upload "$RELEASE_TAG" \
-            dist/readcon-windows-x64.zip \
-            dist/translation-pt-en.zip \
-            dist/translation-en-pt.zip \
+            "dist/ReadCon-${RELEASE_TAG}-windows-x64.zip" \
+            "dist/ReadCon-${RELEASE_TAG}-translation-pt-en.zip" \
+            "dist/ReadCon-${RELEASE_TAG}-translation-en-pt.zip" \
             --clobber
 
   publish_ios:
@@ -421,4 +429,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
-        run: gh release upload "$RELEASE_TAG" dist/readcon-ios-unsigned.ipa --clobber
+        run: gh release upload "$RELEASE_TAG" "dist/ReadCon-${RELEASE_TAG}-ios-unsigned.ipa" --clobber
