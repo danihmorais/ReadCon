@@ -1,4 +1,4 @@
-name: ReadCon Release
+name: ReadCon Release — Android, Windows e iOS
 
 on:
   push:
@@ -19,6 +19,99 @@ permissions:
   contents: read
 
 jobs:
+  android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter --version
+      - run: flutter pub get
+
+      - name: Preparar assinatura persistente do Android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "Configure o secret ANDROID_KEYSTORE_BASE64." && exit 1)
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || (echo "Configure o secret ANDROID_KEYSTORE_PASSWORD." && exit 1)
+          test -n "$ANDROID_KEY_ALIAS" || (echo "Configure o secret ANDROID_KEY_ALIAS." && exit 1)
+          test -n "$ANDROID_KEY_PASSWORD" || (echo "Configure o secret ANDROID_KEY_PASSWORD." && exit 1)
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/readcon-release.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/readcon-release.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/readcon-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Compilar APK universal da versão selecionada
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+          GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
+        run: |
+          test -n "$GOOGLE_OAUTH_WEB_CLIENT_ID" || (echo "Configure a variável GOOGLE_OAUTH_WEB_CLIENT_ID." && exit 1)
+          VERSION="${RELEASE_TAG#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "A tag deve seguir o formato vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          if (( MAJOR > 2099 || MINOR > 999 || PATCH > 999 )); then
+            echo "A versão excede os limites do código de versão Android."
+            exit 1
+          fi
+          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          flutter build apk --release --build-name="$VERSION" --build-number="$VERSION_CODE" --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
+
+      - name: Informar tamanho e composição do APK universal
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK"
+          du -h "$APK"
+          stat -c 'Tamanho exato: %s bytes' "$APK"
+          python - "$APK" <<'PY'
+          import collections
+          import sys
+          import zipfile
+
+          apk = sys.argv[1]
+          abi_sizes = collections.defaultdict(lambda: [0, 0])
+          top = []
+          with zipfile.ZipFile(apk) as archive:
+              for item in archive.infolist():
+                  if item.is_dir():
+                      continue
+                  top.append(item)
+                  parts = item.filename.split("/")
+                  if len(parts) > 2 and parts[0] == "lib":
+                      abi_sizes[parts[1]][0] += item.file_size
+                      abi_sizes[parts[1]][1] += item.compress_size
+
+          print("Componentes por arquitetura (descompactado / APK):")
+          for abi, sizes in sorted(abi_sizes.items()):
+              print(f"  {abi}: {sizes[0]:,} / {sizes[1]:,} bytes")
+
+          print("15 maiores arquivos dentro do APK:")
+          for item in sorted(top, key=lambda entry: entry.compress_size, reverse=True)[:15]:
+              print(f"  {item.compress_size:>12,} bytes  {item.filename}")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readcon-android-release-asset
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
   windows:
     runs-on: windows-latest
     env:
@@ -133,7 +226,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: readcon-release-assets
+          name: readcon-windows-release-asset
           path: |
             readcon-windows-x64.zip
             translation-pt-en.zip
@@ -248,107 +341,20 @@ jobs:
           path: readcon-ios-unsigned.ipa
           if-no-files-found: error
 
-  release:
+  publish:
     runs-on: ubuntu-latest
     needs:
+      - android
       - windows
       - ios
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref }}
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - run: flutter --version
-      - run: flutter pub get
-
       - uses: actions/download-artifact@v4
         with:
-          name: readcon-release-assets
+          pattern: readcon-*-release-asset
           path: dist
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: readcon-ios-release-asset
-          path: dist
-
-      - name: Preparar assinatura persistente do Android
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "Configure o secret ANDROID_KEYSTORE_BASE64." && exit 1)
-          test -n "$ANDROID_KEYSTORE_PASSWORD" || (echo "Configure o secret ANDROID_KEYSTORE_PASSWORD." && exit 1)
-          test -n "$ANDROID_KEY_ALIAS" || (echo "Configure o secret ANDROID_KEY_ALIAS." && exit 1)
-          test -n "$ANDROID_KEY_PASSWORD" || (echo "Configure o secret ANDROID_KEY_PASSWORD." && exit 1)
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/readcon-release.keystore"
-          keytool -list -keystore "$RUNNER_TEMP/readcon-release.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/readcon-release.keystore" >> "$GITHUB_ENV"
-
-      - name: Compilar APK universal da versão selecionada
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
-          GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
-        run: |
-          test -n "$GOOGLE_OAUTH_WEB_CLIENT_ID" || (echo "Configure a variável GOOGLE_OAUTH_WEB_CLIENT_ID." && exit 1)
-          VERSION="${RELEASE_TAG#v}"
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "A tag deve seguir o formato vMAJOR.MINOR.PATCH."
-            exit 1
-          fi
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-          if (( MAJOR > 2099 || MINOR > 999 || PATCH > 999 )); then
-            echo "A versão excede os limites do código de versão Android."
-            exit 1
-          fi
-          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
-          flutter build apk --release --build-name="$VERSION" --build-number="$VERSION_CODE" --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
-
-      - name: Informar tamanho e composição do APK universal
-        run: |
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          test -f "$APK"
-          du -h "$APK"
-          stat -c 'Tamanho exato: %s bytes' "$APK"
-          python - "$APK" <<'PY'
-          import collections
-          import sys
-          import zipfile
-
-          apk = sys.argv[1]
-          abi_sizes = collections.defaultdict(lambda: [0, 0])
-          top = []
-          with zipfile.ZipFile(apk) as archive:
-              for item in archive.infolist():
-                  if item.is_dir():
-                      continue
-                  top.append(item)
-                  parts = item.filename.split("/")
-                  if len(parts) > 2 and parts[0] == "lib":
-                      abi_sizes[parts[1]][0] += item.file_size
-                      abi_sizes[parts[1]][1] += item.compress_size
-
-          print("Componentes por arquitetura (descompactado / APK):")
-          for abi, sizes in sorted(abi_sizes.items()):
-              print(f"  {abi}: {sizes[0]:,} / {sizes[1]:,} bytes")
-
-          print("15 maiores arquivos dentro do APK:")
-          for item in sorted(top, key=lambda entry: entry.compress_size, reverse=True)[:15]:
-              print(f"  {item.compress_size:>12,} bytes  {item.filename}")
-          PY
+          merge-multiple: true
 
       - name: Publicar GitHub Release com APK, IPA e demais instaladores
         uses: softprops/action-gh-release@v3
@@ -357,7 +363,7 @@ jobs:
           tag_name: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
           generate_release_notes: true
           files: |
-            build/app/outputs/flutter-apk/app-release.apk
+            dist/app-release.apk
             dist/readcon-windows-x64.zip
             dist/readcon-ios-unsigned.ipa
             dist/translation-pt-en.zip

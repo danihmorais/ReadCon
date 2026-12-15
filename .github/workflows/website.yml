@@ -1,4 +1,4 @@
-name: ReadCon Website
+name: ReadCon Website — Deploy
 
 on:
   push:
@@ -6,13 +6,13 @@ on:
       - main
     paths:
       - "docs/**"
-      - ".github/workflows/pages.yml"
+      - ".github/workflows/website.yml"
   pull_request:
     branches:
       - main
     paths:
       - "docs/**"
-      - ".github/workflows/pages.yml"
+      - ".github/workflows/website.yml"
   workflow_dispatch:
 
 permissions:

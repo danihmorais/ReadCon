@@ -1,4 +1,4 @@
-name: ReadCon CI
+name: ReadCon CI — Android, Windows e iOS
 
 on:
   push:
