@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -479,7 +480,7 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Tirar foto'), findsOneWidget);
+    expect(find.text('Tirar foto'), findsNothing);
     expect(find.text('Nota de áudio'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Redigir com segurança'),
@@ -522,7 +523,9 @@ void main() {
 
   test('ReadConTts forwards commands to the native TTS channel', () async {
     final calls = <MethodCall>[];
-    const channel = MethodChannel('app.readcon.reader/tts');
+    final channel = MethodChannel(
+      Platform.isWindows ? 'flutter_tts' : 'app.readcon.reader/tts',
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           calls.add(call);

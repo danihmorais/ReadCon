@@ -12,8 +12,7 @@ Aplicativo Flutter para Android e Windows x64. Website: https://danihmorais.gith
 - Importação e leitura de TXT, Markdown, HTML, EPUB, PDF e CBZ. Converte MOBI, AZW/AZW3, FB2, DOCX, ODT e RTF em EPUB refluível.
 - Marca-texto em texto selecionável de livros e EPUB, com quatro cores, notas, persistência, lista de marcações e remoção.
 - No PDF, a seleção usa os limites reais dos fragmentos de texto. O ReadCon grava o destaque como conteúdo de imagem no próprio PDF, mantendo a posição quando o arquivo é aberto em outros leitores.
-- Inserção de imagens PNG e JPEG em páginas de PDF, com proporção preservada.
-- Captura de foto pela câmera, iniciada somente após a ação do usuário, para inserção em PDF; a permissão de microfone é solicitada apenas ao iniciar uma gravação.
+- Inserção de imagens PNG e JPEG em páginas PDF por seleção de arquivo, com proporção preservada; não há captura por webcam.
 - Notas de áudio por página, com gravações AAC de até 90 segundos e 6 MB, reprodução e exclusão. As notas são incluídas na sincronização privada do Google Drive e ficam disponíveis nos dispositivos conectados à mesma conta.
 - Paleta de marcação com caneta, marca-texto livre, borracha, seleção, linhas, setas, polilinhas, retângulos, elipses, polígonos, nuvens, notas, chamadas, pins, carimbos e assinaturas desenhadas. As marcações são persistidas e incorporadas ao PDF como imagens; também são exibidas e salvas junto aos outros livros.
 - API Dart nativa para criar, consultar, selecionar, copiar e remover marcações, editar conteúdo/autoria/aparência, gerenciar quadras de texto, respostas, flags e camadas. Traços de caneta usam filtragem de pontos e suavização locais.
@@ -24,22 +23,22 @@ Aplicativo Flutter para Android e Windows x64. Website: https://danihmorais.gith
 - Sincronização com Google Drive: cópia automática após alterações e sincronização manual, com detecção de conflito entre versões local e remota.
 - Preferências visuais persistentes e sincronizadas pelo Google Drive: tema do app (sistema/claro/escuro), fonte e tamanho do leitor, espaçamento, fundos de página, cor de destaque e atalhos reordenáveis da barra.
 - Localização inicial em português e inglês para a biblioteca, personalização visual, busca/tradução e controles principais do leitor; os arquivos ARB permitem acrescentar outros idiomas e ampliar as strings traduzidas.
-- Busca no livro aceita palavras e expressões; a tradução no dispositivo funciona para uma palavra ou trecho selecionado, com escolha de idioma.
+- Busca no livro aceita palavras e expressões; a tradução no dispositivo funciona no Android e iOS para uma palavra ou trecho selecionado, com escolha de idioma.
 - Escrita livre com S Pen ou caneta compatível, vinculada às páginas para acompanhar rolagem e zoom; em PDF, os traços são incorporados ao arquivo. Toques do dedo viram a página durante a escrita.
 - Inserção de texto digitado em um ponto escolhido da página, com persistência e opção de exclusão; no PDF, o texto é incorporado ao arquivo.
 - Lista unificada para consultar e excluir marcações, escrita e textos inseridos, atualizando o PDF imediatamente.
 - Notas por livro, flashcards criados a partir de trechos e revisão interativa.
-- Leitura em voz alta do sistema, velocidade ajustável e temporizador de parada.
-- Tradução de trechos selecionados entre os idiomas compatíveis com o ML Kit, processada no dispositivo após o download inicial dos modelos; leitura em voz alta do trecho selecionado, do texto/EPUB ou da página atual do PDF, com velocidade ajustável e temporizador; dicionário inglês online com definições e exemplos; pesquisa de todas as ocorrências com navegação e realce em texto, EPUB e PDF; OCR das páginas CBZ em cinco sistemas de escrita, tema escuro/sépia. Os modelos OCR são disponibilizados pelo Google Play Services e baixados automaticamente, evitando incorporá-los integralmente ao APK.
+- Leitura em voz alta do sistema, velocidade ajustável e temporizador de parada. No Windows usa as vozes instaladas no próprio sistema; no iOS usa a síntese de voz nativa.
+- Tradução offline no dispositivo: português ↔ inglês no Windows, Android e iOS, com modelos Mozilla MPL-2.0 baixados sob demanda das GitHub Releases e mantidos localmente. Outras línguas continuam disponíveis no Android/iOS pelos modelos locais do ML Kit. O texto selecionado nunca é enviado a um serviço de tradução. O OCR de páginas CBZ é local: ML Kit no Android e Windows.Media.Ocr no Windows, usando idiomas OCR instalados e preferidos no Windows. O Windows baixa e gerencia os pacotes de OCR; o ReadCon não os inclui nem mantém cópias próprias, e processa a imagem em memória sem enviá-la pela rede. O app também oferece tema escuro/sépia.
 - Salvar artigos/capítulos por URL para leitura offline e catálogos OPDS com download de aquisições.
 - Exportar/restaurar biblioteca, incluindo arquivos, marca-textos, imagens inseridas, traços de caneta, textos digitados, notas, flashcards, progresso e estatísticas.
-- Lembrete diário configurável por notificação local do Android.
+- Lembrete diário configurável por notificação local no Android e iOS; o iOS solicita autorização quando o usuário cria o lembrete.
 - Verificação automática de atualizações no GitHub a cada 24 horas, verificação manual, aviso com notas da versão e abertura do download do APK publicado em Releases.
 
 
 ## CI e publicação
 
-A CI em pull requests e alterações na `main` executa `flutter analyze`, `flutter test` e uma compilação de depuração Windows. A publicação compila o APK universal assinado e o pacote Windows x64 quando uma tag `vMAJOR.MINOR.PATCH` é criada, uma Release é publicada/editada ou o workflow é iniciado manualmente pelo GitHub Actions. O pacote Windows é distribuído como `readcon-windows-x64.zip`; extraia o ZIP e execute `readcon.exe` sem separar os arquivos incluídos. O cache do Gradle reduz o tempo de builds Android subsequentes.
+A CI em pull requests e alterações na `main` executa `flutter analyze`, `flutter test` e compila Windows x64 e iOS sem assinatura em runners apropriados. A verificação iOS não publica nem assina o app. A publicação compila o APK universal assinado e o pacote Windows x64 quando uma tag `vMAJOR.MINOR.PATCH` é criada, uma Release é publicada/editada ou o workflow é iniciado manualmente pelo GitHub Actions. O pacote Windows é distribuído como `readcon-windows-x64.zip`; extraia o ZIP e execute `readcon.exe` sem separar os arquivos incluídos. O cache do Gradle reduz o tempo de builds Android subsequentes.
 
 ## Atualizações pelo GitHub
 
@@ -75,12 +74,20 @@ git tag v1.0.1
 git push origin v1.0.1
 ```
 
-A CI já executa a análise estática e os testes antes do merge. O workflow de Release não repete essas verificações: gera o APK com o número de versão e código de versão derivados da tag e publica automaticamente uma GitHub Release com o arquivo `app-release.apk` e notas geradas pelo GitHub. O código de versão é crescente para que o Android reconheça o APK como atualização. O aplicativo consulta essa Release e direciona o usuário ao arquivo publicado.
+A CI já executa a análise estática e os testes antes do merge. O workflow de Release não repete essas verificações: gera o APK com o número de versão e código de versão derivados da tag, empacota os modelos PT↔EN com a licença e publica-os junto ao `app-release.apk` e ao pacote Windows. Os modelos são obtidos do registro oficial Mozilla e verificados por MD5 da origem durante a criação do Release; o aplicativo valida também o SHA-256 do arquivo baixado conforme o digest publicado pelo GitHub. O código de versão é crescente para que o Android reconheça o APK como atualização. O aplicativo consulta essa Release para obter os modelos.
 
 
 ## Sincronização com Google Drive
 
-No menu **Cópias, sincronização e atualizações**, escolha **Sincronizar Google Drive** e selecione a própria conta Google na tela de autorização exibida pelo Android. A autorização é solicitada na primeira conexão; as próximas sincronizações reutilizam a conta autorizada. Não é necessário informar IDs de cliente, configurar o Google Cloud ou inserir códigos técnicos no ReadCon.
+No menu **Cópias, sincronização e atualizações**, escolha **Sincronizar Google Drive**. No Android, selecione a conta Google na tela do sistema. No Windows, o ReadCon abre o navegador padrão e conclui a autorização por um endereço loopback local com PKCE; o token de renovação é guardado no armazenamento seguro do Windows. O Windows exige um OAuth Client ID do tipo **Desktop app** próprio do aplicativo (o cliente Web do Android não é reutilizado). Habilite a Google Drive API no projeto Google Cloud e defina `GOOGLE_OAUTH_DESKTOP_CLIENT_ID` como variável de ambiente do GitHub Actions/repositório ou compile localmente assim:
+
+```powershell
+flutter build windows --dart-define="GOOGLE_OAUTH_DESKTOP_CLIENT_ID=<CLIENT_ID_DESKTOP>"
+```
+
+O ID de cliente é público, mas não adicione client secrets nem tokens ao repositório. A autorização solicita somente o escopo privado `drive.appdata`.
+
+No iOS, o plugin Google Sign-In também exige um app iOS registrado em um projeto Firebase com Google Sign-In habilitado e um OAuth Client ID do tipo **iOS** associado ao Bundle ID final. Obtenha `CLIENT_ID` e `REVERSED_CLIENT_ID` da configuração `GoogleService-Info.plist` correspondente e defina os build settings `GOOGLE_IOS_CLIENT_ID` e `GOOGLE_IOS_REVERSED_CLIENT_ID`; o scaffold os referencia no `Info.plist`, sem valores embutidos no repositório. Não adicione `GoogleService-Info.plist` ao Git. O Client ID Web acima continua sendo usado apenas como `serverClientId`.
 
 A sincronização utiliza uma pasta privada do aplicativo no Drive. O arquivo de cópia não aparece na listagem comum do Google Drive; ele é acessado pelo ReadCon nos dispositivos que utilizam a mesma conta Google.
 
@@ -89,7 +96,7 @@ As preferências de aparência e idioma também são incluídas nos backups. Ao 
 ## Limites
 
 - O marca-texto no PDF depende de texto selecionável. PDFs digitalizados sem camada de texto não permitem selecionar e grifar palavras.
-- As imagens adicionadas diretamente ao PDF aceitam PNG e JPEG e são posicionadas no centro da página atual.
+- As imagens adicionadas diretamente ao PDF aceitam PNG e JPEG e são posicionadas no centro da página atual; são selecionadas em arquivo, sem webcam.
 - As ferramentas usam código Dart e o mecanismo PDF nativo já utilizado pelo app; nenhum export ou módulo WASM do Drawboard é integrado.
 - Marcações visuais antigas do tipo tarja continuam sendo apenas visuais. A ferramenta **Redigir com segurança** aplica remoção permanente da região selecionada somente à cópia exportada; revise o PDF resultante, pois outras ocorrências, metadados e anexos não são removidos automaticamente.
 - Notas de áudio são incluídas nos backups do Google Drive. Backups antigos sem notas de áudio preservam as notas locais correspondentes durante a restauração.
@@ -98,7 +105,7 @@ As preferências de aparência e idioma também são incluídas nos backups. Ao 
 
 ## Compilar
 
-Requer Flutter instalado. Para Android, configure também Java e Android SDK. Para Windows, use Windows x64, Visual Studio 2022 com a carga de trabalho **Desenvolvimento para desktop com C++**, Windows SDK e o modo de desenvolvedor do Windows (necessário para links simbólicos dos plugins).
+Requer Flutter instalado. Para Android, configure também Java e Android SDK. Para Windows, use Windows x64, Visual Studio 2022 com a carga de trabalho **Desenvolvimento para desktop com C++**, Windows SDK e o modo de desenvolvedor do Windows (necessário para links simbólicos dos plugins). O OCR usa os pacotes de reconhecimento de texto instalados no Windows: adicione um idioma em **Configurações → Hora e idioma → Idioma e região → Opções de idioma** e selecione-o entre os idiomas preferidos do usuário. Vozes de TTS também são as instaladas pelo Windows.
 
 ```sh
 flutter pub get
@@ -108,6 +115,12 @@ flutter build apk --release
 flutter build windows --release
 ```
 
-O suporte Windows inicial cobre a plataforma e dependências que oferecem implementação Windows. Recursos que dependem de plugins Android, como Google Drive, ML Kit/OCR/tradução, câmera, TTS e algumas operações de PDF, ainda precisam de implementações equivalentes antes de anunciar paridade funcional com Android.
+No Windows, PDF é renderizado por `pdfrx`/PDFium e as inserções, marcações e redação segura usam o motor nativo Windows do `pdf_manipulator`; a redação modifica uma cópia exportada e o relatório do motor precisa ser revisado. O OCR usa a API local Windows.Media.Ocr, o TTS usa as vozes do sistema, imagens são escolhidas de arquivos e a sincronização Google Drive usa OAuth Desktop + PKCE. A tradução PT↔EN usa `mariannmt_wrapper` localmente com modelos Mozilla baixados das GitHub Releases; a primeira utilização requer conexão para baixar o modelo do sentido escolhido.
 
 O build Windows exige links simbólicos para os plugins. Se a compilação local informar que eles não estão disponíveis, habilite o **Modo de desenvolvedor** nas configurações do Windows e tente novamente.
+
+### Preparação para iOS
+
+O scaffold iOS do Flutter está incluído e a CI executa `flutter build ios --debug --no-codesign` em macOS; isso verifica compilação, não representa paridade funcional nem publica o app. Para builds locais, use macOS com Xcode, Xcode Command Line Tools e CocoaPods instalados. Instalação em dispositivo exige um Bundle ID exclusivo e configuração de equipe/certificados no Xcode; distribuição requer a conta e os acordos do Apple Developer Program. Nenhuma assinatura ou publicação na App Store está configurada.
+
+Os plugins de Google Sign-In, ML Kit OCR/tradução, `mariannmt_wrapper`, seleção de arquivos, TTS, áudio, armazenamento seguro, notificações e motores PDF declaram suporte iOS; o alvo inicial do scaffold é iOS 15. O `Info.plist` já descreve o uso opcional do microfone para notas de áudio e reserva as chaves de URL necessárias ao Google Sign-In. Antes de testar Drive, configure os dois build settings de OAuth iOS acima e o Bundle ID correspondente no Google Cloud. O fluxo de atualização que baixa APKs não se aplica ao iOS; atualizações iOS precisam ser distribuídas separadamente (por exemplo, TestFlight/App Store), ainda não configurado. A tradução PT↔EN iOS usa o runtime local e os arquivos de modelo publicados nas GitHub Releases, baixados sob demanda; outras línguas continuam usando os modelos locais do ML Kit. Não há fallback de tradução pela nuvem.

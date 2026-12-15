@@ -165,7 +165,7 @@ extension ReaderToolLocalization on ReaderTool {
       ReaderTool.pin => 'Pin',
       ReaderTool.markupLibrary => 'Markup library',
       ReaderTool.image => 'Insert image',
-      ReaderTool.imgFromCamera => 'Take photo',
+      ReaderTool.imgFromCamera => 'Insert image',
       ReaderTool.hyperlink => 'Hyperlink',
       ReaderTool.audio => 'Audio note',
       ReaderTool.snapshot => 'Capture page',

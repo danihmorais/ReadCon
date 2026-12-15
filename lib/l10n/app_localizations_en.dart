@@ -208,7 +208,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onDeviceTranslationHint =>
-      'The required models download automatically the first time. Translation then works on this device.';
+      'Portuguese-English models download on demand from GitHub; translation stays on this device. Other mobile languages use on-device models.';
+
+  @override
+  String get windowsTranslationUnavailable =>
+      'Windows offline translation currently supports Portuguese and English only. No text is sent to an external translation service.';
 
   @override
   String translatedFromTo(Object source, Object target) {

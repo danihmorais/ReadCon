@@ -74,7 +74,8 @@
   "noSearchMatches": "No matches found.",
   "markedTools": "Saved markups and text",
   "readingTools": "Reading and markup tools",
-  "onDeviceTranslationHint": "The required models download automatically the first time. Translation then works on this device.",
+  "onDeviceTranslationHint": "Portuguese-English models download on demand from GitHub; translation stays on this device. Other mobile languages use on-device models.",
+  "windowsTranslationUnavailable": "Windows offline translation currently supports Portuguese and English only. No text is sent to an external translation service.",
   "translatedFromTo": "Translation · {source} → {target}",
   "@translatedFromTo": {
     "placeholders": {

@@ -295,7 +295,7 @@ extension ReaderToolDetails on ReaderTool {
     ReaderTool.pin => 'Alfinete',
     ReaderTool.markupLibrary => 'Biblioteca de marcações',
     ReaderTool.image => 'Inserir imagem',
-    ReaderTool.imgFromCamera => 'Tirar foto',
+    ReaderTool.imgFromCamera => 'Inserir imagem',
     ReaderTool.hyperlink => 'Hiperlink',
     ReaderTool.audio => 'Nota de áudio',
     ReaderTool.snapshot => 'Capturar página',

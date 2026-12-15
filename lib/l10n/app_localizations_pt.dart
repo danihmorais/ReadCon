@@ -208,7 +208,11 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get onDeviceTranslationHint =>
-      'Os modelos necessários são baixados automaticamente na primeira utilização. Depois, a tradução funciona no próprio dispositivo.';
+      'Os modelos português-inglês são baixados sob demanda do GitHub; a tradução permanece no dispositivo. Outros idiomas móveis usam modelos locais.';
+
+  @override
+  String get windowsTranslationUnavailable =>
+      'A tradução offline no Windows funciona atualmente apenas entre português e inglês. Nenhum texto é enviado a um serviço externo.';
 
   @override
   String translatedFromTo(Object source, Object target) {

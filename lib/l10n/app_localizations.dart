@@ -482,8 +482,14 @@ abstract class AppLocalizations {
   /// No description provided for @onDeviceTranslationHint.
   ///
   /// In pt, this message translates to:
-  /// **'Os modelos necessários são baixados automaticamente na primeira utilização. Depois, a tradução funciona no próprio dispositivo.'**
+  /// **'Os modelos português-inglês são baixados sob demanda do GitHub; a tradução permanece no dispositivo. Outros idiomas móveis usam modelos locais.'**
   String get onDeviceTranslationHint;
+
+  /// No description provided for @windowsTranslationUnavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'A tradução offline no Windows funciona atualmente apenas entre português e inglês. Nenhum texto é enviado a um serviço externo.'**
+  String get windowsTranslationUnavailable;
 
   /// No description provided for @translatedFromTo.
   ///

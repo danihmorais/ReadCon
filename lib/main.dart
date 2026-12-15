@@ -9,7 +9,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 import 'package:record/record.dart';
@@ -30,6 +30,8 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'l10n/app_localizations.dart';
+import 'desktop_google_auth.dart';
+import 'translation_model_store.dart';
 
 export 'pdf_markup_operations.dart';
 export 'l10n/app_localizations.dart';
@@ -50,6 +52,9 @@ part 'reader_painters.dart';
 
 const googleDriveWebClientId =
     '1079674733533-4aj1p6q89og76hk845nbl09lb75d8eke.apps.googleusercontent.com';
+const googleDriveDesktopClientId = String.fromEnvironment(
+  'GOOGLE_OAUTH_DESKTOP_CLIENT_ID',
+);
 
 final readingNotifications = FlutterLocalNotificationsPlugin();
 Future<void>? _notificationsInitFuture;
@@ -65,6 +70,7 @@ Future<void> _initializeNotifications() async {
     await readingNotifications.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('ic_notification'),
+        iOS: DarwinInitializationSettings(),
       ),
     );
   } catch (e) {
@@ -74,8 +80,13 @@ Future<void> _initializeNotifications() async {
 
 class ReadConTts {
   static const MethodChannel _channel = MethodChannel('app.readcon.reader/tts');
+  static final FlutterTts _pluginTts = FlutterTts();
 
   Future<void> setSpeechRate(double rate) async {
+    if (Platform.isWindows || Platform.isIOS) {
+      await _pluginTts.setSpeechRate(rate.clamp(0.0, 1.0).toDouble());
+      return;
+    }
     try {
       await _channel.invokeMethod<dynamic>('setSpeechRate', rate);
     } on MissingPluginException {
@@ -84,6 +95,10 @@ class ReadConTts {
   }
 
   Future<void> awaitSpeakCompletion(bool awaitCompletion) async {
+    if (Platform.isWindows || Platform.isIOS) {
+      await _pluginTts.awaitSpeakCompletion(awaitCompletion);
+      return;
+    }
     try {
       await _channel.invokeMethod<dynamic>(
         'awaitSpeakCompletion',
@@ -95,6 +110,13 @@ class ReadConTts {
   }
 
   Future<void> speak(String text) async {
+    if (Platform.isWindows || Platform.isIOS) {
+      final status = await _pluginTts.speak(text);
+      if (status != 1 && status != 0) {
+        throw StateError('System speech synthesis failed: $status');
+      }
+      return;
+    }
     try {
       await _channel.invokeMethod<dynamic>('speak', text);
     } on MissingPluginException {
@@ -103,6 +125,10 @@ class ReadConTts {
   }
 
   Future<void> stop() async {
+    if (Platform.isWindows || Platform.isIOS) {
+      await _pluginTts.stop();
+      return;
+    }
     try {
       await _channel.invokeMethod<dynamic>('stop');
     } on MissingPluginException {

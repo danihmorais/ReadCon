@@ -372,38 +372,22 @@ extension _ReaderPdfTools on _ReaderPageState {
     }
   }
 
-  Future<void> _insertImage({bool fromCamera = false}) async {
+  Future<void> _insertImage() async {
     Uint8List imageBytes;
     String imageName;
     try {
-      if (fromCamera) {
-        final captured = await ImagePicker().pickImage(
-          source: ImageSource.camera,
-          imageQuality: 90,
-        );
-        if (captured == null) return;
-        imageBytes = await captured.readAsBytes();
-        imageName = captured.name;
-      } else {
-        final picked = await FilePicker.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['png', 'jpg', 'jpeg'],
-        );
-        if (picked.isEmpty) return;
-        final file = picked.first;
-        imageBytes = await file.readAsBytes();
-        imageName = file.name;
-      }
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['png', 'jpg', 'jpeg'],
+      );
+      if (picked.isEmpty) return;
+      final file = picked.first;
+      imageBytes = await file.readAsBytes();
+      imageName = file.name;
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              fromCamera
-                  ? 'Não foi possível capturar uma foto: $error'
-                  : 'Não foi possível abrir a imagem: $error',
-            ),
-          ),
+          SnackBar(content: Text('Não foi possível abrir a imagem: $error')),
         );
       }
       return;

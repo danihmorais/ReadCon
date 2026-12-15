@@ -47,6 +47,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
   Future<void> _addFavoriteTool() async {
     final language = _appStrings(context);
     final available = ReaderTool.values
+        .where((tool) => tool != ReaderTool.imgFromCamera)
         .where((tool) => !preferences.favoriteReaderTools.contains(tool.name))
         .toList();
     if (available.isEmpty) return;

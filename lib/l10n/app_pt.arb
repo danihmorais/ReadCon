@@ -74,7 +74,8 @@
   "noSearchMatches": "Nenhuma ocorrência encontrada.",
   "markedTools": "Marcações e textos salvos",
   "readingTools": "Ferramentas de leitura e marcação",
-  "onDeviceTranslationHint": "Os modelos necessários são baixados automaticamente na primeira utilização. Depois, a tradução funciona no próprio dispositivo.",
+  "onDeviceTranslationHint": "Os modelos português-inglês são baixados sob demanda do GitHub; a tradução permanece no dispositivo. Outros idiomas móveis usam modelos locais.",
+  "windowsTranslationUnavailable": "A tradução offline no Windows funciona atualmente apenas entre português e inglês. Nenhum texto é enviado a um serviço externo.",
   "translatedFromTo": "Tradução · {source} → {target}",
   "@translatedFromTo": {
     "placeholders": {

@@ -175,7 +175,9 @@ class _LibraryPageState extends State<LibraryPage> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _checkForUpdates(automatic: true);
+      if (Platform.isAndroid) {
+        _checkForUpdates(automatic: true);
+      }
       if (p?.getBool('readcon_google_drive_linked') ?? false) {
         _syncGoogleDrive(interactiveAuth: false);
       }
@@ -183,7 +185,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _checkForUpdates({bool automatic = false}) async {
-    if (checkingUpdates || !mounted) return;
+    if (!Platform.isAndroid || checkingUpdates || !mounted) return;
 
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now();
@@ -701,21 +703,24 @@ class _LibraryPageState extends State<LibraryPage> {
             }
           },
           itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'updates',
-              child: Row(
-                children: [
-                  Icon(checkingUpdates ? Icons.sync : Icons.system_update_alt),
-                  const SizedBox(width: 10),
-                  Text(
-                    checkingUpdates
-                        ? _appStrings(context).checkingUpdates
-                        : _appStrings(context).checkUpdates,
-                  ),
-                ],
+            if (Platform.isAndroid)
+              PopupMenuItem(
+                value: 'updates',
+                child: Row(
+                  children: [
+                    Icon(
+                      checkingUpdates ? Icons.sync : Icons.system_update_alt,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      checkingUpdates
+                          ? _appStrings(context).checkingUpdates
+                          : _appStrings(context).checkUpdates,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const PopupMenuDivider(),
+            if (Platform.isAndroid) const PopupMenuDivider(),
             PopupMenuItem(
               value: 'backup',
               child: Text(_appStrings(context).exportCopy),
@@ -1646,11 +1651,15 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!mounted) return;
       await prefs.remove('readcon_google_drive_client_id');
       if (!mounted) return;
-      const clientId = googleDriveWebClientId;
-      final token = await _getGoogleDriveAccessToken(
-        clientId,
-        interactiveAuth: interactiveAuth,
-      );
+      final token = Platform.isWindows
+          ? await DesktopGoogleDriveAuth().getAccessToken(
+              clientId: googleDriveDesktopClientId,
+              interactiveAuth: interactiveAuth,
+            )
+          : await _getGoogleDriveAccessToken(
+              googleDriveWebClientId,
+              interactiveAuth: interactiveAuth,
+            );
       if (!mounted) return;
       await prefs.setBool('readcon_google_drive_linked', true);
       if (!mounted) return;
@@ -1807,17 +1816,25 @@ class _LibraryPageState extends State<LibraryPage> {
     final time = await showTimePicker(context: context, initialTime: now);
     if (time == null) return;
     try {
-      final android = readingNotifications
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >();
-      final permitted = await android?.requestNotificationsPermission();
+      final permitted = Platform.isAndroid
+          ? await readingNotifications
+                .resolvePlatformSpecificImplementation<
+                  AndroidFlutterLocalNotificationsPlugin
+                >()
+                ?.requestNotificationsPermission()
+          : Platform.isIOS
+          ? await readingNotifications
+                .resolvePlatformSpecificImplementation<
+                  IOSFlutterLocalNotificationsPlugin
+                >()
+                ?.requestPermissions(alert: true, badge: true, sound: true)
+          : true;
       if (permitted == false) {
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                'Permita notificações do ReadCon nas configurações do Android.',
+                'Permita notificações do ReadCon nas configurações do dispositivo.',
               ),
             ),
           );
@@ -1845,6 +1862,7 @@ class _LibraryPageState extends State<LibraryPage> {
             channelDescription: 'Lembrete diário da sua meta de leitura',
             importance: Importance.defaultImportance,
           ),
+          iOS: DarwinNotificationDetails(),
         ),
         androidScheduleMode: AndroidScheduleMode.inexact,
         matchDateTimeComponents: DateTimeComponents.time,

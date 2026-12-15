@@ -608,10 +608,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (tool == ReaderTool.image || tool == ReaderTool.imgFromCamera) {
       _deactivateMarkupTool();
       if (widget.book.ext == 'pdf') {
-        await _insertImage(fromCamera: tool == ReaderTool.imgFromCamera);
+        await _insertImage();
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
               'A inserção de imagem está disponível em páginas PDF.',
             ),
@@ -726,7 +726,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   strings.insert,
                   [
                     ReaderTool.image,
-                    ReaderTool.imgFromCamera,
                     ReaderTool.hyperlink,
                     ReaderTool.audio,
                     ReaderTool.snapshot,
@@ -1803,7 +1802,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 initialValue: sourceLanguage,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: strings.sourceLanguage),
-                items: TranslateLanguage.values
+                items: _availableTranslationLanguages()
                     .map(
                       (language) => DropdownMenuItem(
                         value: language,
@@ -1821,7 +1820,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 initialValue: targetLanguage,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: strings.targetLanguage),
-                items: TranslateLanguage.values
+                items: _availableTranslationLanguages()
                     .map(
                       (language) => DropdownMenuItem(
                         value: language,
@@ -1859,15 +1858,34 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
 
+    final usesGitHubModel =
+        (sourceLanguage == TranslateLanguage.english &&
+            targetLanguage == TranslateLanguage.portuguese) ||
+        (sourceLanguage == TranslateLanguage.portuguese &&
+            targetLanguage == TranslateLanguage.english);
+    if (Platform.isWindows && !usesGitHubModel) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.windowsTranslationUnavailable)),
+      );
+      return;
+    }
+
     OnDeviceTranslator? translator;
     try {
-      translator = OnDeviceTranslator(
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-      );
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(strings.preparingTranslation)));
-      final translated = await translator.translateText(original);
+      final translated = usesGitHubModel
+          ? await TranslationModelStore.instance.translate(
+              source: sourceLanguage == TranslateLanguage.english ? 'en' : 'pt',
+              target: targetLanguage == TranslateLanguage.english ? 'en' : 'pt',
+              text: original,
+            )
+          : await _translateWithMlKit(
+              sourceLanguage,
+              targetLanguage,
+              original,
+              (value) => translator = value,
+            );
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -1903,6 +1921,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } finally {
       await translator?.close();
     }
+  }
+
+  List<TranslateLanguage> _availableTranslationLanguages() => Platform.isWindows
+      ? const [TranslateLanguage.english, TranslateLanguage.portuguese]
+      : TranslateLanguage.values;
+
+  Future<String> _translateWithMlKit(
+    TranslateLanguage sourceLanguage,
+    TranslateLanguage targetLanguage,
+    String text,
+    void Function(OnDeviceTranslator) onCreated,
+  ) async {
+    final translator = OnDeviceTranslator(
+      sourceLanguage: sourceLanguage,
+      targetLanguage: targetLanguage,
+    );
+    onCreated(translator);
+    return translator.translateText(text);
   }
 
   Future<void> _lookupTerm() async {
@@ -2069,50 +2105,79 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _ocrComicPage() async {
     if (comicPages.isEmpty) return;
-    final script = await showModalBottomSheet<TextRecognitionScript>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(title: Text('Idioma do texto da página')),
-            ...<TextRecognitionScript, String>{
-              TextRecognitionScript.latin: 'Latino',
-              TextRecognitionScript.chinese: 'Chinês',
-              TextRecognitionScript.japanese: 'Japonês',
-              TextRecognitionScript.korean: 'Coreano',
-              TextRecognitionScript.devanagiri: 'Devanágari',
-            }.entries.map(
-              (e) => ListTile(
-                title: Text(e.value),
-                onTap: () => Navigator.pop(c, e.key),
+    final script = Platform.isWindows
+        ? null
+        : await showModalBottomSheet<TextRecognitionScript>(
+            context: context,
+            builder: (c) => SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ListTile(title: Text('Idioma do texto da página')),
+                  ...<TextRecognitionScript, String>{
+                    TextRecognitionScript.latin: 'Latino',
+                    TextRecognitionScript.chinese: 'Chinês',
+                    TextRecognitionScript.japanese: 'Japonês',
+                    TextRecognitionScript.korean: 'Coreano',
+                    TextRecognitionScript.devanagiri: 'Devanágari',
+                  }.entries.map(
+                    (e) => ListTile(
+                      title: Text(e.value),
+                      onTap: () => Navigator.pop(c, e.key),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-    if (script == null) return;
+          );
+    if (!Platform.isWindows && script == null) return;
     final entry = comicPages[comicPageIndex];
-    final ext =
-        RegExp(
-          r'\.(png|jpe?g|webp)$',
-          caseSensitive: false,
-        ).firstMatch(entry.name)?.group(1) ??
-        'png';
-    final file = File(
-      '${Directory.systemTemp.path}${Platform.pathSeparator}readcon-ocr-${DateTime.now().microsecondsSinceEpoch}.$ext',
-    );
+    File? file;
     TextRecognizer? recognizer;
     try {
-      await file.writeAsBytes(entry.content as List<int>, flush: true);
-      recognizer = TextRecognizer(script: script);
-      final result = await recognizer.processImage(
-        InputImage.fromFilePath(file.path),
-      );
+      late final String recognizedText;
+      if (Platform.isWindows) {
+        final codec = await ui.instantiateImageCodec(
+          Uint8List.fromList(entry.content as List<int>),
+        );
+        final frame = await codec.getNextFrame();
+        ByteData? png;
+        try {
+          png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+        } finally {
+          frame.image.dispose();
+          codec.dispose();
+        }
+        if (png == null) {
+          throw const FormatException('Could not decode the comic page image.');
+        }
+        recognizedText =
+            await const MethodChannel('app.readcon.reader/ocr')
+                .invokeMethod<String>(
+                  'recognize',
+                  png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+                ) ??
+            '';
+      } else {
+        final ext =
+            RegExp(
+              r'\.(png|jpe?g|webp)$',
+              caseSensitive: false,
+            ).firstMatch(entry.name)?.group(1) ??
+            'png';
+        file = File(
+          '${Directory.systemTemp.path}${Platform.pathSeparator}readcon-ocr-${DateTime.now().microsecondsSinceEpoch}.$ext',
+        );
+        await file.writeAsBytes(entry.content as List<int>, flush: true);
+        recognizer = TextRecognizer(script: script!);
+        final result = await recognizer.processImage(
+          InputImage.fromFilePath(file.path),
+        );
+        recognizedText = result.text;
+      }
       if (!mounted) return;
       setState(() {
-        recognizedComicText = result.text.trim();
+        recognizedComicText = recognizedText.trim();
         selectedText = recognizedComicText;
         selectedTextIsOcr = recognizedComicText.isNotEmpty;
       });
@@ -2124,9 +2189,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             width: 420,
             child: SingleChildScrollView(
               child: SelectableText(
-                result.text.isEmpty
+                recognizedText.isEmpty
                     ? 'Nenhum texto reconhecido nesta página.'
-                    : result.text,
+                    : recognizedText,
               ),
             ),
           ),
@@ -2145,7 +2210,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         );
     } finally {
       await recognizer?.close();
-      if (await file.exists()) await file.delete();
+      if (file != null && await file.exists()) await file.delete();
     }
   }
 
