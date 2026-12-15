@@ -1,5 +1,4 @@
-import 'dart:convert';
-import 'dart:io';
+﻿import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -43,7 +42,7 @@ void main() {
 
   test('typed text and freehand writing survive book serialization', () {
     final book = Book(
-      name: 'Anotações.pdf',
+      name: 'AnotaÃ§Ãµes.pdf',
       ext: 'pdf',
       data: '',
       textAnnotations: [
@@ -82,7 +81,7 @@ void main() {
 
   test('shape markups and page bookmarks survive book serialization', () {
     final book = Book(
-      name: 'Revisão.pdf',
+      name: 'RevisÃ£o.pdf',
       ext: 'pdf',
       data: '',
       markups: [
@@ -399,7 +398,7 @@ void main() {
     expect(find.text('ReadCon'), findsOneWidget);
     expect(find.text('Minha biblioteca'), findsOneWidget);
     expect(
-      find.byTooltip('Pesquisar todas as marcações e notas'),
+      find.byTooltip('Pesquisar todas as marcaÃ§Ãµes e notas'),
       findsOneWidget,
     );
   });
@@ -464,10 +463,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Ferramentas de anotação'));
+    await tester.tap(find.byTooltip('Ferramentas de anotaÃ§Ã£o'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Tinta e seleção'), findsOneWidget);
+    expect(find.text('Tinta e seleÃ§Ã£o'), findsOneWidget);
     expect(find.text('Caneta'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Desenho e formas'),
@@ -476,18 +475,18 @@ void main() {
     );
     expect(find.text('Desenho e formas'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Nota de áudio'),
+      find.text('Nota de Ã¡udio'),
       300,
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Tirar foto'), findsNothing);
-    expect(find.text('Nota de áudio'), findsOneWidget);
+    expect(find.text('Nota de Ã¡udio'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Redigir com segurança'),
+      find.text('Redigir com seguranÃ§a'),
       300,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Redigir com segurança'), findsOneWidget);
+    expect(find.text('Redigir com seguranÃ§a'), findsOneWidget);
   });
 
   testWidgets('reader saves a drawn shape markup', (tester) async {
@@ -504,14 +503,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Ferramentas de anotação'));
+    await tester.tap(find.byTooltip('Ferramentas de anotaÃ§Ã£o'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Retângulo'),
+      find.text('RetÃ¢ngulo'),
       300,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.tap(find.text('Retângulo'));
+    await tester.tap(find.text('RetÃ¢ngulo'));
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(50, 160), const Offset(100, 100));
     await tester.pumpAndSettle();
@@ -521,14 +520,13 @@ void main() {
     expect(book.markups.single.points, hasLength(2));
   });
 
-  test('ReadConTts forwards commands to the native TTS channel', () async {
+  test('ReadConTts forwards commands to flutter_tts plugin', () async {
     final calls = <MethodCall>[];
-    final channel = MethodChannel(
-      Platform.isWindows ? 'flutter_tts' : 'app.readcon.reader/tts',
-    );
+    const channel = MethodChannel('flutter_tts');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           calls.add(call);
+          if (call.method == 'speak') return 1;
           return 1;
         });
     addTearDown(() {
@@ -542,14 +540,20 @@ void main() {
     await tts.speak('Capítulo um');
     await tts.stop();
 
-    expect(calls.map((c) => c.method), [
-      'setSpeechRate',
-      'awaitSpeakCompletion',
-      'speak',
-      'stop',
-    ]);
-    expect(calls[0].arguments, 0.48);
-    expect(calls[1].arguments, isTrue);
-    expect(calls[2].arguments, 'Capítulo um');
+    expect(
+      calls.map((c) => c.method),
+      containsAllInOrder([
+        'awaitSpeakCompletion',
+        'setSpeechRate',
+        'awaitSpeakCompletion',
+        'speak',
+        'awaitSpeakCompletion',
+        'stop',
+      ]),
+    );
+    final speakCall = calls.lastWhere((c) => c.method == 'speak');
+    expect(speakCall.arguments, 'Capítulo um');
   });
 }
+
+

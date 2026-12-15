@@ -79,61 +79,50 @@ Future<void> _initializeNotifications() async {
 }
 
 class ReadConTts {
-  static const MethodChannel _channel = MethodChannel('app.readcon.reader/tts');
   static final FlutterTts _pluginTts = FlutterTts();
+  static bool _configured = false;
+
+  Future<void> _ensureConfigured() async {
+    if (_configured) return;
+    _configured = true;
+    try {
+      await _pluginTts.awaitSpeakCompletion(true);
+      if (Platform.isIOS) {
+        await _pluginTts.setIosAudioCategory(
+          IosTextToSpeechAudioCategory.playback,
+          [
+            IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
+            IosTextToSpeechAudioCategoryOptions.allowBluetooth,
+            IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
+          ],
+        );
+      }
+    } catch (_) {
+      // Best-effort platform configuration.
+    }
+  }
 
   Future<void> setSpeechRate(double rate) async {
-    if (Platform.isWindows || Platform.isIOS) {
-      await _pluginTts.setSpeechRate(rate.clamp(0.0, 1.0).toDouble());
-      return;
-    }
-    try {
-      await _channel.invokeMethod<dynamic>('setSpeechRate', rate);
-    } on MissingPluginException {
-      // Ignored in tests or unsupported platforms.
-    }
+    await _ensureConfigured();
+    await _pluginTts.setSpeechRate(rate.clamp(0.0, 1.0).toDouble());
   }
 
   Future<void> awaitSpeakCompletion(bool awaitCompletion) async {
-    if (Platform.isWindows || Platform.isIOS) {
-      await _pluginTts.awaitSpeakCompletion(awaitCompletion);
-      return;
-    }
-    try {
-      await _channel.invokeMethod<dynamic>(
-        'awaitSpeakCompletion',
-        awaitCompletion,
-      );
-    } on MissingPluginException {
-      // Ignored in tests or unsupported platforms.
-    }
+    await _ensureConfigured();
+    await _pluginTts.awaitSpeakCompletion(awaitCompletion);
   }
 
   Future<void> speak(String text) async {
-    if (Platform.isWindows || Platform.isIOS) {
-      final status = await _pluginTts.speak(text);
-      if (status != 1 && status != 0) {
-        throw StateError('System speech synthesis failed: $status');
-      }
-      return;
-    }
-    try {
-      await _channel.invokeMethod<dynamic>('speak', text);
-    } on MissingPluginException {
-      // Ignored in tests or unsupported platforms.
+    await _ensureConfigured();
+    final status = await _pluginTts.speak(text);
+    if (status is int && status != 1 && status != 0) {
+      throw StateError('System speech synthesis failed: $status');
     }
   }
 
   Future<void> stop() async {
-    if (Platform.isWindows || Platform.isIOS) {
-      await _pluginTts.stop();
-      return;
-    }
-    try {
-      await _channel.invokeMethod<dynamic>('stop');
-    } on MissingPluginException {
-      // Ignored in tests or unsupported platforms.
-    }
+    await _ensureConfigured();
+    await _pluginTts.stop();
   }
 }
 

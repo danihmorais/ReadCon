@@ -282,10 +282,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_local_notifications
-      sha256: "5aecbb03cb2c72fea7688ba55b9ab21b4eee4a9a8512b15419a67f5dab4c9c52"
+      sha256: cc29d7a6fd2487ae9e62f8f8bfe1a57a38cf7fa929b15bcbf6caed760c07829f
       url: "https://pub.dev"
     source: hosted
-    version: "23.1.0"
+    version: "23.2.0"
   flutter_local_notifications_linux:
     dependency: transitive
     description:
@@ -306,10 +306,10 @@ packages:
     dependency: transitive
     description:
       name: flutter_local_notifications_web
-      sha256: "0f5f4f17e71b2546a379f015ecafe73cc9ae4ecba9d67add009c164980ae2373"
+      sha256: "6643bc279ad092f27e1cbb036efd38de7e836709a679cbd876f7dda65ab9f278"
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.1"
+    version: "2.1.1"
   flutter_local_notifications_windows:
     dependency: transitive
     description:
@@ -381,7 +381,7 @@ packages:
     description:
       path: "."
       ref: readcon-swiftpm
-      resolved-ref: "9c7687e350733f3b5831efe6aecc72fa532ab346"
+      resolved-ref: "800a09e37a1dea742cd3844a82d8e9741008626c"
       url: "https://github.com/danihmorais/flutter_tts.git"
     source: git
     version: "4.2.5"
@@ -659,7 +659,7 @@ packages:
     description:
       path: "."
       ref: readcon-swiftpm
-      resolved-ref: "264fcded568c93dbe2f4e3f904a3dca1caf1d18c"
+      resolved-ref: "73de3962f951f03347b5b6c423627753611af797"
       url: "https://github.com/danihmorais/mariannmt_wrapper.git"
     source: git
     version: "1.0.4"
@@ -1184,10 +1184,10 @@ packages:
     dependency: transitive
     description:
       name: vector_math
-      sha256: "92b9910f66ed1057fd4da7b040ae7c74cafacf885bdc81be496928d5049b032d"
+      sha256: fa49e1674cb84acb900141714e6c6e1f9ae099827c24d141430ff6819db4e1bc
       url: "https://pub.dev"
     source: hosted
-    version: "2.4.3"
+    version: "2.4.4"
   vm_service:
     dependency: transitive
     description:
