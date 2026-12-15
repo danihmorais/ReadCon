@@ -42,7 +42,7 @@ void main() {
 
   test('typed text and freehand writing survive book serialization', () {
     final book = Book(
-      name: 'AnotaÃ§Ãµes.pdf',
+      name: 'Anotações.pdf',
       ext: 'pdf',
       data: '',
       textAnnotations: [
@@ -81,7 +81,7 @@ void main() {
 
   test('shape markups and page bookmarks survive book serialization', () {
     final book = Book(
-      name: 'RevisÃ£o.pdf',
+      name: 'Revisão.pdf',
       ext: 'pdf',
       data: '',
       markups: [
@@ -391,6 +391,7 @@ void main() {
   });
 
   testWidgets('ReadCon opens the library', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const ReadConApp());
     await tester.pumpAndSettle();
@@ -398,7 +399,7 @@ void main() {
     expect(find.text('ReadCon'), findsOneWidget);
     expect(find.text('Minha biblioteca'), findsOneWidget);
     expect(
-      find.byTooltip('Pesquisar todas as marcaÃ§Ãµes e notas'),
+      find.byTooltip(strings.searchAnnotations),
       findsOneWidget,
     );
   });
@@ -450,6 +451,7 @@ void main() {
   testWidgets('reader tool picker exposes the native markup tools', (
     tester,
   ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});
     final book = Book(
       name: 'Leitura.txt',
@@ -463,33 +465,34 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Ferramentas de anotaÃ§Ã£o'));
+    await tester.tap(find.byTooltip(strings.annotationTools));
     await tester.pumpAndSettle();
 
-    expect(find.text('Tinta e seleÃ§Ã£o'), findsOneWidget);
-    expect(find.text('Caneta'), findsOneWidget);
+    expect(find.text(strings.inkAndSelection), findsOneWidget);
+    expect(find.text(ReaderTool.ink.localizedLabel(strings)), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Desenho e formas'),
+      find.text(strings.drawingAndShapes),
       300,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Desenho e formas'), findsOneWidget);
+    expect(find.text(strings.drawingAndShapes), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Nota de Ã¡udio'),
+      find.text(ReaderTool.audio.localizedLabel(strings)),
       300,
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Tirar foto'), findsNothing);
-    expect(find.text('Nota de Ã¡udio'), findsOneWidget);
+    expect(find.text(ReaderTool.audio.localizedLabel(strings)), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Redigir com seguranÃ§a'),
+      find.text(ReaderTool.redaction.localizedLabel(strings)),
       300,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Redigir com seguranÃ§a'), findsOneWidget);
+    expect(find.text(ReaderTool.redaction.localizedLabel(strings)), findsOneWidget);
   });
 
   testWidgets('reader saves a drawn shape markup', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});
     final book = Book(
       name: 'Leitura.txt',
@@ -503,14 +506,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Ferramentas de anotaÃ§Ã£o'));
+    await tester.tap(find.byTooltip(strings.annotationTools));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('RetÃ¢ngulo'),
+      find.text(ReaderTool.rectangle.localizedLabel(strings)),
       300,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.tap(find.text('RetÃ¢ngulo'));
+    await tester.tap(find.text(ReaderTool.rectangle.localizedLabel(strings)));
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(50, 160), const Offset(100, 100));
     await tester.pumpAndSettle();
@@ -547,7 +550,6 @@ void main() {
         'setSpeechRate',
         'awaitSpeakCompletion',
         'speak',
-        'awaitSpeakCompletion',
         'stop',
       ]),
     );

@@ -380,9 +380,9 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: readcon-swiftpm
-      resolved-ref: "800a09e37a1dea742cd3844a82d8e9741008626c"
-      url: "https://github.com/danihmorais/flutter_tts.git"
+      ref: ad4a10bb4977031a1e60fd8027fb62b932d635ce
+      resolved-ref: "ad4a10bb4977031a1e60fd8027fb62b932d635ce"
+      url: "https://github.com/dlutton/flutter_tts.git"
     source: git
     version: "4.2.5"
   flutter_web_plugins:
@@ -658,9 +658,9 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: readcon-swiftpm
-      resolved-ref: "59fd0e20642ce8562e24407b3d6ae815fc6b3078"
-      url: "https://github.com/danihmorais/mariannmt_wrapper.git"
+      ref: 2efb1b393c5a56bc5ec326d08c0ab08096d22452
+      resolved-ref: "2efb1b393c5a56bc5ec326d08c0ab08096d22452"
+      url: "https://github.com/core-laboratories/mariannmt_wrapper.git"
     source: git
     version: "1.0.4"
   markdown:
