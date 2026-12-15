@@ -27,7 +27,7 @@ Aplicativo Flutter Android independente. Website: https://danihmorais.github.io/
 - Verificação automática de atualizações no GitHub a cada 24 horas, verificação manual, aviso com notas da versão e abertura do download do APK publicado em Releases.
 
 
-## CI e publicação\n\nA CI executada em pull requests e alterações na `main` faz análise estática (`flutter analyze`) e testes (`flutter test`), sem compilar APK. O workflow de Release compila um APK universal quando uma tag `vMAJOR.MINOR.PATCH` é criada, quando uma Release é publicada ou editada, ou quando o build é iniciado manualmente pelo GitHub Actions. O cache do Gradle é utilizado nas publicações para reduzir o tempo de builds subsequentes.\n\n## Atualizações pelo GitHub
+## CI e publicação\n\nA CI executada em pull requests e alterações na `main` faz análise estática (`flutter analyze`) e testes (`flutter test`), sem compilar APK. Após a validação e o merge, o workflow de Release apenas prepara a assinatura, compila o APK universal e o publica quando uma tag `vMAJOR.MINOR.PATCH` é criada, quando uma Release é publicada ou editada, ou quando o build é iniciado manualmente pelo GitHub Actions. O cache do Gradle é utilizado nas publicações para reduzir o tempo de builds subsequentes.\n\n## Atualizações pelo GitHub
 
 O aplicativo consulta a Release estável mais recente do repositório. A verificação automática ocorre, no máximo, uma vez a cada 24 horas; também é possível abrir o menu **Cópias, sincronização e atualizações** e escolher **Verificar atualizações**. Quando existe uma versão mais nova, o ReadCon mostra a versão instalada, a versão disponível e as notas. Se a Release tiver um único APK anexado, o botão **Baixar APK** abre o download direto; caso contrário, abre a página da Release.
 
@@ -61,7 +61,7 @@ git tag v1.0.1
 git push origin v1.0.1
 ```
 
-O workflow executa os testes, gera o APK com o número de versão e código de versão derivados da tag e publica automaticamente uma GitHub Release com o arquivo `app-release.apk` e notas geradas pelo GitHub. O código de versão é crescente para que o Android reconheça o APK como atualização. O aplicativo consulta essa Release e direciona o usuário ao arquivo publicado.
+A CI já executa a análise estática e os testes antes do merge. O workflow de Release não repete essas verificações: gera o APK com o número de versão e código de versão derivados da tag e publica automaticamente uma GitHub Release com o arquivo `app-release.apk` e notas geradas pelo GitHub. O código de versão é crescente para que o Android reconheça o APK como atualização. O aplicativo consulta essa Release e direciona o usuário ao arquivo publicado.
 
 
 ## Sincronização com Google Drive
