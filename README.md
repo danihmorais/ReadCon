@@ -79,15 +79,21 @@ A CI já executa a análise estática e os testes antes do merge. O workflow de 
 
 ## Sincronização com Google Drive
 
-No menu **Cópias, sincronização e atualizações**, escolha **Sincronizar Google Drive**. No Android, selecione a conta Google na tela do sistema. No Windows, o ReadCon abre o navegador padrão e conclui a autorização por um endereço loopback local com PKCE; o token de renovação é guardado no armazenamento seguro do Windows. O Windows exige um OAuth Client ID do tipo **Desktop app** próprio do aplicativo (o cliente Web do Android não é reutilizado). Habilite a Google Drive API no projeto Google Cloud e defina `GOOGLE_OAUTH_DESKTOP_CLIENT_ID` como variável de ambiente do GitHub Actions/repositório ou compile localmente assim:
+No menu **Cópias, sincronização e atualizações**, escolha **Sincronizar Google Drive**. No Android, selecione a conta Google na tela do sistema. No Windows, o ReadCon abre o navegador padrão e conclui a autorização por um endereço loopback local com PKCE; o token de renovação é guardado no armazenamento seguro do Windows. O Windows exige um OAuth Client ID do tipo **Desktop app** próprio do aplicativo (o cliente Web do Android não é reutilizado). Habilite a Google Drive API no projeto Google Cloud e cadastre `GOOGLE_OAUTH_DESKTOP_CLIENT_ID` em **Settings → Secrets and variables → Actions → Variables**. Para Android e iOS, o `serverClientId` é o cliente OAuth do tipo **Web**, definido em `GOOGLE_OAUTH_WEB_CLIENT_ID` (também em Repository Variables). O cliente OAuth **Android** não é passado ao Flutter: o Google Sign-In o identifica pela combinação do `applicationId` e do certificado SHA-1 cadastrado no Google Cloud. Portanto, não é necessário criar uma variável `GOOGLE_OAUTH_ANDROID_CLIENT_ID`.
 
 ```powershell
 flutter build windows --dart-define="GOOGLE_OAUTH_DESKTOP_CLIENT_ID=<CLIENT_ID_DESKTOP>"
 ```
 
+Para compilar Android com sincronização Google Drive, informe também:
+
+```powershell
+flutter build apk --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=<CLIENT_ID_WEB>"
+```
+
 O ID de cliente é público, mas não adicione client secrets nem tokens ao repositório. A autorização solicita somente o escopo privado `drive.appdata`.
 
-No iOS, o plugin Google Sign-In também exige um app iOS registrado em um projeto Firebase com Google Sign-In habilitado e um OAuth Client ID do tipo **iOS** associado ao Bundle ID final. Obtenha `CLIENT_ID` e `REVERSED_CLIENT_ID` da configuração `GoogleService-Info.plist` correspondente e defina os build settings `GOOGLE_IOS_CLIENT_ID` e `GOOGLE_IOS_REVERSED_CLIENT_ID`; o scaffold os referencia no `Info.plist`, sem valores embutidos no repositório. Não adicione `GoogleService-Info.plist` ao Git. O Client ID Web acima continua sendo usado apenas como `serverClientId`.
+No iOS, o plugin Google Sign-In também exige um OAuth Client ID do tipo **iOS** associado ao Bundle ID final. Cadastre `GOOGLE_OAUTH_IOS_CLIENT_ID` e `GOOGLE_OAUTH_IOS_REVERSED_CLIENT_ID` em Repository Variables, usando os valores `CLIENT_ID` e `REVERSED_CLIENT_ID` da configuração `GoogleService-Info.plist`. A CI injeta esses valores no `Info.plist` durante a compilação; não adicione o arquivo `GoogleService-Info.plist` ao Git. O cliente Web permanece necessário como `serverClientId`.
 
 A sincronização utiliza uma pasta privada do aplicativo no Drive. O arquivo de cópia não aparece na listagem comum do Google Drive; ele é acessado pelo ReadCon nos dispositivos que utilizam a mesma conta Google.
 
