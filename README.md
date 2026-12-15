@@ -1,5 +1,9 @@
 # ReadCon
 
+[![Build por tag](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml/badge.svg?event=push)](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml)
+[![Release publicada/atualizada](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml/badge.svg?event=release)](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml)
+[![Build manual](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml/badge.svg?event=workflow_dispatch)](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml)
+
 Aplicativo Flutter Android independente. Website: https://danihmorais.github.io/ReadCon/. O APK universal de produção fica em `build/app/outputs/flutter-apk/app-release.apk` e é publicado nas GitHub Releases.
 
 ## Recursos
@@ -23,7 +27,7 @@ Aplicativo Flutter Android independente. Website: https://danihmorais.github.io/
 - Verificação automática de atualizações no GitHub a cada 24 horas, verificação manual, aviso com notas da versão e abertura do download do APK publicado em Releases.
 
 
-## CI e publicação\n\nA CI executada em pull requests e alterações na `main` faz análise estática (`flutter analyze`) e testes (`flutter test`), sem compilar APK. A compilação do aplicativo ocorre somente quando uma tag de versão `vMAJOR.MINOR.PATCH` é publicada. O workflow gera um único APK universal, sem exigir que a pessoa identifique a arquitetura do aparelho. O cache do Gradle é utilizado nas publicações para reduzir o tempo de builds subsequentes.\n\n## Atualizações pelo GitHub
+## CI e publicação\n\nA CI executada em pull requests e alterações na `main` faz análise estática (`flutter analyze`) e testes (`flutter test`), sem compilar APK. O workflow de Release compila um APK universal quando uma tag `vMAJOR.MINOR.PATCH` é criada, quando uma Release é publicada ou editada, ou quando o build é iniciado manualmente pelo GitHub Actions. O cache do Gradle é utilizado nas publicações para reduzir o tempo de builds subsequentes.\n\n## Atualizações pelo GitHub
 
 O aplicativo consulta a Release estável mais recente do repositório. A verificação automática ocorre, no máximo, uma vez a cada 24 horas; também é possível abrir o menu **Cópias, sincronização e atualizações** e escolher **Verificar atualizações**. Quando existe uma versão mais nova, o ReadCon mostra a versão instalada, a versão disponível e as notas. Se a Release tiver um único APK anexado, o botão **Baixar APK** abre o download direto; caso contrário, abre a página da Release.
 
