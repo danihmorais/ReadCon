@@ -386,7 +386,7 @@ void main() {
 
     expect(strings.appearanceSettings, 'Appearance settings');
     expect(strings.searchInBook, 'Search in book');
-    expect(strings.translateWord, 'Translate word or passage');
+    expect(strings.dictionaryLookup, 'Look up English term');
     expect(ReaderTool.ink.localizedLabel(strings), 'Pen');
   });
 
