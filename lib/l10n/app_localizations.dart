@@ -293,30 +293,6 @@ abstract class AppLocalizations {
   /// **'Buscar'**
   String get search;
 
-  /// No description provided for @translateSelection.
-  ///
-  /// In pt, this message translates to:
-  /// **'Traduzir seleção'**
-  String get translateSelection;
-
-  /// No description provided for @translateWord.
-  ///
-  /// In pt, this message translates to:
-  /// **'Traduzir palavra ou trecho'**
-  String get translateWord;
-
-  /// No description provided for @sourceLanguage.
-  ///
-  /// In pt, this message translates to:
-  /// **'Idioma original'**
-  String get sourceLanguage;
-
-  /// No description provided for @targetLanguage.
-  ///
-  /// In pt, this message translates to:
-  /// **'Traduzir para'**
-  String get targetLanguage;
-
   /// No description provided for @dictionaryLookup.
   ///
   /// In pt, this message translates to:
@@ -401,12 +377,6 @@ abstract class AppLocalizations {
   /// **'Fechar'**
   String get close;
 
-  /// No description provided for @translate.
-  ///
-  /// In pt, this message translates to:
-  /// **'Traduzir'**
-  String get translate;
-
   /// No description provided for @lookupTerm.
   ///
   /// In pt, this message translates to:
@@ -424,30 +394,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Ex.: procurement'**
   String get termHint;
-
-  /// No description provided for @selectionRequired.
-  ///
-  /// In pt, this message translates to:
-  /// **'Selecione um trecho para traduzir.'**
-  String get selectionRequired;
-
-  /// No description provided for @chooseDifferentLanguages.
-  ///
-  /// In pt, this message translates to:
-  /// **'Escolha idiomas diferentes.'**
-  String get chooseDifferentLanguages;
-
-  /// No description provided for @preparingTranslation.
-  ///
-  /// In pt, this message translates to:
-  /// **'Preparando a tradução no dispositivo…'**
-  String get preparingTranslation;
-
-  /// No description provided for @translationError.
-  ///
-  /// In pt, this message translates to:
-  /// **'Não foi possível traduzir o trecho: {error}'**
-  String translationError(Object error);
 
   /// No description provided for @pdfLoading.
   ///
@@ -478,24 +424,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Ferramentas de leitura e marcação'**
   String get readingTools;
-
-  /// No description provided for @onDeviceTranslationHint.
-  ///
-  /// In pt, this message translates to:
-  /// **'Os modelos português-inglês são baixados sob demanda do GitHub; a tradução permanece no dispositivo. Outros idiomas móveis usam modelos locais.'**
-  String get onDeviceTranslationHint;
-
-  /// No description provided for @windowsTranslationUnavailable.
-  ///
-  /// In pt, this message translates to:
-  /// **'A tradução offline no Windows funciona atualmente apenas entre português e inglês. Nenhum texto é enviado a um serviço externo.'**
-  String get windowsTranslationUnavailable;
-
-  /// No description provided for @translatedFromTo.
-  ///
-  /// In pt, this message translates to:
-  /// **'Tradução · {source} → {target}'**
-  String translatedFromTo(Object source, Object target);
 
   /// No description provided for @searchAnnotations.
   ///

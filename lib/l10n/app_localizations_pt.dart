@@ -111,18 +111,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get search => 'Buscar';
 
   @override
-  String get translateSelection => 'Traduzir seleção';
-
-  @override
-  String get translateWord => 'Traduzir palavra ou trecho';
-
-  @override
-  String get sourceLanguage => 'Idioma original';
-
-  @override
-  String get targetLanguage => 'Traduzir para';
-
-  @override
   String get dictionaryLookup => 'Pesquisar termo no dicionário inglês';
 
   @override
@@ -165,9 +153,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get close => 'Fechar';
 
   @override
-  String get translate => 'Traduzir';
-
-  @override
   String get lookupTerm => 'Pesquisar termo';
 
   @override
@@ -175,20 +160,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get termHint => 'Ex.: procurement';
-
-  @override
-  String get selectionRequired => 'Selecione um trecho para traduzir.';
-
-  @override
-  String get chooseDifferentLanguages => 'Escolha idiomas diferentes.';
-
-  @override
-  String get preparingTranslation => 'Preparando a tradução no dispositivo…';
-
-  @override
-  String translationError(Object error) {
-    return 'Não foi possível traduzir o trecho: $error';
-  }
 
   @override
   String get pdfLoading => 'O PDF ainda está sendo carregado.';
@@ -205,19 +176,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get readingTools => 'Ferramentas de leitura e marcação';
-
-  @override
-  String get onDeviceTranslationHint =>
-      'Os modelos português-inglês são baixados sob demanda do GitHub; a tradução permanece no dispositivo. Outros idiomas móveis usam modelos locais.';
-
-  @override
-  String get windowsTranslationUnavailable =>
-      'A tradução offline no Windows funciona atualmente apenas entre português e inglês. Nenhum texto é enviado a um serviço externo.';
-
-  @override
-  String translatedFromTo(Object source, Object target) {
-    return 'Tradução · $source → $target';
-  }
 
   @override
   String get searchAnnotations => 'Pesquisar todas as marcações e notas';

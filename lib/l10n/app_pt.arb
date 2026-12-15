@@ -38,10 +38,6 @@
   "searchInBook": "Buscar no livro",
   "wordOrPhrase": "Palavra ou frase",
   "search": "Buscar",
-  "translateSelection": "Traduzir seleção",
-  "translateWord": "Traduzir palavra ou trecho",
-  "sourceLanguage": "Idioma original",
-  "targetLanguage": "Traduzir para",
   "dictionaryLookup": "Pesquisar termo no dicionário inglês",
   "settings": "Configurações",
   "decreaseText": "Diminuir texto",
@@ -56,33 +52,14 @@
   "toolPickerHint": "Toque em uma ferramenta para ativá-la.",
   "cancel": "Cancelar",
   "close": "Fechar",
-  "translate": "Traduzir",
   "lookupTerm": "Pesquisar termo",
   "englishTerm": "Termo em inglês",
   "termHint": "Ex.: procurement",
-  "selectionRequired": "Selecione um trecho para traduzir.",
-  "chooseDifferentLanguages": "Escolha idiomas diferentes.",
-  "preparingTranslation": "Preparando a tradução no dispositivo…",
-  "translationError": "Não foi possível traduzir o trecho: {error}",
-  "@translationError": {
-    "placeholders": {
-      "error": {}
-    }
-  },
   "pdfLoading": "O PDF ainda está sendo carregado.",
   "bookHasNoText": "Este arquivo não possui texto extraível. Em quadrinhos, use primeiro o OCR da página.",
   "noSearchMatches": "Nenhuma ocorrência encontrada.",
   "markedTools": "Marcações e textos salvos",
   "readingTools": "Ferramentas de leitura e marcação",
-  "onDeviceTranslationHint": "Os modelos português-inglês são baixados sob demanda do GitHub; a tradução permanece no dispositivo. Outros idiomas móveis usam modelos locais.",
-  "windowsTranslationUnavailable": "A tradução offline no Windows funciona atualmente apenas entre português e inglês. Nenhum texto é enviado a um serviço externo.",
-  "translatedFromTo": "Tradução · {source} → {target}",
-  "@translatedFromTo": {
-    "placeholders": {
-      "source": {},
-      "target": {}
-    }
-  },
   "searchAnnotations": "Pesquisar todas as marcações e notas",
   "statistics": "Estatísticas",
   "backupSyncUpdates": "Cópias, sincronização e atualizações",

@@ -38,10 +38,6 @@
   "searchInBook": "Search in book",
   "wordOrPhrase": "Word or phrase",
   "search": "Search",
-  "translateSelection": "Translate selection",
-  "translateWord": "Translate word or passage",
-  "sourceLanguage": "Source language",
-  "targetLanguage": "Translate to",
   "dictionaryLookup": "Look up English term",
   "settings": "Settings",
   "decreaseText": "Decrease text size",
@@ -56,33 +52,14 @@
   "toolPickerHint": "Tap a tool to activate it.",
   "cancel": "Cancel",
   "close": "Close",
-  "translate": "Translate",
   "lookupTerm": "Look up a term",
   "englishTerm": "Term in English",
   "termHint": "E.g. procurement",
-  "selectionRequired": "Select text to translate.",
-  "chooseDifferentLanguages": "Choose different languages.",
-  "preparingTranslation": "Preparing on-device translation…",
-  "translationError": "Could not translate the selection: {error}",
-  "@translationError": {
-    "placeholders": {
-      "error": {}
-    }
-  },
   "pdfLoading": "The PDF is still loading.",
   "bookHasNoText": "This file has no extractable text. For comics, run page OCR first.",
   "noSearchMatches": "No matches found.",
   "markedTools": "Saved markups and text",
   "readingTools": "Reading and markup tools",
-  "onDeviceTranslationHint": "Portuguese-English models download on demand from GitHub; translation stays on this device. Other mobile languages use on-device models.",
-  "windowsTranslationUnavailable": "Windows offline translation currently supports Portuguese and English only. No text is sent to an external translation service.",
-  "translatedFromTo": "Translation · {source} → {target}",
-  "@translatedFromTo": {
-    "placeholders": {
-      "source": {},
-      "target": {}
-    }
-  },
   "searchAnnotations": "Search all markups and notes",
   "statistics": "Statistics",
   "backupSyncUpdates": "Backups, sync and updates",

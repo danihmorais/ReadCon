@@ -22,14 +22,14 @@ Aplicativo Flutter com builds para Android, Windows x64 e iOS. Website: https://
 - Pesquisa global de marcações, trechos grifados e notas em todos os livros da biblioteca.
 - Sincronização com Google Drive: cópia automática após alterações e sincronização manual, com detecção de conflito entre versões local e remota.
 - Preferências visuais persistentes e sincronizadas pelo Google Drive: tema do app (sistema/claro/escuro), fonte e tamanho do leitor, espaçamento, fundos de página, cor de destaque e atalhos reordenáveis da barra.
-- Localização inicial em português e inglês para a biblioteca, personalização visual, busca/tradução e controles principais do leitor; os arquivos ARB permitem acrescentar outros idiomas e ampliar as strings traduzidas.
-- Busca no livro aceita palavras e expressões; a tradução no dispositivo funciona no Android e iOS para uma palavra ou trecho selecionado, com escolha de idioma.
+- Localização inicial em português e inglês para a biblioteca, personalização visual, busca e controles principais do leitor; os arquivos ARB permitem acrescentar outros idiomas e ampliar as strings traduzidas.
+- Busca no livro aceita palavras e expressões.
 - Escrita livre com S Pen ou caneta compatível, vinculada às páginas para acompanhar rolagem e zoom; em PDF, os traços são incorporados ao arquivo. Toques do dedo viram a página durante a escrita.
 - Inserção de texto digitado em um ponto escolhido da página, com persistência e opção de exclusão; no PDF, o texto é incorporado ao arquivo.
 - Lista unificada para consultar e excluir marcações, escrita e textos inseridos, atualizando o PDF imediatamente.
 - Notas por livro, flashcards criados a partir de trechos e revisão interativa.
 - Leitura em voz alta do sistema, velocidade ajustável e temporizador de parada. No Windows usa as vozes instaladas no próprio sistema; no iOS usa a síntese de voz nativa.
-- Tradução offline no dispositivo: português ↔ inglês no Windows, Android e iOS, com modelos Mozilla MPL-2.0 baixados sob demanda das GitHub Releases e mantidos localmente. Outras línguas continuam disponíveis no Android/iOS pelos modelos locais do ML Kit. O texto selecionado nunca é enviado a um serviço de tradução. O OCR de páginas CBZ é local: ML Kit no Android e Windows.Media.Ocr no Windows, usando idiomas OCR instalados e preferidos no Windows. O Windows baixa e gerencia os pacotes de OCR; o ReadCon não os inclui nem mantém cópias próprias, e processa a imagem em memória sem enviá-la pela rede. O app também oferece tema escuro/sépia.
+- O OCR de páginas CBZ é local: ML Kit no Android e Windows.Media.Ocr no Windows, usando idiomas OCR instalados e preferidos no Windows. O Windows baixa e gerencia os pacotes de OCR; o ReadCon não os inclui nem mantém cópias próprias, e processa a imagem em memória sem enviá-la pela rede. O app também oferece tema escuro/sépia.
 - Salvar artigos/capítulos por URL para leitura offline e catálogos OPDS com download de aquisições.
 - Exportar/restaurar biblioteca, incluindo arquivos, marca-textos, imagens inseridas, traços de caneta, textos digitados, notas, flashcards, progresso e estatísticas.
 - Lembrete diário configurável por notificação local no Android e iOS; o iOS solicita autorização quando o usuário cria o lembrete.
@@ -111,7 +111,7 @@ As preferências de aparência e idioma também são incluídas nos backups. Ao 
 
 ## Compilar
 
-Requer Flutter instalado. Para Android, configure também Java e Android SDK; o aplicativo requer Android 9 (API 28) ou posterior devido ao requisito nativo de `mariannmt_wrapper`. Para Windows, use Windows x64, Visual Studio 2022 com a carga de trabalho **Desenvolvimento para desktop com C++**, Windows SDK e o modo de desenvolvedor do Windows (necessário para links simbólicos dos plugins). O OCR usa os pacotes de reconhecimento de texto instalados no Windows: adicione um idioma em **Configurações → Hora e idioma → Idioma e região → Opções de idioma** e selecione-o entre os idiomas preferidos do usuário. Vozes de TTS também são as instaladas pelo Windows.
+Requer Flutter instalado. Para Android, configure também Java e Android SDK; o aplicativo requer Android 7 (API 24) ou posterior. Para Windows, use Windows x64, Visual Studio 2022 com a carga de trabalho **Desenvolvimento para desktop com C++**, Windows SDK e o modo de desenvolvedor do Windows (necessário para links simbólicos dos plugins). O OCR usa os pacotes de reconhecimento de texto instalados no Windows: adicione um idioma em **Configurações → Hora e idioma → Idioma e região → Opções de idioma** e selecione-o entre os idiomas preferidos do usuário. Vozes de TTS também são as instaladas pelo Windows.
 
 ```sh
 flutter pub get
@@ -121,7 +121,7 @@ flutter build apk --release
 flutter build windows --release
 ```
 
-No Windows, PDF é renderizado por `pdfrx`/PDFium e as inserções, marcações e redação segura usam o motor nativo Windows do `pdf_manipulator`; a redação modifica uma cópia exportada e o relatório do motor precisa ser revisado. O OCR usa a API local Windows.Media.Ocr, o TTS usa as vozes do sistema, imagens são escolhidas de arquivos e a sincronização Google Drive usa OAuth Desktop + PKCE. A tradução PT↔EN usa `mariannmt_wrapper` localmente com modelos Mozilla baixados das GitHub Releases; a primeira utilização requer conexão para baixar o modelo do sentido escolhido.
+No Windows, PDF é renderizado por `pdfrx`/PDFium e as inserções, marcações e redação segura usam o motor nativo Windows do `pdf_manipulator`; a redação modifica uma cópia exportada e o relatório do motor precisa ser revisado. O OCR usa a API local Windows.Media.Ocr, o TTS usa as vozes do sistema, imagens são escolhidas de arquivos e a sincronização Google Drive usa OAuth Desktop + PKCE.
 
 O build Windows exige links simbólicos para os plugins. Se a compilação local informar que eles não estão disponíveis, habilite o **Modo de desenvolvedor** nas configurações do Windows e tente novamente.
 
@@ -136,4 +136,4 @@ flutter pub get
 
 O scaffold iOS do Flutter está incluído e a CI executa `flutter build ios --simulator --debug` em macOS; isso verifica compilação, não representa paridade funcional nem publica o app. Para builds locais, use macOS com Xcode, Xcode Command Line Tools e CocoaPods instalados. Instalação em dispositivo exige um Bundle ID exclusivo e configuração de equipe/certificados no Xcode; distribuição requer a conta e os acordos do Apple Developer Program. Nenhuma assinatura ou publicação na App Store está configurada.
 
-Os plugins de Google Sign-In, ML Kit OCR/tradução, `mariannmt_wrapper`, seleção de arquivos, TTS, áudio, armazenamento seguro, notificações e motores PDF declaram suporte iOS; o alvo inicial do scaffold é iOS 15. O `Info.plist` já descreve o uso opcional do microfone para notas de áudio e reserva as chaves de URL necessárias ao Google Sign-In. Antes de testar Drive, configure os dois build settings de OAuth iOS acima e o Bundle ID correspondente no Google Cloud. O fluxo de atualização que baixa APKs não se aplica ao iOS; atualizações iOS precisam ser distribuídas separadamente (por exemplo, TestFlight/App Store), ainda não configurado. A tradução PT↔EN iOS usa o runtime local e os arquivos de modelo publicados nas GitHub Releases, baixados sob demanda; outras línguas continuam usando os modelos locais do ML Kit. Não há fallback de tradução pela nuvem.
+Os plugins de Google Sign-In, ML Kit OCR, seleção de arquivos, TTS, áudio, armazenamento seguro, notificações e motores PDF declaram suporte iOS; o alvo inicial do scaffold é iOS 15. O `Info.plist` já descreve o uso opcional do microfone para notas de áudio e reserva as chaves de URL necessárias ao Google Sign-In. Antes de testar Drive, configure os dois build settings de OAuth iOS acima e o Bundle ID correspondente no Google Cloud. O fluxo de atualização que baixa APKs não se aplica ao iOS; atualizações iOS precisam ser distribuídas separadamente (por exemplo, TestFlight/App Store), ainda não configurado.

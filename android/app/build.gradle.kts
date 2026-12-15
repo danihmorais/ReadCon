@@ -31,7 +31,7 @@ android {
 
     defaultConfig {
         applicationId = "app.readcon.reader"
-        minSdk = maxOf(flutter.minSdkVersion, 28)
+        minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
