@@ -4,10 +4,6 @@ on:
   push:
     tags:
       - 'v*.*.*'
-  release:
-    types:
-      - published
-      - edited
   workflow_dispatch:
     inputs:
       tag:
@@ -341,7 +337,7 @@ jobs:
           path: readcon-ios-unsigned.ipa
           if-no-files-found: error
 
-  publish:
+  prepare_release:
     runs-on: ubuntu-latest
     needs:
       - android
@@ -350,23 +346,71 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: readcon-*-release-asset
-          path: dist
-          merge-multiple: true
-
-      - name: Publicar GitHub Release com APK, IPA e demais instaladores
+      - name: Criar ou atualizar a GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           name: ReadCon ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
           tag_name: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
           generate_release_notes: true
-          files: |
-            dist/app-release.apk
-            dist/readcon-windows-x64.zip
-            dist/readcon-ios-unsigned.ipa
-            dist/translation-pt-en.zip
-            dist/translation-en-pt.zip
-          fail_on_unmatched_files: true
-          overwrite_files: true
+
+  publish_android:
+    runs-on: ubuntu-latest
+    needs:
+      - prepare_release
+      - android
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: readcon-android-release-asset
+          path: dist
+
+      - name: Publicar somente o APK Android
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+        run: gh release upload "$RELEASE_TAG" dist/app-release.apk --clobber
+
+  publish_windows:
+    runs-on: ubuntu-latest
+    needs:
+      - prepare_release
+      - windows
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: readcon-windows-release-asset
+          path: dist
+
+      - name: Publicar somente os arquivos Windows e modelos offline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            dist/readcon-windows-x64.zip \
+            dist/translation-pt-en.zip \
+            dist/translation-en-pt.zip \
+            --clobber
+
+  publish_ios:
+    runs-on: ubuntu-latest
+    needs:
+      - prepare_release
+      - ios
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: readcon-ios-release-asset
+          path: dist
+
+      - name: Publicar somente o IPA iOS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+        run: gh release upload "$RELEASE_TAG" dist/readcon-ios-unsigned.ipa --clobber
