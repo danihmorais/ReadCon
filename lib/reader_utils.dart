@@ -1,0 +1,59 @@
+part of 'main.dart';
+
+int compareSemanticVersions(String left, String right) {
+  final pattern = RegExp(
+    r'^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$',
+  );
+  final leftMatch = pattern.firstMatch(left.trim());
+  final rightMatch = pattern.firstMatch(right.trim());
+  if (leftMatch == null || rightMatch == null) {
+    throw FormatException('Versão inválida. Use o formato X.Y.Z.', left);
+  }
+
+  for (var i = 1; i <= 3; i++) {
+    final comparison = int.parse(leftMatch.group(i)!)
+        .compareTo(int.parse(rightMatch.group(i)!));
+    if (comparison != 0) return comparison;
+  }
+
+  final leftPrerelease = leftMatch.group(4);
+  final rightPrerelease = rightMatch.group(4);
+  if (leftPrerelease == null && rightPrerelease == null) return 0;
+  if (leftPrerelease == null) return 1;
+  if (rightPrerelease == null) return -1;
+
+  final leftParts = leftPrerelease.split('.');
+  final rightParts = rightPrerelease.split('.');
+  for (var i = 0; i < leftParts.length || i < rightParts.length; i++) {
+    if (i >= leftParts.length) return -1;
+    if (i >= rightParts.length) return 1;
+    final leftPart = leftParts[i];
+    final rightPart = rightParts[i];
+    if (leftPart == rightPart) continue;
+
+    final leftNumber = int.tryParse(leftPart);
+    final rightNumber = int.tryParse(rightPart);
+    if (leftNumber != null && rightNumber != null) {
+      return leftNumber.compareTo(rightNumber);
+    }
+    if (leftNumber != null) return -1;
+    if (rightNumber != null) return 1;
+    return leftPart.compareTo(rightPart);
+  }
+  return 0;
+}
+
+List<int> findTextOccurrences(String source, String query) {
+  final needle = query.trim().toLowerCase();
+  if (needle.isEmpty) return const [];
+  final searchable = source.toLowerCase();
+  final matches = <int>[];
+  var cursor = 0;
+  while (cursor <= searchable.length - needle.length) {
+    final position = searchable.indexOf(needle, cursor);
+    if (position < 0) break;
+    matches.add(position);
+    cursor = position + 1;
+  }
+  return matches;
+}

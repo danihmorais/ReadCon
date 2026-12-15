@@ -13,6 +13,16 @@ void main() {
     expect(findTextOccurrences('banana banana', 'ana'), [1, 3, 8, 10]);
   });
 
+  test('findTextOccurrences matches complete phrases case-insensitively', () {
+    expect(
+      findTextOccurrences(
+        'Sincronize as preferências entre dispositivos',
+        'PREFERÊNCIAS entre',
+      ),
+      [14],
+    );
+  });
+
   test('findTextOccurrences handles empty and missing queries', () {
     expect(findTextOccurrences('Texto para pesquisa', ''), isEmpty);
     expect(findTextOccurrences('Texto para pesquisa', 'ausente'), isEmpty);
@@ -35,5 +45,4 @@ void main() {
     expect(() => compareSemanticVersions('1.0', '1.0.1'), throwsFormatException);
     expect(() => compareSemanticVersions('1.0.0', 'release-latest'), throwsFormatException);
   });
-
 }

@@ -1,0 +1,1001 @@
+// ignore_for_file: curly_braces_in_flow_control_structures
+
+part of 'main.dart';
+
+extension _ReaderMarkupTools on _ReaderPageState {
+  Future<void> _finishMarkupGesture(
+    ReaderTool tool,
+    List<Offset> points,
+    int? pageNumber,
+    Size pageArea,
+  ) async {
+    if (points.isEmpty || !mounted) return;
+    final page =
+        pageNumber ?? _markupPageNumber(MediaQuery.sizeOf(context), null);
+    if (tool == ReaderTool.eraser ||
+        tool == ReaderTool.eraserSelect ||
+        tool == ReaderTool.select ||
+        tool == ReaderTool.lassoSelect) {
+      await _selectOrEraseMarkup(tool, page, points);
+      return;
+    }
+
+    if ({
+      ReaderTool.note,
+      ReaderTool.callout,
+      ReaderTool.pin,
+      ReaderTool.hyperlink,
+      ReaderTool.stamp,
+    }.contains(tool)) {
+      final controller = TextEditingController();
+      final title = tool == ReaderTool.hyperlink
+          ? 'Endereço do hiperlink'
+          : tool.label;
+      final value = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            minLines: tool == ReaderTool.note || tool == ReaderTool.callout
+                ? 2
+                : 1,
+            maxLines: tool == ReaderTool.note || tool == ReaderTool.callout
+                ? 5
+                : 2,
+            decoration: InputDecoration(
+              hintText: tool == ReaderTool.hyperlink
+                  ? 'https://…'
+                  : 'Digite o conteúdo',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, controller.text),
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      );
+      final textValue = value?.trim() ?? '';
+      controller.dispose();
+      if (textValue.isEmpty || !mounted) return;
+      if (tool == ReaderTool.hyperlink) {
+        final uri = Uri.tryParse(textValue);
+        if (uri == null ||
+            !{'https', 'http'}.contains(uri.scheme) ||
+            uri.host.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Informe um endereço HTTP ou HTTPS válido.'),
+            ),
+          );
+          return;
+        }
+      }
+      await _saveMarkup(
+        BookMarkup(
+          page: page,
+          kind: tool.name,
+          points: [points.last],
+          color: tool == ReaderTool.pin ? 0xffc62828 : 0xff185d9b,
+          text: textValue,
+        ),
+      );
+      return;
+    }
+
+    if (tool == ReaderTool.laserPointer) {
+      if (mounted) {
+        _setReaderState(() => activeTool = ReaderTool.pan);
+      }
+      return;
+    }
+
+    if (tool == ReaderTool.calibration) {
+      await _calibrateMarkup(page, points, pageArea);
+      return;
+    }
+
+    final kind = tool == ReaderTool.highlighter ? 'highlighter' : tool.name;
+    final color = tool == ReaderTool.highlighter
+        ? 0x66ffeb3b
+        : tool == ReaderTool.signature
+        ? 0xff202020
+        : 0xff185d9b;
+    if (tool == ReaderTool.polygon && points.length == 2) {
+      final start = points.first;
+      final end = points.last;
+      points = [
+        start,
+        Offset(end.dx, start.dy),
+        end,
+        Offset(start.dx, end.dy),
+        start,
+      ];
+    }
+    var measurementLabel = '';
+    if ({
+      ReaderTool.tape,
+      ReaderTool.length,
+      ReaderTool.perimeter,
+      ReaderTool.polyLength,
+      ReaderTool.area,
+      ReaderTool.volume,
+      ReaderTool.rectangleArea,
+    }.contains(tool)) {
+      var measurement = _markupMeasurement(tool, points, page, pageArea);
+      final calibrated = widget.book.calibrationScales.containsKey(page);
+      final unit = calibrated
+          ? 'un.'
+          : widget.book.ext == 'pdf'
+          ? 'pt'
+          : 'px';
+      if (tool == ReaderTool.volume) {
+        final depth = await _askMeasurementDepth();
+        if (depth == null || !mounted) return;
+        measurement *= depth;
+        measurementLabel = calibrated
+            ? '${measurement.toStringAsFixed(1)} un³'
+            : '${measurement.toStringAsFixed(1)} $unit²×un.';
+      } else if (tool == ReaderTool.area || tool == ReaderTool.rectangleArea) {
+        measurementLabel = '${measurement.toStringAsFixed(1)} $unit²';
+      } else {
+        measurementLabel = '${measurement.toStringAsFixed(1)} $unit';
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${tool.label}: $measurementLabel')),
+      );
+      if (tool == ReaderTool.tape || tool == ReaderTool.length) {
+        points = [points.first, points.last];
+      }
+    }
+    if (tool == ReaderTool.redaction) {
+      if (widget.book.ext != 'pdf') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('A redação segura está disponível somente em PDFs.'),
+          ),
+        );
+        return;
+      }
+      if (points.length < 2) return;
+      final rawBounds = Rect.fromPoints(points.first, points.last);
+      final normalizedBounds = Rect.fromLTRB(
+        rawBounds.left.clamp(0.0, 1.0).toDouble(),
+        rawBounds.top.clamp(0.0, 1.0).toDouble(),
+        rawBounds.right.clamp(0.0, 1.0).toDouble(),
+        rawBounds.bottom.clamp(0.0, 1.0).toDouble(),
+      );
+      if (normalizedBounds.width < .002 || normalizedBounds.height < .002) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Desenhe uma região de redação maior.')),
+        );
+        return;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Redigir permanentemente'),
+          content: const Text(
+            'O conteúdo da região desta página será removido e uma nova cópia do PDF será exportada. Ocorrências em outras páginas, metadados e anexos não são removidos automaticamente. Revise a cópia antes de compartilhá-la; o livro original não será alterado.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Redigir e exportar cópia'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await _applySecureRedactionCopy(page, normalizedBounds);
+      return;
+    }
+    await _saveMarkup(
+      BookMarkup(
+        page: page,
+        kind: kind,
+        points: points,
+        color: color,
+        width: tool == ReaderTool.highlighter ? 18 : 3,
+        text:
+            {
+              ReaderTool.tape,
+              ReaderTool.length,
+              ReaderTool.perimeter,
+              ReaderTool.polyLength,
+              ReaderTool.area,
+              ReaderTool.volume,
+              ReaderTool.rectangleArea,
+            }.contains(tool)
+            ? measurementLabel
+            : '',
+      ),
+    );
+  }
+
+  double _markupMeasurement(
+    ReaderTool tool,
+    List<Offset> points,
+    int page,
+    Size pageArea,
+  ) {
+    double distance(Offset a, Offset b) => (b - a).distance;
+    if (points.length < 2) return 0;
+    final size = _markupPageSize(page, pageArea);
+    final scale = widget.book.calibrationScales[page] ?? 1;
+    final pagePoints = points
+        .map(
+          (point) => Offset(
+            point.dx * size.width * scale,
+            point.dy * size.height * scale,
+          ),
+        )
+        .toList();
+    if (tool == ReaderTool.area ||
+        tool == ReaderTool.rectangleArea ||
+        tool == ReaderTool.volume) {
+      final first = pagePoints.first;
+      final last = pagePoints.last;
+      return (last.dx - first.dx).abs() * (last.dy - first.dy).abs();
+    }
+    if (tool == ReaderTool.perimeter && points.length >= 2) {
+      final vertices = [
+        pagePoints.first,
+        Offset(pagePoints.last.dx, pagePoints.first.dy),
+        pagePoints.last,
+        Offset(pagePoints.first.dx, pagePoints.last.dy),
+        pagePoints.first,
+      ];
+      var perimeter = 0.0;
+      for (var index = 1; index < vertices.length; index++) {
+        perimeter += distance(vertices[index - 1], vertices[index]);
+      }
+      return perimeter;
+    }
+    var length = 0.0;
+    for (var index = 1; index < pagePoints.length; index++) {
+      length += distance(pagePoints[index - 1], pagePoints[index]);
+    }
+    return length;
+  }
+
+  Size _markupPageSize(int page, Size fallback) {
+    if (widget.book.ext == 'pdf' &&
+        page >= 1 &&
+        page <= pdfController.pages.length) {
+      final pdfPage = pdfController.pages[page - 1];
+      return Size(pdfPage.width, pdfPage.height);
+    }
+    return fallback;
+  }
+
+  Future<void> _calibrateMarkup(
+    int page,
+    List<Offset> points,
+    Size pageArea,
+  ) async {
+    final distance = _markupMeasurement(
+      ReaderTool.length,
+      points,
+      page,
+      pageArea,
+    );
+    if (distance <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Desenhe uma linha para calibrar a página.'),
+        ),
+      );
+      return;
+    }
+    final controller = TextEditingController();
+    final rawValue = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Calibrar escala da página'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Distância real',
+            hintText: 'Ex.: 2.5',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('Calibrar'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (rawValue == null || !mounted) return;
+    final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
+    if (value == null || value <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Informe uma distância real positiva.')),
+      );
+      return;
+    }
+    final previous = widget.book.calibrationScales[page];
+    widget.book.calibrationScales[page] = value / distance;
+    try {
+      await widget.onSave();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Escala salva: ${value.toStringAsFixed(2)} unidades.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (previous == null) {
+        widget.book.calibrationScales.remove(page);
+      } else {
+        widget.book.calibrationScales[page] = previous;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Não foi possível salvar a calibração: $error'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<double?> _askMeasurementDepth() async {
+    final controller = TextEditingController();
+    final rawValue = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Profundidade do volume'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Profundidade (unidades)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('Calcular'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (rawValue == null || !mounted) return null;
+    final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
+    if (value == null || value <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Informe uma profundidade positiva.')),
+      );
+      return null;
+    }
+    return value;
+  }
+
+  Future<void> _selectOrEraseMarkup(
+    ReaderTool tool,
+    int page,
+    List<Offset> selectionPoints,
+  ) async {
+    final point = selectionPoints.last;
+    final selectionLeft = selectionPoints
+        .map((value) => value.dx)
+        .reduce((a, b) => a < b ? a : b);
+    final selectionRight = selectionPoints
+        .map((value) => value.dx)
+        .reduce((a, b) => a > b ? a : b);
+    final selectionTop = selectionPoints
+        .map((value) => value.dy)
+        .reduce((a, b) => a < b ? a : b);
+    final selectionBottom = selectionPoints
+        .map((value) => value.dy)
+        .reduce((a, b) => a > b ? a : b);
+    final operations = PdfMarkupOperations(widget.book.markups);
+    final selected = tool == ReaderTool.lassoSelect
+        ? operations
+              .intersecting(
+                page,
+                Rect.fromLTRB(
+                  selectionLeft,
+                  selectionTop,
+                  selectionRight,
+                  selectionBottom,
+                ),
+              )
+              .lastOrNull
+        : operations.atPoint(page, point, tolerance: .04);
+    final matchIndex = selected == null
+        ? -1
+        : widget.book.markups.indexWhere((markup) => markup.id == selected.id);
+    final match = matchIndex < 0 ? null : widget.book.markups[matchIndex];
+    if (match == null) {
+      if (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) {
+        final strokeIndex = widget.book.inkStrokes.lastIndexWhere(
+          (stroke) =>
+              stroke.page == page &&
+              stroke.points.any(
+                (strokePoint) => (strokePoint - point).distance <= .04,
+              ),
+        );
+        if (strokeIndex >= 0) await _removeInkStroke(strokeIndex);
+      }
+      return;
+    }
+    if (tool == ReaderTool.select) {
+      _setReaderState(() => selectedMarkupIndex = matchIndex);
+      if (match.kind == ReaderTool.hyperlink.name) {
+        final uri = Uri.tryParse(match.text);
+        if (uri != null &&
+            {'https', 'http'}.contains(uri.scheme) &&
+            uri.host.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Hiperlink: ${match.text}'),
+              action: SnackBarAction(
+                label: 'Abrir',
+                onPressed: () => unawaited(_openMarkupHyperlink(uri)),
+              ),
+            ),
+          );
+          return;
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Selecionado: ${match.kind}'),
+            action: SnackBarAction(
+              label: 'Excluir',
+              onPressed: () => _removeMarkup(matchIndex),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    await _removeMarkup(matchIndex);
+  }
+
+  Future<void> _openMarkupHyperlink(Uri uri) async {
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível abrir o hiperlink.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível abrir o hiperlink: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _removeInkStroke(int index) async {
+    if (index < 0 || index >= widget.book.inkStrokes.length) return;
+    final removed = widget.book.inkStrokes.removeAt(index);
+    try {
+      await _persistReaderChanges();
+      if (mounted) _setReaderState(() {});
+    } catch (error) {
+      widget.book.inkStrokes.insert(index, removed);
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível apagar o traço: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _removeMarkup(int index) async {
+    if (index < 0 || index >= widget.book.markups.length) return;
+    final operations = PdfMarkupOperations(widget.book.markups);
+    final removed = widget.book.markups[index];
+    operations.removeAnnotation(removed.id);
+    try {
+      await _persistReaderChanges();
+      if (mounted) _setReaderState(() => selectedMarkupIndex = null);
+    } catch (error) {
+      operations.addAnnotation(removed, index: index);
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Não foi possível remover a marcação: $error'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _saveMarkup(BookMarkup markup) async {
+    final operations = PdfMarkupOperations(widget.book.markups);
+    operations.addAnnotation(markup);
+    try {
+      await _persistReaderChanges();
+      if (mounted) _setReaderState(() {});
+    } catch (error) {
+      operations.removeAnnotation(markup.id);
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível salvar a marcação: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _editMarkup(BookMarkup markup) async {
+    final contentsController = TextEditingController(text: markup.text);
+    final authorController = TextEditingController(text: markup.author);
+    final replyController = TextEditingController();
+    var strokeColor = markup.color;
+    var opacity = markup.opacity;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Propriedades da marcação'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: contentsController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Conteúdo'),
+                ),
+                TextField(
+                  controller: authorController,
+                  decoration: const InputDecoration(labelText: 'Autor'),
+                ),
+                const SizedBox(height: 12),
+                const Text('Cor'),
+                Wrap(
+                  spacing: 8,
+                  children:
+                      [
+                            0xff185d9b,
+                            0xffc62828,
+                            0xff2e7d32,
+                            0xff6a1b9a,
+                            0xff202020,
+                          ]
+                          .map(
+                            (color) => IconButton(
+                              tooltip: 'Selecionar cor',
+                              onPressed: () =>
+                                  setDialogState(() => strokeColor = color),
+                              icon: Icon(
+                                strokeColor == color
+                                    ? Icons.check_circle
+                                    : Icons.circle,
+                                color: Color(color),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                ),
+                const Text('Opacidade'),
+                Slider(
+                  value: opacity,
+                  onChanged: (value) => setDialogState(() => opacity = value),
+                ),
+                TextField(
+                  controller: replyController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Resposta (opcional)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final contents = contentsController.text.trim();
+    final author = authorController.text.trim();
+    final reply = replyController.text.trim();
+    contentsController.dispose();
+    authorController.dispose();
+    replyController.dispose();
+    if (accepted != true || !mounted) return;
+    final index = widget.book.markups.indexWhere(
+      (item) => item.id == markup.id,
+    );
+    if (index < 0) return;
+    final previous = widget.book.markups[index];
+    final operations = PdfMarkupOperations(widget.book.markups);
+    operations.setContents(markup.id, contents);
+    operations.setAuthor(markup.id, author);
+    operations.setAppearance(
+      markup.id,
+      PdfMarkupAppearance(
+        strokeColor: strokeColor,
+        fillColor: markup.fillColor,
+        strokeWidth: markup.width,
+        opacity: opacity,
+        fontSize: markup.fontSize,
+      ),
+    );
+    if (reply.isNotEmpty) {
+      operations.addReply(markup.id, author: author, contents: reply);
+    }
+    try {
+      await _persistReaderChanges();
+      if (mounted) _setReaderState(() {});
+    } catch (error) {
+      widget.book.markups[index] = previous;
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Não foi possível salvar as propriedades: $error'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _persistReaderChanges() async {
+    if (widget.book.ext == 'pdf') {
+      await _rebuildPdf();
+    } else {
+      await widget.onSave();
+    }
+  }
+
+  Future<void> _applySecureRedactionCopy(
+    int page,
+    Rect normalizedBounds,
+  ) async {
+    final pageNumber = page.clamp(1, pdfController.pages.length).toInt();
+    final pageSize = pdfController.pages[pageNumber - 1];
+    final region = pdfRectFromNormalizedBounds(
+      normalizedBounds,
+      pageWidth: pageSize.width,
+      pageHeight: pageSize.height,
+    );
+    try {
+      final result = await const PdfSecureRedactor().apply(
+        source: Uint8List.fromList(base64Decode(widget.book.data)),
+        page: pageNumber - 1,
+        regions: [region],
+      );
+      final baseName = widget.book.name
+          .replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '')
+          .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_');
+      final fileName =
+          '${baseName.isEmpty ? 'documento' : baseName}-redigido-${DateTime.now().millisecondsSinceEpoch}.pdf';
+      final saved = await FilePicker.saveFile(
+        fileName: fileName,
+        mimeType: 'application/pdf',
+        bytes: result.bytes,
+      );
+      if (!mounted) return;
+      if (saved == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Exportação cancelada; o PDF original permanece intacto.',
+            ),
+          ),
+        );
+        return;
+      }
+      final removed =
+          result.report.glyphsRemoved +
+          result.report.imagesModified +
+          result.report.imagesRemoved +
+          result.report.pathsPruned;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Cópia redigida salva. Elementos removidos ou modificados: $removed.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Não foi possível aplicar a redação segura: $error'),
+          ),
+        );
+      }
+    }
+  }
+
+  void _deactivateMarkupTool() {
+    _setReaderState(() {
+      activeTool = null;
+      activeMarkupPoints = null;
+      activeMarkupPage = null;
+      selectedMarkupIndex = null;
+    });
+  }
+
+  Future<void> _addTextMarkup(ReaderTool tool) async {
+    if (tool == ReaderTool.textHighlight) {
+      await _addHighlight();
+      return;
+    }
+    if (selectedText.trim().isEmpty || selectedPdfBoxes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Selecione texto real na página do PDF primeiro.'),
+        ),
+      );
+      return;
+    }
+    final kind = switch (tool) {
+      ReaderTool.textHighlight => 'textHighlight',
+      ReaderTool.textUnderline => 'textUnderline',
+      ReaderTool.textSquiggly => 'textSquiggly',
+      ReaderTool.textStrike => 'textStrike',
+      _ => throw ArgumentError.value(tool, 'tool', 'Not a text markup tool'),
+    };
+    final added = <BookMarkup>[];
+    for (final box in selectedPdfBoxes) {
+      if (box.page < 1 || box.page > pdfController.pages.length) continue;
+      final page = pdfController.pages[box.page - 1];
+      added.add(
+        BookMarkup(
+          page: box.page,
+          kind: kind,
+          points: [
+            Offset(
+              box.left / page.width,
+              (page.height - box.top) / page.height,
+            ),
+            Offset(
+              box.right / page.width,
+              (page.height - box.bottom) / page.height,
+            ),
+          ],
+          color: 0xffd32f2f,
+          width: 1.5,
+          quads: [
+            PdfMarkupQuad([
+              Offset(
+                box.left / page.width,
+                (page.height - box.top) / page.height,
+              ),
+              Offset(
+                box.right / page.width,
+                (page.height - box.top) / page.height,
+              ),
+              Offset(
+                box.right / page.width,
+                (page.height - box.bottom) / page.height,
+              ),
+              Offset(
+                box.left / page.width,
+                (page.height - box.bottom) / page.height,
+              ),
+            ]),
+          ],
+        ),
+      );
+    }
+    if (added.isEmpty) return;
+    final operations = PdfMarkupOperations(widget.book.markups);
+    for (final markup in added) {
+      operations.addAnnotation(markup);
+    }
+    try {
+      await _persistReaderChanges();
+      if (mounted) _setReaderState(_clearTextSelection);
+    } catch (error) {
+      widget.book.markups.removeWhere(added.contains);
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Não foi possível aplicar a marcação: $error'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _clearCurrentTextMarkups() async {
+    final currentPage = widget.book.ext == 'pdf'
+        ? pdfController.pageNumber ?? 1
+        : _currentInkPage(MediaQuery.sizeOf(context));
+    final removed = widget.book.markups
+        .where(
+          (markup) =>
+              markup.page == currentPage && markup.kind.startsWith('text'),
+        )
+        .toList();
+    final removedHighlights = widget.book.highlights
+        .where(
+          (highlight) =>
+              highlight.quote == selectedText ||
+              highlight.pdfBoxes.any((box) => box.page == currentPage),
+        )
+        .toList();
+    if (removed.isEmpty && removedHighlights.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não há marcações de texto nesta página.'),
+        ),
+      );
+      return;
+    }
+    widget.book.markups.removeWhere(removed.contains);
+    widget.book.highlights.removeWhere(removedHighlights.contains);
+    try {
+      await _persistReaderChanges();
+      if (mounted) _setReaderState(() {});
+    } catch (error) {
+      widget.book.markups.addAll(removed);
+      widget.book.highlights.addAll(removedHighlights);
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Não foi possível limpar as marcações: $error'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _addHighlight() async {
+    final start = selectionStart, end = selectionEnd;
+    final quote = selectedText;
+    if (!_canHighlightSelection) return;
+    const colors = [0xffffeb3b, 0xff80cbc4, 0xffffab91, 0xffce93d8];
+    final color = await showModalBottomSheet<int>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Escolha a cor do marca-texto',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 14,
+                children: colors
+                    .map(
+                      (v) => InkWell(
+                        onTap: () => Navigator.pop(c, v),
+                        child: CircleAvatar(
+                          backgroundColor: Color(v),
+                          child: const Icon(
+                            Icons.edit_note,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (color == null || !mounted) return;
+    final note = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Salvar marca-texto'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              color: Color(color),
+              child: Text(quote, maxLines: 5, overflow: TextOverflow.ellipsis),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: note,
+              decoration: const InputDecoration(labelText: 'Nota opcional'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Grifar'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true) return;
+    widget.book.highlights.add(
+      BookHighlight(
+        start: start ?? 0,
+        end: end ?? 0,
+        quote: quote,
+        color: color,
+        note: note.text,
+        pdfBoxes: widget.book.ext == 'pdf'
+            ? List<PdfHighlightBox>.of(selectedPdfBoxes)
+            : [],
+      ),
+    );
+    if (widget.book.ext == 'pdf') {
+      try {
+        await _rebuildPdf();
+      } catch (e) {
+        widget.book.highlights.removeLast();
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Não foi possível gravar a marcação no PDF: $e'),
+            ),
+          );
+        return;
+      }
+    } else {
+      await widget.onSave();
+    }
+    if (mounted)
+      _setReaderState(() {
+        selectedText = '';
+        selectedPdfBoxes = [];
+      });
+  }
+}

@@ -1,0 +1,408 @@
+part of 'main.dart';
+
+class AppearanceSettingsSheet extends StatefulWidget {
+  const AppearanceSettingsSheet({
+    super.key,
+    required this.preferences,
+    required this.onChanged,
+  });
+
+  final AppPreferences preferences;
+  final Future<void> Function(AppPreferences) onChanged;
+
+  @override
+  State<AppearanceSettingsSheet> createState() =>
+      _AppearanceSettingsSheetState();
+}
+
+class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
+  late AppPreferences preferences = widget.preferences;
+  bool saving = false;
+  final Map<String, double> sliderPreviews = {};
+
+  Future<void> _update(AppPreferences value) async {
+    final previous = preferences;
+    setState(() {
+      preferences = value;
+      saving = true;
+    });
+    try {
+      await widget.onChanged(value);
+    } catch (error) {
+      if (mounted) {
+        setState(() => preferences = previous);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _appStrings(context).appearanceSaveError(error.toString()),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> _addFavoriteTool() async {
+    final language = _appStrings(context);
+    final available = ReaderTool.values
+        .where((tool) => !preferences.favoriteReaderTools.contains(tool.name))
+        .toList();
+    if (available.isEmpty) return;
+    final tool = await showModalBottomSheet<ReaderTool>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(title: Text(language.addFavoriteTool)),
+            ...available.map(
+              (tool) => ListTile(
+                leading: Icon(tool.icon),
+                title: Text(tool.localizedLabel(language)),
+                onTap: () => Navigator.pop(sheetContext, tool),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (tool == null) return;
+    await _update(
+      preferences.copyWith(
+        favoriteReaderTools: [...preferences.favoriteReaderTools, tool.name],
+      ),
+    );
+  }
+
+  Future<void> _reorderTools(int oldIndex, int newIndex) async {
+    final tools = [...preferences.favoriteReaderTools];
+    final tool = tools.removeAt(oldIndex);
+    tools.insert(newIndex, tool);
+    await _update(preferences.copyWith(favoriteReaderTools: tools));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = _appStrings(context);
+    final accentColors = <int>[
+      0xff185d9b,
+      0xff087f8c,
+      0xff6750a4,
+      0xffad1457,
+      0xffb44e0c,
+    ];
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .9,
+        child: Column(
+          children: [
+            AppBar(
+              title: Text(strings.appearanceSettings),
+              automaticallyImplyLeading: false,
+              actions: [
+                if (saving)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                else
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(context)
+                        .closeButtonTooltip,
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
+                  ),
+              ],
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                children: [
+                  Text(
+                    strings.appTheme,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<ThemeMode>(
+                    initialValue: preferences.themeMode,
+                    items: [
+                      DropdownMenuItem(
+                        value: ThemeMode.system,
+                        child: Text(strings.followSystem),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.light,
+                        child: Text(strings.lightTheme),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.dark,
+                        child: Text(strings.darkTheme),
+                      ),
+                    ],
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              _update(preferences.copyWith(themeMode: value));
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    strings.interfaceLanguage,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: preferences.languageCode,
+                    items: [
+                      DropdownMenuItem(
+                        value: 'system',
+                        child: Text(strings.systemLanguage),
+                      ),
+                      DropdownMenuItem(
+                        value: 'pt',
+                        child: Text(strings.portuguese),
+                      ),
+                      DropdownMenuItem(
+                        value: 'en',
+                        child: Text(strings.english),
+                      ),
+                    ],
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              _update(
+                                preferences.copyWith(languageCode: value),
+                              );
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    strings.readerAppearance,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(strings.fontFamily),
+                  DropdownButtonFormField<String>(
+                    initialValue: preferences.readerFontFamily,
+                    items: [
+                      DropdownMenuItem(
+                        value: 'system',
+                        child: Text(strings.systemFont),
+                      ),
+                      DropdownMenuItem(
+                        value: 'serif',
+                        child: Text(strings.serifFont),
+                      ),
+                      DropdownMenuItem(
+                        value: 'sans-serif',
+                        child: Text(strings.sansSerifFont),
+                      ),
+                      DropdownMenuItem(
+                        value: 'monospace',
+                        child: Text(strings.monospaceFont),
+                      ),
+                    ],
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              _update(
+                                preferences.copyWith(readerFontFamily: value),
+                              );
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 16),
+                  _slider(
+                    context,
+                    key: 'readerFontSize',
+                    label: strings.fontSize,
+                    value: preferences.readerFontSize,
+                    minimum: 14,
+                    maximum: 34,
+                    divisions: 20,
+                    updatePreferences: (value) =>
+                        preferences.copyWith(readerFontSize: value),
+                  ),
+                  _slider(
+                    context,
+                    key: 'readerLineSpacing',
+                    label: strings.lineSpacing,
+                    value: preferences.readerLineSpacing,
+                    minimum: 1.2,
+                    maximum: 2.4,
+                    divisions: 12,
+                    updatePreferences: (value) =>
+                        preferences.copyWith(readerLineSpacing: value),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    strings.pageBackground,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    children: ReaderBackground.values.map((background) {
+                      final selected =
+                          preferences.readerBackground == background;
+                      return ChoiceChip(
+                        label: Text(_backgroundLabel(strings, background)),
+                        selected: selected,
+                        avatar: CircleAvatar(
+                          backgroundColor: background.color,
+                          radius: 8,
+                        ),
+                        onSelected: saving
+                            ? null
+                            : (_) => _update(
+                                preferences.copyWith(
+                                  readerBackground: background,
+                                ),
+                              ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    strings.accentColor,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Wrap(
+                    spacing: 12,
+                    children: accentColors.map((value) {
+                      final selected = preferences.accentColor == value;
+                      return IconButton(
+                        tooltip: value.toRadixString(16),
+                        onPressed: saving
+                            ? null
+                            : () => _update(
+                                preferences.copyWith(accentColor: value),
+                              ),
+                        icon: CircleAvatar(
+                          backgroundColor: Color(value),
+                          child: selected
+                              ? const Icon(Icons.check, color: Colors.white)
+                              : null,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          strings.favoriteTools,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: strings.addFavoriteTool,
+                        onPressed: saving ? null : _addFavoriteTool,
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                  Text(strings.favoriteToolsHint),
+                  const SizedBox(height: 8),
+                  if (preferences.favoriteReaderTools.isEmpty)
+                    Text(strings.noFavoriteTools)
+                  else
+                    ReorderableListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      buildDefaultDragHandles: true,
+                      itemCount: preferences.favoriteReaderTools.length,
+                      onReorderItem: saving ? (_, _) {} : _reorderTools,
+                      itemBuilder: (context, index) {
+                        final name = preferences.favoriteReaderTools[index];
+                        final tool = ReaderTool.values
+                            .where((value) => value.name == name)
+                            .firstOrNull;
+                        if (tool == null) return const SizedBox.shrink();
+                        return ListTile(
+                          key: ValueKey(name),
+                          leading: Icon(tool.icon),
+                          title: Text(tool.localizedLabel(strings)),
+                          trailing: IconButton(
+                            tooltip: strings.removeFavoriteTool,
+                            onPressed: saving
+                                ? null
+                                : () {
+                                    final tools = [
+                                      ...preferences.favoriteReaderTools,
+                                    ]..remove(name);
+                                    _update(
+                                      preferences.copyWith(
+                                        favoriteReaderTools: tools,
+                                      ),
+                                    );
+                                  },
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _slider(
+    BuildContext context, {
+    required String key,
+    required String label,
+    required double value,
+    required double minimum,
+    required double maximum,
+    required int divisions,
+    required AppPreferences Function(double) updatePreferences,
+  }) {
+    final displayedValue = sliderPreviews[key] ?? value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$label · ${displayedValue.toStringAsFixed(1)}'),
+        Slider(
+          value: displayedValue,
+          min: minimum,
+          max: maximum,
+          divisions: divisions,
+          onChanged: saving
+              ? null
+              : (value) => setState(() => sliderPreviews[key] = value),
+          onChangeEnd: saving
+              ? null
+              : (value) {
+                  setState(() => sliderPreviews.remove(key));
+                  _update(updatePreferences(value));
+                },
+        ),
+      ],
+    );
+  }
+
+  String _backgroundLabel(
+    AppLocalizations strings,
+    ReaderBackground background,
+  ) => switch (background) {
+    ReaderBackground.paper => strings.paperBackground,
+    ReaderBackground.sepia => strings.sepiaBackground,
+    ReaderBackground.mint => strings.mintBackground,
+    ReaderBackground.blue => strings.blueBackground,
+    ReaderBackground.night => strings.nightBackground,
+  };
+}

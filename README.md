@@ -13,8 +13,18 @@ Aplicativo Flutter Android independente. Website: https://danihmorais.github.io/
 - Marca-texto em texto selecionável de livros e EPUB, com quatro cores, notas, persistência, lista de marcações e remoção.
 - No PDF, a seleção usa os limites reais dos fragmentos de texto. O ReadCon grava o destaque como conteúdo de imagem no próprio PDF, mantendo a posição quando o arquivo é aberto em outros leitores.
 - Inserção de imagens PNG e JPEG em páginas de PDF, com proporção preservada.
+- Captura de foto pela câmera, iniciada somente após a ação do usuário, para inserção em PDF; a permissão de microfone é solicitada apenas ao iniciar uma gravação.
+- Notas de áudio por página, com gravações AAC de até 90 segundos e 6 MB, reprodução e exclusão. As notas são incluídas na sincronização privada do Google Drive e ficam disponíveis nos dispositivos conectados à mesma conta.
+- Paleta de marcação com caneta, marca-texto livre, borracha, seleção, linhas, setas, polilinhas, retângulos, elipses, polígonos, nuvens, notas, chamadas, pins, carimbos e assinaturas desenhadas. As marcações são persistidas e incorporadas ao PDF como imagens; também são exibidas e salvas junto aos outros livros.
+- API Dart nativa para criar, consultar, selecionar, copiar e remover marcações, editar conteúdo/autoria/aparência, gerenciar quadras de texto, respostas, flags e camadas. Traços de caneta usam filtragem de pontos e suavização locais.
+- Sublinhado, sublinhado ondulado e tachado em trechos selecionados de PDFs; limpeza das marcações de texto da página; hyperlinks anotados e abertos pela ferramenta de seleção.
+- Marcadores de página por livro, captura da página visível em PNG, ferramentas de medição com escala calibrável por página (comprimento, perímetro, área e volume).
+- A ferramenta de redação remove conteúdo da região da página com o mecanismo nativo e exporta uma nova cópia após confirmação; o livro original da biblioteca não é alterado. Não remove automaticamente outras ocorrências, metadados ou anexos: revise a cópia antes de compartilhá-la. O relatório informa quantos glifos, imagens e caminhos foram removidos ou modificados.
 - Pesquisa global de marcações, trechos grifados e notas em todos os livros da biblioteca.
 - Sincronização com Google Drive: cópia automática após alterações e sincronização manual, com detecção de conflito entre versões local e remota.
+- Preferências visuais persistentes e sincronizadas pelo Google Drive: tema do app (sistema/claro/escuro), fonte e tamanho do leitor, espaçamento, fundos de página, cor de destaque e atalhos reordenáveis da barra.
+- Localização inicial em português e inglês para a biblioteca, personalização visual, busca/tradução e controles principais do leitor; os arquivos ARB permitem acrescentar outros idiomas e ampliar as strings traduzidas.
+- Busca no livro aceita palavras e expressões; a tradução no dispositivo funciona para uma palavra ou trecho selecionado, com escolha de idioma.
 - Escrita livre com S Pen ou caneta compatível, vinculada às páginas para acompanhar rolagem e zoom; em PDF, os traços são incorporados ao arquivo. Toques do dedo viram a página durante a escrita.
 - Inserção de texto digitado em um ponto escolhido da página, com persistência e opção de exclusão; no PDF, o texto é incorporado ao arquivo.
 - Lista unificada para consultar e excluir marcações, escrita e textos inseridos, atualizando o PDF imediatamente.
@@ -70,10 +80,15 @@ No menu **Cópias, sincronização e atualizações**, escolha **Sincronizar Goo
 
 A sincronização utiliza uma pasta privada do aplicativo no Drive. O arquivo de cópia não aparece na listagem comum do Google Drive; ele é acessado pelo ReadCon nos dispositivos que utilizam a mesma conta Google.
 
+As preferências de aparência e idioma também são incluídas nos backups. Ao usar um backup antigo sem esse campo, as preferências atuais são mantidas.
+
 ## Limites
 
 - O marca-texto no PDF depende de texto selecionável. PDFs digitalizados sem camada de texto não permitem selecionar e grifar palavras.
 - As imagens adicionadas diretamente ao PDF aceitam PNG e JPEG e são posicionadas no centro da página atual.
+- As ferramentas usam código Dart e o mecanismo PDF nativo já utilizado pelo app; nenhum export ou módulo WASM do Drawboard é integrado.
+- Marcações visuais antigas do tipo tarja continuam sendo apenas visuais. A ferramenta **Redigir com segurança** aplica remoção permanente da região selecionada somente à cópia exportada; revise o PDF resultante, pois outras ocorrências, metadados e anexos não são removidos automaticamente.
+- Notas de áudio são incluídas nos backups do Google Drive. Backups antigos sem notas de áudio preservam as notas locais correspondentes durante a restauração.
 - A pasta privada do aplicativo é separada dos arquivos comuns do Drive; o backup não aparece na listagem normal de arquivos do usuário.
 - O tamanho do backup depende do volume de livros e imagens armazenados na biblioteca.
 

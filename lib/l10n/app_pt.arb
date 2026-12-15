@@ -1,0 +1,136 @@
+{
+  "@@locale": "pt",
+  "appearanceSettings": "Personalizar aparência",
+  "appTheme": "Tema do aplicativo",
+  "followSystem": "Seguir sistema",
+  "lightTheme": "Claro",
+  "darkTheme": "Escuro",
+  "interfaceLanguage": "Idioma da interface",
+  "systemLanguage": "Idioma do dispositivo",
+  "portuguese": "Português",
+  "english": "Inglês",
+  "readerAppearance": "Aparência da leitura",
+  "fontFamily": "Fonte",
+  "systemFont": "Padrão",
+  "serifFont": "Serifada",
+  "sansSerifFont": "Sem serifa",
+  "monospaceFont": "Monoespaçada",
+  "fontSize": "Tamanho do texto",
+  "lineSpacing": "Espaçamento entre linhas",
+  "pageBackground": "Fundo da página",
+  "paperBackground": "Papel claro",
+  "sepiaBackground": "Sépia",
+  "mintBackground": "Verde suave",
+  "blueBackground": "Azul suave",
+  "nightBackground": "Noturno",
+  "accentColor": "Cor de destaque",
+  "favoriteTools": "Atalhos da barra de ferramentas",
+  "favoriteToolsHint": "Arraste para reordenar ou remova um atalho.",
+  "addFavoriteTool": "Adicionar atalho",
+  "removeFavoriteTool": "Remover atalho",
+  "noFavoriteTools": "Nenhum atalho selecionado.",
+  "appearanceSaveError": "Não foi possível salvar as preferências: {error}",
+  "@appearanceSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "searchInBook": "Buscar no livro",
+  "wordOrPhrase": "Palavra ou frase",
+  "search": "Buscar",
+  "translateSelection": "Traduzir seleção",
+  "translateWord": "Traduzir palavra ou trecho",
+  "sourceLanguage": "Idioma original",
+  "targetLanguage": "Traduzir para",
+  "dictionaryLookup": "Pesquisar termo no dicionário inglês",
+  "settings": "Configurações",
+  "decreaseText": "Diminuir texto",
+  "increaseText": "Aumentar texto",
+  "inkAndSelection": "Tinta e seleção",
+  "drawingAndShapes": "Desenho e formas",
+  "textAndReview": "Texto e revisão",
+  "insert": "Inserir",
+  "measurementAndRedaction": "Medição e tratamento",
+  "tools": "Ferramentas",
+  "toolPickerTitle": "Ferramentas de leitura e marcação",
+  "toolPickerHint": "Toque em uma ferramenta para ativá-la.",
+  "cancel": "Cancelar",
+  "close": "Fechar",
+  "translate": "Traduzir",
+  "lookupTerm": "Pesquisar termo",
+  "englishTerm": "Termo em inglês",
+  "termHint": "Ex.: procurement",
+  "selectionRequired": "Selecione um trecho para traduzir.",
+  "chooseDifferentLanguages": "Escolha idiomas diferentes.",
+  "preparingTranslation": "Preparando a tradução no dispositivo…",
+  "translationError": "Não foi possível traduzir o trecho: {error}",
+  "@translationError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pdfLoading": "O PDF ainda está sendo carregado.",
+  "bookHasNoText": "Este arquivo não possui texto extraível. Em quadrinhos, use primeiro o OCR da página.",
+  "noSearchMatches": "Nenhuma ocorrência encontrada.",
+  "markedTools": "Marcações e textos salvos",
+  "readingTools": "Ferramentas de leitura e marcação",
+  "onDeviceTranslationHint": "Os modelos necessários são baixados automaticamente na primeira utilização. Depois, a tradução funciona no próprio dispositivo.",
+  "translatedFromTo": "Tradução · {source} → {target}",
+  "@translatedFromTo": {
+    "placeholders": {
+      "source": {},
+      "target": {}
+    }
+  },
+  "searchAnnotations": "Pesquisar todas as marcações e notas",
+  "statistics": "Estatísticas",
+  "backupSyncUpdates": "Cópias, sincronização e atualizações",
+  "checkingUpdates": "Verificando atualizações…",
+  "checkUpdates": "Verificar atualizações",
+  "exportCopy": "Exportar cópia",
+  "restoreCopy": "Restaurar cópia",
+  "syncGoogleDrive": "Sincronizar Google Drive",
+  "setDailyReminder": "Definir lembrete diário",
+  "disableDailyReminder": "Desativar lembrete",
+  "dailyGoal": "Meta diária",
+  "library": "Biblioteca",
+  "discover": "Descobrir",
+  "import": "Importar",
+  "nextChapterStarts": "Seu próximo capítulo começa aqui.",
+  "minutesAndGoal": "{minutes} min lidos hoje · Meta: {goal} min",
+  "@minutesAndGoal": {
+    "placeholders": {
+      "minutes": {},
+      "goal": {}
+    }
+  },
+  "searchLibrary": "Buscar na biblioteca",
+  "myLibrary": "Minha biblioteca",
+  "bookCount": "{count} livros",
+  "@bookCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "readProgress": "{extension} · {percent}% lido",
+  "@readProgress": {
+    "placeholders": {
+      "extension": {},
+      "percent": {}
+    }
+  },
+  "emptyShelf": "Sua estante está esperando",
+  "supportedFormats": "Importe EPUB, PDF, CBZ, TXT, Markdown ou HTML para começar.",
+  "chooseFiles": "Escolher arquivos",
+  "annotationTools": "Ferramentas de anotação",
+  "highlight": "Grifar",
+  "write": "Escrever",
+  "finishWriting": "Concluir escrita",
+  "insertText": "Inserir texto",
+  "cancelText": "Cancelar texto",
+  "stopReading": "Parar leitura",
+  "readSelectionOrPage": "Ler seleção ou página",
+  "comicOcr": "OCR da página do quadrinho",
+  "insertImagePdf": "Inserir imagem no PDF",
+  "savedMarkups": "Marcações e textos salvos"
+}

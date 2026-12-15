@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:readcon/main.dart';
@@ -56,10 +58,7 @@ void main() {
         ),
       ],
       inkStrokes: [
-        InkStroke(
-          page: 2,
-          points: const [Offset(.1, .2), Offset(.3, .4)],
-        ),
+        InkStroke(page: 2, points: const [Offset(.1, .2), Offset(.3, .4)]),
       ],
     );
 
@@ -74,7 +73,321 @@ void main() {
     expect(restored.textAnnotations.single.x, 72);
     expect(restored.inkStrokes, hasLength(1));
     expect(restored.inkStrokes.single.page, 2);
-    expect(restored.inkStrokes.single.points, [const Offset(.1, .2), const Offset(.3, .4)]);
+    expect(restored.inkStrokes.single.points, [
+      const Offset(.1, .2),
+      const Offset(.3, .4),
+    ]);
+  });
+
+  test('shape markups and page bookmarks survive book serialization', () {
+    final book = Book(
+      name: 'Revisão.pdf',
+      ext: 'pdf',
+      data: '',
+      markups: [
+        BookMarkup(
+          page: 3,
+          kind: 'arrow',
+          points: const [Offset(.1, .2), Offset(.8, .7)],
+          color: 0xffc62828,
+          width: 4,
+        ),
+        BookMarkup(
+          page: 3,
+          kind: 'note',
+          points: const [Offset(.25, .35)],
+          text: 'Conferir este trecho',
+        ),
+      ],
+      bookmarks: [1, 3],
+      calibrationScales: {3: .25},
+    );
+
+    final restored = Book.fromJson(
+      Map<String, dynamic>.from(jsonDecode(jsonEncode(book.toJson())) as Map),
+    );
+
+    expect(restored.markups, hasLength(2));
+    expect(restored.markups.first.kind, 'arrow');
+    expect(restored.markups.first.points, const [
+      Offset(.1, .2),
+      Offset(.8, .7),
+    ]);
+    expect(restored.markups.last.text, 'Conferir este trecho');
+    expect(restored.bookmarks, [1, 3]);
+    expect(restored.calibrationScales, {3: .25});
+  });
+
+  test(
+    'native markup API preserves geometry, appearance and threaded replies',
+    () {
+      final markups = <BookMarkup>[];
+      final operations = PdfMarkupOperations(markups);
+      final annotation = operations.createAnnotation(
+        page: 1,
+        kind: 'textHighlight',
+        points: const [Offset(.1, .2), Offset(.4, .3)],
+        text: 'Trecho',
+        author: 'Leitor',
+      );
+      final quad = PdfMarkupQuad(const [
+        Offset(.1, .2),
+        Offset(.4, .2),
+        Offset(.4, .3),
+        Offset(.1, .3),
+      ]);
+
+      operations.addQuad(annotation.id, quad);
+      operations.setFlags(annotation.id, PdfMarkupOperations.flagPrint);
+      operations.setAppearance(
+        annotation.id,
+        const PdfMarkupAppearance(
+          strokeColor: 0xffc62828,
+          fillColor: 0x66ffc107,
+          strokeWidth: 2,
+          opacity: .6,
+          fontSize: 14,
+        ),
+      );
+      final reply = operations.addReply(
+        annotation.id,
+        author: 'Revisor',
+        contents: 'Conferido',
+      );
+      final updated = operations.annotation(annotation.id)!;
+      final restored = BookMarkup.fromJson(
+        Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(updated.toJson())) as Map,
+        ),
+      );
+      final copy = operations.copyAnnotation(
+        annotation.id,
+        offset: const Offset(.05, .05),
+      );
+
+      expect(
+        operations.boundingBox(annotation.id),
+        const Rect.fromLTRB(.1, .2, .4, .3),
+      );
+      expect(operations.quadAt(annotation.id, 0), quad);
+      expect(operations.flags(annotation.id), PdfMarkupOperations.flagPrint);
+      expect(operations.getAppearance(annotation.id)?.opacity, .6);
+      expect(operations.replies(annotation.id).single.contents, 'Conferido');
+      expect(operations.removeReply(annotation.id, reply.id), isTrue);
+      expect(restored.author, 'Leitor');
+      expect(restored.quads, hasLength(1));
+      expect(copy.id, isNot(annotation.id));
+      expect(copy.points.first.dx, closeTo(.15, 1e-12));
+      expect(copy.points.first.dy, closeTo(.25, 1e-12));
+      expect(operations.removeAnnotation(copy.id), isTrue);
+    },
+  );
+
+  test('native ink modeler filters duplicate touches and keeps endpoints', () {
+    final modeler = InkStrokeModeler();
+    modeler
+      ..addPoint(const Offset(0, 0))
+      ..addPoint(const Offset(.0001, .0001))
+      ..addPoint(const Offset(.2, .2))
+      ..addPoint(const Offset(.4, .4));
+
+    expect(modeler.rawPath, hasLength(3));
+    expect(modeler.optimizedPath.first, const Offset(0, 0));
+    expect(modeler.optimizedPath.last, const Offset(.4, .4));
+    expect(modeler.optimizationAmount, 0);
+  });
+
+  test(
+    'normalized redaction rectangle converts from screen to PDF coordinates',
+    () {
+      final pdfRect = pdfRectFromNormalizedBounds(
+        const Rect.fromLTRB(.1, .2, .4, .5),
+        pageWidth: 600,
+        pageHeight: 800,
+      );
+
+      expect(
+        pdfRect,
+        const pdfm.PdfRect.fromEdges(
+          left: 60,
+          bottom: 400,
+          right: 240,
+          top: 640,
+        ),
+      );
+    },
+  );
+
+  test('native PDF redaction removes text from a new copy only', () async {
+    final pdf = pdfm.Pdf();
+    final source = pdfm.MemorySink();
+    try {
+      await pdf.buildTo(source, (builder) async {
+        final page = await builder.addPage(
+          const pdfm.PdfPageSize.points(300, 300),
+        );
+        await page.moveTo(const pdfm.PdfPoint(20, 200));
+        await page.text('CONFIDENTIAL');
+        await page.moveTo(const pdfm.PdfPoint(20, 100));
+        await page.text('PUBLIC');
+      });
+    } finally {
+      await pdf.dispose();
+    }
+
+    final original = source.takeBytes();
+    final result = await const PdfSecureRedactor().apply(
+      source: original,
+      page: 0,
+      regions: [
+        const pdfm.PdfRect.fromEdges(
+          left: 15,
+          bottom: 190,
+          right: 150,
+          top: 220,
+        ),
+      ],
+    );
+    final verifier = pdfm.Pdf();
+    try {
+      final originalText = await verifier
+          .readOnce(pdfm.PdfInput(pdfm.MemorySource(original)))
+          .text();
+      final redactedText = await verifier
+          .readOnce(pdfm.PdfInput(pdfm.MemorySource(result.bytes)))
+          .text();
+      expect(originalText, contains('CONFIDENTIAL'));
+      expect(redactedText, isNot(contains('CONFIDENTIAL')));
+      expect(redactedText, contains('PUBLIC'));
+      expect(result.report.glyphsRemoved, greaterThan(0));
+    } finally {
+      await verifier.dispose();
+    }
+  });
+
+  test('audio notes survive serialization in Drive backup payloads', () {
+    final book = Book(
+      name: 'Audio.pdf',
+      ext: 'pdf',
+      data: '',
+      audioNotes: [
+        BookAudioNote(
+          id: 'audio-1',
+          page: 2,
+          data: base64Encode([1, 2, 3]),
+          durationMs: 1200,
+        ),
+      ],
+    );
+    final drivePayload = book.toJson();
+    final restored = Book.fromJson(drivePayload);
+
+    expect(drivePayload['audioNotes'], hasLength(1));
+    expect(restored.audioNotes.single.page, 2);
+    expect(restored.audioNotes.single.data, base64Encode([1, 2, 3]));
+  });
+
+  test(
+    'Drive restores remote audio and keeps local audio for legacy backups',
+    () {
+      final localBook = Book(
+        name: 'Audio.pdf',
+        ext: 'pdf',
+        data: 'same book',
+        audioNotes: [
+          BookAudioNote(
+            id: 'local-audio',
+            page: 1,
+            data: base64Encode([1]),
+            durationMs: 1000,
+          ),
+        ],
+      );
+      final legacyPayload = {
+        'name': 'Audio.pdf',
+        'ext': 'pdf',
+        'data': 'same book',
+      };
+      final remotePayload = {
+        ...legacyPayload,
+        'audioNotes': <Map<String, dynamic>>[],
+      };
+      final restoredBooks = [
+        Book.fromJson(legacyPayload),
+        Book.fromJson(remotePayload),
+      ];
+
+      restoreAudioNotesFromLegacyBackup(
+        restoredBooks: restoredBooks,
+        restoredBookPayloads: [legacyPayload, remotePayload],
+        localBooks: [localBook],
+      );
+
+      expect(restoredBooks[0].audioNotes.single.id, 'local-audio');
+      expect(restoredBooks[1].audioNotes, isEmpty);
+    },
+  );
+
+  test('older saved books load without markup or bookmark fields', () {
+    final restored = Book.fromJson({
+      'name': 'Antigo.pdf',
+      'ext': 'pdf',
+      'data': '',
+    });
+
+    expect(restored.markups, isEmpty);
+    expect(restored.bookmarks, isEmpty);
+  });
+
+  test(
+    'appearance preferences round-trip theme, reading style and shortcuts',
+    () {
+      const preferences = AppPreferences(
+        themeMode: ThemeMode.dark,
+        languageCode: 'en',
+        readerFontFamily: 'serif',
+        readerFontSize: 24,
+        readerLineSpacing: 2,
+        readerBackground: ReaderBackground.mint,
+        accentColor: 0xff6750a4,
+        favoriteReaderTools: [],
+      );
+      final restored = AppPreferences.fromJson(
+        Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(preferences.toJson())) as Map,
+        ),
+      );
+
+      expect(restored.themeMode, ThemeMode.dark);
+      expect(restored.languageCode, 'en');
+      expect(restored.readerFontFamily, 'serif');
+      expect(restored.readerFontSize, 24);
+      expect(restored.readerLineSpacing, 2);
+      expect(restored.readerBackground, ReaderBackground.mint);
+      expect(restored.accentColor, 0xff6750a4);
+      expect(restored.favoriteReaderTools, isEmpty);
+    },
+  );
+
+  test('appearance preferences clamp invalid typography settings', () {
+    final restored = AppPreferences.fromJson({
+      'readerFontSize': 100,
+      'readerLineSpacing': .2,
+      'favoriteReaderTools': ['invalid-tool'],
+    });
+
+    expect(restored.readerFontSize, 34);
+    expect(restored.readerLineSpacing, 1.2);
+    expect(restored.favoriteReaderTools, isEmpty);
+  });
+
+  test('English localization covers settings, search and reader tools', () {
+    final strings = lookupAppLocalizations(const Locale('en'));
+
+    expect(strings.appearanceSettings, 'Appearance settings');
+    expect(strings.searchInBook, 'Search in book');
+    expect(strings.translateWord, 'Translate word or passage');
+    expect(ReaderTool.ink.localizedLabel(strings), 'Pen');
   });
 
   testWidgets('ReadCon opens the library', (tester) async {
@@ -84,10 +397,46 @@ void main() {
 
     expect(find.text('ReadCon'), findsOneWidget);
     expect(find.text('Minha biblioteca'), findsOneWidget);
-    expect(find.byTooltip('Pesquisar todas as marcações e notas'), findsOneWidget);
+    expect(
+      find.byTooltip('Pesquisar todas as marcações e notas'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('ReadCon ignores corrupted stored book entries on startup', (tester) async {
+  testWidgets('English interface and appearance controls load from settings', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'readcon_appearance_preferences': jsonEncode({
+        'languageCode': 'en',
+        'themeMode': 'light',
+      }),
+    });
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('My library'), findsOneWidget);
+    await tester.tap(find.byTooltip('Appearance settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Appearance settings'), findsOneWidget);
+    expect(find.text('Reading appearance'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Toolbar shortcuts'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(AppearanceSettingsSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Toolbar shortcuts'), findsOneWidget);
+  });
+
+  testWidgets('ReadCon ignores corrupted stored book entries on startup', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'books': ['{not-valid-json'],
     });
@@ -98,14 +447,87 @@ void main() {
     expect(find.text('0 livros'), findsOneWidget);
   });
 
+  testWidgets('reader tool picker exposes the native markup tools', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto de teste para desenhar.')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Ferramentas de anotação'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tinta e seleção'), findsOneWidget);
+    expect(find.text('Caneta'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Desenho e formas'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Desenho e formas'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Nota de áudio'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Tirar foto'), findsOneWidget);
+    expect(find.text('Nota de áudio'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Redigir com segurança'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Redigir com segurança'), findsOneWidget);
+  });
+
+  testWidgets('reader saves a drawn shape markup', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto de teste para desenhar.')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Ferramentas de anotação'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Retângulo'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Retângulo'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(50, 160), const Offset(100, 100));
+    await tester.pumpAndSettle();
+
+    expect(book.markups, hasLength(1));
+    expect(book.markups.single.kind, 'rectangle');
+    expect(book.markups.single.points, hasLength(2));
+  });
+
   test('ReadConTts forwards commands to the native TTS channel', () async {
     final calls = <MethodCall>[];
     const channel = MethodChannel('app.readcon.reader/tts');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-      calls.add(call);
-      return 1;
-    });
+          calls.add(call);
+          return 1;
+        });
     addTearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, null);
@@ -117,7 +539,12 @@ void main() {
     await tts.speak('Capítulo um');
     await tts.stop();
 
-    expect(calls.map((c) => c.method), ['setSpeechRate', 'awaitSpeakCompletion', 'speak', 'stop']);
+    expect(calls.map((c) => c.method), [
+      'setSpeechRate',
+      'awaitSpeakCompletion',
+      'speak',
+      'stop',
+    ]);
     expect(calls[0].arguments, 0.48);
     expect(calls[1].arguments, isTrue);
     expect(calls[2].arguments, 'Capítulo um');

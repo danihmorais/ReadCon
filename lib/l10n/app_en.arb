@@ -1,0 +1,136 @@
+{
+  "@@locale": "en",
+  "appearanceSettings": "Appearance settings",
+  "appTheme": "App theme",
+  "followSystem": "Follow system",
+  "lightTheme": "Light",
+  "darkTheme": "Dark",
+  "interfaceLanguage": "Interface language",
+  "systemLanguage": "Device language",
+  "portuguese": "Portuguese",
+  "english": "English",
+  "readerAppearance": "Reading appearance",
+  "fontFamily": "Font family",
+  "systemFont": "Default",
+  "serifFont": "Serif",
+  "sansSerifFont": "Sans serif",
+  "monospaceFont": "Monospaced",
+  "fontSize": "Text size",
+  "lineSpacing": "Line spacing",
+  "pageBackground": "Page background",
+  "paperBackground": "Light paper",
+  "sepiaBackground": "Sepia",
+  "mintBackground": "Soft green",
+  "blueBackground": "Soft blue",
+  "nightBackground": "Night",
+  "accentColor": "Accent color",
+  "favoriteTools": "Toolbar shortcuts",
+  "favoriteToolsHint": "Drag to reorder or remove a shortcut.",
+  "addFavoriteTool": "Add shortcut",
+  "removeFavoriteTool": "Remove shortcut",
+  "noFavoriteTools": "No shortcuts selected.",
+  "appearanceSaveError": "Could not save preferences: {error}",
+  "@appearanceSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "searchInBook": "Search in book",
+  "wordOrPhrase": "Word or phrase",
+  "search": "Search",
+  "translateSelection": "Translate selection",
+  "translateWord": "Translate word or passage",
+  "sourceLanguage": "Source language",
+  "targetLanguage": "Translate to",
+  "dictionaryLookup": "Look up English term",
+  "settings": "Settings",
+  "decreaseText": "Decrease text size",
+  "increaseText": "Increase text size",
+  "inkAndSelection": "Ink and selection",
+  "drawingAndShapes": "Drawing and shapes",
+  "textAndReview": "Text and review",
+  "insert": "Insert",
+  "measurementAndRedaction": "Measurement and redaction",
+  "tools": "Tools",
+  "toolPickerTitle": "Reading and markup tools",
+  "toolPickerHint": "Tap a tool to activate it.",
+  "cancel": "Cancel",
+  "close": "Close",
+  "translate": "Translate",
+  "lookupTerm": "Look up a term",
+  "englishTerm": "Term in English",
+  "termHint": "E.g. procurement",
+  "selectionRequired": "Select text to translate.",
+  "chooseDifferentLanguages": "Choose different languages.",
+  "preparingTranslation": "Preparing on-device translation…",
+  "translationError": "Could not translate the selection: {error}",
+  "@translationError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pdfLoading": "The PDF is still loading.",
+  "bookHasNoText": "This file has no extractable text. For comics, run page OCR first.",
+  "noSearchMatches": "No matches found.",
+  "markedTools": "Saved markups and text",
+  "readingTools": "Reading and markup tools",
+  "onDeviceTranslationHint": "The required models download automatically the first time. Translation then works on this device.",
+  "translatedFromTo": "Translation · {source} → {target}",
+  "@translatedFromTo": {
+    "placeholders": {
+      "source": {},
+      "target": {}
+    }
+  },
+  "searchAnnotations": "Search all markups and notes",
+  "statistics": "Statistics",
+  "backupSyncUpdates": "Backups, sync and updates",
+  "checkingUpdates": "Checking for updates…",
+  "checkUpdates": "Check for updates",
+  "exportCopy": "Export backup",
+  "restoreCopy": "Restore backup",
+  "syncGoogleDrive": "Sync Google Drive",
+  "setDailyReminder": "Set daily reminder",
+  "disableDailyReminder": "Disable reminder",
+  "dailyGoal": "Daily goal",
+  "library": "Library",
+  "discover": "Discover",
+  "import": "Import",
+  "nextChapterStarts": "Your next chapter starts here.",
+  "minutesAndGoal": "{minutes} min read today · Goal: {goal} min",
+  "@minutesAndGoal": {
+    "placeholders": {
+      "minutes": {},
+      "goal": {}
+    }
+  },
+  "searchLibrary": "Search your library",
+  "myLibrary": "My library",
+  "bookCount": "{count} books",
+  "@bookCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "readProgress": "{extension} · {percent}% read",
+  "@readProgress": {
+    "placeholders": {
+      "extension": {},
+      "percent": {}
+    }
+  },
+  "emptyShelf": "Your shelf is waiting",
+  "supportedFormats": "Import EPUB, PDF, CBZ, TXT, Markdown or HTML to get started.",
+  "chooseFiles": "Choose files",
+  "annotationTools": "Annotation tools",
+  "highlight": "Highlight",
+  "write": "Write",
+  "finishWriting": "Finish writing",
+  "insertText": "Insert text",
+  "cancelText": "Cancel text",
+  "stopReading": "Stop reading",
+  "readSelectionOrPage": "Read selection or page",
+  "comicOcr": "Comic page OCR",
+  "insertImagePdf": "Insert image into PDF",
+  "savedMarkups": "Saved markups and text"
+}
