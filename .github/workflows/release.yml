@@ -62,12 +62,38 @@ jobs:
           VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
           flutter build apk --release --build-name="$VERSION" --build-number="$VERSION_CODE"
 
-      - name: Informar tamanho do APK universal
+      - name: Informar tamanho e composição do APK universal
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -f "$APK"
           du -h "$APK"
           stat -c 'Tamanho exato: %s bytes' "$APK"
+          python - "$APK" <<'PY'
+          import collections
+          import sys
+          import zipfile
+
+          apk = sys.argv[1]
+          abi_sizes = collections.defaultdict(lambda: [0, 0])
+          top = []
+          with zipfile.ZipFile(apk) as archive:
+              for item in archive.infolist():
+                  if item.is_dir():
+                      continue
+                  top.append(item)
+                  parts = item.filename.split("/")
+                  if len(parts) > 2 and parts[0] == "lib":
+                      abi_sizes[parts[1]][0] += item.file_size
+                      abi_sizes[parts[1]][1] += item.compress_size
+
+          print("Componentes por arquitetura (descompactado / APK):")
+          for abi, sizes in sorted(abi_sizes.items()):
+              print(f"  {abi}: {sizes[0]:,} / {sizes[1]:,} bytes")
+
+          print("15 maiores arquivos dentro do APK:")
+          for item in sorted(top, key=lambda entry: entry.compress_size, reverse=True)[:15]:
+              print(f"  {item.compress_size:>12,} bytes  {item.filename}")
+          PY
 
       - name: Publicar GitHub Release com APK universal
         uses: softprops/action-gh-release@v3
