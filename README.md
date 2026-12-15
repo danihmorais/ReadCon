@@ -1,6 +1,6 @@
 # ReadCon
 
-Aplicativo Flutter Android independente. O APK release fica em `build/app/outputs/flutter-apk/app-release.apk`.
+Aplicativo Flutter Android independente. Website: https://danihmorais.github.io/ReadCon/. O APK universal de produção fica em `build/app/outputs/flutter-apk/app-release.apk` e é publicado nas GitHub Releases.
 
 ## Recursos
 
@@ -16,14 +16,14 @@ Aplicativo Flutter Android independente. O APK release fica em `build/app/output
 - Lista unificada para consultar e excluir marcações, escrita e textos inseridos, atualizando o PDF imediatamente.
 - Notas por livro, flashcards criados a partir de trechos e revisão interativa.
 - Leitura em voz alta do sistema, velocidade ajustável e temporizador de parada.
-- Tradução de trechos selecionados entre os idiomas compatíveis com o ML Kit, processada no dispositivo após o download inicial dos modelos; leitura em voz alta do trecho selecionado, do texto/EPUB ou da página atual do PDF, com velocidade ajustável e temporizador; dicionário inglês online com definições e exemplos; pesquisa de todas as ocorrências com navegação e realce em texto, EPUB e PDF; OCR das páginas CBZ, tema escuro/sépia.
+- Tradução de trechos selecionados entre os idiomas compatíveis com o ML Kit, processada no dispositivo após o download inicial dos modelos; leitura em voz alta do trecho selecionado, do texto/EPUB ou da página atual do PDF, com velocidade ajustável e temporizador; dicionário inglês online com definições e exemplos; pesquisa de todas as ocorrências com navegação e realce em texto, EPUB e PDF; OCR das páginas CBZ em cinco sistemas de escrita, tema escuro/sépia. Os modelos OCR são disponibilizados pelo Google Play Services e baixados automaticamente, evitando incorporá-los integralmente ao APK.
 - Salvar artigos/capítulos por URL para leitura offline e catálogos OPDS com download de aquisições.
 - Exportar/restaurar biblioteca, incluindo arquivos, marca-textos, imagens inseridas, traços de caneta, textos digitados, notas, flashcards, progresso e estatísticas.
 - Lembrete diário configurável por notificação local do Android.
 - Verificação automática de atualizações no GitHub a cada 24 horas, verificação manual, aviso com notas da versão e abertura do download do APK publicado em Releases.
 
 
-## Atualizações pelo GitHub
+## CI e publicação\n\nA CI executada em pull requests e alterações na `main` faz análise estática (`flutter analyze`) e testes (`flutter test`), sem compilar APK. A compilação do aplicativo ocorre somente quando uma tag de versão `vMAJOR.MINOR.PATCH` é publicada. O workflow gera um único APK universal, sem exigir que a pessoa identifique a arquitetura do aparelho. O cache do Gradle é utilizado nas publicações para reduzir o tempo de builds subsequentes.\n\n## Atualizações pelo GitHub
 
 O aplicativo consulta a Release estável mais recente do repositório. A verificação automática ocorre, no máximo, uma vez a cada 24 horas; também é possível abrir o menu **Cópias, sincronização e atualizações** e escolher **Verificar atualizações**. Quando existe uma versão mais nova, o ReadCon mostra a versão instalada, a versão disponível e as notas. Se a Release tiver um único APK anexado, o botão **Baixar APK** abre o download direto; caso contrário, abre a página da Release.
 
@@ -83,3 +83,4 @@ flutter analyze
 flutter test
 flutter build apk --release
 ```
+\n\n## Website\n\nA página pública do ReadCon fica em https://danihmorais.github.io/ReadCon/. Ela apresenta os recursos, informa a disponibilidade de plataformas e consulta as GitHub Releases para exibir o download da versão estável mais recente.\n
