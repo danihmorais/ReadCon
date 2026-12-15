@@ -1074,10 +1074,10 @@ class _ReaderPageState extends State<ReaderPage> {
           if(v=='stylus'){await _toggleStylusMode();return;}
           if(v=='undo-ink'){await _undoInkStroke();return;}
           if(v=='stop'){await _stopSpeaking();return;}
-          if (v == 'tts') { await _speak(); }
-          if (v == 'voice') await _voiceSettings();
-          if (v == 'sleep') await _sleepSettings();
-          if (v == 'note') { if (!mounted) return; final c = TextEditingController(text: widget.book.note); await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Anotação do livro'), content: TextField(controller: c, maxLines: 5), actions: [FilledButton(onPressed: () async { widget.book.note = c.text; await widget.onSave(); if (d.mounted) Navigator.pop(d); }, child: const Text('Salvar'))])); c.dispose(); }
+          if (v == 'tts') { await _speak(); return; }
+          if (v == 'voice') { await _voiceSettings(); return; }
+          if (v == 'sleep') { await _sleepSettings(); return; }
+          if (v == 'note') { final c = TextEditingController(text: widget.book.note); await showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Anotação do livro'), content: TextField(controller: c, maxLines: 5), actions: [FilledButton(onPressed: () async { widget.book.note = c.text; await widget.onSave(); if (d.mounted) Navigator.pop(d); }, child: const Text('Salvar'))])); c.dispose(); }
         }),
       ]),
       body: LayoutBuilder(builder:(context,constraints){
