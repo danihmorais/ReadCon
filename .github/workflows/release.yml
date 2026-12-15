@@ -226,7 +226,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: readcon-release-assets
+          name: readcon-windows-release-asset
           path: |
             readcon-windows-x64.zip
             translation-pt-en.zip
