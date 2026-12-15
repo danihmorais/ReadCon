@@ -29,6 +29,8 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    env:
+      PUB_CACHE: C:\pub
     steps:
       - uses: actions/checkout@v7
 

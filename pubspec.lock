@@ -379,10 +379,11 @@ packages:
   flutter_tts:
     dependency: "direct main"
     description:
-      name: flutter_tts
-      sha256: ce5eb209b40e95f2f4a1397116c87ab2fcdff32257d04ed7a764e75894c03775
-      url: "https://pub.dev"
-    source: hosted
+      path: "."
+      ref: readcon-swiftpm
+      resolved-ref: "9c7687e350733f3b5831efe6aecc72fa532ab346"
+      url: "https://github.com/danihmorais/flutter_tts.git"
+    source: git
     version: "4.2.5"
   flutter_web_plugins:
     dependency: transitive
@@ -656,10 +657,11 @@ packages:
   mariannmt_wrapper:
     dependency: "direct main"
     description:
-      name: mariannmt_wrapper
-      sha256: "9ad98a0a98b8db593149f1adf0c51768a94e26a70aa79b44f95a734b078d3397"
-      url: "https://pub.dev"
-    source: hosted
+      path: "."
+      ref: readcon-swiftpm
+      resolved-ref: "264fcded568c93dbe2f4e3f904a3dca1caf1d18c"
+      url: "https://github.com/danihmorais/mariannmt_wrapper.git"
+    source: git
     version: "1.0.4"
   markdown:
     dependency: transitive

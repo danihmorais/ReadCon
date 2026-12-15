@@ -105,7 +105,7 @@ As preferências de aparência e idioma também são incluídas nos backups. Ao 
 
 ## Compilar
 
-Requer Flutter instalado. Para Android, configure também Java e Android SDK. Para Windows, use Windows x64, Visual Studio 2022 com a carga de trabalho **Desenvolvimento para desktop com C++**, Windows SDK e o modo de desenvolvedor do Windows (necessário para links simbólicos dos plugins). O OCR usa os pacotes de reconhecimento de texto instalados no Windows: adicione um idioma em **Configurações → Hora e idioma → Idioma e região → Opções de idioma** e selecione-o entre os idiomas preferidos do usuário. Vozes de TTS também são as instaladas pelo Windows.
+Requer Flutter instalado. Para Android, configure também Java e Android SDK; o aplicativo requer Android 9 (API 28) ou posterior devido ao requisito nativo de `mariannmt_wrapper`. Para Windows, use Windows x64, Visual Studio 2022 com a carga de trabalho **Desenvolvimento para desktop com C++**, Windows SDK e o modo de desenvolvedor do Windows (necessário para links simbólicos dos plugins). O OCR usa os pacotes de reconhecimento de texto instalados no Windows: adicione um idioma em **Configurações → Hora e idioma → Idioma e região → Opções de idioma** e selecione-o entre os idiomas preferidos do usuário. Vozes de TTS também são as instaladas pelo Windows.
 
 ```sh
 flutter pub get
@@ -118,6 +118,13 @@ flutter build windows --release
 No Windows, PDF é renderizado por `pdfrx`/PDFium e as inserções, marcações e redação segura usam o motor nativo Windows do `pdf_manipulator`; a redação modifica uma cópia exportada e o relatório do motor precisa ser revisado. O OCR usa a API local Windows.Media.Ocr, o TTS usa as vozes do sistema, imagens são escolhidas de arquivos e a sincronização Google Drive usa OAuth Desktop + PKCE. A tradução PT↔EN usa `mariannmt_wrapper` localmente com modelos Mozilla baixados das GitHub Releases; a primeira utilização requer conexão para baixar o modelo do sentido escolhido.
 
 O build Windows exige links simbólicos para os plugins. Se a compilação local informar que eles não estão disponíveis, habilite o **Modo de desenvolvedor** nas configurações do Windows e tente novamente.
+
+As fontes nativas vendorizadas incluem caminhos longos. No Windows, mantenha o checkout em um caminho curto (por exemplo, `C:\src\ReadCon`) e use um cache Pub curto antes de resolver as dependências:
+
+```powershell
+$env:PUB_CACHE = 'C:\pub'
+flutter pub get
+```
 
 ### Preparação para iOS
 

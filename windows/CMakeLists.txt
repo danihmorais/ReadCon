@@ -1,5 +1,12 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
+
+# Use the dynamic MSVC runtime used by Flutter and its plugins.
+if(POLICY CMP0091)
+  cmake_policy(SET CMP0091 NEW)
+endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+
 project(readcon LANGUAGES CXX)
 
 # The bundled fmt code in mariannmt_wrapper uses the removed MSVC stdext iterator.
@@ -32,6 +39,15 @@ set(CMAKE_SHARED_LINKER_FLAGS_PROFILE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE}")
 set(CMAKE_C_FLAGS_PROFILE "${CMAKE_C_FLAGS_RELEASE}")
 set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 
+# Marian's bundled CMake files hard-code /MT and /MTd. Override those switches
+# so its static libraries use the same dynamic runtime as the Flutter wrapper.
+if(MSVC)
+  add_compile_options(
+    "$<$<CONFIG:Debug>:/MDd>"
+    "$<$<NOT:$<CONFIG:Debug>>:/MD>"
+  )
+endif()
+
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
 
@@ -59,6 +75,11 @@ add_subdirectory("runner")
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+
+# CLD2's generated UTF-8 tables intentionally encode signed relative offsets in bytes.
+if(MSVC AND TARGET cld2)
+  target_compile_options(cld2 PRIVATE /wd4838)
+endif()
 
 
 # === Installation ===
