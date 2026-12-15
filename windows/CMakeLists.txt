@@ -2,6 +2,9 @@
 cmake_minimum_required(VERSION 3.14)
 project(readcon LANGUAGES CXX)
 
+# The bundled fmt code in mariannmt_wrapper uses the removed MSVC stdext iterator.
+add_compile_definitions(_SECURE_SCL=0)
+
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "readcon")
