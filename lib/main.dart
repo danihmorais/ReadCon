@@ -79,12 +79,14 @@ Future<void> _initializeNotifications() async {
 }
 
 class ReadConTts {
-  static final FlutterTts _pluginTts = FlutterTts();
-  static bool _configured = false;
+  final FlutterTts _pluginTts = FlutterTts();
+  Future<void>? _configuration;
 
-  Future<void> _ensureConfigured() async {
-    if (_configured) return;
-    _configured = true;
+  Future<void> _ensureConfigured() {
+    return _configuration ??= _configure();
+  }
+
+  Future<void> _configure() async {
     try {
       await _pluginTts.awaitSpeakCompletion(true);
       if (Platform.isIOS) {
