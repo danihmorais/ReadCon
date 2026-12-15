@@ -16,13 +16,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: gradle/actions/setup-gradle@v4
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
       - run: flutter --version
       - run: flutter pub get
-      - run: flutter test
+      - run: flutter analyze --no-pub --no-fatal-infos
+      - run: flutter test --no-pub
 
       - name: Preparar assinatura persistente do Android
         env:
@@ -39,7 +43,7 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/readcon-release.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/readcon-release.keystore" >> "$GITHUB_ENV"
 
-      - name: Compilar APK da versão marcada
+      - name: Compilar APK universal da versão marcada
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -58,7 +62,40 @@ jobs:
           VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
           flutter build apk --release --build-name="$VERSION" --build-number="$VERSION_CODE"
 
-      - name: Publicar GitHub Release com APK
+      - name: Informar tamanho e composição do APK universal
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK"
+          du -h "$APK"
+          stat -c 'Tamanho exato: %s bytes' "$APK"
+          python - "$APK" <<'PY'
+          import collections
+          import sys
+          import zipfile
+
+          apk = sys.argv[1]
+          abi_sizes = collections.defaultdict(lambda: [0, 0])
+          top = []
+          with zipfile.ZipFile(apk) as archive:
+              for item in archive.infolist():
+                  if item.is_dir():
+                      continue
+                  top.append(item)
+                  parts = item.filename.split("/")
+                  if len(parts) > 2 and parts[0] == "lib":
+                      abi_sizes[parts[1]][0] += item.file_size
+                      abi_sizes[parts[1]][1] += item.compress_size
+
+          print("Componentes por arquitetura (descompactado / APK):")
+          for abi, sizes in sorted(abi_sizes.items()):
+              print(f"  {abi}: {sizes[0]:,} / {sizes[1]:,} bytes")
+
+          print("15 maiores arquivos dentro do APK:")
+          for item in sorted(top, key=lambda entry: entry.compress_size, reverse=True)[:15]:
+              print(f"  {item.compress_size:>12,} bytes  {item.filename}")
+          PY
+
+      - name: Publicar GitHub Release com APK universal
         uses: softprops/action-gh-release@v3
         with:
           name: ReadCon ${{ github.ref_name }}

@@ -155,7 +155,7 @@ class _ReadConAppState extends State<ReadConApp> {
   bool dark = false;
   @override Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false, title: 'ReadCon',
-    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff56745c), brightness: dark ? Brightness.dark : Brightness.light), useMaterial3: true, scaffoldBackgroundColor: dark ? const Color(0xff171a17) : const Color(0xfff7f7f1)),
+    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff185d9b), brightness: dark ? Brightness.dark : Brightness.light), useMaterial3: true, scaffoldBackgroundColor: dark ? const Color(0xff111827) : const Color(0xfff5f8fc)),
     home: LibraryPage(onTheme: () => setState(() => dark = !dark), dark: dark));
 }
 
@@ -418,7 +418,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
   void _open(Book b) { Navigator.push(context, MaterialPageRoute(builder: (_) => ReaderPage(book: b, onSave: _save, onMinute: () { setState(() { minutes++; readingDays.add(DateTime.now().toIso8601String().substring(0,10)); }); _save(); }))).then((_) => setState(() {})); }
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1)), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias, sincronização e atualizações', onSelected: (v) { if(v=='updates')_checkForUpdates(); else if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder();  else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => [PopupMenuItem(value: 'updates', child: Row(children: [Icon(checkingUpdates ? Icons.sync : Icons.system_update_alt), const SizedBox(width: 10), Text(checkingUpdates ? 'Verificando atualizações…' : 'Verificar atualizações')])), const PopupMenuDivider(), const PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')),  PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
+    appBar: AppBar(title: Row(mainAxisSize: MainAxisSize.min, children: [ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/readcon_logo.webp', width: 38, height: 38, fit: BoxFit.cover)), const SizedBox(width: 10), const Text('ReadCon', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -1))]), actions: [IconButton(tooltip: 'Pesquisar todas as marcações e notas', onPressed: _searchAnnotations, icon: const Icon(Icons.manage_search)), IconButton(tooltip:'Estatísticas',onPressed:_stats,icon:const Icon(Icons.insights_outlined)),PopupMenuButton<String>(tooltip: 'Cópias, sincronização e atualizações', onSelected: (v) { if(v=='updates')_checkForUpdates(); else if(v=='backup')_backup(); else if(v=='restore')_restore(); else if(v=='remind')_reminder(); else if(v=='cancelReminder')_cancelReminder();  else if(v=='drive-sync')_syncGoogleDrive(); }, itemBuilder: (_) => [PopupMenuItem(value: 'updates', child: Row(children: [Icon(checkingUpdates ? Icons.sync : Icons.system_update_alt), const SizedBox(width: 10), Text(checkingUpdates ? 'Verificando atualizações…' : 'Verificar atualizações')])), const PopupMenuDivider(), const PopupMenuItem(value: 'backup', child: Text('Exportar cópia')), PopupMenuItem(value: 'restore', child: Text('Restaurar cópia')), PopupMenuDivider(), PopupMenuItem(value: 'drive-sync', child: Text('Sincronizar Google Drive')),  PopupMenuDivider(), PopupMenuItem(value:'remind',child:Text('Definir lembrete diário')),PopupMenuItem(value:'cancelReminder',child:Text('Desativar lembrete'))]), IconButton(tooltip: 'Tema', onPressed: widget.onTheme, icon: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)), IconButton(tooltip: 'Meta diária', onPressed: _goal, icon: const Icon(Icons.track_changes))]),
     body: loading ? const Center(child: CircularProgressIndicator()) : tab == 0 ? _library() : _discover(),
     bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: const [NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Biblioteca'), NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'Descobrir')]),
     floatingActionButton: FloatingActionButton.extended(onPressed: _import, icon: const Icon(Icons.add), label: const Text('Importar')));
@@ -1667,7 +1667,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _insertImage() async {
     final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['png', 'jpg', 'jpeg']);
-    if (picked == null || picked.isEmpty) return;
+    if (picked.isEmpty) return;
     final file = picked.first;
     final imageBytes = await file.readAsBytes();
     final pageNumber = pdfController.pageNumber ?? 1;
@@ -1679,7 +1679,6 @@ class _ReaderPageState extends State<ReaderPage> {
     frame.image.dispose();
     codec.dispose();
     final widthController = TextEditingController(text: (page.width * .35).toStringAsFixed(0));
-    final initialWidth = page.width * .35;
     final confirmed = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: Text('Inserir imagem · página $pageNumber'), content: Column(mainAxisSize: MainAxisSize.min, children: [
       Text('A imagem será centralizada na página. Informe a largura em pontos; a proporção original será mantida.'),
       const SizedBox(height: 12),
