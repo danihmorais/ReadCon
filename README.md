@@ -4,7 +4,7 @@
 [![Release publicada/atualizada](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml/badge.svg?event=release)](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml)
 [![Build manual](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml/badge.svg?event=workflow_dispatch)](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml)
 
-Aplicativo Flutter para Android e Windows x64. Website: https://danihmorais.github.io/ReadCon/. O APK universal e o pacote Windows x64 são publicados nas GitHub Releases.
+Aplicativo Flutter com builds para Android, Windows x64 e iOS. Website: https://danihmorais.github.io/ReadCon/. O APK universal e o pacote Windows x64 são publicados nas GitHub Releases.
 
 ## Recursos
 
