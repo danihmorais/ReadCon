@@ -1,0 +1,15 @@
+﻿{
+  "dart.flutterSdkPath": "${workspaceFolder}/../tools/flutter-sdk/flutter",
+  "dart.androidSdkPath": "${workspaceFolder}/../tools/android-sdk",
+  "java.jdt.ls.java.home": "${workspaceFolder}/../tools/jdk25/jdk-25.0.5.1+2",
+  "terminal.integrated.env.windows": {
+    "ANDROID_HOME": "${workspaceFolder}/../tools/android-sdk",
+    "ANDROID_SDK_ROOT": "${workspaceFolder}/../tools/android-sdk",
+    "JAVA_HOME": "${workspaceFolder}/../tools/jdk25/jdk-25.0.5.1+2",
+    "PATH": "${workspaceFolder}/../tools/flutter-sdk/flutter/bin;${workspaceFolder}/../tools/android-sdk/platform-tools;${workspaceFolder}/../tools/jdk25/jdk-25.0.5.1+2/bin;${env:PATH}"
+  },
+  "extensions.recommendations": [
+    "Dart-Code.dart-code",
+    "Dart-Code.flutter"
+  ]
+}
