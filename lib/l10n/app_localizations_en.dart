@@ -111,18 +111,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get search => 'Search';
 
   @override
-  String get translateSelection => 'Translate selection';
-
-  @override
-  String get translateWord => 'Translate word or passage';
-
-  @override
-  String get sourceLanguage => 'Source language';
-
-  @override
-  String get targetLanguage => 'Translate to';
-
-  @override
   String get dictionaryLookup => 'Look up English term';
 
   @override
@@ -165,9 +153,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get close => 'Close';
 
   @override
-  String get translate => 'Translate';
-
-  @override
   String get lookupTerm => 'Look up a term';
 
   @override
@@ -175,20 +160,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get termHint => 'E.g. procurement';
-
-  @override
-  String get selectionRequired => 'Select text to translate.';
-
-  @override
-  String get chooseDifferentLanguages => 'Choose different languages.';
-
-  @override
-  String get preparingTranslation => 'Preparing on-device translation…';
-
-  @override
-  String translationError(Object error) {
-    return 'Could not translate the selection: $error';
-  }
 
   @override
   String get pdfLoading => 'The PDF is still loading.';
@@ -205,19 +176,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readingTools => 'Reading and markup tools';
-
-  @override
-  String get onDeviceTranslationHint =>
-      'Portuguese-English models download on demand from GitHub; translation stays on this device. Other mobile languages use on-device models.';
-
-  @override
-  String get windowsTranslationUnavailable =>
-      'Windows offline translation currently supports Portuguese and English only. No text is sent to an external translation service.';
-
-  @override
-  String translatedFromTo(Object source, Object target) {
-    return 'Translation · $source → $target';
-  }
 
   @override
   String get searchAnnotations => 'Search all markups and notes';
