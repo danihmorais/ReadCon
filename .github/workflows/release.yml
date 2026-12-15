@@ -1,28 +1,245 @@
-name: ReadCon Release
+name: ReadCon Release — Android, Windows e iOS
 
 on:
   push:
     tags:
       - 'v*.*.*'
+  android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter --version
+      - run: flutter pub get
+
+      - name: Compilar e empacotar a versão Windows x64
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+          GOOGLE_OAUTH_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_DESKTOP_CLIENT_ID }}
+        shell: pwsh
+        run: |
+          if (-not $env:GOOGLE_OAUTH_DESKTOP_CLIENT_ID) {
+            throw 'Configure a variável de repositório GOOGLE_OAUTH_DESKTOP_CLIENT_ID com um Client ID OAuth Desktop.'
+          }
+          $version = $env:RELEASE_TAG.TrimStart('v')
+          if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+            throw 'A tag deve seguir o formato vMAJOR.MINOR.PATCH.'
+          }
+          $parts = $version.Split('.')
+          $major = [int]$parts[0]
+          $minor = [int]$parts[1]
+          $patch = [int]$parts[2]
+          if ($major -gt 2099 -or $minor -gt 999 -or $patch -gt 999) {
+            throw 'A versão excede os limites do código de versão Android.'
+          }
+          $versionCode = $major * 1000000 + $minor * 1000 + $patch
+          flutter build windows --release --build-name="$version" --build-number="$versionCode" "--dart-define=GOOGLE_OAUTH_DESKTOP_CLIENT_ID=$env:GOOGLE_OAUTH_DESKTOP_CLIENT_ID"
+          if ($LASTEXITCODE -ne 0) { throw 'A compilação Windows falhou.' }
+          $releaseDir = 'build\windows\x64\runner\Release'
+          if (-not (Test-Path (Join-Path $releaseDir 'readcon.exe'))) {
+            throw 'O executável Windows compilado não foi encontrado.'
+          }
+          Compress-Archive -Path "$releaseDir\*" -DestinationPath 'readcon-windows-x64.zip' -Force
+
+      - name: Empacotar modelos offline PT-EN da Mozilla
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bucket = 'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data'
+          $models = @(
+            @{
+              Pair = 'pt-en'
+              ModelPath = 'models/pt-en/retrain_hr_drxrs5bGSsOWvfK9lyZISw/exported/model.pten.intgemm.alphas.bin.gz'
+              ModelMd5 = 'IFN39khQyYERdYHTX2i4XA=='
+              VocabPath = 'models/pt-en/retrain_hr_drxrs5bGSsOWvfK9lyZISw/exported/vocab.pten.spm.gz'
+              VocabMd5 = 'qSVjCrrTIAlTkfH4mYY8QQ=='
+              ModelFile = 'model.pten.intgemm.alphas.bin'
+              VocabFile = 'vocab.pten.spm'
+            },
+            @{
+              Pair = 'en-pt'
+              ModelPath = 'models/en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported/model.enpt.intgemm.alphas.bin.gz'
+              ModelMd5 = 'kRzdRWZSiMRHVT2+fkWMHg=='
+              VocabPath = 'models/en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported/vocab.enpt.spm.gz'
+              VocabMd5 = 'FMvqpvp736rZnYmXmErsGQ=='
+              ModelFile = 'model.enpt.intgemm.alphas.bin'
+              VocabFile = 'vocab.enpt.spm'
+            }
+          )
+          $licensePath = Join-Path $env:RUNNER_TEMP 'LICENSE-MPL-2.0.txt'
+          Invoke-WebRequest -Uri 'https://www.mozilla.org/media/MPL/2.0/index.815ca599c9df.txt' -OutFile $licensePath
+          foreach ($model in $models) {
+            $stage = Join-Path $env:RUNNER_TEMP "readcon-model-$($model.Pair)"
+            New-Item -ItemType Directory -Path $stage -Force | Out-Null
+            Copy-Item $licensePath (Join-Path $stage 'LICENSE-MPL-2.0.txt')
+            foreach ($file in @(
+              @{ Path = $model.ModelPath; Md5 = $model.ModelMd5; Name = $model.ModelFile },
+              @{ Path = $model.VocabPath; Md5 = $model.VocabMd5; Name = $model.VocabFile }
+            )) {
+              $compressedPath = Join-Path $env:RUNNER_TEMP "$($file.Name).gz"
+              Invoke-WebRequest -Uri "$bucket/$($file.Path)" -OutFile $compressedPath
+              $md5 = [System.Security.Cryptography.MD5]::Create()
+              try {
+                $actualMd5 = [Convert]::ToBase64String($md5.ComputeHash([IO.File]::ReadAllBytes($compressedPath)))
+              } finally {
+                $md5.Dispose()
+              }
+              if ($actualMd5 -cne $file.Md5) {
+                throw "Mozilla model checksum mismatch: $($file.Name)"
+              }
+              $source = [IO.File]::OpenRead($compressedPath)
+              $gzip = [IO.Compression.GZipStream]::new($source, [IO.Compression.CompressionMode]::Decompress)
+              $destination = [IO.File]::Create((Join-Path $stage $file.Name))
+              try {
+                $gzip.CopyTo($destination)
+              } finally {
+                $destination.Dispose()
+                $gzip.Dispose()
+                $source.Dispose()
+              }
+            }
+            @(
+              "ReadCon offline translation model: $($model.Pair)"
+              "Source: Mozilla Translations production model registry and Google Cloud Storage."
+              "License: Mozilla Public License 2.0; see LICENSE-MPL-2.0.txt."
+              "The model files are downloaded and verified against their published Google Cloud Storage MD5 metadata during the release build."
+            ) | Set-Content -Path (Join-Path $stage 'MODEL_INFO.txt') -Encoding utf8
+            Compress-Archive -Path "$stage\*" -DestinationPath "translation-$($model.Pair).zip" -Force
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readcon-release-assets
+          path: |
+            readcon-windows-x64.zip
+            translation-pt-en.zip
+            translation-en-pt.zip
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter --version
+      - run: flutter pub get
+
+      - name: Compilar e empacotar IPA iOS sem assinatura
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+          GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
+          GOOGLE_OAUTH_IOS_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_IOS_CLIENT_ID }}
+          GOOGLE_OAUTH_IOS_REVERSED_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_IOS_REVERSED_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+
+          test -n "$GOOGLE_OAUTH_WEB_CLIENT_ID" || {
+            echo "Configure a variável GOOGLE_OAUTH_WEB_CLIENT_ID."
+            exit 1
+          }
+          test -n "$GOOGLE_OAUTH_IOS_CLIENT_ID" || {
+            echo "Configure a variável GOOGLE_OAUTH_IOS_CLIENT_ID com o Client ID OAuth do tipo iOS."
+            exit 1
+          }
+          test -n "$GOOGLE_OAUTH_IOS_REVERSED_CLIENT_ID" || {
+            echo "Configure a variável GOOGLE_OAUTH_IOS_REVERSED_CLIENT_ID com o URL scheme reverso do cliente OAuth iOS."
+            exit 1
+          }
+
+          VERSION="${RELEASE_TAG#v}"
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "A tag deve seguir o formato vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          if (( MAJOR > 2099 || MINOR > 999 || PATCH > 999 )); then
+            echo "A versão excede os limites do código de versão."
+            exit 1
+          fi
+          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+
+          python3 - <<'PY'
+          import os
+          import plistlib
+          from pathlib import Path
+
+          path = Path("ios/Runner/Info.plist")
+          with path.open("rb") as source:
+              info = plistlib.load(source)
+          info["GIDClientID"] = os.environ["GOOGLE_OAUTH_IOS_CLIENT_ID"]
+          info["CFBundleURLTypes"] = [{
+              "CFBundleURLSchemes": [os.environ["GOOGLE_OAUTH_IOS_REVERSED_CLIENT_ID"]],
+              "CFBundleTypeRole": "Editor",
+          }]
+          with path.open("wb") as destination:
+              plistlib.dump(info, destination)
+          PY
+
+          flutter build ios --release --no-codesign --no-pub \
+            --build-name="$VERSION" \
+            --build-number="$VERSION_CODE" \
+            --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
+
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          test -d "$APP_PATH" || {
+            echo "O aplicativo iOS compilado não foi encontrado em $APP_PATH."
+            exit 1
+          }
+
+          INFO_PLIST="$APP_PATH/Info.plist"
+          PLIST_CLIENT_ID=$(/usr/libexec/PlistBuddy -c 'Print :GIDClientID' "$INFO_PLIST")
+          PLIST_URL_SCHEME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$INFO_PLIST")
+          test "$PLIST_CLIENT_ID" = "$GOOGLE_OAUTH_IOS_CLIENT_ID" || {
+            echo "O Client ID iOS não foi aplicado ao Info.plist compilado."
+            exit 1
+          }
+          test "$PLIST_URL_SCHEME" = "$GOOGLE_OAUTH_IOS_REVERSED_CLIENT_ID" || {
+            echo "O URL scheme reverso não foi aplicado ao Info.plist compilado."
+            exit 1
+          }
+
+          IPA_DIR="$RUNNER_TEMP/readcon-ipa"
+          mkdir -p "$IPA_DIR/Payload"
+          ditto "$APP_PATH" "$IPA_DIR/Payload/Runner.app"
+          (
+            cd "$IPA_DIR"
+            /usr/bin/zip -qry "$GITHUB_WORKSPACE/readcon-ios-unsigned.ipa" Payload
+          )
+
+          /usr/bin/unzip -t "$GITHUB_WORKSPACE/readcon-ios-unsigned.ipa"
+          /usr/bin/unzip -Z1 "$GITHUB_WORKSPACE/readcon-ios-unsigned.ipa" | grep -Fx 'Payload/Runner.app/Info.plist'
+          ls -lh "$GITHUB_WORKSPACE/readcon-ios-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readcon-ios-release-asset
+          path: readcon-ios-unsigned.ipa
+          if-no-files-found: error
+
   release:
-    types:
-      - published
-      - edited
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Tag da versão que receberá os instaladores (ex.: v1.0.1)"
-        required: true
-        type: string
-
-permissions:
-  contents: read
-
-jobs:
-  windows:
-    runs-on: windows-latest
-    env:
-      PUB_CACHE: C:\pub
+    runs-on: ubuntu-latest
+    needs:
+      - windows
+      - ios
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -270,16 +487,6 @@ jobs:
       - run: flutter --version
       - run: flutter pub get
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: readcon-release-assets
-          path: dist
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: readcon-ios-release-asset
-          path: dist
-
       - name: Preparar assinatura persistente do Android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -349,6 +556,149 @@ jobs:
           for item in sorted(top, key=lambda entry: entry.compress_size, reverse=True)[:15]:
               print(f"  {item.compress_size:>12,} bytes  {item.filename}")
           PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readcon-android-release-asset
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    env:
+      PUB_CACHE: C:\pub
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter --version
+      - run: flutter pub get
+
+      - name: Compilar e empacotar a versão Windows x64
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+          GOOGLE_OAUTH_DESKTOP_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_DESKTOP_CLIENT_ID }}
+        shell: pwsh
+        run: |
+          if (-not $env:GOOGLE_OAUTH_DESKTOP_CLIENT_ID) {
+            throw 'Configure a variável de repositório GOOGLE_OAUTH_DESKTOP_CLIENT_ID com um Client ID OAuth Desktop.'
+          }
+          $version = $env:RELEASE_TAG.TrimStart('v')
+          if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+            throw 'A tag deve seguir o formato vMAJOR.MINOR.PATCH.'
+          }
+          $parts = $version.Split('.')
+          $major = [int]$parts[0]
+          $minor = [int]$parts[1]
+          $patch = [int]$parts[2]
+          if ($major -gt 2099 -or $minor -gt 999 -or $patch -gt 999) {
+            throw 'A versão excede os limites do código de versão Android.'
+          }
+          $versionCode = $major * 1000000 + $minor * 1000 + $patch
+          flutter build windows --release --build-name="$version" --build-number="$versionCode" "--dart-define=GOOGLE_OAUTH_DESKTOP_CLIENT_ID=$env:GOOGLE_OAUTH_DESKTOP_CLIENT_ID"
+          if ($LASTEXITCODE -ne 0) { throw 'A compilação Windows falhou.' }
+          $releaseDir = 'build\windows\x64\runner\Release'
+          if (-not (Test-Path (Join-Path $releaseDir 'readcon.exe'))) {
+            throw 'O executável Windows compilado não foi encontrado.'
+          }
+          Compress-Archive -Path "$releaseDir\*" -DestinationPath 'readcon-windows-x64.zip' -Force
+
+      - name: Empacotar modelos offline PT-EN da Mozilla
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bucket = 'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data'
+          $models = @(
+            @{
+              Pair = 'pt-en'
+              ModelPath = 'models/pt-en/retrain_hr_drxrs5bGSsOWvfK9lyZISw/exported/model.pten.intgemm.alphas.bin.gz'
+              ModelMd5 = 'IFN39khQyYERdYHTX2i4XA=='
+              VocabPath = 'models/pt-en/retrain_hr_drxrs5bGSsOWvfK9lyZISw/exported/vocab.pten.spm.gz'
+              VocabMd5 = 'qSVjCrrTIAlTkfH4mYY8QQ=='
+              ModelFile = 'model.pten.intgemm.alphas.bin'
+              VocabFile = 'vocab.pten.spm'
+            },
+            @{
+              Pair = 'en-pt'
+              ModelPath = 'models/en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported/model.enpt.intgemm.alphas.bin.gz'
+              ModelMd5 = 'kRzdRWZSiMRHVT2+fkWMHg=='
+              VocabPath = 'models/en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported/vocab.enpt.spm.gz'
+              VocabMd5 = 'FMvqpvp736rZnYmXmErsGQ=='
+              ModelFile = 'model.enpt.intgemm.alphas.bin'
+              VocabFile = 'vocab.enpt.spm'
+            }
+          )
+          $licensePath = Join-Path $env:RUNNER_TEMP 'LICENSE-MPL-2.0.txt'
+          Invoke-WebRequest -Uri 'https://www.mozilla.org/media/MPL/2.0/index.815ca599c9df.txt' -OutFile $licensePath
+          foreach ($model in $models) {
+            $stage = Join-Path $env:RUNNER_TEMP "readcon-model-$($model.Pair)"
+            New-Item -ItemType Directory -Path $stage -Force | Out-Null
+            Copy-Item $licensePath (Join-Path $stage 'LICENSE-MPL-2.0.txt')
+            foreach ($file in @(
+              @{ Path = $model.ModelPath; Md5 = $model.ModelMd5; Name = $model.ModelFile },
+              @{ Path = $model.VocabPath; Md5 = $model.VocabMd5; Name = $model.VocabFile }
+            )) {
+              $compressedPath = Join-Path $env:RUNNER_TEMP "$($file.Name).gz"
+              Invoke-WebRequest -Uri "$bucket/$($file.Path)" -OutFile $compressedPath
+              $md5 = [System.Security.Cryptography.MD5]::Create()
+              try {
+                $actualMd5 = [Convert]::ToBase64String($md5.ComputeHash([IO.File]::ReadAllBytes($compressedPath)))
+              } finally {
+                $md5.Dispose()
+              }
+              if ($actualMd5 -cne $file.Md5) {
+                throw "Mozilla model checksum mismatch: $($file.Name)"
+              }
+              $source = [IO.File]::OpenRead($compressedPath)
+              $gzip = [IO.Compression.GZipStream]::new($source, [IO.Compression.CompressionMode]::Decompress)
+              $destination = [IO.File]::Create((Join-Path $stage $file.Name))
+              try {
+                $gzip.CopyTo($destination)
+              } finally {
+                $destination.Dispose()
+                $gzip.Dispose()
+                $source.Dispose()
+              }
+            }
+            @(
+              "ReadCon offline translation model: $($model.Pair)"
+              "Source: Mozilla Translations production model registry and Google Cloud Storage."
+              "License: Mozilla Public License 2.0; see LICENSE-MPL-2.0.txt."
+              "The model files are downloaded and verified against their published Google Cloud Storage MD5 metadata during the release build."
+            ) | Set-Content -Path (Join-Path $stage 'MODEL_INFO.txt') -Encoding utf8
+            Compress-Archive -Path "$stage\*" -DestinationPath "translation-$($model.Pair).zip" -Force
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readcon-release-assets
+          path: |
+            readcon-windows-x64.zip
+            translation-pt-en.zip
+            translation-en-pt.zip
+          if-no-files-found: error
+
+
+  publish:
+    runs-on: ubuntu-latest
+    needs:
+      - android
+      - windows
+      - ios
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: readcon-*-release-asset
+          path: dist
+          merge-multiple: true
 
       - name: Publicar GitHub Release com APK, IPA e demais instaladores
         uses: softprops/action-gh-release@v3
