@@ -1667,7 +1667,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _insertImage() async {
     final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['png', 'jpg', 'jpeg']);
-    if (picked == null || picked.isEmpty) return;
+    if (picked.isEmpty) return;
     final file = picked.first;
     final imageBytes = await file.readAsBytes();
     final pageNumber = pdfController.pageNumber ?? 1;
@@ -1679,7 +1679,6 @@ class _ReaderPageState extends State<ReaderPage> {
     frame.image.dispose();
     codec.dispose();
     final widthController = TextEditingController(text: (page.width * .35).toStringAsFixed(0));
-    final initialWidth = page.width * .35;
     final confirmed = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: Text('Inserir imagem · página $pageNumber'), content: Column(mainAxisSize: MainAxisSize.min, children: [
       Text('A imagem será centralizada na página. Informe a largura em pontos; a proporção original será mantida.'),
       const SizedBox(height: 12),
