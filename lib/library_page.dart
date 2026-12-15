@@ -1640,17 +1640,22 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
     if (syncingGoogleDrive) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('readcon_google_drive_client_id');
-    const clientId = googleDriveWebClientId;
     setState(() => syncingGoogleDrive = true);
     try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      await prefs.remove('readcon_google_drive_client_id');
+      if (!mounted) return;
+      const clientId = googleDriveWebClientId;
       final token = await _getGoogleDriveAccessToken(
         clientId,
         interactiveAuth: interactiveAuth,
       );
+      if (!mounted) return;
       await prefs.setBool('readcon_google_drive_linked', true);
+      if (!mounted) return;
       final remoteData = await _findGoogleDriveBackup(token);
+      if (!mounted) return;
       final remoteExists = remoteData != null;
       final remoteTag =
           remoteData?['md5Checksum']?.toString() ??
@@ -1666,6 +1671,7 @@ class _LibraryPageState extends State<LibraryPage> {
       var direction = '';
       if (remoteExists && localChanged && remoteChanged) {
         direction = await _chooseSyncDirection() ?? 'cancel';
+        if (!mounted) return;
       } else if (remoteExists && remoteChanged) {
         direction = 'remote';
       } else if (localChanged || !remoteExists) {
@@ -1701,6 +1707,7 @@ class _LibraryPageState extends State<LibraryPage> {
           fileUri,
           token: token,
         );
+        if (!mounted) return;
         if (response.statusCode < 200 || response.statusCode >= 300)
           throw HttpException(
             'Falha ao baixar a cópia do Google Drive: ${response.text}',
@@ -1714,6 +1721,7 @@ class _LibraryPageState extends State<LibraryPage> {
             .map((value) => Map<String, dynamic>.from(value as Map))
             .toList();
         final restored = bookPayloads.map(Book.fromJson).toList();
+        if (!mounted) return;
         restoreAudioNotesFromLegacyBackup(
           restoredBooks: restored,
           restoredBookPayloads: bookPayloads,

@@ -217,6 +217,7 @@ extension _ReaderPdfTools on _ReaderPageState {
   }
 
   Future<void> _rebuildPdfOnce() async {
+    if (!mounted) return;
     final source = base64Decode(
       widget.book.pdfOriginalData ?? widget.book.data,
     );
@@ -341,6 +342,8 @@ extension _ReaderPdfTools on _ReaderPageState {
       });
       widget.book.data = base64Encode(output.takeBytes());
       await widget.onSave();
+      if (!mounted) return;
+
       final currentPage = pdfController.pageNumber ?? 1;
       final nextController = PdfViewerController();
       void restorePage() {

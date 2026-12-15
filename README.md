@@ -4,7 +4,7 @@
 [![Release publicada/atualizada](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml/badge.svg?event=release)](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml)
 [![Build manual](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml/badge.svg?event=workflow_dispatch)](https://github.com/danihmorais/ReadCon/actions/workflows/release.yml)
 
-Aplicativo Flutter Android independente. Website: https://danihmorais.github.io/ReadCon/. O APK universal de produção fica em `build/app/outputs/flutter-apk/app-release.apk` e é publicado nas GitHub Releases.
+Aplicativo Flutter para Android e Windows x64. Website: https://danihmorais.github.io/ReadCon/. O APK universal e o pacote Windows x64 são publicados nas GitHub Releases.
 
 ## Recursos
 
@@ -37,7 +37,11 @@ Aplicativo Flutter Android independente. Website: https://danihmorais.github.io/
 - Verificação automática de atualizações no GitHub a cada 24 horas, verificação manual, aviso com notas da versão e abertura do download do APK publicado em Releases.
 
 
-## CI e publicação\n\nA CI executada em pull requests e alterações na `main` faz análise estática (`flutter analyze`) e testes (`flutter test`), sem compilar APK. Após a validação e o merge, o workflow de Release apenas prepara a assinatura, compila o APK universal e o publica quando uma tag `vMAJOR.MINOR.PATCH` é criada, quando uma Release é publicada ou editada, ou quando o build é iniciado manualmente pelo GitHub Actions. O cache do Gradle é utilizado nas publicações para reduzir o tempo de builds subsequentes.\n\n## Atualizações pelo GitHub
+## CI e publicação
+
+A CI em pull requests e alterações na `main` executa `flutter analyze`, `flutter test` e uma compilação de depuração Windows. A publicação compila o APK universal assinado e o pacote Windows x64 quando uma tag `vMAJOR.MINOR.PATCH` é criada, uma Release é publicada/editada ou o workflow é iniciado manualmente pelo GitHub Actions. O pacote Windows é distribuído como `readcon-windows-x64.zip`; extraia o ZIP e execute `readcon.exe` sem separar os arquivos incluídos. O cache do Gradle reduz o tempo de builds Android subsequentes.
+
+## Atualizações pelo GitHub
 
 O aplicativo consulta a Release estável mais recente do repositório. A verificação automática ocorre, no máximo, uma vez a cada 24 horas; também é possível abrir o menu **Cópias, sincronização e atualizações** e escolher **Verificar atualizações**. Quando existe uma versão mais nova, o ReadCon mostra a versão instalada, a versão disponível e as notas. Se a Release tiver um único APK anexado, o botão **Baixar APK** abre o download direto; caso contrário, abre a página da Release.
 
@@ -94,12 +98,16 @@ As preferências de aparência e idioma também são incluídas nos backups. Ao 
 
 ## Compilar
 
-Requer Flutter, Java e Android SDK configurados no ambiente. Execute:
+Requer Flutter instalado. Para Android, configure também Java e Android SDK. Para Windows, use Windows x64, Visual Studio 2022 com a carga de trabalho **Desenvolvimento para desktop com C++**, Windows SDK e o modo de desenvolvedor do Windows (necessário para links simbólicos dos plugins).
 
 ```sh
 flutter pub get
 flutter analyze
 flutter test
 flutter build apk --release
+flutter build windows --release
 ```
-\n\n## Website\n\nA página pública do ReadCon fica em https://danihmorais.github.io/ReadCon/. Ela apresenta os recursos, informa a disponibilidade de plataformas e consulta as GitHub Releases para exibir o download da versão estável mais recente.\n
+
+O suporte Windows inicial cobre a plataforma e dependências que oferecem implementação Windows. Recursos que dependem de plugins Android, como Google Drive, ML Kit/OCR/tradução, câmera, TTS e algumas operações de PDF, ainda precisam de implementações equivalentes antes de anunciar paridade funcional com Android.
+
+O build Windows exige links simbólicos para os plugins. Se a compilação local informar que eles não estão disponíveis, habilite o **Modo de desenvolvedor** nas configurações do Windows e tente novamente.
