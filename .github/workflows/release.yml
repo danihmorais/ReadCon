@@ -122,12 +122,12 @@ jobs:
                 $source.Dispose()
               }
             }
-            @"
-ReadCon offline translation model: $($model.Pair)
-Source: Mozilla Translations production model registry and Google Cloud Storage.
-License: Mozilla Public License 2.0; see LICENSE-MPL-2.0.txt.
-The model files are downloaded and verified against their published Google Cloud Storage MD5 metadata during the release build.
-"@ | Set-Content -Path (Join-Path $stage 'MODEL_INFO.txt') -Encoding utf8
+            @(
+              "ReadCon offline translation model: $($model.Pair)"
+              "Source: Mozilla Translations production model registry and Google Cloud Storage."
+              "License: Mozilla Public License 2.0; see LICENSE-MPL-2.0.txt."
+              "The model files are downloaded and verified against their published Google Cloud Storage MD5 metadata during the release build."
+            ) | Set-Content -Path (Join-Path $stage 'MODEL_INFO.txt') -Encoding utf8
             Compress-Archive -Path "$stage\*" -DestinationPath "translation-$($model.Pair).zip" -Force
           }
 
