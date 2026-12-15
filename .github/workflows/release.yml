@@ -34,6 +34,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Fixar JDK 17 no Flutter
+        run: flutter config --jdk-dir="$JAVA_HOME"
+
       - run: flutter --version
       - run: flutter pub get
 
