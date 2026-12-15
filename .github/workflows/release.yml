@@ -363,7 +363,7 @@ jobs:
           tag_name: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
           generate_release_notes: true
           files: |
-            build/app/outputs/flutter-apk/app-release.apk
+            dist/app-release.apk
             dist/readcon-windows-x64.zip
             dist/readcon-ios-unsigned.ipa
             dist/translation-pt-en.zip
