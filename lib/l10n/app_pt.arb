@@ -793,7 +793,7 @@
   "feedbackDescriptionHint": "Conte o que aconteceu ou o que gostaria de ver no ReadCon.",
   "feedbackAddScreenshot": "Adicionar captura de tela (opcional)",
   "feedbackRemoveScreenshot": "Remover imagem",
-  "feedbackPrivacyNotice": "O relato e a imagem poderão ficar visíveis publicamente para acompanhamento do projeto. Não envie senhas, documentos ou informações pessoais.",
+  "feedbackPrivacyNotice": "O relato, a imagem e informações técnicas do navegador/plataforma poderão ficar visíveis publicamente para acompanhamento do projeto. Não envie senhas, documentos ou informações pessoais.",
   "feedbackSend": "Enviar",
   "feedbackSent": "Feedback enviado. Obrigado por ajudar a melhorar o ReadCon!",
   "feedbackUnavailable": "O envio de feedback não está disponível no momento. Tente novamente mais tarde.",
