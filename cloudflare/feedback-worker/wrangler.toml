@@ -1,0 +1,20 @@
+name = "readcon-feedback"
+main = "src/index.js"
+compatibility_date = "2026-12-15"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://danihmorais.github.io"
+GITHUB_REPOSITORY = "danihmorais/ReadCon"
+
+[[r2_buckets]]
+binding = "FEEDBACK_ATTACHMENTS"
+bucket_name = "readcon-feedback"
+
+[[ratelimits]]
+name = "FEEDBACK_RATE_LIMITER"
+namespace_id = "1001001"
+
+[ratelimits.simple]
+limit = 5
+period = 60
