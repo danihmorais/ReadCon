@@ -1,7 +1,7 @@
 const MAX_REQUEST_BYTES = 6 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_DESCRIPTION_LENGTH = 4000;
-
+const API_VERSION = "2026-03-10";
 const CATEGORIES = {
   bug: "Relato de problema",
   feature: "Sugestão de funcionalidade",
@@ -19,229 +19,197 @@ function jsonResponse(payload, status, headers = {}) {
   });
 }
 
-function isAllowedOrigin(request, env) {
-  return request.headers.get("Origin") === env.ALLOWED_ORIGIN;
-}
-
 function identifyImage(bytes) {
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 &&
+      bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d &&
+      bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) {
     return { extension: "png", contentType: "image/png" };
   }
-
-  if (
-    bytes.length >= 3 &&
-    bytes[0] === 0xff &&
-    bytes[1] === 0xd8 &&
-    bytes[2] === 0xff
-  ) {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return { extension: "jpg", contentType: "image/jpeg" };
   }
-
-  if (
-    bytes.length >= 12 &&
-    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
-  ) {
+  if (bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") {
     return { extension: "webp", contentType: "image/webp" };
   }
-
   return null;
 }
 
 function safeTitle(category, description) {
-  const firstLine = description
-    .split(/\r?\n/u, 1)[0]
-    .replace(/\s+/gu, " ")
-    .trim()
-    .slice(0, 72);
+  const firstLine = description.split(/\r?\n/u, 1)[0].replace(/\s+/gu, " ").trim().slice(0, 72);
   return "[Feedback] " + CATEGORIES[category] + ": " + (firstLine || "Novo relato");
 }
 
-async function serveAttachment(request, env, key) {
-  const object = await env.FEEDBACK_ATTACHMENTS.get("feedback/" + key);
-  if (!object) {
-    return new Response("Not found", {
-      status: 404,
-      headers: {
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  }
+function base64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+}
 
-  const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set("Content-Type", object.httpMetadata?.contentType || "application/octet-stream");
-  headers.set("Content-Length", String(object.size));
-  headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
-  headers.set("Access-Control-Allow-Origin", "*");
-  return new Response(object.body, { headers });
+function pemToBytes(pem) {
+  const base64 = pem.replace(/-----BEGIN PRIVATE KEY-----/gu, "")
+    .replace(/-----END PRIVATE KEY-----/gu, "").replace(/\s/gu, "");
+  const binary = atob(base64);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function createAppJwt(env) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64Url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const payload = base64Url(new TextEncoder().encode(JSON.stringify({
+    iat: now - 60, exp: now + 540, iss: String(env.GITHUB_APP_ID),
+  })));
+  const unsigned = header + "." + payload;
+  const key = await crypto.subtle.importKey(
+    "pkcs8", pemToBytes(env.GITHUB_APP_PRIVATE_KEY),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"],
+  );
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned),
+  );
+  return unsigned + "." + base64Url(new Uint8Array(signature));
+}
+
+async function githubRequest(path, token, options = {}) {
+  const response = await fetch("https://api.github.com" + path, {
+    ...options,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+      "User-Agent": "ReadCon-Feedback-Worker",
+      "X-GitHub-Api-Version": API_VERSION,
+      ...options.headers,
+    },
+  });
+  if (!response.ok) {
+    console.error("GitHub API request failed:", response.status, await response.text());
+    throw new Error("GitHub API request failed");
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+async function createInstallationToken(env) {
+  const jwt = await createAppJwt(env);
+  const repository = env.GITHUB_REPOSITORY.split("/");
+  const encodedRepository = repository.map(encodeURIComponent).join("/");
+  const installation = await githubRequest("/repos/" + encodedRepository + "/installation", jwt);
+  const token = await githubRequest(
+    "/app/installations/" + installation.id + "/access_tokens",
+    jwt,
+    {
+      method: "POST",
+      body: JSON.stringify({ repositories: [repository[1]] }),
+    },
+  );
+  return token.token;
+}
+
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/gu, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character]);
+}
+
+function createImageArtifactHtml(description, image, bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  const encoded = btoa(binary);
+  return [
+    "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">",
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
+    "<title>Captura de tela — ReadCon</title>",
+    "<style>body{font:16px system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#24292f}img{display:block;max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:8px}p{white-space:pre-wrap;overflow-wrap:anywhere}</style>",
+    "</head><body><h1>Captura de tela do feedback</h1>",
+    "<p>" + escapeHtml(description) + "</p>",
+    "<img alt=\"Captura de tela enviada pelo usuário\" src=\"data:" + image.contentType + ";base64," + encoded + "\">",
+    "</body></html>",
+  ].join("");
 }
 
 async function createFeedbackIssue(request, env) {
   const contentLength = Number(request.headers.get("Content-Length") || 0);
   if (contentLength > MAX_REQUEST_BYTES) {
-    return jsonResponse(
-      { error: "request_too_large" },
-      413,
-      { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-    );
+    return jsonResponse({ error: "request_too_large" }, 413, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   }
-
-  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
-  const rateLimit = await env.FEEDBACK_RATE_LIMITER.limit({ key: clientIp });
+  const rateLimit = await env.FEEDBACK_RATE_LIMITER.limit({
+    key: request.headers.get("CF-Connecting-IP") || "unknown",
+  });
   if (!rateLimit.success) {
-    return jsonResponse(
-      { error: "rate_limited" },
-      429,
-      { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-    );
+    return jsonResponse({ error: "rate_limited" }, 429, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   }
 
   let form;
   try {
     form = await request.formData();
   } catch {
-    return jsonResponse(
-      { error: "invalid_form" },
-      400,
-      { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-    );
+    return jsonResponse({ error: "invalid_form" }, 400, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   }
-
   if (String(form.get("website") || "").trim()) {
-    return jsonResponse(
-      { success: true },
-      201,
-      { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-    );
+    return jsonResponse({ success: true }, 201, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   }
 
   const category = String(form.get("category") || "");
   const description = String(form.get("description") || "").trim();
   const platform = String(form.get("platform") || "Desconhecida").slice(0, 80);
   const appVersion = String(form.get("appVersion") || "Desconhecida").slice(0, 40);
-
   if (!Object.hasOwn(CATEGORIES, category)) {
-    return jsonResponse(
-      { error: "invalid_category" },
-      400,
-      { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-    );
+    return jsonResponse({ error: "invalid_category" }, 400, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   }
   if (description.length < 10 || description.length > MAX_DESCRIPTION_LENGTH) {
-    return jsonResponse(
-      { error: "invalid_description" },
-      400,
-      { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-    );
+    return jsonResponse({ error: "invalid_description" }, 400, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   }
 
-  let attachmentKey = null;
-  let attachmentUrl = null;
+  let image = null;
+  let imageBytes = null;
   const attachment = form.get("attachment");
-
-  if (attachment && typeof attachment.arrayBuffer === "function") {
+  if (attachment && typeof attachment.arrayBuffer === "function" && attachment.size > 0) {
     if (attachment.size > MAX_IMAGE_BYTES) {
-      return jsonResponse(
-        { error: "image_too_large" },
-        413,
-        { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-      );
+      return jsonResponse({ error: "image_too_large" }, 413, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
     }
-
-    const bytes = new Uint8Array(await attachment.arrayBuffer());
-    const image = identifyImage(bytes);
+    imageBytes = new Uint8Array(await attachment.arrayBuffer());
+    image = identifyImage(imageBytes);
     if (!image) {
-      return jsonResponse(
-        { error: "unsupported_image" },
-        415,
-        { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-      );
+      return jsonResponse({ error: "unsupported_image" }, 415, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
     }
-
-    const fileId = crypto.randomUUID();
-    const filename = fileId + "." + image.extension;
-    attachmentKey = "feedback/" + filename;
-    await env.FEEDBACK_ATTACHMENTS.put(attachmentKey, bytes, {
-      httpMetadata: { contentType: image.contentType },
-      customMetadata: { source: "ReadCon feedback form" },
-    });
-    attachmentUrl = new URL("/attachments/" + filename, new URL(request.url).origin).toString();
   }
 
   const userAgent = String(request.headers.get("User-Agent") || "Desconhecido").slice(0, 240);
   const issueBody = [
-    "## Tipo",
-    CATEGORIES[category],
-    "",
-    "## Relato",
-    description,
-    "",
-    "## Ambiente",
-    "- Aplicativo: ReadCon " + appVersion,
-    "- Plataforma: " + platform,
-    "- Navegador: " + userAgent,
-    "",
-    "## Captura de tela",
-    attachmentUrl ? "![Captura de tela do relato](" + attachmentUrl + ")" : "Não anexada.",
-    "",
-    "---",
-    "Enviado pelo formulário interno de feedback do ReadCon.",
+    "## Tipo", CATEGORIES[category], "", "## Relato", description, "",
+    "## Ambiente", "- Aplicativo: ReadCon " + appVersion,
+    "- Plataforma: " + platform, "- Navegador: " + userAgent, "",
+    image ? "A captura de tela foi anexada à Issue como artefato HTML." : "Nenhuma captura de tela foi anexada.",
+    "", "---", "Enviado pelo formulário interno de feedback do ReadCon.",
   ].join("\n");
 
   try {
-    const issueResponse = await fetch(
-      "https://api.github.com/repos/" + env.GITHUB_REPOSITORY + "/issues",
-      {
-        method: "POST",
-        headers: {
-          "Accept": "application/vnd.github+json",
-          "Authorization": "Bearer " + env.GITHUB_TOKEN,
-          "Content-Type": "application/json",
-          "User-Agent": "ReadCon-Feedback-Worker",
-          "X-GitHub-Api-Version": "2022-11-28",
+    const token = await createInstallationToken(env);
+    const repositoryPath = env.GITHUB_REPOSITORY.split("/").map(encodeURIComponent).join("/");
+    const issue = await githubRequest("/repos/" + repositoryPath + "/issues", token, {
+      method: "POST",
+      body: JSON.stringify({ title: safeTitle(category, description), body: issueBody }),
+    });
+
+    if (image && imageBytes) {
+      await githubRequest(
+        "/repos/" + repositoryPath + "/issues/" + issue.number + "/artifacts",
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            type: "embedded_html",
+            name: "Captura de tela do feedback",
+            body: createImageArtifactHtml(description, image, imageBytes),
+          }),
         },
-        body: JSON.stringify({
-          title: safeTitle(category, description),
-          body: issueBody,
-        }),
-      },
-    );
-
-    if (!issueResponse.ok) {
-      const details = await issueResponse.text();
-      console.error("GitHub issue creation failed:", issueResponse.status, details);
-      throw new Error("GitHub issue creation failed");
+      );
     }
-
-    return jsonResponse(
-      { success: true },
-      201,
-      { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-    );
+    return jsonResponse({ success: true }, 201, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   } catch (error) {
-    if (attachmentKey) {
-      await env.FEEDBACK_ATTACHMENTS.delete(attachmentKey).catch(() => {});
-    }
-    console.error("Feedback issue submission failed:", error);
-    return jsonResponse(
-      { error: "submission_failed" },
-      502,
-      { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-    );
+    console.error("Feedback submission failed:", error);
+    return jsonResponse({ error: "submission_failed" }, 502, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   }
 }
 
@@ -249,56 +217,31 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-
     if (request.method === "OPTIONS") {
-      if (origin !== env.ALLOWED_ORIGIN) {
-        return new Response(null, { status: 403 });
-      }
+      if (origin !== env.ALLOWED_ORIGIN) return new Response(null, { status: 403 });
       return new Response(null, {
         status: 204,
         headers: {
           "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN,
-          "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+          "Access-Control-Allow-Methods": "POST, OPTIONS",
           "Access-Control-Allow-Headers": "Content-Type",
           "Access-Control-Max-Age": "86400",
-          "Vary": "Origin",
+          Vary: "Origin",
         },
       });
     }
-
-    if (request.method === "GET" && url.pathname.startsWith("/attachments/")) {
-      const filename = url.pathname.slice("/attachments/".length);
-      if (!/^[0-9a-f-]{36}\.(png|jpg|webp)$/iu.test(filename)) {
-        return new Response("Not found", { status: 404 });
-      }
-      return serveAttachment(request, env, filename);
-    }
-
     if (request.method !== "POST" || url.pathname !== "/feedback") {
       return new Response("Not found", { status: 404 });
     }
-
-    if (!isAllowedOrigin(request, env)) {
-      return new Response("Forbidden", { status: 403 });
-    }
-
+    if (origin !== env.ALLOWED_ORIGIN) return new Response("Forbidden", { status: 403 });
     if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("multipart/form-data")) {
-      return jsonResponse(
-        { error: "multipart_required" },
-        415,
-        { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-      );
+      return jsonResponse({ error: "multipart_required" }, 415, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
     }
-
     try {
       return await createFeedbackIssue(request, env);
     } catch (error) {
       console.error("Feedback request failed:", error);
-      return jsonResponse(
-        { error: "submission_failed" },
-        502,
-        { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
-      );
+      return jsonResponse({ error: "submission_failed" }, 502, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
     }
   },
 };
