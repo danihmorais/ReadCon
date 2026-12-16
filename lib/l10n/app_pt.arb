@@ -772,10 +772,33 @@
   "selectTextToHighlight": "Selecione um trecho de texto para aplicar o marca-texto.",
   "saveHighlightError": "Não foi possível salvar o marca-texto: {error}",
   "insertedTextKind": "Texto inserido",
-  "driveInvalidClient": "O Google rejeitou o cliente OAuth (invalid_client). Em Configurações do repositório, defina GOOGLE_OAUTH_WEB_CLIENT_ID com o ID de um cliente OAuth do tipo Aplicativo da Web e inclua https://danihmorais.github.io em Origens JavaScript autorizadas. Não use o ID Android ou Desktop.",
   "@saveHighlightError": {
     "placeholders": {
       "error": {}
     }
-  }
+  },
+  "driveContactSupport": "Não foi possível conectar ao Google Drive. Tente novamente. Se o problema continuar, envie um feedback pelo ReadCon.",
+  "checkForUpdates": "Verificar atualizações",
+  "updateAvailable": "Há uma atualização pronta. Use o aviso na tela para atualizar o ReadCon.",
+  "updateDownloading": "Uma atualização foi encontrada e está sendo baixada. O aviso aparecerá quando estiver pronta.",
+  "alreadyUpToDate": "O ReadCon já está atualizado.",
+  "updateCheckFailed": "Não foi possível verificar atualizações agora. Tente novamente.",
+  "sendFeedback": "Enviar feedback",
+  "feedbackTitle": "Enviar feedback",
+  "feedbackCategory": "Tipo de mensagem",
+  "feedbackBug": "Relatar um problema",
+  "feedbackFeature": "Sugerir uma funcionalidade",
+  "feedbackOther": "Outro assunto",
+  "feedbackDescription": "Comentário",
+  "feedbackDescriptionHint": "Conte o que aconteceu ou o que gostaria de ver no ReadCon.",
+  "feedbackAddScreenshot": "Adicionar captura de tela (opcional)",
+  "feedbackRemoveScreenshot": "Remover imagem",
+  "feedbackPrivacyNotice": "O relato e a imagem poderão ficar visíveis publicamente para acompanhamento do projeto. Não envie senhas, documentos ou informações pessoais.",
+  "feedbackSend": "Enviar",
+  "feedbackSent": "Feedback enviado. Obrigado por ajudar a melhorar o ReadCon!",
+  "feedbackUnavailable": "O envio de feedback não está disponível no momento. Tente novamente mais tarde.",
+  "feedbackSendFailed": "Não foi possível enviar o feedback. Verifique sua conexão e tente novamente.",
+  "feedbackDescriptionRequired": "Escreva um comentário com pelo menos 10 caracteres.",
+  "feedbackScreenshotTooLarge": "A imagem deve ter no máximo 5 MB.",
+  "feedbackScreenshotUnsupported": "Use uma imagem PNG, JPG ou WebP."
 }
