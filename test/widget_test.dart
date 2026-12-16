@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:flutter/gestures.dart' show kPrimaryStylusButton;
+import 'package:flutter/gestures.dart'
+    show kPrimaryButton, kSecondaryStylusButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -529,9 +530,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(
           book: book,
-          preferences: const AppPreferences(
-            favoriteReaderTools: ['eraser'],
-          ),
+          preferences: const AppPreferences(favoriteReaderTools: ['eraser']),
           onSave: () async {},
           onMinute: () {},
         ),
@@ -548,9 +547,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final button = tester.widget<IconButton>(eraser);
-    final selectedColor = Theme.of(
-      tester.element(find.byType(ReaderPage)),
-    ).colorScheme.primaryContainer;
+    final selectedColor = Theme.of(tester.element(find.byType(ReaderPage)))
+        .colorScheme
+        .primaryContainer;
     expect(button.style?.backgroundColor?.resolve({}), selectedColor);
   });
 
@@ -684,13 +683,20 @@ void main() {
       readerArea.left + readerArea.width * .5,
       readerArea.top + readerArea.height * .6,
     );
-    final gesture = await tester.startGesture(
-      start,
-      kind: PointerDeviceKind.stylus,
-      buttons: kPrimaryStylusButton,
+    final pointer = TestPointer(31, PointerDeviceKind.stylus);
+    tester.binding.handlePointerEvent(
+      pointer.down(start, buttons: kPrimaryButton),
     );
-    await gesture.moveTo(end);
-    await gesture.up();
+    tester.binding.handlePointerEvent(
+      pointer.move(
+        Offset(start.dx, (start.dy + end.dy) / 2),
+        buttons: kPrimaryButton | kSecondaryStylusButton,
+      ),
+    );
+    tester.binding.handlePointerEvent(
+      pointer.move(end, buttons: kPrimaryButton | kSecondaryStylusButton),
+    );
+    tester.binding.handlePointerEvent(pointer.up());
     await tester.pumpAndSettle();
 
     expect(book.inkStrokes, isEmpty);
@@ -774,7 +780,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final text = find.byType(SelectableText).first;
-    await tester.longPressAt(tester.getRect(text).topLeft + const Offset(12, 12));
+    await tester.longPressAt(
+      tester.getRect(text).topLeft + const Offset(12, 12),
+    );
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
 
@@ -783,9 +791,7 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
-  testWidgets('text insertion in horizontal reader creates one annotation', (
-    tester,
-  ) async {
+  testWidgets('text balloon is the only text insertion tool', (tester) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});
     final book = Book(
@@ -810,48 +816,92 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final insertButton = find.text(strings.insertText);
-    await tester.ensureVisible(insertButton);
-    await tester.tap(insertButton);
+    expect(find.text(strings.insertText), findsNothing);
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    final calloutLabel = ReaderTool.callout.localizedLabel(strings);
+    await tester.scrollUntilVisible(
+      find.text(calloutLabel),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text(calloutLabel));
     await tester.pumpAndSettle();
     await tester.tapAt(
       tester.getRect(find.byType(SelectableText).first).center,
     );
     await tester.pumpAndSettle();
 
-    final input = find.byKey(const ValueKey('reader-text-insertion-input'));
+    final input = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
     expect(input, findsOneWidget);
-    await tester.enterText(input, 'Nota inserida');
-    await tester.tap(find.text(strings.insert));
+    await tester.enterText(input, 'Balão editável');
+    await tester.tap(find.text(strings.saveButton));
     await tester.pumpAndSettle();
 
-    expect(book.textAnnotations, hasLength(1));
-    expect(book.textAnnotations.single.text, 'Nota inserida');
-    final initialX = book.textAnnotations.single.x;
-    final initialFontSize = book.textAnnotations.single.fontSize;
-    var annotationRect = tester.getRect(find.text('Nota inserida').first);
-    await tester.dragFrom(annotationRect.center, const Offset(-25, 15));
-    await tester.pumpAndSettle();
-    expect(book.textAnnotations.single.x, lessThan(initialX));
+    expect(book.markups, hasLength(1));
+    expect(book.markups.single.kind, ReaderTool.callout.name);
+    expect(book.markups.single.text, 'Balão editável');
+  });
 
-    annotationRect = tester.getRect(find.text('Nota inserida').first);
-    final center = annotationRect.center;
-    final firstTouch = await tester.startGesture(
-      center - const Offset(20, 0),
-      pointer: 11,
+  testWidgets('inserted text can be edited and its field fits the text', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final annotation = BookTextAnnotation(
+      page: 0,
+      pageWidth: 400,
+      pageHeight: 800,
+      x: 20,
+      y: 30,
+      width: 280,
+      fontSize: 18,
+      text: 'Texto original',
     );
-    final secondTouch = await tester.startGesture(
-      center + const Offset(20, 0),
-      pointer: 12,
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Página para editar a anotação.')),
+      textAnnotations: [annotation],
     );
-    await firstTouch.moveTo(center - const Offset(0, 35));
-    await secondTouch.moveTo(center + const Offset(0, 35));
-    await tester.pump();
-    await firstTouch.up();
-    await secondTouch.up();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(book.textAnnotations.single.fontSize, greaterThan(initialFontSize));
-    expect(book.textAnnotations.single.rotation, isNot(0));
+
+    final annotationBox = tester.getRect(
+      find.byKey(const ValueKey('text-annotation-0')),
+    );
+    expect(annotationBox.width, lessThan(200));
+    final originalText = find.text('Texto original');
+    await tester.tap(originalText);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(originalText);
+    await tester.pumpAndSettle();
+
+    final input = find.byType(TextField).first;
+    await tester.enterText(input, 'Texto atualizado');
+    await tester.drag(find.byType(Slider), const Offset(60, 0));
+    await tester.tap(find.text(strings.saveButton));
+    await tester.pumpAndSettle();
+
+    expect(book.textAnnotations.single.text, 'Texto atualizado');
+    expect(book.textAnnotations.single.fontSize, greaterThan(18));
   });
 
   testWidgets('free highlighter uses the user-selected markup color', (

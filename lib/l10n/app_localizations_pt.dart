@@ -634,6 +634,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get insertTextHint => 'Digite o texto que deseja inserir';
 
   @override
+  String get editInsertedTextTitle => 'Editar texto';
+
+  @override
   String get flashcardAdded => 'Flashcard adicionado ao livro.';
 
   @override
@@ -1170,6 +1173,11 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String insertTextError(Object error) {
     return 'Não foi possível inserir o texto: $error';
+  }
+
+  @override
+  String editInsertedTextError(Object error) {
+    return 'Não foi possível salvar as alterações no texto: $error';
   }
 
   @override

@@ -49,7 +49,9 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
     final available = ReaderTool.values
         .where(
           (tool) =>
-              tool != ReaderTool.imgFromCamera && tool != ReaderTool.signature,
+              tool != ReaderTool.text &&
+              tool != ReaderTool.imgFromCamera &&
+              tool != ReaderTool.signature,
         )
         .where((tool) => !preferences.favoriteReaderTools.contains(tool.name))
         .toList();
@@ -432,7 +434,9 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                         final tool = ReaderTool.values
                             .where((value) => value.name == name)
                             .firstOrNull;
-                        if (tool == null || tool == ReaderTool.signature) {
+                        if (tool == null ||
+                            tool == ReaderTool.text ||
+                            tool == ReaderTool.signature) {
                           return const SizedBox.shrink();
                         }
                         return ListTile(

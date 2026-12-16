@@ -633,6 +633,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get insertTextHint => 'Enter the text to insert';
 
   @override
+  String get editInsertedTextTitle => 'Edit text';
+
+  @override
   String get flashcardAdded => 'Flashcard added to the book.';
 
   @override
@@ -1166,6 +1169,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String insertTextError(Object error) {
     return 'Could not insert the text: $error';
+  }
+
+  @override
+  String editInsertedTextError(Object error) {
+    return 'Could not save text changes: $error';
   }
 
   @override

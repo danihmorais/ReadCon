@@ -145,6 +145,7 @@ class BookTextAnnotation {
     double? width,
     double? fontSize,
     double? rotation,
+    String? text,
   }) => BookTextAnnotation(
     page: page,
     pageWidth: pageWidth,
@@ -153,7 +154,7 @@ class BookTextAnnotation {
     y: y ?? this.y,
     width: width ?? this.width,
     fontSize: fontSize ?? this.fontSize,
-    text: text,
+    text: text ?? this.text,
     color: color,
     rotation: rotation ?? this.rotation,
   );

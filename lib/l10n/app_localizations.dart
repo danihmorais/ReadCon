@@ -1193,6 +1193,12 @@ abstract class AppLocalizations {
   /// **'Digite o texto que deseja inserir'**
   String get insertTextHint;
 
+  /// No description provided for @editInsertedTextTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Editar texto'**
+  String get editInsertedTextTitle;
+
   /// No description provided for @flashcardAdded.
   ///
   /// In pt, this message translates to:
@@ -2092,6 +2098,12 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Não foi possível inserir o texto: {error}'**
   String insertTextError(Object error);
+
+  /// No description provided for @editInsertedTextError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar as alterações no texto: {error}'**
+  String editInsertedTextError(Object error);
 
   /// No description provided for @deleteMarkupError.
   ///

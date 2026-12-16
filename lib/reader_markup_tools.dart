@@ -82,7 +82,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       ReaderTool.hyperlink,
       ReaderTool.stamp,
     }.contains(tool)) {
-      final controller = TextEditingController();
+      var enteredText = '';
       final title = tool == ReaderTool.hyperlink
           ? AppLocalizations.of(context)!.hyperlinkAddress
           : tool.localizedLabel(AppLocalizations.of(context)!);
@@ -91,8 +91,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
         builder: (dialogContext) => AlertDialog(
           title: Text(title),
           content: TextField(
-            controller: controller,
             autofocus: true,
+            onChanged: (value) => enteredText = value,
             minLines: tool == ReaderTool.note || tool == ReaderTool.callout
                 ? 2
                 : 1,
@@ -111,14 +111,13 @@ extension _ReaderMarkupTools on _ReaderPageState {
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, controller.text),
+              onPressed: () => Navigator.pop(dialogContext, enteredText),
               child: Text(AppLocalizations.of(context)!.saveButton),
             ),
           ],
         ),
       );
       final textValue = value?.trim() ?? '';
-      controller.dispose();
       if (textValue.isEmpty || !mounted) return;
       if (tool == ReaderTool.hyperlink) {
         final uri = Uri.tryParse(textValue);
@@ -196,7 +195,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
         measurementLabel = '${measurement.toStringAsFixed(1)} $unit';
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${tool.localizedLabel(AppLocalizations.of(context)!)}: $measurementLabel')),
+        SnackBar(
+          content: Text(
+            '${tool.localizedLabel(AppLocalizations.of(context)!)}: $measurementLabel',
+          ),
+        ),
       );
       if (tool == ReaderTool.tape || tool == ReaderTool.length) {
         points = [points.first, points.last];
@@ -221,7 +224,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
       if (normalizedBounds.width < .002 || normalizedBounds.height < .002) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.redactionRegionTooSmall)),
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.redactionRegionTooSmall,
+            ),
+          ),
         );
         return;
       }
@@ -229,9 +236,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text(AppLocalizations.of(context)!.redactPermanently),
-          content: Text(
-            AppLocalizations.of(context)!.redactionWarning,
-          ),
+          content: Text(AppLocalizations.of(context)!.redactionWarning),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
@@ -377,7 +382,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
     if (value == null || value <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.positiveDistanceRequired)),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.positiveDistanceRequired),
+        ),
       );
       return;
     }
@@ -389,7 +396,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.scaleSaved(value.toStringAsFixed(2)),
+              AppLocalizations.of(context)!
+                  .scaleSaved(value.toStringAsFixed(2)),
             ),
           ),
         );
@@ -403,7 +411,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.calibrationSaveError(error)),
+            content: Text(
+              AppLocalizations.of(context)!.calibrationSaveError(error),
+            ),
           ),
         );
       }
@@ -441,7 +451,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
     if (value == null || value <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.positiveDepthRequired)),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.positiveDepthRequired),
+        ),
       );
       return null;
     }
@@ -464,8 +476,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
         final projection = lengthSquared == 0
             ? 0.0
             : (((point.dx - start.dx) * segment.dx +
-                      (point.dy - start.dy) * segment.dy) /
-                  lengthSquared)
+                          (point.dy - start.dy) * segment.dy) /
+                      lengthSquared)
                   .clamp(0.0, 1.0)
                   .toDouble();
         final nearest = start + segment * projection;
@@ -484,8 +496,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       final fourthSide = cross(cd, b - c);
       return (firstSide < 0 && secondSide > 0 ||
               firstSide > 0 && secondSide < 0) &&
-          (thirdSide < 0 && fourthSide > 0 ||
-              thirdSide > 0 && fourthSide < 0);
+          (thirdSide < 0 && fourthSide > 0 || thirdSide > 0 && fourthSide < 0);
     }
 
     for (var i = 1; i < first.length; i++) {
@@ -555,7 +566,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
           _setReaderState(() {});
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(AppLocalizations.of(context)!.saveMarkupError(error)),
+              content: Text(
+                AppLocalizations.of(context)!.saveMarkupError(error),
+              ),
             ),
           );
         }
@@ -595,7 +608,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (match == null) return;
     if (tool.isMarkupSelection) {
       _setReaderState(() => selectedMarkupIndex = matchIndex);
-      final selectedKind = ReaderTool.values
+      final selectedKind =
+          ReaderTool.values
               .where((readerTool) => readerTool.name == match.kind)
               .firstOrNull
               ?.localizedLabel(AppLocalizations.of(context)!) ??
@@ -607,7 +621,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
             uri.host.isNotEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(AppLocalizations.of(context)!.hyperlinkPrefix(match.text)),
+              content: Text(
+                AppLocalizations.of(context)!.hyperlinkPrefix(match.text),
+              ),
               action: SnackBarAction(
                 label: AppLocalizations.of(context)!.openButton,
                 onPressed: () => unawaited(_openMarkupHyperlink(uri)),
@@ -618,12 +634,22 @@ extension _ReaderMarkupTools on _ReaderPageState {
         }
       }
       if (mounted) {
+        final editableText = {
+          ReaderTool.callout.name,
+          ReaderTool.note.name,
+        }.contains(match.kind);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.selectedMarkup(selectedKind)),
+            content: Text(
+              AppLocalizations.of(context)!.selectedMarkup(selectedKind),
+            ),
             action: SnackBarAction(
-              label: AppLocalizations.of(context)!.deleteButton,
-              onPressed: () => _removeMarkup(matchIndex),
+              label: editableText
+                  ? AppLocalizations.of(context)!.markupProperties
+                  : AppLocalizations.of(context)!.deleteButton,
+              onPressed: editableText
+                  ? () => unawaited(_editMarkup(match))
+                  : () => _removeMarkup(matchIndex),
             ),
           ),
         );
@@ -638,13 +664,19 @@ extension _ReaderMarkupTools on _ReaderPageState {
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!opened && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.openHyperlinkError)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.openHyperlinkError),
+          ),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.openHyperlinkErrorDetails(error))),
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.openHyperlinkErrorDetails(error),
+            ),
+          ),
         );
       }
     }
@@ -664,7 +696,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.removeMarkupError(error)),
+            content: Text(
+              AppLocalizations.of(context)!.removeMarkupError(error),
+            ),
           ),
         );
       }
@@ -682,18 +716,21 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.saveMarkupError(error))),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.saveMarkupError(error)),
+          ),
         );
       }
     }
   }
 
   Future<void> _editMarkup(BookMarkup markup) async {
-    final contentsController = TextEditingController(text: markup.text);
-    final authorController = TextEditingController(text: markup.author);
-    final replyController = TextEditingController();
+    var contents = markup.text;
+    var author = markup.author;
+    var reply = '';
     var strokeColor = markup.color;
     var opacity = markup.opacity;
+    var fontSize = markup.fontSize.clamp(8.0, 72.0).toDouble();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -704,14 +741,35 @@ extension _ReaderMarkupTools on _ReaderPageState {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: contentsController,
+                TextFormField(
+                  initialValue: markup.text,
                   maxLines: 3,
-                  decoration: InputDecoration(labelText: AppLocalizations.of(context)!.contentLabel),
+                  onChanged: (value) => contents = value,
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)!.contentLabel,
+                  ),
                 ),
-                TextField(
-                  controller: authorController,
-                  decoration: InputDecoration(labelText: AppLocalizations.of(context)!.authorLabel),
+                if (markup.kind == ReaderTool.callout.name) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    '${AppLocalizations.of(context)!.fontSize}: '
+                    '${fontSize.round()}',
+                  ),
+                  Slider(
+                    value: fontSize,
+                    min: 8,
+                    max: 72,
+                    divisions: 64,
+                    onChanged: (value) =>
+                        setDialogState(() => fontSize = value),
+                  ),
+                ],
+                TextFormField(
+                  initialValue: markup.author,
+                  onChanged: (value) => author = value,
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)!.authorLabel,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Text(AppLocalizations.of(context)!.colorLabel),
@@ -727,7 +785,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
                           ]
                           .map(
                             (color) => IconButton(
-                              tooltip: AppLocalizations.of(context)!.selectColorTooltip,
+                              tooltip: AppLocalizations.of(context)!
+                                  .selectColorTooltip,
                               onPressed: () =>
                                   setDialogState(() => strokeColor = color),
                               icon: Icon(
@@ -745,11 +804,12 @@ extension _ReaderMarkupTools on _ReaderPageState {
                   value: opacity,
                   onChanged: (value) => setDialogState(() => opacity = value),
                 ),
-                TextField(
-                  controller: replyController,
+                TextFormField(
                   maxLines: 2,
+                  onChanged: (value) => reply = value,
                   decoration: InputDecoration(
-                    labelText: AppLocalizations.of(context)!.optionalAnswerLabel,
+                    labelText: AppLocalizations.of(context)!
+                        .optionalAnswerLabel,
                   ),
                 ),
               ],
@@ -768,12 +828,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ),
       ),
     );
-    final contents = contentsController.text.trim();
-    final author = authorController.text.trim();
-    final reply = replyController.text.trim();
-    contentsController.dispose();
-    authorController.dispose();
-    replyController.dispose();
+    contents = contents.trim();
+    author = author.trim();
+    reply = reply.trim();
     if (accepted != true || !mounted) return;
     final index = widget.book.markups.indexWhere(
       (item) => item.id == markup.id,
@@ -790,7 +847,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         fillColor: markup.fillColor,
         strokeWidth: markup.width,
         opacity: opacity,
-        fontSize: markup.fontSize,
+        fontSize: fontSize,
       ),
     );
     if (reply.isNotEmpty) {
@@ -805,7 +862,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.saveMarkupPropertiesError(error)),
+            content: Text(
+              AppLocalizations.of(context)!.saveMarkupPropertiesError(error),
+            ),
           ),
         );
       }
@@ -874,7 +933,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.applySecureRedactionError(error)),
+            content: Text(
+              AppLocalizations.of(context)!.applySecureRedactionError(error),
+            ),
           ),
         );
       }
@@ -969,7 +1030,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.applyMarkupError(error)),
+            content: Text(
+              AppLocalizations.of(context)!.applyMarkupError(error),
+            ),
           ),
         );
       }
@@ -1013,7 +1076,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.clearMarkupsError(error)),
+            content: Text(
+              AppLocalizations.of(context)!.clearMarkupsError(error),
+            ),
           ),
         );
       }
@@ -1023,9 +1088,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
   Future<void> _addHighlight() async {
     final strings = _appStrings(context);
     if (!_canHighlightSelection) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(strings.selectTextToHighlight)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(strings.selectTextToHighlight)));
       return;
     }
 
@@ -1039,9 +1103,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
                 start < 0 ||
                 end > text.length ||
                 start >= end))) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(strings.selectTextToHighlight)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(strings.selectTextToHighlight)));
       return;
     }
     final pdfBoxes = List<PdfHighlightBox>.of(selectedPdfBoxes);
@@ -1102,9 +1165,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
             const SizedBox(height: 12),
             TextField(
               controller: note,
-              decoration: InputDecoration(
-                labelText: strings.optionalNoteLabel,
-              ),
+              decoration: InputDecoration(labelText: strings.optionalNoteLabel),
             ),
           ],
         ),
@@ -1141,11 +1202,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              strings.saveHighlightError(error),
-            ),
-          ),
+          SnackBar(content: Text(strings.saveHighlightError(error))),
         );
       }
     }

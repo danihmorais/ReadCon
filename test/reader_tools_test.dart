@@ -3,10 +3,7 @@ import 'package:readcon/main.dart';
 
 void main() {
   test('findTextOccurrences finds all case-insensitive occurrences', () {
-    expect(
-      findTextOccurrences('Casa, casa e CASAMENTO', 'casa'),
-      [0, 6, 13],
-    );
+    expect(findTextOccurrences('Casa, casa e CASAMENTO', 'casa'), [0, 6, 13]);
   });
 
   test('findTextOccurrences includes overlapping matches', () {
@@ -36,15 +33,27 @@ void main() {
 
   test('compareSemanticVersions follows prerelease ordering', () {
     expect(compareSemanticVersions('1.0.0-alpha', '1.0.0-beta'), lessThan(0));
-    expect(compareSemanticVersions('1.0.0-beta.2', '1.0.0-beta.10'), lessThan(0));
+    expect(
+      compareSemanticVersions('1.0.0-beta.2', '1.0.0-beta.10'),
+      lessThan(0),
+    );
     expect(compareSemanticVersions('1.0.0-rc.1', '1.0.0'), lessThan(0));
     expect(compareSemanticVersions('1.0.0', '1.0.0-rc.1'), greaterThan(0));
   });
 
-  test('compareSemanticVersions rejects tags outside semantic version format', () {
-    expect(() => compareSemanticVersions('1.0', '1.0.1'), throwsFormatException);
-    expect(() => compareSemanticVersions('1.0.0', 'release-latest'), throwsFormatException);
-  });
+  test(
+    'compareSemanticVersions rejects tags outside semantic version format',
+    () {
+      expect(
+        () => compareSemanticVersions('1.0', '1.0.1'),
+        throwsFormatException,
+      );
+      expect(
+        () => compareSemanticVersions('1.0.0', 'release-latest'),
+        throwsFormatException,
+      );
+    },
+  );
   test('every reader tool uses a distinct icon', () {
     final icons = ReaderTool.values.map((tool) => tool.icon).toList();
     expect(icons.toSet(), hasLength(icons.length));
@@ -52,7 +61,10 @@ void main() {
 
   test('Book persists its current reading page and accepts old data', () {
     final book = Book(
-      name: 'sample.txt', ext: 'txt', data: 'c2FtcGxl', progress: .5,
+      name: 'sample.txt',
+      ext: 'txt',
+      data: 'c2FtcGxl',
+      progress: .5,
       currentPage: 4,
     );
     expect(Book.fromJson(book.toJson()).currentPage, 4);
@@ -73,6 +85,10 @@ void main() {
     expect(restored.readerMarkupColor, 0xffc62828);
     expect(restored.readerMarkupWidth, 9);
     expect(restored.stylusButtonTool, 'highlighter');
+    final migratedFavorites = AppPreferences.fromJson({
+      'favoriteReaderTools': ['text'],
+    });
+    expect(migratedFavorites.favoriteReaderTools, ['callout']);
   });
 
   test('readerToolFromName resolves tools and rejects unknown names', () {
@@ -86,5 +102,4 @@ void main() {
     expect(ReaderTool.select.isMarkupSelection, isTrue);
     expect(ReaderTool.eraserSelect.isMarkupSelection, isFalse);
   });
-
 }
