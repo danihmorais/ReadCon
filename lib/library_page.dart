@@ -1448,6 +1448,9 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       initializedGoogleClientId = clientId;
     }
+    if (!mounted) {
+      throw StateError('A tela do ReadCon foi fechada durante a autenticação.');
+    }
 
     var account = cachedGoogleAccount;
     if (account == null) {
