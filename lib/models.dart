@@ -318,47 +318,49 @@ extension ReaderToolDetails on ReaderTool {
   }
 
   IconData get icon => switch (this) {
-    ReaderTool.ink || ReaderTool.highlighter => Icons.draw_outlined,
-    ReaderTool.eraser ||
-    ReaderTool.eraserSelect => Icons.auto_fix_normal_outlined,
-    ReaderTool.lassoSelect ||
-    ReaderTool.select ||
-    ReaderTool.textSelect => Icons.select_all,
+    ReaderTool.ink => Icons.draw_outlined,
+    ReaderTool.highlighter => Icons.brush_outlined,
+    ReaderTool.eraser => Icons.auto_fix_normal_outlined,
+    ReaderTool.lassoSelect => Icons.gesture,
+    ReaderTool.textSelect => Icons.short_text,
+    ReaderTool.eraserSelect => Icons.backspace_outlined,
+    ReaderTool.select => Icons.select_all,
     ReaderTool.pan => Icons.pan_tool_outlined,
-    ReaderTool.line ||
-    ReaderTool.polyLine ||
-    ReaderTool.length ||
-    ReaderTool.perimeter ||
-    ReaderTool.polyLength ||
-    ReaderTool.tape => Icons.show_chart,
+    ReaderTool.line => Icons.horizontal_rule,
     ReaderTool.arrow => Icons.arrow_outward,
-    ReaderTool.rectangle || ReaderTool.rectangleArea => Icons.crop_din,
+    ReaderTool.polyLine => Icons.polyline,
+    ReaderTool.rectangle => Icons.crop_din,
     ReaderTool.ellipse => Icons.circle_outlined,
-    ReaderTool.polygon ||
-    ReaderTool.area ||
-    ReaderTool.volume => Icons.pentagon_outlined,
+    ReaderTool.polygon => Icons.change_history,
     ReaderTool.cloud => Icons.cloud_outlined,
+    ReaderTool.tape => Icons.timeline,
     ReaderTool.laserPointer => Icons.flare,
-    ReaderTool.text ||
-    ReaderTool.callout ||
-    ReaderTool.note ||
-    ReaderTool.textCleaner => Icons.text_fields,
+    ReaderTool.text => Icons.text_fields,
+    ReaderTool.callout => Icons.chat_bubble_outline,
     ReaderTool.textHighlight => Icons.highlight,
     ReaderTool.textUnderline => Icons.format_underlined,
-    ReaderTool.textSquiggly => Icons.gesture,
+    ReaderTool.textSquiggly => Icons.waves,
     ReaderTool.textStrike => Icons.format_strikethrough,
+    ReaderTool.textCleaner => Icons.cleaning_services_outlined,
+    ReaderTool.note => Icons.sticky_note_2_outlined,
     ReaderTool.pin => Icons.push_pin_outlined,
     ReaderTool.markupLibrary => Icons.library_books_outlined,
-    ReaderTool.image ||
-    ReaderTool.imgFromCamera ||
-    ReaderTool.snapshot => Icons.image_outlined,
+    ReaderTool.image => Icons.image_outlined,
+    ReaderTool.imgFromCamera => Icons.add_a_photo_outlined,
     ReaderTool.hyperlink => Icons.link,
     ReaderTool.audio => Icons.mic_none,
+    ReaderTool.snapshot => Icons.photo_camera_outlined,
     ReaderTool.bookmark => Icons.bookmark_border,
     ReaderTool.signature => Icons.draw,
     ReaderTool.stamp => Icons.approval_outlined,
     ReaderTool.calibration => Icons.straighten,
-    ReaderTool.redaction => Icons.rectangle,
+    ReaderTool.length => Icons.square_foot,
+    ReaderTool.perimeter => Icons.crop_free,
+    ReaderTool.polyLength => Icons.route,
+    ReaderTool.area => Icons.grid_on,
+    ReaderTool.volume => Icons.view_in_ar,
+    ReaderTool.rectangleArea => Icons.area_chart,
+    ReaderTool.redaction => Icons.visibility_off_outlined,
   };
 }
 
