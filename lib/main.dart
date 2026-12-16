@@ -13,6 +13,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 import 'package:record/record.dart';
+import 'pwa_update_stub.dart' if (dart.library.js_interop) 'pwa_update_web.dart';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
@@ -58,6 +59,9 @@ const googleDriveWebClientId = String.fromEnvironment(
 );
 const googleDriveDesktopClientId = String.fromEnvironment(
   'GOOGLE_OAUTH_DESKTOP_CLIENT_ID',
+);
+const readConFeedbackEndpoint = String.fromEnvironment(
+  'READCON_FEEDBACK_ENDPOINT',
 );
 
 final readingNotifications = FlutterLocalNotificationsPlugin();
@@ -138,7 +142,15 @@ class ReadConTts {
     await _pluginTts.setSpeechRate(rate.clamp(0.0, 1.0).toDouble());
   }
 
-  Future<void> speak(String text) async {
+  Future<void> awaitSpeakCompletion(bool awaitCompletion) async {
+    await _ensureConfigured();
+    await _pluginTts.awaitSpeakCompletion(false);
+  }
+
+  Future<void> speak(
+    String text, {
+    bool waitForCompletion = false,
+  }) async {
     await _ensureConfigured();
     if (text.trim().isEmpty) return;
     final completion = Completer<void>();
@@ -147,11 +159,13 @@ class ReadConTts {
     try {
       final status = await _pluginTts.speak(text);
       _validateSpeakStatus(status);
-      await completion.future;
-      final error = _speechError;
-      if (error != null) throw error;
+      if (waitForCompletion) {
+        await completion.future;
+        final error = _speechError;
+        if (error != null) throw error;
+      }
     } finally {
-      if (identical(_speechCompletion, completion)) {
+      if (!waitForCompletion && identical(_speechCompletion, completion)) {
         _speechCompletion = null;
       }
     }
