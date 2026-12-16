@@ -110,7 +110,7 @@ class ReadConTts {
   }
 
   void _validateSpeakStatus(dynamic status) {
-    if (status is int && status != 1 && status != 0) {
+    if (status is int && status != 1) {
       throw StateError('System speech synthesis failed: $status');
     }
   }
@@ -142,7 +142,7 @@ class ReadConTts {
     await _pluginTts.setSpeechRate(rate.clamp(0.0, 1.0).toDouble());
   }
 
-  Future<void> awaitSpeakCompletion(bool awaitCompletion) async {
+  Future<void> awaitSpeakCompletion(bool _) async {
     await _ensureConfigured();
     await _pluginTts.awaitSpeakCompletion(false);
   }
