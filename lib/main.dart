@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -18,18 +18,20 @@ import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unseal/unseal.dart' as unseal;
 import 'package:xml/xml.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'l10n/app_localizations.dart';
-import 'desktop_google_auth.dart';
+import 'desktop_google_auth_stub.dart' if (dart.library.io) 'desktop_google_auth.dart';
+import 'preferences_store.dart';
+import 'comic_ocr.dart';
+import 'audio_recording.dart';
+import 'google_sign_in_flow.dart';
 
 export 'pdf_markup_operations.dart';
 export 'l10n/app_localizations.dart';
@@ -48,6 +50,10 @@ part 'reader_audio_tools.dart';
 part 'study_page.dart';
 part 'reader_painters.dart';
 
+bool get isAndroidPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+bool get isIOSPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+bool get isWindowsPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
 const googleDriveWebClientId = String.fromEnvironment(
   'GOOGLE_OAUTH_WEB_CLIENT_ID',
 );
@@ -63,6 +69,7 @@ Future<void> _ensureNotificationsInitialized() {
 }
 
 Future<void> _initializeNotifications() async {
+  if (kIsWeb) return;
   try {
     tzdata.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation('America/Sao_Paulo'));
@@ -88,7 +95,7 @@ class ReadConTts {
   Future<void> _configure() async {
     try {
       await _pluginTts.awaitSpeakCompletion(true);
-      if (Platform.isIOS) {
+      if (isIOSPlatform) {
         await _pluginTts.setIosAudioCategory(
           IosTextToSpeechAudioCategory.playback,
           [
@@ -130,5 +137,5 @@ class ReadConTts {
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const ReadConApp());
-  unawaited(_ensureNotificationsInitialized());
+  if (!kIsWeb) unawaited(_ensureNotificationsInitialized());
 }

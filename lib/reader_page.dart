@@ -72,7 +72,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    SharedPreferences.getInstance().then((prefs) {
+    PreferencesStore.getInstance().then((prefs) {
       if (mounted)
         setState(
           () =>
@@ -233,7 +233,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         inkPointerId = null;
       }
     });
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await PreferencesStore.getInstance();
     await prefs.setBool('readcon_stylus_highlighter', stylusMode);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -261,7 +261,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       activeInkPoints = null;
       inkPointerId = null;
     });
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await PreferencesStore.getInstance();
     await prefs.setBool('readcon_stylus_highlighter', stylusMode);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1776,22 +1776,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
 
-    final client = HttpClient();
     try {
       final uri = Uri.https(
         'api.dictionaryapi.dev',
         '/api/v2/entries/en/$query',
       );
-      final request = await client
-          .getUrl(uri)
-          .timeout(const Duration(seconds: 12));
-      final response = await request.close().timeout(
+      final response = await http.get(uri).timeout(
         const Duration(seconds: 12),
       );
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 12));
+      final body = utf8.decode(response.bodyBytes);
       if (response.statusCode == 404) {
         if (mounted) {
           await showDialog<void>(
@@ -1813,7 +1806,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         return;
       }
       if (response.statusCode != 200)
-        throw HttpException('O dicionário respondeu ${response.statusCode}.');
+        throw Exception('O dicionário respondeu ${response.statusCode}.');
       final decoded = jsonDecode(body);
       final entries = decoded is List ? decoded : const [];
       final definitions = <String>[];
@@ -1877,83 +1870,49 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
           ),
         );
-    } finally {
-      client.close(force: true);
     }
   }
 
   Future<void> _ocrComicPage() async {
     if (comicPages.isEmpty) return;
-    final script = Platform.isWindows
-        ? null
-        : await showModalBottomSheet<TextRecognitionScript>(
+    final entry = comicPages[comicPageIndex];
+    final language = isWindowsPlatform
+        ? 'latin'
+        : await showModalBottomSheet<String>(
             context: context,
-            builder: (c) => SafeArea(
+            builder: (sheetContext) => SafeArea(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const ListTile(title: Text('Idioma do texto da página')),
-                  ...<TextRecognitionScript, String>{
-                    TextRecognitionScript.latin: 'Latino',
-                    TextRecognitionScript.chinese: 'Chinês',
-                    TextRecognitionScript.japanese: 'Japonês',
-                    TextRecognitionScript.korean: 'Coreano',
-                    TextRecognitionScript.devanagiri: 'Devanágari',
+                  ...const <String, String>{
+                    'latin': 'Latino (português e inglês)',
+                    'chinese': 'Chinês',
+                    'japanese': 'Japonês',
+                    'korean': 'Coreano',
+                    'devanagari': 'Devanágari',
                   }.entries.map(
-                    (e) => ListTile(
-                      title: Text(e.value),
-                      onTap: () => Navigator.pop(c, e.key),
+                    (option) => ListTile(
+                      title: Text(option.value),
+                      onTap: () => Navigator.pop(sheetContext, option.key),
                     ),
                   ),
                 ],
               ),
             ),
           );
-    if (!Platform.isWindows && script == null) return;
-    final entry = comicPages[comicPageIndex];
-    File? file;
-    TextRecognizer? recognizer;
+    if (language == null) return;
+
     try {
-      late final String recognizedText;
-      if (Platform.isWindows) {
-        final codec = await ui.instantiateImageCodec(
-          Uint8List.fromList(entry.content as List<int>),
-        );
-        final frame = await codec.getNextFrame();
-        ByteData? png;
-        try {
-          png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-        } finally {
-          frame.image.dispose();
-          codec.dispose();
-        }
-        if (png == null) {
-          throw const FormatException('Could not decode the comic page image.');
-        }
-        recognizedText =
-            await const MethodChannel('app.readcon.reader/ocr')
-                .invokeMethod<String>(
-                  'recognize',
-                  png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
-                ) ??
-            '';
-      } else {
-        final ext =
-            RegExp(
-              r'\.(png|jpe?g|webp)$',
-              caseSensitive: false,
-            ).firstMatch(entry.name)?.group(1) ??
-            'png';
-        file = File(
-          '${Directory.systemTemp.path}${Platform.pathSeparator}readcon-ocr-${DateTime.now().microsecondsSinceEpoch}.$ext',
-        );
-        await file.writeAsBytes(entry.content as List<int>, flush: true);
-        recognizer = TextRecognizer(script: script!);
-        final result = await recognizer.processImage(
-          InputImage.fromFilePath(file.path),
-        );
-        recognizedText = result.text;
-      }
+      final extension = RegExp(
+        r'\.(png|jpe?g|webp)$',
+        caseSensitive: false,
+      ).firstMatch(entry.name)?.group(1) ?? 'png';
+      final recognizedText = await recognizeComicImage(
+        Uint8List.fromList(entry.content as List<int>),
+        language,
+        fileExtension: extension,
+      );
       if (!mounted) return;
       setState(() {
         recognizedComicText = recognizedText.trim();
@@ -1962,7 +1921,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
       await showDialog<void>(
         context: context,
-        builder: (d) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: const Text('Texto reconhecido'),
           content: SizedBox(
             width: 420,
@@ -1976,20 +1935,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(d),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Fechar'),
             ),
           ],
         ),
       );
-    } catch (e) {
-      if (mounted)
+    } catch (error) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não consegui reconhecer esta página: $e')),
+          SnackBar(content: Text('Não consegui reconhecer esta página: $error')),
         );
-    } finally {
-      await recognizer?.close();
-      if (file != null && await file.exists()) await file.delete();
+      }
     }
   }
 

@@ -1,17 +1,29 @@
-name: ReadCon Website — Deploy
+name: ReadCon PWA — Deploy
 
 on:
   push:
     branches:
       - main
     paths:
+      - "lib/**"
+      - "web/**"
+      - "assets/**"
       - "docs/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - "package.json"
       - ".github/workflows/website.yml"
   pull_request:
     branches:
       - main
     paths:
+      - "lib/**"
+      - "web/**"
+      - "assets/**"
       - "docs/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - "package.json"
       - ".github/workflows/website.yml"
   workflow_dispatch:
 
@@ -25,10 +37,67 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - run: flutter pub get
+      - run: npm install --no-audit --no-fund
+      - run: flutter pub run pdf_manipulator:setup web
+
+      - name: Preparar o mecanismo OCR Web
+        run: |
+          mkdir -p web/tesseract
+          cp node_modules/tesseract.js/dist/tesseract.min.js web/tesseract/
+          cp node_modules/tesseract.js/dist/worker.min.js web/tesseract/
+          cp -R node_modules/tesseract.js-core/. web/tesseract/
+
+      - name: Compilar aplicação Web
+        env:
+          GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
+        run: |
+          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path("build/web/index.html")
+          html = path.read_text()
+          html = html.replace("%GOOGLE_OAUTH_WEB_CLIENT_ID%", os.environ.get("GOOGLE_OAUTH_WEB_CLIENT_ID", ""))
+          path.write_text(html)
+          PY
+
+      - name: Gerar manifesto de cache offline
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("build/web")
+          excluded = {"index.html", "precache_manifest.json", "sw.js"}
+          entries = [
+              {"url": path.relative_to(root).as_posix()}
+              for path in sorted(root.rglob("*"))
+              if path.is_file() and path.name not in excluded
+          ]
+          (root / "precache_manifest.json").write_text(
+              json.dumps({"entries": entries}, separators=(",", ":"))
+          )
+          if not entries:
+              raise SystemExit("O manifesto offline não contém arquivos.")
+          print(f"{len(entries)} arquivos preparados para cache offline.")
+
+      - name: Preparar implantação
+        run: |
+          mkdir -p docs/app
+          sed "s/__READCON_BUILD_VERSION__/$GITHUB_SHA/g" web/sw.js > build/web/sw.js
+          cp -R build/web/. docs/app/
 
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
@@ -52,7 +121,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Publicar GitHub Pages
+      - name: Publicar ReadCon PWA e site
         id: deployment
         uses: actions/deploy-pages@v4
         with:

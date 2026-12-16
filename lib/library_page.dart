@@ -21,7 +21,7 @@ class _ReadConAppState extends State<ReadConApp> {
   Future<void> _loadAppearancePreferences() async {
     var loaded = const AppPreferences();
     try {
-      final stored = await SharedPreferences.getInstance();
+      final stored = await PreferencesStore.getInstance();
       final json = stored.getString('readcon_appearance_preferences');
       if (json != null) {
         final decoded = jsonDecode(json);
@@ -42,7 +42,7 @@ class _ReadConAppState extends State<ReadConApp> {
   }
 
   Future<void> _saveAppearancePreferences(AppPreferences value) async {
-    final stored = await SharedPreferences.getInstance();
+    final stored = await PreferencesStore.getInstance();
     await stored.setString(
       'readcon_appearance_preferences',
       jsonEncode(value.toJson()),
@@ -123,7 +123,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _updatePreferences(AppPreferences value) async {
     await widget.onPreferencesChanged(value);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await PreferencesStore.getInstance();
     final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
     await prefs.setInt('readcon_local_revision', revision);
     _scheduleGoogleDriveSync(prefs);
@@ -141,14 +141,14 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _load() async {
-    SharedPreferences? p;
+    PreferencesStore? p;
     final loadedBooks = <Book>[];
     final loadedCatalogs = <String>[];
     final loadedReadingDays = <String>{};
     var loadedMinutes = 0;
     var loadedGoal = 20;
     try {
-      p = await SharedPreferences.getInstance();
+      p = await PreferencesStore.getInstance();
       final list = p.getStringList('books') ?? [];
       for (final item in list) {
         try {
@@ -175,19 +175,19 @@ class _LibraryPageState extends State<LibraryPage> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (Platform.isAndroid) {
+      if (isAndroidPlatform) {
         _checkForUpdates(automatic: true);
       }
       if (p?.getBool('readcon_google_drive_linked') ?? false) {
-        _syncGoogleDrive(interactiveAuth: false);
+        if (!kIsWeb) _syncGoogleDrive(interactiveAuth: false);
       }
     });
   }
 
   Future<void> _checkForUpdates({bool automatic = false}) async {
-    if (!Platform.isAndroid || checkingUpdates || !mounted) return;
+    if (!isAndroidPlatform || checkingUpdates || !mounted) return;
 
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await PreferencesStore.getInstance();
     final now = DateTime.now();
     final lastCheck = prefs.getInt('readcon_update_last_check_ms') ?? 0;
     if (automatic &&
@@ -197,28 +197,18 @@ class _LibraryPageState extends State<LibraryPage> {
     }
 
     setState(() => checkingUpdates = true);
-    HttpClient? client;
+    final client = http.Client();
     try {
       final installed = await PackageInfo.fromPlatform();
-      client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
       final uri = Uri.https(
         'api.github.com',
         '/repos/danihmorais/ReadCon/releases/latest',
       );
-      final request = await client
-          .getUrl(uri)
+      final response = await client
+          .get(uri, headers: {'Accept': 'application/vnd.github+json'})
           .timeout(const Duration(seconds: 12));
-      request.headers.set(
-        HttpHeaders.acceptHeader,
-        'application/vnd.github+json',
-      );
-      request.headers.set(HttpHeaders.userAgentHeader, 'ReadCon-Android');
-      request.headers.set('X-GitHub-Api-Version', '2026-03-10');
-      final response = await request.close().timeout(
-        const Duration(seconds: 12),
-      );
 
-      if (response.statusCode == HttpStatus.notFound) {
+      if (response.statusCode == 404) {
         await prefs.setInt(
           'readcon_update_last_check_ms',
           now.millisecondsSinceEpoch,
@@ -234,22 +224,16 @@ class _LibraryPageState extends State<LibraryPage> {
         }
         return;
       }
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException(
-          'O GitHub respondeu com HTTP ${response.statusCode}.',
-        );
+      if (response.statusCode != 200) {
+        throw Exception('O GitHub respondeu com HTTP ${response.statusCode}.');
       }
-      if (response.contentLength > 1024 * 1024) {
+      if (response.bodyBytes.length > 1024 * 1024) {
         throw const FormatException(
           'A resposta do GitHub excedeu o tamanho esperado.',
         );
       }
 
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 12));
-      final release = jsonDecode(body);
+      final release = jsonDecode(utf8.decode(response.bodyBytes));
       if (release is! Map<String, dynamic>) {
         throw const FormatException(
           'O GitHub retornou dados de versão inválidos.',
@@ -303,7 +287,7 @@ class _LibraryPageState extends State<LibraryPage> {
         );
       }
     } finally {
-      client?.close(force: true);
+      client.close();
       if (mounted) setState(() => checkingUpdates = false);
     }
   }
@@ -455,7 +439,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _save({bool scheduleSync = true}) async {
-    final p = await SharedPreferences.getInstance();
+    final p = await PreferencesStore.getInstance();
     await p.setStringList(
       'books',
       books.map((e) => jsonEncode(e.toJson())).toList(),
@@ -703,7 +687,7 @@ class _LibraryPageState extends State<LibraryPage> {
             }
           },
           itemBuilder: (_) => [
-            if (Platform.isAndroid)
+            if (isAndroidPlatform)
               PopupMenuItem(
                 value: 'updates',
                 child: Row(
@@ -720,7 +704,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   ],
                 ),
               ),
-            if (Platform.isAndroid) const PopupMenuDivider(),
+            if (isAndroidPlatform) const PopupMenuDivider(),
             PopupMenuItem(
               value: 'backup',
               child: Text(_appStrings(context).exportCopy),
@@ -735,11 +719,11 @@ class _LibraryPageState extends State<LibraryPage> {
               child: Text(_appStrings(context).syncGoogleDrive),
             ),
             PopupMenuDivider(),
-            PopupMenuItem(
+            if (!kIsWeb) PopupMenuItem(
               value: 'remind',
               child: Text(_appStrings(context).setDailyReminder),
             ),
-            PopupMenuItem(
+            if (!kIsWeb) PopupMenuItem(
               value: 'cancelReminder',
               child: Text(_appStrings(context).disableDailyReminder),
             ),
@@ -999,14 +983,13 @@ class _LibraryPageState extends State<LibraryPage> {
       final uri = Uri.parse(c.text.trim());
       if (!['https', 'http'].contains(uri.scheme) || uri.host.isEmpty)
         throw const FormatException('Informe uma URL HTTP ou HTTPS.');
-      final client = HttpClient();
-      final req = await client.getUrl(uri);
-      req.followRedirects = true;
-      final response = await req.close();
-      if (response.statusCode < 200 || response.statusCode >= 400)
-        throw HttpException('O servidor respondeu ${response.statusCode}.');
-      final html = await response.transform(utf8.decoder).join();
-      client.close();
+      final response = await http
+          .get(uri)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode < 200 || response.statusCode >= 400) {
+        throw Exception('O servidor respondeu ${response.statusCode}.');
+      }
+      final html = utf8.decode(response.bodyBytes);
       final title =
           RegExp(r'<title[^>]*>([\s\S]*?)</title>', caseSensitive: false)
               .firstMatch(html)
@@ -1073,16 +1056,13 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _openCatalog(String raw) async {
     try {
       final uri = Uri.parse(raw);
-      final client = HttpClient();
-      final req = await client.getUrl(uri);
-      req.followRedirects = true;
-      final response = await req.close();
-      if (response.statusCode < 200 || response.statusCode >= 400)
-        throw HttpException('Resposta ${response.statusCode}');
-      final xml = XmlDocument.parse(
-        await response.transform(utf8.decoder).join(),
-      );
-      client.close();
+      final response = await http
+          .get(uri)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode < 200 || response.statusCode >= 400) {
+        throw Exception('Resposta ${response.statusCode}');
+      }
+      final xml = XmlDocument.parse(utf8.decode(response.bodyBytes));
       final entries = xml
           .findAllElements('entry')
           .map((entry) {
@@ -1145,20 +1125,16 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _downloadCatalogBook(Uri uri, String title) async {
     try {
-      final client = HttpClient();
-      final req = await client.getUrl(uri);
-      req.followRedirects = true;
-      final response = await req.close();
-      if (response.statusCode < 200 || response.statusCode >= 400)
-        throw HttpException('Resposta ${response.statusCode}');
-      final builder = BytesBuilder(copy: false);
-      await for (final chunk in response) {
-        builder.add(chunk);
-        if (builder.length > 8 * 1024 * 1024)
-          throw const FormatException('O livro excede o limite local de 8 MB.');
+      final response = await http
+          .get(uri)
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 400) {
+        throw Exception('Resposta ${response.statusCode}');
       }
-      client.close();
-      final bytes = builder.takeBytes();
+      if (response.bodyBytes.length > 8 * 1024 * 1024) {
+        throw const FormatException('O livro excede o limite local de 8 MB.');
+      }
+      final bytes = response.bodyBytes;
       setState(
         () => books.add(
           Book(name: '$title.epub', ext: 'epub', data: base64Encode(bytes)),
@@ -1439,7 +1415,7 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  void _scheduleGoogleDriveSync(SharedPreferences prefs) {
+  void _scheduleGoogleDriveSync(PreferencesStore prefs) {
     if (!(prefs.getBool('readcon_google_drive_linked') ?? false) ||
         syncingGoogleDrive)
       return;
@@ -1460,15 +1436,31 @@ class _LibraryPageState extends State<LibraryPage> {
         'A configuração interna do Google Drive mudou. Reinicie o ReadCon.',
       );
     }
+    if (kIsWeb && clientId.isEmpty) {
+      throw StateError(
+        'A sincronização Web requer GOOGLE_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.',
+      );
+    }
     if (initializedGoogleClientId == null) {
-      await googleSignIn.initialize(serverClientId: clientId);
+      await googleSignIn.initialize(
+        clientId: kIsWeb ? clientId : null,
+        serverClientId: kIsWeb ? null : clientId,
+      );
       initializedGoogleClientId = clientId;
+    }
+    if (!mounted) {
+      throw StateError('A tela do ReadCon foi fechada durante a autenticação.');
     }
 
     var account = cachedGoogleAccount;
     if (account == null) {
       if (interactiveAuth) {
-        account = await googleSignIn.authenticate();
+        account = kIsWeb
+            ? await showGoogleSignInDialog(context)
+            : await googleSignIn.authenticate();
+        if (!mounted) {
+          throw StateError('A tela do ReadCon foi fechada durante a autenticação.');
+        }
       } else {
         final attempt = googleSignIn.attemptLightweightAuthentication();
         if (attempt != null) account = await attempt;
@@ -1476,7 +1468,7 @@ class _LibraryPageState extends State<LibraryPage> {
       cachedGoogleAccount = account;
     }
     if (account == null) {
-      throw const HttpException(
+      throw Exception(
         'Toque em “Sincronizar Google Drive” e selecione sua conta Google.',
       );
     }
@@ -1486,13 +1478,60 @@ class _LibraryPageState extends State<LibraryPage> {
         .authorizationForScopes(scopes);
     if (authorization == null) {
       if (!interactiveAuth) {
-        throw const HttpException(
+        throw Exception(
           'A autorização do Google Drive precisa ser renovada. Toque em “Sincronizar Google Drive”.',
         );
       }
-      authorization = await account.authorizationClient.authorizeScopes(scopes);
+      authorization = kIsWeb
+          ? await _authorizeGoogleDriveOnWeb(account, scopes)
+          : await account.authorizationClient.authorizeScopes(scopes);
+      if (authorization == null) {
+        throw Exception('A autorização do Google Drive foi cancelada.');
+      }
     }
     return authorization.accessToken;
+  }
+
+  Future<GoogleSignInClientAuthorization?> _authorizeGoogleDriveOnWeb(
+    GoogleSignInAccount account,
+    List<String> scopes,
+  ) async {
+    return showDialog<GoogleSignInClientAuthorization>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Autorizar Google Drive'),
+        content: const Text(
+          'Permita que o ReadCon acesse somente a pasta privada de backups do aplicativo.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                final authorization =
+                    await account.authorizationClient.authorizeScopes(scopes);
+                if (dialogContext.mounted) {
+                  Navigator.pop(dialogContext, authorization);
+                }
+              } catch (error) {
+                if (dialogContext.mounted) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(
+                      content: Text('Não foi possível autorizar o Drive: $error'),
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('Autorizar acesso'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<_DriveResponse> _googleDriveRequest(
@@ -1503,28 +1542,22 @@ class _LibraryPageState extends State<LibraryPage> {
     String contentType = 'application/json',
     Map<String, String> headers = const {},
   }) async {
-    final client = HttpClient();
+    final client = http.Client();
     try {
-      final request = await client.openUrl(method, uri);
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-      for (final entry in headers.entries) {
-        request.headers.set(entry.key, entry.value);
-      }
+      final request = http.Request(method, uri)
+        ..headers['Authorization'] = 'Bearer $token'
+        ..headers.addAll(headers);
       if (body != null) {
-        request.headers.set(HttpHeaders.contentTypeHeader, contentType);
-        request.contentLength = body.length;
-        request.add(body);
+        request.headers['Content-Type'] = contentType;
+        request.bodyBytes = body;
       }
-      final response = await request.close();
-      final builder = BytesBuilder(copy: false);
-      await for (final chunk in response) {
-        builder.add(chunk);
-      }
+      final streamed = await client.send(request);
+      final response = await http.Response.fromStream(streamed);
       return _DriveResponse(
         response.statusCode,
-        builder.takeBytes(),
-        response.headers.value('etag'),
-        response.headers.value('location'),
+        response.bodyBytes,
+        response.headers['etag'],
+        response.headers['location'],
       );
     } finally {
       client.close();
@@ -1551,7 +1584,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ? <String, dynamic>{}
         : jsonDecode(response.text) as Map<String, dynamic>;
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw HttpException(
+      throw Exception(
         data['error'] is Map
             ? data['error']['message']?.toString() ?? response.text
             : response.text,
@@ -1601,12 +1634,12 @@ class _LibraryPageState extends State<LibraryPage> {
       },
     );
     if (init.statusCode < 200 || init.statusCode >= 300)
-      throw HttpException(
+      throw Exception(
         'Não foi possível iniciar o envio ao Google Drive: ${init.text}',
       );
     final uploadLocation = init.location;
     if (uploadLocation == null || uploadLocation.isEmpty)
-      throw const HttpException(
+      throw Exception(
         'O Google Drive não retornou o endereço da transferência.',
       );
     return _googleDriveJson(
@@ -1647,11 +1680,11 @@ class _LibraryPageState extends State<LibraryPage> {
     if (syncingGoogleDrive) return;
     setState(() => syncingGoogleDrive = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await PreferencesStore.getInstance();
       if (!mounted) return;
       await prefs.remove('readcon_google_drive_client_id');
       if (!mounted) return;
-      final token = Platform.isWindows
+      final token = isWindowsPlatform
           ? await DesktopGoogleDriveAuth().getAccessToken(
               clientId: googleDriveDesktopClientId,
               interactiveAuth: interactiveAuth,
@@ -1718,7 +1751,7 @@ class _LibraryPageState extends State<LibraryPage> {
         );
         if (!mounted) return;
         if (response.statusCode < 200 || response.statusCode >= 300)
-          throw HttpException(
+          throw Exception(
             'Falha ao baixar a cópia do Google Drive: ${response.text}',
           );
         final data = jsonDecode(response.text) as Map<String, dynamic>;
@@ -1810,19 +1843,20 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _reminder() async {
+    if (kIsWeb) return;
     await _ensureNotificationsInitialized();
     if (!mounted) return;
     final now = TimeOfDay.now();
     final time = await showTimePicker(context: context, initialTime: now);
     if (time == null) return;
     try {
-      final permitted = Platform.isAndroid
+      final permitted = isAndroidPlatform
           ? await readingNotifications
                 .resolvePlatformSpecificImplementation<
                   AndroidFlutterLocalNotificationsPlugin
                 >()
                 ?.requestNotificationsPermission()
-          : Platform.isIOS
+          : isIOSPlatform
           ? await readingNotifications
                 .resolvePlatformSpecificImplementation<
                   IOSFlutterLocalNotificationsPlugin
@@ -1867,7 +1901,7 @@ class _LibraryPageState extends State<LibraryPage> {
         androidScheduleMode: AndroidScheduleMode.inexact,
         matchDateTimeComponents: DateTimeComponents.time,
       );
-      final p = await SharedPreferences.getInstance();
+      final p = await PreferencesStore.getInstance();
       await p.setString(
         'readcon_reminder',
         '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
@@ -1891,7 +1925,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _cancelReminder() async {
     await _ensureNotificationsInitialized();
     await readingNotifications.cancel(id: 4101);
-    final p = await SharedPreferences.getInstance();
+    final p = await PreferencesStore.getInstance();
     await p.remove('readcon_reminder');
     if (mounted)
       ScaffoldMessenger.of(context)

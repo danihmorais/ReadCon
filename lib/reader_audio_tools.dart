@@ -122,12 +122,11 @@ extension _ReaderAudioTools on _ReaderPageState {
         }
         return;
       }
-      final path =
-          '${Directory.systemTemp.path}${Platform.pathSeparator}readcon-${DateTime.now().microsecondsSinceEpoch}.m4a';
+      final path = createAudioRecordingPath();
       _audioRecordingPath = path;
       await recorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.aacLc,
+        RecordConfig(
+          encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc,
           bitRate: 64000,
           sampleRate: 22050,
           numChannels: 1,
@@ -177,13 +176,8 @@ extension _ReaderAudioTools on _ReaderPageState {
           'A gravação não produziu um arquivo de áudio.',
         );
       }
-      final file = File(filePath);
-      if (!await file.exists()) {
-        throw const FormatException(
-          'O arquivo da gravação não foi encontrado.',
-        );
-      }
-      final audioBytes = await file.readAsBytes();
+      final recordedAudio = await readAudioRecording(filePath);
+      final audioBytes = recordedAudio.bytes;
       if (audioBytes.isEmpty || audioBytes.length > 6 * 1024 * 1024) {
         throw const FormatException(
           'A gravação está vazia ou excede o limite de 6 MB.',
@@ -195,6 +189,7 @@ extension _ReaderAudioTools on _ReaderPageState {
         data: base64Encode(audioBytes),
         durationMs: DateTime.now().difference(startedAt).inMilliseconds,
         name: 'Nota de áudio ${widget.book.audioNotes.length + 1}',
+        mimeType: recordedAudio.mimeType,
       );
       widget.book.audioNotes.add(note);
       try {
@@ -225,8 +220,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       final cleanupPath = filePath ?? path;
       if (cleanupPath != null) {
         try {
-          final file = File(cleanupPath);
-          if (await file.exists()) await file.delete();
+          await deleteAudioRecording(cleanupPath);
         } catch (error) {
           debugPrint('Could not delete saved audio temporary file: $error');
         }
@@ -257,8 +251,7 @@ extension _ReaderAudioTools on _ReaderPageState {
     _audioRecordingStartedAt = null;
     if (path != null) {
       try {
-        final file = File(path);
-        if (await file.exists()) await file.delete();
+        await deleteAudioRecording(path);
       } catch (error) {
         debugPrint('Could not delete discarded audio recording: $error');
       }
@@ -270,7 +263,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       final player = _audioPlayer ??= AudioPlayer();
       await player.stop();
       await player.play(
-        BytesSource(base64Decode(note.data), mimeType: 'audio/mp4'),
+        BytesSource(base64Decode(note.data), mimeType: note.mimeType),
       );
     } catch (error) {
       if (mounted) {
