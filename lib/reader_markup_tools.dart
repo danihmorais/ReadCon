@@ -2,6 +2,51 @@
 
 part of 'main.dart';
 
+List<Offset> _simplifyMarkupPoints(List<Offset> points, Size size) {
+  if (points.length < 3 || size.width <= 0 || size.height <= 0) return points;
+  final pixelPoints = points
+      .map((point) => Offset(point.dx * size.width, point.dy * size.height))
+      .toList();
+  final keep = List<bool>.filled(pixelPoints.length, false)
+    ..[0] = true
+    ..[pixelPoints.length - 1] = true;
+  final segments = <(int, int)>[(0, pixelPoints.length - 1)];
+  while (segments.isNotEmpty) {
+    final (start, end) = segments.removeLast();
+    final first = pixelPoints[start];
+    final last = pixelPoints[end];
+    final direction = last - first;
+    final lengthSquared = direction.distanceSquared;
+    var farthestDistance = 0.0;
+    var farthestIndex = -1;
+    for (var index = start + 1; index < end; index++) {
+      final point = pixelPoints[index];
+      final distanceAlong = lengthSquared == 0
+          ? 0.0
+          : (((point - first).dx * direction.dx +
+                        (point - first).dy * direction.dy) /
+                    lengthSquared)
+                .clamp(0.0, 1.0)
+                .toDouble();
+      final distance = (point - (first + direction * distanceAlong)).distance;
+      if (distance > farthestDistance) {
+        farthestDistance = distance;
+        farthestIndex = index;
+      }
+    }
+    if (farthestIndex >= 0 && farthestDistance > 6) {
+      keep[farthestIndex] = true;
+      segments
+        ..add((start, farthestIndex))
+        ..add((farthestIndex, end));
+    }
+  }
+  return [
+    for (var index = 0; index < points.length; index++)
+      if (keep[index]) points[index],
+  ];
+}
+
 extension _ReaderMarkupTools on _ReaderPageState {
   Future<void> _finishMarkupGesture(
     ReaderTool tool,
@@ -105,15 +150,16 @@ extension _ReaderMarkupTools on _ReaderPageState {
 
     final kind = tool == ReaderTool.highlighter ? 'highlighter' : tool.name;
     final color = _markupColorFor(tool);
+    if (tool == ReaderTool.polyLine) {
+      points = _simplifyMarkupPoints(points, pageArea);
+    }
     if (tool == ReaderTool.polygon && points.length == 2) {
-      final start = points.first;
-      final end = points.last;
+      final bounds = Rect.fromPoints(points.first, points.last);
       points = [
-        start,
-        Offset(end.dx, start.dy),
-        end,
-        Offset(start.dx, end.dy),
-        start,
+        Offset(bounds.center.dx, bounds.top),
+        Offset(bounds.right, bounds.bottom),
+        Offset(bounds.left, bounds.bottom),
+        Offset(bounds.center.dx, bounds.top),
       ];
     }
     var measurementLabel = '';

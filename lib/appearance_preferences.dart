@@ -142,6 +142,7 @@ class AppPreferences {
     final hasFavoriteTools = json['favoriteReaderTools'] is List;
     final favoriteTools = (json['favoriteReaderTools'] as List? ?? [])
         .map((tool) => tool.toString())
+        .where((name) => name != ReaderTool.signature.name)
         .where((name) => ReaderTool.values.any((tool) => tool.name == name))
         .toSet()
         .toList();

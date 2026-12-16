@@ -494,6 +494,7 @@ void main() {
       find.text(ReaderTool.redaction.localizedLabel(strings)),
       findsOneWidget,
     );
+    expect(find.text(strings.toolSignature), findsNothing);
   });
 
   testWidgets('text reader paginates horizontally with quick page navigation', (
@@ -655,6 +656,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.toolSelectText));
+    await tester.pumpAndSettle();
+
     final text = find.byType(SelectableText).first;
     final textRect = tester.getRect(text);
     await tester.longPressAt(textRect.topLeft + const Offset(12, 12));
@@ -674,7 +680,189 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(book.highlights, hasLength(1));
-    expect(book.highlights.single.quote, isNotEmpty);
+    expect(book.highlights.single.quote, 'Texto');
+  });
+
+  testWidgets('text insertion in horizontal reader creates one annotation', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto curto para testar inserção.')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final insertButton = find.text(strings.insertText);
+    await tester.ensureVisible(insertButton);
+    await tester.tap(insertButton);
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      tester.getRect(find.byType(SelectableText).first).center,
+    );
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const ValueKey('reader-text-insertion-input'));
+    expect(input, findsOneWidget);
+    await tester.enterText(input, 'Nota inserida');
+    await tester.tap(find.text(strings.insert));
+    await tester.pumpAndSettle();
+
+    expect(book.textAnnotations, hasLength(1));
+    expect(book.textAnnotations.single.text, 'Nota inserida');
+  });
+
+  testWidgets('free highlighter uses the user-selected markup color', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    const markupColor = 0xffe91e63;
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto para destacar.')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(readerMarkupColor: markupColor),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ReaderTool.highlighter.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+
+    final area = tester.getRect(find.byType(ListView).first);
+    await tester.dragFrom(
+      Offset(area.left + area.width * .3, area.top + area.height * .4),
+      Offset(area.width * .3, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(book.markups, hasLength(1));
+    expect(book.markups.single.kind, 'highlighter');
+    expect(book.markups.single.color, markupColor);
+  });
+
+  testWidgets('triangle tool creates triangular geometry', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto para desenhar um triângulo.')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(ReaderTool.polygon.localizedLabel(strings)),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text(ReaderTool.polygon.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+
+    final area = tester.getRect(find.byType(ListView).first);
+    final start = Offset(
+      area.left + area.width * .25,
+      area.top + area.height * .3,
+    );
+    final end = Offset(
+      area.left + area.width * .75,
+      area.top + area.height * .7,
+    );
+    await tester.dragFrom(start, end - start);
+    await tester.pumpAndSettle();
+
+    final points = book.markups.single.points;
+    expect(book.markups.single.kind, 'polygon');
+    expect(points, hasLength(4));
+    expect(points.first.dx, (points[1].dx + points[2].dx) / 2);
+    expect(points[1].dy, points[2].dy);
+    expect(points[1].dx, greaterThan(points[2].dx));
+  });
+
+  testWidgets('polyline simplifies a dragged path into line segments', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto para desenhar uma polilinha.')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(ReaderTool.polyLine.localizedLabel(strings)),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text(ReaderTool.polyLine.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+
+    final area = tester.getRect(find.byType(ListView).first);
+    final start = Offset(area.left + 30, area.top + 60);
+    final gesture = await tester.startGesture(start);
+    await gesture.moveTo(start + const Offset(30, 0));
+    await gesture.moveTo(start + const Offset(60, 0));
+    await gesture.moveTo(start + const Offset(60, 40));
+    await gesture.moveTo(start + const Offset(60, 80));
+    await gesture.moveTo(start + const Offset(100, 80));
+    await gesture.moveTo(start + const Offset(140, 80));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(book.markups, hasLength(1));
+    expect(book.markups.single.kind, 'polyLine');
+    expect(book.markups.single.points.length, lessThan(7));
+    expect(book.markups.single.points.length, greaterThanOrEqualTo(3));
   });
 
   testWidgets('eraser removes ink when a drag crosses the stroke', (

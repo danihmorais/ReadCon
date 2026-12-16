@@ -129,7 +129,10 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     return;
   }
   if (markup.points.isEmpty) return;
-  final points = markup.points
+  final sourcePoints = markup.kind == 'polyLine'
+      ? _simplifyMarkupPoints(markup.points, size)
+      : markup.points;
+  final points = sourcePoints
       .map((point) => Offset(point.dx * size.width, point.dy * size.height))
       .toList();
   if (markup.kind == 'eraser' || markup.kind == 'eraserSelect') {
@@ -180,11 +183,31 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     canvas.drawPath(path, paint);
   }
 
+  void drawDashedPath(List<Offset> pathPoints) {
+    if (pathPoints.length < 2) return;
+    final path = Path()..moveTo(pathPoints.first.dx, pathPoints.first.dy);
+    for (final point in pathPoints.skip(1)) {
+      path.lineTo(point.dx, point.dy);
+    }
+    if (pathPoints.length > 2) path.close();
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end = math.min(distance + 6, metric.length);
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance = end + 4;
+      }
+    }
+  }
+
   switch (markup.kind) {
     case 'ink':
     case 'signature':
+      drawPath(points);
     case 'polyLine':
       drawPath(points);
+    case 'lassoSelect':
+      drawDashedPath(points);
     case 'highlighter':
       paint
         ..color = color.withValues(alpha: markup.opacity * .28)
@@ -220,10 +243,60 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     case 'polygon':
       drawPath(points);
     case 'cloud':
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(strokeWidth * 3)),
-        paint,
-      );
+      final width = rect.width;
+      final height = rect.height;
+      final path = Path()
+        ..moveTo(rect.left + width * .22, rect.bottom)
+        ..cubicTo(
+          rect.left + width * .04,
+          rect.bottom,
+          rect.left - width * .04,
+          rect.bottom - height * .18,
+          rect.left + width * .07,
+          rect.bottom - height * .32,
+        )
+        ..cubicTo(
+          rect.left - width * .08,
+          rect.bottom - height * .56,
+          rect.left + width * .03,
+          rect.bottom - height * .82,
+          rect.left + width * .26,
+          rect.bottom - height * .75,
+        )
+        ..cubicTo(
+          rect.left + width * .27,
+          rect.bottom - height * 1.03,
+          rect.left + width * .53,
+          rect.bottom - height * 1.04,
+          rect.left + width * .61,
+          rect.bottom - height * .80,
+        )
+        ..cubicTo(
+          rect.left + width * .78,
+          rect.bottom - height * 1.01,
+          rect.right + width * .05,
+          rect.bottom - height * .86,
+          rect.right - width * .02,
+          rect.bottom - height * .59,
+        )
+        ..cubicTo(
+          rect.right + width * .12,
+          rect.bottom - height * .36,
+          rect.right + width * .03,
+          rect.bottom - height * .13,
+          rect.right - width * .17,
+          rect.bottom - height * .22,
+        )
+        ..cubicTo(
+          rect.left + width * .76,
+          rect.bottom + height * .06,
+          rect.left + width * .47,
+          rect.bottom + height * .04,
+          rect.left + width * .22,
+          rect.bottom,
+        )
+        ..close();
+      canvas.drawPath(path, paint);
     case 'redaction':
       canvas.drawRect(
         rect,

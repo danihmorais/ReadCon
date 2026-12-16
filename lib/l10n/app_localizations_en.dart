@@ -1074,7 +1074,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toolEllipse => 'Ellipse';
 
   @override
-  String get toolPolygon => 'Polygon';
+  String get toolPolygon => 'Triangle';
 
   @override
   String get toolCloud => 'Cloud';

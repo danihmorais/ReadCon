@@ -1910,7 +1910,7 @@ abstract class AppLocalizations {
   /// No description provided for @toolPolygon.
   ///
   /// In pt, this message translates to:
-  /// **'Polígono'**
+  /// **'Triângulo'**
   String get toolPolygon;
 
   /// No description provided for @toolCloud.

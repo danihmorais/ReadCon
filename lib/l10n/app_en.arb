@@ -355,7 +355,7 @@
   "toolPolyline": "Polyline",
   "toolRectangle": "Rectangle",
   "toolEllipse": "Ellipse",
-  "toolPolygon": "Polygon",
+  "toolPolygon": "Triangle",
   "toolCloud": "Cloud",
   "toolLinearMeasure": "Linear measure",
   "toolLaserPointer": "Laser pointer",

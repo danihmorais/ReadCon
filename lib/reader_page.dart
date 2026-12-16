@@ -1005,7 +1005,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }.contains(tool);
 
   int _markupColorFor(ReaderTool tool) => switch (tool) {
-    ReaderTool.highlighter => 0x66ffeb3b,
+    ReaderTool.lassoSelect => 0xff607d8b,
     ReaderTool.pin => 0xffc62828,
     ReaderTool.signature || ReaderTool.redaction => 0xff202020,
     _ => widget.preferences.readerMarkupColor,
@@ -1230,7 +1230,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ReaderTool.audio,
                     ReaderTool.snapshot,
                     ReaderTool.bookmark,
-                    ReaderTool.signature,
                     ReaderTool.stamp,
                   ],
                 ),
@@ -1263,6 +1262,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     selectedTileColor: Theme.of(sheetContext)
                         .colorScheme
                         .primaryContainer,
+                    hoverColor: Colors.transparent,
+                    focusColor: Colors.transparent,
+                    splashColor: Colors.transparent,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -1996,9 +1998,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (stylusMode ||
-                    insertTextMode ||
-                    (activeTool != null && _usesMarkupGestures(activeTool!)))
+                if (!_usesHorizontalTextFlow &&
+                    (stylusMode ||
+                        insertTextMode ||
+                        (activeTool != null &&
+                            _usesMarkupGestures(activeTool!))))
                   IgnorePointer(child: reader)
                 else
                   reader,
@@ -2089,9 +2093,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                if (stylusMode ||
-                    insertTextMode ||
-                    (activeTool != null && _usesMarkupGestures(activeTool!)))
+                if (!_usesHorizontalTextFlow &&
+                    (stylusMode ||
+                        insertTextMode ||
+                        (activeTool != null &&
+                            _usesMarkupGestures(activeTool!))))
                   Positioned.fill(
                     child: Listener(
                       behavior: HitTestBehavior.opaque,
@@ -2131,9 +2137,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ),
                     ),
                     for (final tool in ReaderTool.values)
-                      if (widget.preferences.favoriteReaderTools.contains(
-                        tool.name,
-                      ))
+                      if (tool != ReaderTool.signature &&
+                          widget.preferences.favoriteReaderTools.contains(
+                            tool.name,
+                          ))
                         IconButton(
                           tooltip: tool.localizedLabel(strings),
                           onPressed: () => _activateTool(tool),
@@ -2224,7 +2231,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       children: _textSpans(range),
     ),
     selectionColor: Theme.of(context).colorScheme.primary
-        .withValues(alpha: .38),
+        .withValues(alpha: .22),
     onSelectionChanged: (selection, cause) {
       if (!selection.isValid) return;
       final start = range.start + selection.start;
@@ -2311,16 +2318,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     Size area, {
     int? pageNumber,
   }) async {
-    final controller = TextEditingController();
+    var value = '';
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.insertTextPageTitle),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          key: const ValueKey('reader-text-insertion-input'),
           autofocus: true,
           minLines: 2,
           maxLines: 6,
+          onChanged: (text) => value = text,
           decoration: InputDecoration(
             hintText: AppLocalizations.of(context)!.insertTextHint,
             border: OutlineInputBorder(),
@@ -2338,8 +2346,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ],
       ),
     );
-    final value = controller.text.trim();
-    controller.dispose();
+    value = value.trim();
     if (accepted != true || value.isEmpty || !mounted) return;
 
     late final BookTextAnnotation annotation;

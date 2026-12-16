@@ -47,7 +47,10 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
   Future<void> _addFavoriteTool() async {
     final language = _appStrings(context);
     final available = ReaderTool.values
-        .where((tool) => tool != ReaderTool.imgFromCamera)
+        .where(
+          (tool) =>
+              tool != ReaderTool.imgFromCamera && tool != ReaderTool.signature,
+        )
         .where((tool) => !preferences.favoriteReaderTools.contains(tool.name))
         .toList();
     if (available.isEmpty) return;
@@ -429,7 +432,9 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                         final tool = ReaderTool.values
                             .where((value) => value.name == name)
                             .firstOrNull;
-                        if (tool == null) return const SizedBox.shrink();
+                        if (tool == null || tool == ReaderTool.signature) {
+                          return const SizedBox.shrink();
+                        }
                         return ListTile(
                           key: ValueKey(name),
                           leading: Icon(tool.icon),

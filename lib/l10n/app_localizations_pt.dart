@@ -1078,7 +1078,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get toolEllipse => 'Elipse';
 
   @override
-  String get toolPolygon => 'Polígono';
+  String get toolPolygon => 'Triângulo';
 
   @override
   String get toolCloud => 'Nuvem';
