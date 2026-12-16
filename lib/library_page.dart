@@ -407,6 +407,11 @@ class _LibraryPageState extends State<LibraryPage> {
           icon: const Icon(Icons.manage_search),
         ),
         IconButton(
+          tooltip: _appStrings(context).checkForUpdates,
+          onPressed: _checkForUpdates,
+          icon: const Icon(Icons.system_update_alt),
+        ),
+        IconButton(
           tooltip: _appStrings(context).statistics,
           onPressed: _stats,
           icon: const Icon(Icons.insights_outlined),
@@ -424,6 +429,8 @@ class _LibraryPageState extends State<LibraryPage> {
               _cancelReminder();
             } else if (v == 'drive-sync') {
               _syncGoogleDrive();
+            } else if (v == 'feedback') {
+              _sendFeedback();
             }
           },
           itemBuilder: (_) => [
@@ -439,6 +446,17 @@ class _LibraryPageState extends State<LibraryPage> {
             PopupMenuItem(
               value: 'drive-sync',
               child: Text(_appStrings(context).syncGoogleDrive),
+            ),
+            PopupMenuDivider(),
+            PopupMenuItem(
+              value: 'feedback',
+              child: Row(
+                children: [
+                  const Icon(Icons.feedback_outlined, size: 20),
+                  const SizedBox(width: 12),
+                  Text(_appStrings(context).sendFeedback),
+                ],
+              ),
             ),
             PopupMenuDivider(),
             if (!kIsWeb) PopupMenuItem(
@@ -1182,23 +1200,24 @@ class _LibraryPageState extends State<LibraryPage> {
     String clientId, {
     required bool interactiveAuth,
   }) async {
+    final normalizedClientId = clientId.trim();
     if (initializedGoogleClientId != null &&
-        initializedGoogleClientId != clientId) {
+        initializedGoogleClientId != normalizedClientId) {
       throw StateError(
         AppLocalizations.of(context)!.driveSettingsChanged,
       );
     }
-    if (kIsWeb && clientId.isEmpty) {
+    if (kIsWeb && normalizedClientId.isEmpty) {
       throw StateError(
         AppLocalizations.of(context)!.driveWebClientMissing,
       );
     }
     if (initializedGoogleClientId == null) {
       await googleSignIn.initialize(
-        clientId: kIsWeb ? clientId.trim() : null,
-        serverClientId: kIsWeb ? null : clientId.trim(),
+        clientId: kIsWeb ? normalizedClientId : null,
+        serverClientId: kIsWeb ? null : normalizedClientId,
       );
-      initializedGoogleClientId = clientId;
+      initializedGoogleClientId = normalizedClientId;
     }
     if (!mounted) {
       throw StateError(AppLocalizations.of(context)!.authWindowClosed);
@@ -1428,6 +1447,275 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
   );
 
+  Future<void> _checkForUpdates() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final result = await checkForPwaUpdate();
+      if (!mounted) return;
+      final message = switch (result) {
+        'available' => AppLocalizations.of(context)!.updateAvailable,
+        'downloading' => AppLocalizations.of(context)!.updateDownloading,
+        'current' => AppLocalizations.of(context)!.alreadyUpToDate,
+        _ => AppLocalizations.of(context)!.updateCheckFailed,
+      };
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      debugPrint('ReadCon update check failed: ' + error.toString());
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.updateCheckFailed,
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _sendFeedback() async {
+    final descriptionController = TextEditingController();
+    var category = 'bug';
+    var sending = false;
+    var formError = '';
+    PlatformFile? attachment;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.feedbackTitle),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    value: category,
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)!.feedbackCategory,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'bug',
+                        child: Text(AppLocalizations.of(context)!.feedbackBug),
+                      ),
+                      DropdownMenuItem(
+                        value: 'feature',
+                        child: Text(AppLocalizations.of(context)!.feedbackFeature),
+                      ),
+                      DropdownMenuItem(
+                        value: 'other',
+                        child: Text(AppLocalizations.of(context)!.feedbackOther),
+                      ),
+                    ],
+                    onChanged: sending
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setDialogState(() => category = value);
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: descriptionController,
+                    enabled: !sending,
+                    minLines: 4,
+                    maxLines: 7,
+                    maxLength: 4000,
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)!.feedbackDescription,
+                      hintText: AppLocalizations.of(context)!.feedbackDescriptionHint,
+                      alignLabelWithHint: true,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: sending
+                        ? null
+                        : () async {
+                            final files = await FilePicker.pickFiles(
+                              type: FileType.custom,
+                              allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+                            );
+                            if (files.isEmpty || !dialogContext.mounted) return;
+                            final file = files.first;
+                            final extension = (file.extension ?? '').toLowerCase();
+                            if (!['png', 'jpg', 'jpeg', 'webp'].contains(extension)) {
+                              setDialogState(() {
+                                formError = AppLocalizations.of(context)!
+                                    .feedbackScreenshotUnsupported;
+                              });
+                              return;
+                            }
+                            if (file.size > 5 * 1024 * 1024) {
+                              setDialogState(() {
+                                formError = AppLocalizations.of(context)!
+                                    .feedbackScreenshotTooLarge;
+                              });
+                              return;
+                            }
+                            setDialogState(() {
+                              attachment = file;
+                              formError = '';
+                            });
+                          },
+                    icon: const Icon(Icons.image_outlined),
+                    label: Text(
+                      AppLocalizations.of(context)!.feedbackAddScreenshot,
+                    ),
+                  ),
+                  if (attachment != null)
+                    Row(
+                      children: [
+                        const Icon(Icons.attach_file, size: 18),
+                        Expanded(
+                          child: Text(
+                            attachment!.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: AppLocalizations.of(context)!.feedbackRemoveScreenshot,
+                          onPressed: sending
+                              ? null
+                              : () => setDialogState(() => attachment = null),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                  if (formError.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        formError,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Text(
+                    AppLocalizations.of(context)!.feedbackPrivacyNotice,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(dialogContext),
+              child: Text(_appStrings(context).close),
+            ),
+            FilledButton.icon(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final description = descriptionController.text.trim();
+                      if (description.length < 10) {
+                        setDialogState(() {
+                          formError = AppLocalizations.of(context)!
+                              .feedbackDescriptionRequired;
+                        });
+                        return;
+                      }
+                      if (readConFeedbackEndpoint.trim().isEmpty) {
+                        setDialogState(() {
+                          formError = AppLocalizations.of(context)!
+                              .feedbackUnavailable;
+                        });
+                        return;
+                      }
+
+                      setDialogState(() {
+                        sending = true;
+                        formError = '';
+                      });
+                      try {
+                        final request = http.MultipartRequest(
+                          'POST',
+                          Uri.parse(readConFeedbackEndpoint.trim()),
+                        )
+                          ..fields['category'] = category
+                          ..fields['description'] = description
+                          ..fields['platform'] =
+                              kIsWeb ? 'Web/PWA' : defaultTargetPlatform.name
+                          ..fields['appVersion'] = '1.0.0'
+                          ..fields['website'] = '';
+
+                        final selectedAttachment = attachment;
+                        if (selectedAttachment != null) {
+                          final imageBytes =
+                              await selectedAttachment.readAsBytes();
+                          request.files.add(
+                            http.MultipartFile.fromBytes(
+                              'attachment',
+                              imageBytes,
+                              filename: selectedAttachment.name,
+                            ),
+                          );
+                        }
+
+                        final response = await request
+                            .send()
+                            .timeout(const Duration(seconds: 45));
+                        final responseBody =
+                            await response.stream.bytesToString();
+                        if (response.statusCode < 200 ||
+                            response.statusCode >= 300) {
+                          debugPrint(
+                            'Feedback endpoint returned ' +
+                                response.statusCode.toString() +
+                                ': ' +
+                                responseBody,
+                          );
+                          throw StateError('Feedback endpoint rejected the request.');
+                        }
+
+                        if (!mounted || !dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              AppLocalizations.of(context)!.feedbackSent,
+                            ),
+                          ),
+                        );
+                      } catch (error) {
+                        debugPrint(
+                          'ReadCon feedback submission failed: ' +
+                              error.toString(),
+                        );
+                        if (!mounted || !dialogContext.mounted) return;
+                        setDialogState(() {
+                          sending = false;
+                          formError = AppLocalizations.of(context)!
+                              .feedbackSendFailed;
+                        });
+                      }
+                    },
+              icon: sending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.send_outlined),
+              label: Text(AppLocalizations.of(context)!.feedbackSend),
+            ),
+          ],
+        ),
+      ),
+    );
+    descriptionController.dispose();
+  }
+
   Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
     if (syncingGoogleDrive) return;
     setState(() => syncingGoogleDrive = true);
@@ -1582,11 +1870,12 @@ class _LibraryPageState extends State<LibraryPage> {
         );
     } catch (e) {
       if (mounted) {
+        debugPrint('Google Drive synchronization failed: ' + e.toString());
         final details = e.toString().toLowerCase();
         final message =
             details.contains('invalid_client') ||
                 details.contains('invalid client')
-            ? AppLocalizations.of(context)!.driveInvalidClient
+            ? AppLocalizations.of(context)!.driveContactSupport
             : AppLocalizations.of(context)!.driveSyncError(e);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(message)),
