@@ -8,6 +8,7 @@ on:
       - "lib/**"
       - "web/**"
       - "assets/**"
+      - "tool/**"
       - "docs/**"
       - "pubspec.yaml"
       - "pubspec.lock"
@@ -20,6 +21,7 @@ on:
       - "lib/**"
       - "web/**"
       - "assets/**"
+      - "tool/**"
       - "docs/**"
       - "pubspec.yaml"
       - "pubspec.lock"
@@ -49,9 +51,22 @@ jobs:
         with:
           node-version: 22
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - run: flutter pub get
       - run: npm install --no-audit --no-fund
       - run: flutter pub run pdf_manipulator:setup web
+
+      - name: Gerar ícones com a logo oficial
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python tool/generate_pwa_icons.py
+          test -s web/icons/readcon-180.png
+          test -s web/icons/readcon-192.png
+          test -s web/icons/readcon-512.png
+          test -s web/icons/readcon-1024.png
 
       - name: Preparar o mecanismo OCR Web
         run: |
