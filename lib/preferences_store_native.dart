@@ -4,10 +4,11 @@ class PreferencesStore {
   PreferencesStore._(this._preferences);
 
   final SharedPreferences _preferences;
-  static Future<PreferencesStore>? _instance;
 
-  static Future<PreferencesStore> getInstance() =>
-      _instance ??= SharedPreferences.getInstance().then(PreferencesStore._);
+  static Future<PreferencesStore> getInstance() async {
+    final preferences = await SharedPreferences.getInstance();
+    return PreferencesStore._(preferences);
+  }
 
   String? getString(String key) => _preferences.getString(key);
   int? getInt(String key) => _preferences.getInt(key);
