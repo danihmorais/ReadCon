@@ -85,7 +85,10 @@
         refreshing = true;
         window.location.reload();
       });
-      navigator.serviceWorker.register('sw.js', { scope: './' }).then((registration) => {
+      navigator.serviceWorker.register('sw.js', {
+        scope: './',
+        updateViaCache: 'none',
+      }).then((registration) => {
         const updateBanner = document.getElementById('pwa-update');
         const updateButton = document.getElementById('pwa-update-button');
         const showUpdate = () => {
