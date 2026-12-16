@@ -1056,6 +1056,36 @@ class _LibraryPageState extends State<LibraryPage> {
                     content: highlight.note,
                   ));
               }
+              for (final markup in book.markups) {
+                final matchingContent = [
+                  markup.text,
+                  markup.author,
+                  ...markup.replies.map((reply) => reply.contents),
+                ]
+                    .where(
+                      (value) =>
+                          value.trim().isNotEmpty &&
+                          value.toLowerCase().contains(query),
+                    )
+                    .toList();
+                if (matchingContent.isNotEmpty) {
+                  results.add((
+                    book: book,
+                    kind: AppLocalizations.of(context)!.markupNoteKind,
+                    content: matchingContent.join(' · '),
+                  ));
+                }
+              }
+              for (final annotation in book.textAnnotations) {
+                if (annotation.text.trim().isNotEmpty &&
+                    annotation.text.toLowerCase().contains(query)) {
+                  results.add((
+                    book: book,
+                    kind: AppLocalizations.of(context)!.insertedTextKind,
+                    content: annotation.text,
+                  ));
+                }
+              }
             }
           }
           return AlertDialog(
@@ -1165,8 +1195,8 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     if (initializedGoogleClientId == null) {
       await googleSignIn.initialize(
-        clientId: kIsWeb ? clientId : null,
-        serverClientId: kIsWeb ? null : clientId,
+        clientId: kIsWeb ? clientId.trim() : null,
+        serverClientId: kIsWeb ? null : clientId.trim(),
       );
       initializedGoogleClientId = clientId;
     }
@@ -1551,14 +1581,17 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         );
     } catch (e) {
-      if (mounted)
+      if (mounted) {
+        final details = e.toString().toLowerCase();
+        final message =
+            details.contains('invalid_client') ||
+                details.contains('invalid client')
+            ? AppLocalizations.of(context)!.driveInvalidClient
+            : AppLocalizations.of(context)!.driveSyncError(e);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.driveSyncError(e),
-            ),
-          ),
+          SnackBar(content: Text(message)),
         );
+      }
     } finally {
       if (mounted) setState(() => syncingGoogleDrive = false);
     }
