@@ -1885,11 +1885,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ListTile(title: Text(AppLocalizations.of(context)!.pageTextLanguage)),
-                  ...const <String, String>{
+                  ...<String, String>{
                     'latin': AppLocalizations.of(context)!.languageLatin,
                     'chinese': AppLocalizations.of(context)!.languageChinese,
                     'japanese': AppLocalizations.of(context)!.languageJapanese,
-                    'korean': 'Coreano',
+                    'korean': AppLocalizations.of(context)!.languageKorean,
                     'devanagari': AppLocalizations.of(context)!.languageDevanagari,
                   }.entries.map(
                     (option) => ListTile(
