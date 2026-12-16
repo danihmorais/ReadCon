@@ -45,4 +45,9 @@ void main() {
     expect(() => compareSemanticVersions('1.0', '1.0.1'), throwsFormatException);
     expect(() => compareSemanticVersions('1.0.0', 'release-latest'), throwsFormatException);
   });
+  test('every reader tool uses a distinct icon', () {
+    final icons = ReaderTool.values.map((tool) => tool.icon).toList();
+    expect(icons.toSet(), hasLength(icons.length));
+  });
+
 }

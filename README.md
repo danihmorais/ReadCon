@@ -21,7 +21,7 @@ Não é necessário criar uma conta para utilizar a biblioteca. O Google Drive �
 - Captura de artigos e capítulos por URL e catálogos OPDS, sujeitos às políticas CORS dos sites de origem.
 - OCR local no navegador para páginas CBZ, usando Tesseract.js/WebAssembly e modelos de idioma sob demanda.
 - Exportação e restauração da biblioteca.
-- Sincronização opcional com Google Drive. O OAuth Web exige que `GOOGLE_OAUTH_WEB_CLIENT_ID` esteja cadastrado em Repository Variables e que `https://danihmorais.github.io` conste nas origens JavaScript autorizadas do cliente OAuth.
+- Sincronização opcional com Google Drive. O OAuth Web exige um cliente OAuth do tipo **Aplicativo da Web**: cadastre seu ID em `GOOGLE_OAUTH_WEB_CLIENT_ID` nas Repository Variables e inclua `https://danihmorais.github.io` nas origens JavaScript autorizadas. Não use o ID do cliente Android ou Desktop.
 
 ## Armazenamento e privacidade
 
@@ -38,6 +38,24 @@ Os arquivos dos livros e as imagens processadas pelo OCR permanecem no dispositi
 As atualizações são publicadas automaticamente pelo GitHub Pages. O Service Worker prepara os novos arquivos em segundo plano e apresenta um aviso quando a atualização está pronta. O usuário pode atualizar imediatamente ou continuar utilizando a versão aberta até reiniciar o aplicativo.
 
 As atualizações do aplicativo não limpam o IndexedDB nem a biblioteca. Migrações futuras do formato dos dados devem preservar os registros existentes.
+
+## Feedbacks e solicitações
+
+O aplicativo oferece um formulário interno para relatar problemas, sugerir funcionalidades e anexar capturas de tela. O envio cria automaticamente uma issue no repositório, sem abrir o GitHub para a pessoa que enviou. O formulário avisa que os relatos e anexos podem ficar públicos; não devem ser enviados dados pessoais, documentos ou senhas.
+
+Como o ReadCon é publicado como PWA estático no GitHub Pages, o token de acesso ao repositório **não pode** ficar no código Flutter nem em uma variável compilada no aplicativo. O envio usa um Cloudflare Worker como intermediário, com o token guardado como secret e imagens armazenadas em um bucket R2.
+
+### Configuração do endpoint
+
+1. Instale o Wrangler e autentique a conta Cloudflare: `npx wrangler login`.
+2. Crie o bucket de anexos: `npx wrangler r2 bucket create readcon-feedback`.
+3. Crie um token fine-grained do GitHub limitado ao repositório `danihmorais/ReadCon`, com permissão **Issues: Read and write**. O token não precisa de permissão de Contents.
+4. Na pasta `cloudflare/feedback-worker`, configure o segredo: `npx wrangler secret put GITHUB_TOKEN`.
+5. Publique o Worker: `npx wrangler deploy`.
+6. Copie a URL publicada e cadastre-a como Repository Variable `READCON_FEEDBACK_ENDPOINT`, acrescentando `/feedback` ao final. Exemplo: `https://readcon-feedback.<conta>.workers.dev/feedback`.
+7. Execute o workflow **ReadCon PWA — Deploy** para publicar a versão que contém o formulário.
+
+O Worker limita envios por endereço de origem, aceita imagens PNG/JPG/WebP de até 5 MB, cria a issue e guarda o anexo no R2. O token fica somente no Cloudflare. Os anexos são servidos por URLs não enumeráveis e referenciados no corpo da issue; como o repositório é público, trate tanto o relato quanto a captura de tela como conteúdo público.
 
 ## Desenvolvimento
 

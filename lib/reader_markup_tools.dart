@@ -893,9 +893,21 @@ extension _ReaderMarkupTools on _ReaderPageState {
   }
 
   Future<void> _addHighlight() async {
-    final start = selectionStart, end = selectionEnd;
-    final quote = selectedText;
-    if (!_canHighlightSelection) return;
+    if (!_canHighlightSelection) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context)!.selectTextToHighlight,
+          ),
+        ),
+      );
+      return;
+    }
+
+    final start = selectionStart ?? 0;
+    final end = selectionEnd ?? selectedText.length;
+    final quote = selectedText.trim();
+    final pdfBoxes = List<PdfHighlightBox>.of(selectedPdfBoxes);
     const colors = [0xffffeb3b, 0xff80cbc4, 0xffffab91, 0xffce93d8];
     final color = await showModalBottomSheet<int>(
       context: context,
@@ -934,6 +946,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       ),
     );
     if (color == null || !mounted) return;
+
     final note = TextEditingController();
     final accepted = await showDialog<bool>(
       context: context,
@@ -952,7 +965,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
             const SizedBox(height: 12),
             TextField(
               controller: note,
-              decoration: InputDecoration(labelText: AppLocalizations.of(context)!.optionalNoteLabel),
+              decoration: InputDecoration(
+                labelText: AppLocalizations.of(context)!.optionalNoteLabel,
+              ),
             ),
           ],
         ),
@@ -968,39 +983,34 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ],
       ),
     );
-    if (accepted != true) return;
-    widget.book.highlights.add(
-      BookHighlight(
-        start: start ?? 0,
-        end: end ?? 0,
-        quote: quote,
-        color: color,
-        note: note.text,
-        pdfBoxes: widget.book.ext == 'pdf'
-            ? List<PdfHighlightBox>.of(selectedPdfBoxes)
-            : [],
-      ),
+    final noteText = note.text.trim();
+    note.dispose();
+    if (accepted != true || !mounted) return;
+
+    final highlight = BookHighlight(
+      start: start,
+      end: end,
+      quote: quote,
+      color: color,
+      note: noteText,
+      pdfBoxes: widget.book.ext == 'pdf' ? pdfBoxes : [],
     );
-    if (widget.book.ext == 'pdf') {
-      try {
-        await _rebuildPdf();
-      } catch (e) {
-        widget.book.highlights.removeLast();
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(AppLocalizations.of(context)!.saveMarkupPdfError(e)),
+    widget.book.highlights.add(highlight);
+    try {
+      await _persistReaderChanges();
+      if (mounted) _setReaderState(_clearTextSelection);
+    } catch (error) {
+      widget.book.highlights.remove(highlight);
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.saveHighlightError(error),
             ),
-          );
-        return;
+          ),
+        );
       }
-    } else {
-      await widget.onSave();
     }
-    if (mounted)
-      _setReaderState(() {
-        selectedText = '';
-        selectedPdfBoxes = [];
-      });
   }
 }

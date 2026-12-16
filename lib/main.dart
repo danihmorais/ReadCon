@@ -13,6 +13,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 import 'package:record/record.dart';
+import 'pwa_update_stub.dart' if (dart.library.js_interop) 'pwa_update_web.dart';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
@@ -59,6 +60,9 @@ const googleDriveWebClientId = String.fromEnvironment(
 const googleDriveDesktopClientId = String.fromEnvironment(
   'GOOGLE_OAUTH_DESKTOP_CLIENT_ID',
 );
+const readConFeedbackEndpoint = String.fromEnvironment(
+  'READCON_FEEDBACK_ENDPOINT',
+);
 
 final readingNotifications = FlutterLocalNotificationsPlugin();
 Future<void>? _notificationsInitFuture;
@@ -86,6 +90,30 @@ Future<void> _initializeNotifications() async {
 class ReadConTts {
   final FlutterTts _pluginTts = FlutterTts();
   Future<void>? _configuration;
+  Completer<void>? _speechCompletion;
+  Object? _speechError;
+
+  ReadConTts() {
+    _pluginTts.setCompletionHandler(_completeSpeech);
+    _pluginTts.setCancelHandler(_completeSpeech);
+    _pluginTts.setErrorHandler(_handleSpeechError);
+  }
+
+  void _completeSpeech() {
+    final completion = _speechCompletion;
+    if (completion != null && !completion.isCompleted) completion.complete();
+  }
+
+  void _handleSpeechError(dynamic message) {
+    _speechError = StateError(message.toString());
+    _completeSpeech();
+  }
+
+  void _validateSpeakStatus(dynamic status) {
+    if (status is int && status != 1) {
+      throw StateError('System speech synthesis failed: $status');
+    }
+  }
 
   Future<void> _ensureConfigured() {
     return _configuration ??= _configure();
@@ -93,7 +121,7 @@ class ReadConTts {
 
   Future<void> _configure() async {
     try {
-      await _pluginTts.awaitSpeakCompletion(true);
+      await _pluginTts.awaitSpeakCompletion(false);
       if (isIOSPlatform) {
         await _pluginTts.setIosAudioCategory(
           IosTextToSpeechAudioCategory.playback,
@@ -114,22 +142,51 @@ class ReadConTts {
     await _pluginTts.setSpeechRate(rate.clamp(0.0, 1.0).toDouble());
   }
 
-  Future<void> awaitSpeakCompletion(bool awaitCompletion) async {
+  Future<void> awaitSpeakCompletion(bool _) async {
     await _ensureConfigured();
-    await _pluginTts.awaitSpeakCompletion(awaitCompletion);
+    await _pluginTts.awaitSpeakCompletion(false);
   }
 
-  Future<void> speak(String text) async {
+  Future<void> speak(
+    String text, {
+    bool waitForCompletion = false,
+  }) async {
     await _ensureConfigured();
-    final status = await _pluginTts.speak(text);
-    if (status is int && status != 1 && status != 0) {
-      throw StateError('System speech synthesis failed: $status');
+    if (text.trim().isEmpty) return;
+    final completion = Completer<void>();
+    _speechCompletion = completion;
+    _speechError = null;
+    try {
+      final status = await _pluginTts.speak(text);
+      _validateSpeakStatus(status);
+      if (waitForCompletion) {
+        await completion.future;
+        final error = _speechError;
+        if (error != null) throw error;
+      }
+    } finally {
+      if (!waitForCompletion && identical(_speechCompletion, completion)) {
+        _speechCompletion = null;
+      }
     }
+  }
+
+  Future<void> pause() async {
+    await _ensureConfigured();
+    await _pluginTts.pause();
+  }
+
+  Future<void> resume(String currentText) async {
+    await _ensureConfigured();
+    if (currentText.trim().isEmpty) return;
+    final status = await _pluginTts.speak(currentText);
+    _validateSpeakStatus(status);
   }
 
   Future<void> stop() async {
     await _ensureConfigured();
     await _pluginTts.stop();
+    _completeSpeech();
   }
 }
 

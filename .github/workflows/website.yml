@@ -79,8 +79,9 @@ jobs:
       - name: Compilar aplicação Web
         env:
           GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
+          READCON_FEEDBACK_ENDPOINT: ${{ vars.READCON_FEEDBACK_ENDPOINT }}
         run: |
-          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
+          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT"
           python3 - <<'PY'
           import os
           from pathlib import Path
