@@ -74,6 +74,25 @@ jobs:
           path.write_text(html)
           PY
 
+      - name: Gerar manifesto de cache offline
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("build/web")
+          excluded = {"index.html", "precache_manifest.json", "sw.js"}
+          entries = [
+              {"url": path.relative_to(root).as_posix()}
+              for path in sorted(root.rglob("*"))
+              if path.is_file() and path.name not in excluded
+          ]
+          (root / "precache_manifest.json").write_text(
+              json.dumps({"entries": entries}, separators=(",", ":"))
+          )
+          if not entries:
+              raise SystemExit("O manifesto offline não contém arquivos.")
+          print(f"{len(entries)} arquivos preparados para cache offline.")
+
       - name: Preparar implantação
         run: |
           mkdir -p docs/app
