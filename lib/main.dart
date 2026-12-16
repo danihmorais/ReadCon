@@ -32,6 +32,7 @@ import 'desktop_google_auth_stub.dart' if (dart.library.io) 'desktop_google_auth
 import 'preferences_store.dart';
 import 'comic_ocr.dart';
 import 'audio_recording.dart';
+import 'google_sign_in_flow.dart';
 
 export 'pdf_markup_operations.dart';
 export 'l10n/app_localizations.dart';

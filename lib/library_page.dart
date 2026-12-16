@@ -179,7 +179,7 @@ class _LibraryPageState extends State<LibraryPage> {
         _checkForUpdates(automatic: true);
       }
       if (p?.getBool('readcon_google_drive_linked') ?? false) {
-        _syncGoogleDrive(interactiveAuth: false);
+        if (!kIsWeb) _syncGoogleDrive(interactiveAuth: false);
       }
     });
   }
@@ -1437,14 +1437,19 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     }
     if (initializedGoogleClientId == null) {
-      await googleSignIn.initialize(serverClientId: clientId);
+      await googleSignIn.initialize(
+        clientId: kIsWeb ? clientId : null,
+        serverClientId: kIsWeb ? null : clientId,
+      );
       initializedGoogleClientId = clientId;
     }
 
     var account = cachedGoogleAccount;
     if (account == null) {
       if (interactiveAuth) {
-        account = await googleSignIn.authenticate();
+        account = kIsWeb
+            ? await showGoogleSignInDialog(context)
+            : await googleSignIn.authenticate();
       } else {
         final attempt = googleSignIn.attemptLightweightAuthentication();
         if (attempt != null) account = await attempt;
@@ -1466,9 +1471,56 @@ class _LibraryPageState extends State<LibraryPage> {
           'A autorização do Google Drive precisa ser renovada. Toque em “Sincronizar Google Drive”.',
         );
       }
-      authorization = await account.authorizationClient.authorizeScopes(scopes);
+      authorization = kIsWeb
+          ? await _authorizeGoogleDriveOnWeb(account, scopes)
+          : await account.authorizationClient.authorizeScopes(scopes);
+      if (authorization == null) {
+        throw const Exception('A autorização do Google Drive foi cancelada.');
+      }
     }
     return authorization.accessToken;
+  }
+
+  Future<GoogleSignInClientAuthorization?> _authorizeGoogleDriveOnWeb(
+    GoogleSignInAccount account,
+    List<String> scopes,
+  ) async {
+    return showDialog<GoogleSignInClientAuthorization>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Autorizar Google Drive'),
+        content: const Text(
+          'Permita que o ReadCon acesse somente a pasta privada de backups do aplicativo.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                final authorization =
+                    await account.authorizationClient.authorizeScopes(scopes);
+                if (dialogContext.mounted) {
+                  Navigator.pop(dialogContext, authorization);
+                }
+              } catch (error) {
+                if (dialogContext.mounted) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(
+                      content: Text('Não foi possível autorizar o Drive: $error'),
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('Autorizar acesso'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<_DriveResponse> _googleDriveRequest(
