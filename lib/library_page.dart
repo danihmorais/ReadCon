@@ -751,7 +751,7 @@ class _LibraryPageState extends State<LibraryPage> {
           controller: c,
           keyboardType: TextInputType.url,
           decoration: InputDecoration(
-            hintText: https://example.org/catalog.atom,
+            hintText: 'https://example.org/catalog.atom',
           ),
         ),
         actions: [
