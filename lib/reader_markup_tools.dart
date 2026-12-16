@@ -715,7 +715,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
           .replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '')
           .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_');
       final fileName =
-          '${baseName.isEmpty ? document : baseName}-redigido-${DateTime.now().millisecondsSinceEpoch}.pdf';
+          '${baseName.isEmpty ? 'document' : baseName}-redigido-${DateTime.now().millisecondsSinceEpoch}.pdf';
       final saved = await FilePicker.saveFile(
         fileName: fileName,
         mimeType: 'application/pdf',
