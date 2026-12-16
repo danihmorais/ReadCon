@@ -1542,7 +1542,7 @@ class _LibraryPageState extends State<LibraryPage> {
                               type: FileType.custom,
                               allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
                             );
-                            if (files.isEmpty || !dialogContext.mounted) return;
+                            if (files.isEmpty || !dialogContext.mounted || !mounted) return;
                             final file = files.first;
                             final extension = (file.extension ?? '').toLowerCase();
                             if (!['png', 'jpg', 'jpeg', 'webp'].contains(extension)) {
