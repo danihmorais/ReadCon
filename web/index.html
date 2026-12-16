@@ -77,6 +77,28 @@
       navigator.storage.persist().catch(() => false);
     }
 
+    window.readConCheckForUpdates = async () => {
+      if (!('serviceWorker' in navigator)) return 'unavailable';
+      try {
+        const registration = await navigator.serviceWorker.getRegistration('./')
+          || await navigator.serviceWorker.ready;
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          document.getElementById('pwa-update').classList.add('visible');
+          return 'available';
+        }
+        await registration.update();
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          document.getElementById('pwa-update').classList.add('visible');
+          return 'available';
+        }
+        if (registration.installing) return 'downloading';
+        return 'current';
+      } catch (error) {
+        console.warn('ReadCon manual update check failed:', error);
+        return 'error';
+      }
+    };
+
     if ('serviceWorker' in navigator) {
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
