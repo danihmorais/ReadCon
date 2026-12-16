@@ -2341,7 +2341,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       for (final chunk in _speechChunks(content)) {
         if (stopReadingRequested) break;
         currentSpeechChunk = chunk;
-        await tts.speak(chunk);
+        await tts.speak(chunk, waitForCompletion: true);
         if (stopReadingRequested) break;
       }
     } catch (error) {
