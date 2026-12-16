@@ -7,10 +7,6 @@ workers_dev = true
 ALLOWED_ORIGIN = "https://danihmorais.github.io"
 GITHUB_REPOSITORY = "danihmorais/ReadCon"
 
-[[r2_buckets]]
-binding = "FEEDBACK_ATTACHMENTS"
-bucket_name = "readcon-feedback"
-
 [[ratelimits]]
 name = "FEEDBACK_RATE_LIMITER"
 namespace_id = "1001001"
