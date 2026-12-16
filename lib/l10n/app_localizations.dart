@@ -191,6 +191,30 @@ abstract class AppLocalizations {
   /// **'Próxima página'**
   String get nextPage;
 
+  /// No description provided for @jumpToPage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ir para a página'**
+  String get jumpToPage;
+
+  /// No description provided for @goToPage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ir'**
+  String get goToPage;
+
+  /// No description provided for @pageNumber.
+  ///
+  /// In pt, this message translates to:
+  /// **'Número da página'**
+  String get pageNumber;
+
+  /// No description provided for @pageNumberRangeError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Digite um número entre 1 e {total}.'**
+  String pageNumberRangeError(int total);
+
   /// No description provided for @readerPageIndicator.
   ///
   /// In pt, this message translates to:

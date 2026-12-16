@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show kPrimaryStylusButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -506,6 +508,9 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(
           book: book,
           preferences: const AppPreferences(
@@ -524,6 +529,152 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(book.currentPage, 2);
+
+    await tester.tap(find.byTooltip(strings.jumpToPage));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('reader-page-number-input')),
+      '3',
+    );
+    await tester.tap(find.text(strings.goToPage));
+    await tester.pumpAndSettle();
+
+    expect(book.currentPage, 3);
+  });
+
+  testWidgets('S Pen mode turns horizontal pages by finger without drawing', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode(List.filled(8000, 'texto').join(' '))),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final stylusModeButton = find.text(strings.stylusModeLabel);
+    await tester.ensureVisible(stylusModeButton);
+    await tester.tap(stylusModeButton);
+    await tester.pumpAndSettle();
+
+    final pageRect = tester.getRect(find.byType(PageView));
+    final start = pageRect.center;
+    final gesture = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.touch,
+    );
+    await gesture.moveTo(start - Offset(pageRect.width * .3, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(book.currentPage, 2);
+    expect(book.inkStrokes, isEmpty);
+  });
+
+  testWidgets('S Pen primary button activates the configured eraser', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto para apagar uma marcação.')),
+      inkStrokes: [
+        InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final stylusModeButton = find.text(strings.stylusModeLabel);
+    await tester.ensureVisible(stylusModeButton);
+    await tester.tap(stylusModeButton);
+    await tester.pumpAndSettle();
+
+    final readerArea = tester.getRect(find.byType(ListView).first);
+    final start = Offset(
+      readerArea.left + readerArea.width * .5,
+      readerArea.top + readerArea.height * .4,
+    );
+    final end = Offset(
+      readerArea.left + readerArea.width * .5,
+      readerArea.top + readerArea.height * .6,
+    );
+    final gesture = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.stylus,
+      buttons: kPrimaryStylusButton,
+    );
+    await gesture.moveTo(end);
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(book.inkStrokes, isEmpty);
+  });
+
+  testWidgets('text selection exposes the highlight action', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto selecionável para realçar.')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final text = find.byType(SelectableText).first;
+    final textRect = tester.getRect(text);
+    await tester.longPressAt(textRect.topLeft + const Offset(12, 12));
+    await tester.pumpAndSettle();
+
+    expect(find.text(strings.highlight), findsOneWidget);
+    await tester.tap(find.text(strings.highlight));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CircleAvatar).first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(strings.highlight),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(book.highlights, hasLength(1));
+    expect(book.highlights.single.quote, isNotEmpty);
   });
 
   testWidgets('eraser removes ink when a drag crosses the stroke', (

@@ -16,6 +16,17 @@
   "readerPageFlowHorizontal": "Passar páginas na horizontal",
   "previousPage": "Página anterior",
   "nextPage": "Próxima página",
+  "jumpToPage": "Ir para a página",
+  "goToPage": "Ir",
+  "pageNumber": "Número da página",
+  "pageNumberRangeError": "Digite um número entre 1 e {total}.",
+  "@pageNumberRangeError": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "readerPageIndicator": "Página {current} de {total}",
   "@readerPageIndicator": {
     "placeholders": {

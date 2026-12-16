@@ -421,6 +421,59 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _showPageJumpDialog(
+    AppLocalizations strings,
+    int currentPage,
+    int pageCount,
+  ) async {
+    var pageInput = '$currentPage';
+    String? errorText;
+    final requestedPage = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          void submit() {
+            final page = int.tryParse(pageInput.trim());
+            if (page == null || page < 1 || page > pageCount) {
+              setDialogState(
+                () => errorText = strings.pageNumberRangeError(pageCount),
+              );
+              return;
+            }
+            Navigator.pop(dialogContext, page - 1);
+          }
+
+          return AlertDialog(
+            title: Text(strings.jumpToPage),
+            content: TextFormField(
+              key: const ValueKey('reader-page-number-input'),
+              initialValue: pageInput,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (value) => pageInput = value,
+              decoration: InputDecoration(
+                labelText: strings.pageNumber,
+                errorText: errorText,
+              ),
+              onFieldSubmitted: (_) => submit(),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(strings.cancel),
+              ),
+              FilledButton(onPressed: submit, child: Text(strings.goToPage)),
+            ],
+          );
+        },
+      ),
+    );
+    if (requestedPage != null && mounted) {
+      await _navigateToPage(requestedPage);
+    }
+  }
+
   Widget _pageNavigationBar(AppLocalizations strings) => AnimatedBuilder(
     animation: scroll,
     builder: (context, _) {
@@ -455,10 +508,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ),
             ),
             SizedBox(
-              width: 92,
-              child: Text(
-                strings.readerPageIndicator(displayedPage, pageCount),
-                textAlign: TextAlign.center,
+              child: Tooltip(
+                message: strings.jumpToPage,
+                child: TextButton(
+                  onPressed: () =>
+                      _showPageJumpDialog(strings, displayedPage, pageCount),
+                  child: Text(
+                    strings.readerPageIndicator(displayedPage, pageCount),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ),
             ),
             IconButton(
@@ -675,7 +734,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _pointerDown(PointerDownEvent event, Size area, {int? pageNumber}) {
     if (_activeMarkupPointerId != null) return;
-    if (_isStylus(event) && (event.buttons & kSecondaryStylusButton) != 0) {
+    if (_isStylus(event) &&
+        (event.buttons & (kPrimaryStylusButton | kSecondaryStylusButton)) !=
+            0) {
       final tool = readerToolFromName(widget.preferences.stylusButtonTool);
       if (tool != null && _usesMarkupGestures(tool)) {
         _activeMarkupPointerId = event.pointer;
@@ -776,12 +837,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       setState(() {});
       return;
     }
-    if (event.pointer == fingerPointerId &&
-        fingerDownPosition != null &&
-        (event.localPosition - fingerDownPosition!).distance > 12) {
-      fingerPointerId = null;
-      fingerDownPosition = null;
-    }
   }
 
   void _pointerUp(PointerUpEvent event, Size area, {int? pageNumber}) {
@@ -852,7 +907,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           } else {
             await widget.onSave();
           }
-        } catch (error) {
+        } catch (error, stackTrace) {
+          debugPrint('Saving handwriting failed: $error\n$stackTrace');
           widget.book.inkStrokes.remove(stroke);
           if (mounted) {
             setState(() {});
@@ -871,9 +927,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
     if (event.kind == PointerDeviceKind.touch &&
         event.pointer == fingerPointerId &&
-        fingerDownPosition != null &&
-        (event.localPosition - fingerDownPosition!).distance <= 12) {
-      _turnPageByFinger(event.localPosition, area);
+        fingerDownPosition != null) {
+      final delta = event.localPosition - fingerDownPosition!;
+      int? swipeStep;
+      final horizontalFlow =
+          widget.book.ext == 'cbz' ||
+          _usesHorizontalTextFlow ||
+          (widget.book.ext == 'pdf' && _usesHorizontalPageFlow);
+      if (delta.distance > 12) {
+        if (horizontalFlow && delta.dx.abs() >= delta.dy.abs()) {
+          swipeStep = delta.dx < 0 ? 1 : -1;
+        } else if (!horizontalFlow && delta.dy.abs() > delta.dx.abs()) {
+          swipeStep = delta.dy < 0 ? 1 : -1;
+        }
+      }
+      if (swipeStep != null) {
+        if (widget.book.ext != 'pdf') {
+          _turnPageByFinger(event.localPosition, area, step: swipeStep);
+        }
+      } else if (delta.distance <= 12) {
+        _turnPageByFinger(event.localPosition, area);
+      }
     }
     fingerPointerId = null;
     fingerDownPosition = null;
@@ -1210,8 +1284,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (tool != null && mounted) await _activateTool(tool);
   }
 
-  void _turnPageByFinger(Offset tap, Size area) {
-    final step = tap.dx < area.width * .35 ? -1 : 1;
+  void _turnPageByFinger(Offset tap, Size area, {int? step}) {
+    step ??= tap.dx < area.width * .35 ? -1 : 1;
+    if (_usesHorizontalTextFlow) {
+      unawaited(_navigateToPage(comicPageIndex + step));
+      return;
+    }
     if (widget.book.ext == 'cbz') {
       if (comicPages.isEmpty || !comicController.hasClients) return;
       final next = (comicPageIndex + step).clamp(0, comicPages.length - 1);
@@ -1589,23 +1667,23 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             });
                           }
                         } catch (error) {
-                            if (!mounted || requestId != _pdfSelectionRequestId)
-                              return;
-                            debugPrint(
-                              'Could not read the selected PDF text: $error',
-                            );
-                            setState(() {
-                              selectedText = '';
-                              selectedPdfBoxes = [];
-                            });
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  _appStrings(context)
-                                      .pdfTextSelectionError(error),
-                                ),
+                          if (!mounted || requestId != _pdfSelectionRequestId)
+                            return;
+                          debugPrint(
+                            'Could not read the selected PDF text: $error',
+                          );
+                          setState(() {
+                            selectedText = '';
+                            selectedPdfBoxes = [];
+                          });
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                _appStrings(context)
+                                    .pdfTextSelectionError(error),
                               ),
-                            );
+                            ),
+                          );
                         }
                       },
                     ),
@@ -2145,6 +2223,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ),
       children: _textSpans(range),
     ),
+    selectionColor: Theme.of(context).colorScheme.primary
+        .withValues(alpha: .38),
     onSelectionChanged: (selection, cause) {
       if (!selection.isValid) return;
       final start = range.start + selection.start;

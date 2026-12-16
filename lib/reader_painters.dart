@@ -132,6 +132,26 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
   final points = markup.points
       .map((point) => Offset(point.dx * size.width, point.dy * size.height))
       .toList();
+  if (markup.kind == 'eraser' || markup.kind == 'eraserSelect') {
+    if (points.isEmpty) return;
+    final radius = (strokeWidth / 2).clamp(7.0, 24.0).toDouble();
+    canvas.drawCircle(
+      points.last,
+      radius,
+      Paint()
+        ..color = Colors.white.withValues(alpha: .8)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawCircle(
+      points.last,
+      radius,
+      Paint()
+        ..color = Colors.black.withValues(alpha: .8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    return;
+  }
   final paint = Paint()
     ..color = color
     ..style = PaintingStyle.stroke

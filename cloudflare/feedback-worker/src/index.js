@@ -106,28 +106,6 @@ async function createInstallationToken(env) {
   return token.token;
 }
 
-function escapeHtml(value) {
-  return value.replace(/[&<>"']/gu, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[character]);
-}
-
-function createImageArtifactHtml(description, image, bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  const encoded = btoa(binary);
-  return [
-    "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">",
-    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
-    "<title>Captura de tela — ReadCon</title>",
-    "<style>body{font:16px system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#24292f}img{display:block;max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:8px}p{white-space:pre-wrap;overflow-wrap:anywhere}</style>",
-    "</head><body><h1>Captura de tela do feedback</h1>",
-    "<p>" + escapeHtml(description) + "</p>",
-    "<img alt=\"Captura de tela enviada pelo usuário\" src=\"data:" + image.contentType + ";base64," + encoded + "\">",
-    "</body></html>",
-  ].join("");
-}
-
 async function createFeedbackIssue(request, env) {
   const contentLength = Number(request.headers.get("Content-Length") || 0);
   if (contentLength > MAX_REQUEST_BYTES) {
@@ -162,14 +140,12 @@ async function createFeedbackIssue(request, env) {
   }
 
   let image = null;
-  let imageBytes = null;
   const attachment = form.get("attachment");
   if (attachment && typeof attachment.arrayBuffer === "function" && attachment.size > 0) {
     if (attachment.size > MAX_IMAGE_BYTES) {
       return jsonResponse({ error: "image_too_large" }, 413, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
     }
-    imageBytes = new Uint8Array(await attachment.arrayBuffer());
-    image = identifyImage(imageBytes);
+    image = identifyImage(new Uint8Array(await attachment.arrayBuffer()));
     if (!image) {
       return jsonResponse({ error: "unsupported_image" }, 415, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
     }
@@ -180,32 +156,18 @@ async function createFeedbackIssue(request, env) {
     "## Tipo", CATEGORIES[category], "", "## Relato", description, "",
     "## Ambiente", "- Aplicativo: ReadCon " + appVersion,
     "- Plataforma: " + platform, "- Navegador: " + userAgent, "",
-    image ? "A captura de tela foi anexada à Issue como artefato HTML." : "Nenhuma captura de tela foi anexada.",
+    image ? "O formulário recebeu uma captura de tela, mas ela não foi anexada à Issue." : "Nenhuma captura de tela foi enviada.",
     "", "---", "Enviado pelo formulário interno de feedback do ReadCon.",
   ].join("\n");
 
   try {
     const token = await createInstallationToken(env);
     const repositoryPath = env.GITHUB_REPOSITORY.split("/").map(encodeURIComponent).join("/");
-    const issue = await githubRequest("/repos/" + repositoryPath + "/issues", token, {
+    await githubRequest("/repos/" + repositoryPath + "/issues", token, {
       method: "POST",
       body: JSON.stringify({ title: safeTitle(category, description), body: issueBody }),
     });
 
-    if (image && imageBytes) {
-      await githubRequest(
-        "/repos/" + repositoryPath + "/issues/" + issue.number + "/artifacts",
-        token,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            type: "embedded_html",
-            name: "Captura de tela do feedback",
-            body: createImageArtifactHtml(description, image, imageBytes),
-          }),
-        },
-      );
-    }
     return jsonResponse({ success: true }, 201, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   } catch (error) {
     console.error("Feedback submission failed:", error);

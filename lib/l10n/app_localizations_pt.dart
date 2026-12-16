@@ -58,6 +58,20 @@ class AppLocalizationsPt extends AppLocalizations {
   String get nextPage => 'Próxima página';
 
   @override
+  String get jumpToPage => 'Ir para a página';
+
+  @override
+  String get goToPage => 'Ir';
+
+  @override
+  String get pageNumber => 'Número da página';
+
+  @override
+  String pageNumberRangeError(int total) {
+    return 'Digite um número entre 1 e $total.';
+  }
+
+  @override
   String readerPageIndicator(int current, int total) {
     return 'Página $current de $total';
   }
