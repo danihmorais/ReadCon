@@ -60,12 +60,11 @@ jobs:
           cp node_modules/tesseract.js/dist/worker.min.js web/tesseract/
           cp -R node_modules/tesseract.js-core/. web/tesseract/
 
-      - name: Preparar implantação
+      - name: Compilar aplicação Web
         env:
           GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
         run: |
-          mkdir -p docs/app
-          sed "s/__READCON_BUILD_VERSION__/$GITHUB_SHA/g" web/sw.js > build/web/sw.js
+          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
           python3 - <<'PY'
           import os
           from pathlib import Path
@@ -74,7 +73,11 @@ jobs:
           html = html.replace("%GOOGLE_OAUTH_WEB_CLIENT_ID%", os.environ.get("GOOGLE_OAUTH_WEB_CLIENT_ID", ""))
           path.write_text(html)
           PY
-          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
+
+      - name: Preparar implantação
+        run: |
+          mkdir -p docs/app
+          sed "s/__READCON_BUILD_VERSION__/$GITHUB_SHA/g" web/sw.js > build/web/sw.js
           cp -R build/web/. docs/app/
 
       - uses: actions/configure-pages@v5
