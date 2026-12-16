@@ -24,6 +24,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool stylusMode = false;
   bool insertTextMode = false;
   bool isSpeaking = false;
+  bool isSpeechPaused = false;
+  String? currentSpeechChunk;
   ReaderTool? activeTool;
   final GlobalKey _snapshotBoundaryKey = GlobalKey();
   int pdfRevision = 0;
@@ -884,7 +886,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           : Icons.check_box_outline_blank,
                     ),
                     const SizedBox(width: 10),
-                    Text(AppLocalizations.of(context)!.freehandWriting),
+                    Text(AppLocalizations.of(context)!.stylusModeLabel),
                   ],
                 ),
               ),
@@ -1452,7 +1454,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         stylusMode ? Icons.edit_off : Icons.draw_outlined,
                       ),
                       label: Text(
-                        stylusMode ? strings.finishWriting : strings.write,
+                        stylusMode ? strings.finishWriting : strings.stylusModeLabel,
                       ),
                     ),
                     TextButton.icon(
@@ -1472,9 +1474,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       icon: const Icon(Icons.stop_circle_outlined),
                     ),
                     IconButton(
-                      tooltip: strings.readSelectionOrPage,
+                      tooltip: !isSpeaking
+                          ? strings.playReading
+                          : isSpeechPaused
+                          ? strings.resumeReading
+                          : strings.pauseReading,
                       onPressed: _speak,
-                      icon: const Icon(Icons.volume_up_outlined),
+                      icon: Icon(
+                        isSpeaking && !isSpeechPaused
+                            ? Icons.pause
+                            : Icons.play_arrow,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Text('${(widget.book.progress * 100).round()}%'),
@@ -1956,7 +1966,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     builder: (sheetContext) => SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(sheetContext).height * .72,
-        child: ListView(
+        child: StatefulBuilder(
+          builder: (sheetContext, setSheetState) => ListView(
           children: [
             ListTile(
               title: Text(
@@ -1995,17 +2006,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   onPressed: () async {
                     final removed = widget.book.highlights.removeAt(entry.key);
                     if (mounted) setState(() {});
+                    if (sheetContext.mounted) setSheetState(() {});
                     try {
                       if (widget.book.ext == 'pdf') {
                         await _rebuildPdf();
                       } else {
                         await widget.onSave();
                       }
-                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      if (sheetContext.mounted) setSheetState(() {});
                     } catch (error) {
                       widget.book.highlights.insert(entry.key, removed);
                       if (mounted) {
                         setState(() {});
+                        if (sheetContext.mounted) setSheetState(() {});
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
@@ -2051,13 +2064,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   onPressed: () async {
                     final removed = widget.book.markups.removeAt(entry.key);
                     if (mounted) setState(() {});
+                    if (sheetContext.mounted) setSheetState(() {});
                     try {
                       await _persistReaderChanges();
-                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      if (sheetContext.mounted) setSheetState(() {});
                     } catch (error) {
                       widget.book.markups.insert(entry.key, removed);
                       if (mounted) {
                         setState(() {});
+                        if (sheetContext.mounted) setSheetState(() {});
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
@@ -2131,17 +2146,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   onPressed: () async {
                     final removed = widget.book.inkStrokes.removeAt(entry.key);
                     if (mounted) setState(() {});
+                    if (sheetContext.mounted) setSheetState(() {});
                     try {
                       if (widget.book.ext == 'pdf') {
                         await _rebuildPdf();
                       } else {
                         await widget.onSave();
                       }
-                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      if (sheetContext.mounted) setSheetState(() {});
                     } catch (error) {
                       widget.book.inkStrokes.insert(entry.key, removed);
                       if (mounted) {
                         setState(() {});
+                        if (sheetContext.mounted) setSheetState(() {});
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
@@ -2174,17 +2191,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       entry.key,
                     );
                     if (mounted) setState(() {});
+                    if (sheetContext.mounted) setSheetState(() {});
                     try {
                       if (widget.book.ext == 'pdf') {
                         await _rebuildPdf();
                       } else {
                         await widget.onSave();
                       }
-                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                      if (sheetContext.mounted) setSheetState(() {});
                     } catch (error) {
                       widget.book.textAnnotations.insert(entry.key, removed);
                       if (mounted) {
                         setState(() {});
+                        if (sheetContext.mounted) setSheetState(() {});
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
@@ -2199,11 +2218,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ),
             ),
           ],
+          ),
         ),
       ),
     ),
   );
-
   List<String> _speechChunks(String value) {
     const limit = 2600;
     final chunks = <String>[];
@@ -2226,15 +2245,63 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     stopReadingRequested = true;
     sleepTimer?.cancel();
     sleepTimer = null;
+    currentSpeechChunk = null;
+    if (mounted) setState(() => isSpeechPaused = false);
     await tts.stop();
-    if (mounted) setState(() => isSpeaking = false);
+    if (mounted) {
+      setState(() {
+        isSpeaking = false;
+        isSpeechPaused = false;
+        currentSpeechChunk = null;
+      });
+    }
   }
 
   Future<void> _speak() async {
     if (isSpeaking) {
-      await _stopSpeaking();
+      if (isSpeechPaused) {
+        final chunk = currentSpeechChunk;
+        if (chunk == null) return;
+        try {
+          await tts.resume(chunk);
+          if (mounted) setState(() => isSpeechPaused = false);
+        } catch (error) {
+          await tts.stop();
+          if (mounted) {
+            setState(() {
+              isSpeaking = false;
+              isSpeechPaused = false;
+              currentSpeechChunk = null;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  AppLocalizations.of(context)!.startReadAloudError(error),
+                ),
+              ),
+            );
+          }
+        }
+      } else {
+        if (mounted) setState(() => isSpeechPaused = true);
+        try {
+          await tts.pause();
+        } catch (error) {
+          if (mounted) {
+            setState(() => isSpeechPaused = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  AppLocalizations.of(context)!.startReadAloudError(error),
+                ),
+              ),
+            );
+          }
+        }
+      }
       return;
     }
+
     var content = selectedText.trim();
     try {
       if (content.isEmpty && widget.book.ext == 'pdf') {
@@ -2255,29 +2322,46 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         final message = widget.book.ext == 'cbz'
             ? AppLocalizations.of(context)!.ocrForReadAloudHint
             : AppLocalizations.of(context)!.noReadableTextFound;
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(message)));
+        }
         return;
       }
 
       stopReadingRequested = false;
-      if (mounted) setState(() => isSpeaking = true);
+      currentSpeechChunk = null;
+      if (mounted) {
+        setState(() {
+          isSpeaking = true;
+          isSpeechPaused = false;
+        });
+      }
       await tts.setSpeechRate(speechRate);
-      await tts.awaitSpeakCompletion(true);
       for (final chunk in _speechChunks(content)) {
         if (stopReadingRequested) break;
+        currentSpeechChunk = chunk;
         await tts.speak(chunk);
+        if (stopReadingRequested) break;
       }
-    } catch (e) {
-      if (mounted)
+    } catch (error) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.startReadAloudError(e)),
+            content: Text(
+              AppLocalizations.of(context)!.startReadAloudError(error),
+            ),
           ),
         );
+      }
     } finally {
-      if (mounted) setState(() => isSpeaking = false);
+      currentSpeechChunk = null;
+      if (mounted) {
+        setState(() {
+          isSpeaking = false;
+          isSpeechPaused = false;
+        });
+      }
     }
   }
 
