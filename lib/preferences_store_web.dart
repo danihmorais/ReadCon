@@ -1,7 +1,7 @@
 import 'package:sembast_web/sembast_web.dart';
 
 class PreferencesStore {
-  PreferencesStore._(this._database);
+  PreferencesStore._(this._database, this._values);
 
   final Database _database;
   final StoreRef<String, Object?> _store = StoreRef<String, Object?>.main();
@@ -21,14 +21,9 @@ class PreferencesStore {
     final values = <String, Object?>{
       for (final record in records) record.key: record.value,
     };
-    return PreferencesStore._(database)._withValues(values);
+    return PreferencesStore._(database, values);
   }
 
-  PreferencesStore._withValues(this._database, this._values)
-      : _store = StoreRef<String, Object?>.main();
-
-  PreferencesStore _withValues(Map<String, Object?> values) =>
-      PreferencesStore._withValues(_database, values);
 
   String? getString(String key) => _values[key] as String?;
   int? getInt(String key) => (_values[key] as num?)?.toInt();
