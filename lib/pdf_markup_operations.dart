@@ -151,6 +151,7 @@ class PdfMarkupAppearance {
     this.strokeWidth = 3,
     this.opacity = 1,
     this.fontSize = 13,
+    this.rotation = 0,
   }) : assert(strokeWidth >= 0),
        assert(opacity >= 0 && opacity <= 1),
        assert(fontSize > 0);
@@ -160,6 +161,7 @@ class PdfMarkupAppearance {
   final double strokeWidth;
   final double opacity;
   final double fontSize;
+  final double rotation;
 }
 
 class BookMarkup {
@@ -173,6 +175,7 @@ class BookMarkup {
     this.width = 3,
     this.opacity = 1,
     this.fontSize = 13,
+    this.rotation = 0,
     this.text = '',
     this.author = '',
     this.flags = 0,
@@ -202,6 +205,7 @@ class BookMarkup {
   final double width;
   final double opacity;
   final double fontSize;
+  final double rotation;
   final String text;
   final String author;
   final int flags;
@@ -234,6 +238,7 @@ class BookMarkup {
     strokeWidth: width,
     opacity: opacity,
     fontSize: fontSize,
+    rotation: rotation,
   );
 
   BookMarkup copyWith({
@@ -246,6 +251,7 @@ class BookMarkup {
     double? width,
     double? opacity,
     double? fontSize,
+    double? rotation,
     String? text,
     String? author,
     int? flags,
@@ -262,6 +268,7 @@ class BookMarkup {
     width: width ?? this.width,
     opacity: opacity ?? this.opacity,
     fontSize: fontSize ?? this.fontSize,
+    rotation: rotation ?? this.rotation,
     text: text ?? this.text,
     author: author ?? this.author,
     flags: flags ?? this.flags,
@@ -281,6 +288,7 @@ class BookMarkup {
     'width': width,
     'opacity': opacity,
     'fontSize': fontSize,
+    'rotation': rotation,
     'text': text,
     'author': author,
     'flags': flags,
@@ -308,6 +316,7 @@ class BookMarkup {
     width: (json['width'] as num?)?.toDouble() ?? 3,
     opacity: (json['opacity'] as num?)?.toDouble() ?? 1,
     fontSize: (json['fontSize'] as num?)?.toDouble() ?? 13,
+    rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
     text: (json['text'] ?? '').toString(),
     author: (json['author'] ?? '').toString(),
     flags: (json['flags'] as num?)?.toInt() ?? 0,
@@ -435,6 +444,7 @@ class PdfMarkupOperations {
       width: appearance.strokeWidth,
       opacity: appearance.opacity,
       fontSize: appearance.fontSize,
+      rotation: appearance.rotation,
     ),
   );
 

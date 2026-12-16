@@ -91,7 +91,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         builder: (dialogContext) => AlertDialog(
           title: Text(title),
           content: TextField(
-            autofocus: true,
+            autofocus: tool != ReaderTool.callout,
             onChanged: (value) => enteredText = value,
             minLines: tool == ReaderTool.note || tool == ReaderTool.callout
                 ? 2
@@ -731,6 +731,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     var strokeColor = markup.color;
     var opacity = markup.opacity;
     var fontSize = markup.fontSize.clamp(8.0, 72.0).toDouble();
+    var rotation = markup.rotation;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -762,6 +763,18 @@ extension _ReaderMarkupTools on _ReaderPageState {
                     divisions: 64,
                     onChanged: (value) =>
                         setDialogState(() => fontSize = value),
+                  ),
+                  Text(
+                    '${AppLocalizations.of(context)!.rotation}: '
+                    '${(rotation * 180 / math.pi).round()}°',
+                  ),
+                  Slider(
+                    value: rotation.clamp(-math.pi, math.pi).toDouble(),
+                    min: -math.pi,
+                    max: math.pi,
+                    divisions: 72,
+                    onChanged: (value) =>
+                        setDialogState(() => rotation = value),
                   ),
                 ],
                 TextFormField(
@@ -848,6 +861,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         strokeWidth: markup.width,
         opacity: opacity,
         fontSize: fontSize,
+        rotation: rotation,
       ),
     );
     if (reply.isNotEmpty) {

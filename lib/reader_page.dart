@@ -87,6 +87,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _textTransformChanged = false;
   double _textTransformLastScale = 1;
   double _textTransformLastRotation = 0;
+  BookMarkup? _calloutTransformStart;
+  bool _calloutTransformChanged = false;
+  double _calloutTransformLastScale = 1;
+  double _calloutTransformLastRotation = 0;
   AudioRecorder? _audioRecorder;
   AudioPlayer? _audioPlayer;
   Timer? _audioRecordingLimit;
@@ -654,7 +658,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _toggleStylusMode() async {
     setState(() {
-      activeTool = null;
+      if (!stylusMode && activeTool != ReaderTool.textHighlight) {
+        activeTool = null;
+      }
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       activeMarkupPoints = null;
@@ -794,7 +800,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       activeTool == tool ||
       _activeMarkupPointerTool == tool ||
       (tool == ReaderTool.text && insertTextMode) ||
-      (tool == ReaderTool.ink && stylusMode);
+      (tool == ReaderTool.ink && stylusMode && activeTool == null);
+
+  bool get _capturesMarkupPointers =>
+      (stylusMode && activeTool != ReaderTool.textHighlight) ||
+      insertTextMode ||
+      (activeTool != null && _usesMarkupGestures(activeTool!));
 
   void _pointerDown(PointerDownEvent event, Size area, {int? pageNumber}) {
     if (_activeMarkupPointerId != null) return;
@@ -816,7 +827,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     if (insertTextMode) return;
-    if (stylusMode && _isStylus(event)) {
+    if (stylusMode &&
+        activeTool != ReaderTool.textHighlight &&
+        _isStylus(event)) {
       inkPointerId = event.pointer;
       inkPage =
           pageNumber ??
@@ -870,6 +883,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     if (stylusMode &&
+        activeTool != ReaderTool.textHighlight &&
         _isStylus(event) &&
         event.pointer == inkPointerId &&
         activeInkPoints != null) {
@@ -931,6 +945,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
 
     if (stylusMode &&
+        activeTool != ReaderTool.textHighlight &&
         _isStylus(event) &&
         event.pointer == inkPointerId &&
         activeInkPoints != null) {
@@ -1276,7 +1291,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (tool == ReaderTool.textHighlight) {
       setState(() {
         activeTool = tool;
-        stylusMode = false;
         insertTextMode = false;
         activeInkPoints = null;
         inkPointerId = null;
@@ -1631,7 +1645,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           : Icons.check_box_outline_blank,
                     ),
                     const SizedBox(width: 10),
-                    Text(AppLocalizations.of(context)!.stylusModeLabel),
+                    Flexible(
+                      child: Text(
+                        AppLocalizations.of(context)!.stylusModeLabel,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1787,11 +1805,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       final pageHasInk = pageInk.isNotEmpty;
                       final pageHasText = pageText.isNotEmpty;
                       final pageHasImages = pageImages.isNotEmpty;
-                      final acceptsPointerInput =
-                          stylusMode ||
-                          insertTextMode ||
-                          (activeTool != null &&
-                              _usesMarkupGestures(activeTool!));
+                      final acceptsPointerInput = _capturesMarkupPointers;
                       if (!acceptsPointerInput &&
                           !pageHasMarkups &&
                           !pageHasInk &&
@@ -1927,6 +1941,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       child: const SizedBox.expand(),
                                     ),
                                   ),
+                                ...pageMarkups
+                                    .where(
+                                      (markup) =>
+                                          markup.kind == ReaderTool.callout.name,
+                                    )
+                                    .map(
+                                      (markup) => _positionCalloutInteraction(
+                                        markup,
+                                        area,
+                                        index: widget.book.markups.indexWhere(
+                                          (item) => item.id == markup.id,
+                                        ),
+                                      ),
+                                    ),
                               ],
                             ),
                           ),
@@ -2015,11 +2043,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               : widget.book.ext == 'cbz'
               ? PageView.builder(
                   controller: comicController,
-                  physics:
-                      stylusMode ||
-                          insertTextMode ||
-                          (activeTool != null &&
-                              _usesMarkupGestures(activeTool!))
+                  physics: _capturesMarkupPointers
                       ? const NeverScrollableScrollPhysics()
                       : null,
                   itemCount: comicPages.length,
@@ -2029,11 +2053,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         pageConstraints.maxWidth,
                         pageConstraints.maxHeight,
                       );
-                      final acceptsPointerInput =
-                          stylusMode ||
-                          insertTextMode ||
-                          (activeTool != null &&
-                              _usesMarkupGestures(activeTool!));
+                      final acceptsPointerInput = _capturesMarkupPointers;
                       final pageReader = InteractiveViewer(
                         child: Center(
                           child: Image.memory(
@@ -2076,10 +2096,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            if (stylusMode ||
-                                insertTextMode ||
-                                (activeTool != null &&
-                                    _usesMarkupGestures(activeTool!)))
+                            if (_capturesMarkupPointers)
                               IgnorePointer(child: pageReader)
                             else
                               pageReader,
@@ -2146,10 +2163,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                               ),
                             ),
-                            if (stylusMode ||
-                                insertTextMode ||
-                                (activeTool != null &&
-                                    _usesMarkupGestures(activeTool!)))
+                            if (_capturesMarkupPointers)
                               Positioned.fill(
                                 child: Listener(
                                   behavior: HitTestBehavior.opaque,
@@ -2169,6 +2183,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   child: const SizedBox.expand(),
                                 ),
                               ),
+                            ...widget.book.markups
+                                .where(
+                                  (markup) =>
+                                      markup.page == index &&
+                                      markup.kind == ReaderTool.callout.name,
+                                )
+                                .map(
+                                  (markup) => _positionCalloutInteraction(
+                                    markup,
+                                    area,
+                                    index: widget.book.markups.indexWhere(
+                                      (item) => item.id == markup.id,
+                                    ),
+                                  ),
+                                ),
                           ],
                         ),
                       );
@@ -2191,12 +2220,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               : horizontalTextFlow
               ? PageView.builder(
                   controller: comicController,
-                  physics:
-                      stylusMode ||
-                          insertTextMode ||
-                          selectedTextAnnotationIndex != null ||
-                          (activeTool != null &&
-                              _usesMarkupGestures(activeTool!))
+                  physics: _capturesMarkupPointers ||
+                          selectedTextAnnotationIndex != null
                       ? const NeverScrollableScrollPhysics()
                       : null,
                   itemCount: textPageRanges.length,
@@ -2219,11 +2244,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           child: _selectableTextRange(range),
                         ),
                       );
-                      final acceptsPointerInput =
-                          stylusMode ||
-                          insertTextMode ||
-                          (activeTool != null &&
-                              _usesMarkupGestures(activeTool!));
+                      final acceptsPointerInput = _capturesMarkupPointers;
                       return Stack(
                         fit: StackFit.expand,
                         children: [
@@ -2311,6 +2332,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 child: const SizedBox.expand(),
                               ),
                             ),
+                          ...widget.book.markups
+                              .where(
+                                (markup) =>
+                                    markup.page == index &&
+                                    markup.kind == ReaderTool.callout.name,
+                              )
+                              .map(
+                                (markup) => _positionCalloutInteraction(
+                                  markup,
+                                  area,
+                                  index: widget.book.markups.indexWhere(
+                                    (item) => item.id == markup.id,
+                                  ),
+                                ),
+                              ),
                         ],
                       );
                     },
@@ -2337,7 +2373,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   },
                   child: ListView(
                     controller: scroll,
-                    physics: stylusMode || insertTextMode
+                    physics: _capturesMarkupPointers
                         ? const NeverScrollableScrollPhysics()
                         : null,
                     padding: const EdgeInsets.fromLTRB(26, 28, 26, 100),
@@ -2365,10 +2401,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
           final area = constraints.biggest;
           final acceptsPointerInput =
-              !_usesHorizontalTextFlow &&
-              (stylusMode ||
-                  insertTextMode ||
-                  (activeTool != null && _usesMarkupGestures(activeTool!)));
+              !_usesHorizontalTextFlow && _capturesMarkupPointers;
           return RepaintBoundary(
             key: _snapshotBoundaryKey,
             child: Listener(
@@ -2399,11 +2432,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (!_usesHorizontalTextFlow &&
-                      (stylusMode ||
-                          insertTextMode ||
-                          (activeTool != null &&
-                              _usesMarkupGestures(activeTool!))))
+                  if (!_usesHorizontalTextFlow && _capturesMarkupPointers)
                     IgnorePointer(child: reader)
                   else
                     reader,
@@ -2501,11 +2530,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         },
                       ),
                     ),
-                  if (!_usesHorizontalTextFlow &&
-                      (stylusMode ||
-                          insertTextMode ||
-                          (activeTool != null &&
-                              _usesMarkupGestures(activeTool!))))
+                  if (!_usesHorizontalTextFlow && _capturesMarkupPointers)
                     Positioned.fill(
                       child: Listener(
                         behavior: HitTestBehavior.opaque,
@@ -2514,6 +2539,47 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         onPointerUp: (event) => _pointerUp(event, area),
                         onPointerCancel: _pointerCancel,
                         child: const SizedBox.expand(),
+                      ),
+                    ),
+                  if (!_usesHorizontalTextFlow)
+                    Positioned.fill(
+                      child: AnimatedBuilder(
+                        animation: scroll,
+                        builder: (context, _) {
+                          final offset = _readerScrollPosition?.pixels ?? 0.0;
+                          final firstPage = area.height > 0
+                              ? (offset / area.height).floor()
+                              : 0;
+                          final pageOffset = area.height > 0
+                              ? offset - firstPage * area.height
+                              : 0.0;
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ...widget.book.markups
+                                  .where(
+                                    (markup) =>
+                                        markup.kind ==
+                                            ReaderTool.callout.name &&
+                                        markup.page >= firstPage - 1 &&
+                                        markup.page <= firstPage + 2,
+                                  )
+                                  .map(
+                                    (markup) => _positionCalloutInteraction(
+                                      markup,
+                                      area,
+                                      index: widget.book.markups.indexWhere(
+                                        (item) => item.id == markup.id,
+                                      ),
+                                      topOffset:
+                                          (markup.page - firstPage) *
+                                              area.height -
+                                          pageOffset,
+                                    ),
+                                  ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                 ],
@@ -2868,7 +2934,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             children: [
               TextFormField(
                 initialValue: original.text,
-                autofocus: true,
                 minLines: 2,
                 maxLines: 6,
                 onChanged: (value) => setDialogState(() => text = value),
@@ -3178,6 +3243,169 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         );
       }
     }
+  }
+
+  void _beginCalloutTransform(int index) {
+    if (index < 0 || index >= widget.book.markups.length) return;
+    _calloutTransformStart = widget.book.markups[index];
+    _calloutTransformChanged = false;
+    _calloutTransformLastScale = 1;
+    _calloutTransformLastRotation = 0;
+    setState(() => selectedMarkupIndex = index);
+  }
+
+  void _updateCalloutTransform(
+    int index,
+    ScaleUpdateDetails details,
+    Size area,
+  ) {
+    if (_calloutTransformStart == null ||
+        index < 0 ||
+        index >= widget.book.markups.length ||
+        area.width <= 0 ||
+        area.height <= 0) {
+      return;
+    }
+    final current = widget.book.markups[index];
+    if (current.points.isEmpty) return;
+    final scaleFactor = details.scale / _calloutTransformLastScale;
+    final rotationDelta = details.rotation - _calloutTransformLastRotation;
+    _calloutTransformLastScale = details.scale;
+    _calloutTransformLastRotation = details.rotation;
+    final anchor = current.points.first;
+    final delta = details.focalPointDelta;
+    final nextRotation = current.rotation + rotationDelta;
+    widget.book.markups[index] = current.copyWith(
+      points: [
+        Offset(
+          (anchor.dx + delta.dx / area.width).clamp(0.0, 1.0).toDouble(),
+          (anchor.dy + delta.dy / area.height).clamp(0.0, 1.0).toDouble(),
+        ),
+      ],
+      fontSize: (current.fontSize * scaleFactor).clamp(8.0, 72.0).toDouble(),
+      rotation: math.atan2(math.sin(nextRotation), math.cos(nextRotation)),
+    );
+    if (delta != Offset.zero || scaleFactor != 1 || rotationDelta != 0) {
+      _calloutTransformChanged = true;
+      setState(() {});
+    }
+  }
+
+  Future<void> _finishCalloutTransform() async {
+    final original = _calloutTransformStart;
+    final changed = _calloutTransformChanged;
+    _calloutTransformStart = null;
+    _calloutTransformChanged = false;
+    if (!changed || original == null) return;
+    try {
+      await _persistReaderChanges();
+    } catch (error) {
+      final currentIndex = widget.book.markups.indexWhere(
+        (markup) => markup.id == original.id,
+      );
+      if (currentIndex >= 0) widget.book.markups[currentIndex] = original;
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.saveMarkupPropertiesError(error),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _positionCalloutInteraction(
+    BookMarkup markup,
+    Size area, {
+    required int index,
+    double topOffset = 0,
+  }) {
+    if (markup.points.isEmpty) return const SizedBox.shrink();
+    final anchor = Offset(
+      markup.points.first.dx * area.width,
+      markup.points.first.dy * area.height,
+    );
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: markup.text.isEmpty ? markup.kind : markup.text,
+        style: TextStyle(fontSize: markup.fontSize),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: (area.width - anchor.dx).clamp(30.0, 320.0));
+    final width = textPainter.width + 12;
+    final height = textPainter.height + 8;
+    final interactionWidth = math.max(width, 48.0);
+    final selected = selectedMarkupIndex == index;
+    final strings = AppLocalizations.of(context)!;
+    return Positioned(
+      left: anchor.dx,
+      top: anchor.dy + topOffset,
+      child: Listener(
+        onPointerDown: (_) {
+          if (selectedMarkupIndex != index) {
+            setState(() => selectedMarkupIndex = index);
+          }
+        },
+        child: Transform.rotate(
+          angle: markup.rotation,
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: interactionWidth,
+            height: height + 48,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  width: width,
+                  height: height,
+                  child: GestureDetector(
+                    key: ValueKey('callout-markup-${markup.id}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => selectedMarkupIndex = index),
+                    onDoubleTap: () => unawaited(_editMarkup(markup)),
+                    onScaleStart: (_) => _beginCalloutTransform(index),
+                    onScaleUpdate: (details) =>
+                        _updateCalloutTransform(index, details, area),
+                    onScaleEnd: (_) => unawaited(_finishCalloutTransform()),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: selected
+                            ? Border.all(
+                                color: Theme.of(context).colorScheme.primary,
+                                width: 1.5,
+                              )
+                            : null,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                ),
+                if (selected)
+                  Positioned(
+                    left: (interactionWidth - 40) / 2,
+                    top: height + 2,
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surface,
+                      shape: const CircleBorder(),
+                      elevation: 2,
+                      child: IconButton(
+                        key: ValueKey('edit-callout-${markup.id}'),
+                        tooltip: strings.markupProperties,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => unawaited(_editMarkup(markup)),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _positionTextAnnotation(

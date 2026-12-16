@@ -200,6 +200,15 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     }
   }
 
+  final rotatesCallout = markup.kind == 'callout' && markup.rotation != 0;
+  if (rotatesCallout) {
+    canvas
+      ..save()
+      ..translate(first.dx, first.dy)
+      ..rotate(markup.rotation)
+      ..translate(-first.dx, -first.dy);
+  }
+
   switch (markup.kind) {
     case 'ink':
     case 'signature':
@@ -399,6 +408,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     )..layout();
     textPainter.paint(canvas, Offset(last.dx + 4, last.dy + 4));
   }
+  if (rotatesCallout) canvas.restore();
 }
 
 String _formattedMarkupMeasure(String kind, List<Offset> points) {

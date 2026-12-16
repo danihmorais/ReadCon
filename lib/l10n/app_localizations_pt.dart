@@ -105,6 +105,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get fontSize => 'Tamanho do texto';
 
   @override
+  String get rotation => 'Rotação';
+
+  @override
   String get lineSpacing => 'Espaçamento entre linhas';
 
   @override

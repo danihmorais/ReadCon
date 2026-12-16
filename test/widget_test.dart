@@ -165,6 +165,7 @@ void main() {
           strokeWidth: 2,
           opacity: .6,
           fontSize: 14,
+          rotation: .35,
         ),
       );
       final reply = operations.addReply(
@@ -190,6 +191,7 @@ void main() {
       expect(operations.quadAt(annotation.id, 0), quad);
       expect(operations.flags(annotation.id), PdfMarkupOperations.flagPrint);
       expect(operations.getAppearance(annotation.id)?.opacity, .6);
+      expect(restored.rotation, .35);
       expect(operations.replies(annotation.id).single.contents, 'Conferido');
       expect(operations.removeReply(annotation.id, reply.id), isTrue);
       expect(restored.author, 'Leitor');
@@ -778,6 +780,15 @@ void main() {
       find.byTooltip(ReaderTool.textHighlight.localizedLabel(strings)),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.stylusModeLabel).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_box), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
 
     final text = find.byType(SelectableText).first;
     await tester.longPressAt(
@@ -837,6 +848,7 @@ void main() {
       matching: find.byType(TextField),
     );
     expect(input, findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
     await tester.enterText(input, 'Balão editável');
     await tester.tap(find.text(strings.saveButton));
     await tester.pumpAndSettle();
@@ -844,6 +856,65 @@ void main() {
     expect(book.markups, hasLength(1));
     expect(book.markups.single.kind, ReaderTool.callout.name);
     expect(book.markups.single.text, 'Balão editável');
+  });
+
+  testWidgets('callout can be selected, edited, resized and rotated', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final callout = BookMarkup(
+      page: 0,
+      kind: ReaderTool.callout.name,
+      points: const [Offset(.1, .1)],
+      text: 'Balão original',
+    );
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto para edição do balão.')),
+      markups: [callout],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.vertical,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final calloutTarget = find.byKey(
+      ValueKey('callout-markup-${callout.id}'),
+    );
+    await tester.tap(calloutTarget);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    final editCallout = find.byKey(ValueKey('edit-callout-${callout.id}'));
+    expect(editCallout, findsOneWidget);
+    await tester.tap(editCallout);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    final content = find.byType(TextFormField).first;
+    await tester.enterText(content, 'Balão alterado');
+    final sliders = find.byType(Slider);
+    await tester.drag(sliders.at(0), const Offset(50, 0));
+    await tester.drag(sliders.at(1), const Offset(45, 0));
+    await tester.tap(find.text(strings.saveButton));
+    await tester.pumpAndSettle();
+
+    expect(book.markups.single.text, 'Balão alterado');
+    expect(book.markups.single.fontSize, greaterThan(13));
+    expect(book.markups.single.rotation, isNot(0));
   });
 
   testWidgets('inserted text can be edited and its field fits the text', (

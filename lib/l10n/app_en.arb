@@ -60,6 +60,7 @@
   "sansSerifFont": "Sans serif",
   "monospaceFont": "Monospaced",
   "fontSize": "Text size",
+  "rotation": "Rotation",
   "lineSpacing": "Line spacing",
   "pageBackground": "Page background",
   "paperBackground": "Light paper",

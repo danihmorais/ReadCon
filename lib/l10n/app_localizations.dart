@@ -269,6 +269,12 @@ abstract class AppLocalizations {
   /// **'Tamanho do texto'**
   String get fontSize;
 
+  /// No description provided for @rotation.
+  ///
+  /// In pt, this message translates to:
+  /// **'Rotação'**
+  String get rotation;
+
   /// No description provided for @lineSpacing.
   ///
   /// In pt, this message translates to:
