@@ -764,5 +764,18 @@
       "total": {}
     }
   },
-  "languageKorean": "Korean"
+  "languageKorean": "Korean",
+  "playReading": "Start reading",
+  "pauseReading": "Pause reading",
+  "resumeReading": "Resume reading",
+  "stylusModeLabel": "S Pen/Stylus mode",
+  "selectTextToHighlight": "Select a text passage before applying the highlighter.",
+  "saveHighlightError": "Could not save the highlight: {error}",
+  "insertedTextKind": "Inserted text",
+  "driveInvalidClient": "Google rejected the OAuth client (invalid_client). In repository settings, set GOOGLE_OAUTH_WEB_CLIENT_ID to the ID of an OAuth client of type Web application and add https://danihmorais.github.io under Authorized JavaScript origins. Do not use the Android or Desktop client ID.",
+  "@saveHighlightError": {
+    "placeholders": {
+      "error": {}
+    }
+  }
 }
