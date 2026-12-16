@@ -20,16 +20,16 @@ extension _ReaderAudioTools on _ReaderPageState {
                 children: [
                   ListTile(
                     title: Text(
-                      'Notas de áudio · página ${page + (widget.book.ext == 'pdf' ? 0 : 1)}',
+                      AppLocalizations.of(context)!.audioNotesPageTitle(page + (widget.book.ext == 'pdf' ? 0 : 1)),
                     ),
-                    subtitle: const Text(
-                      'Sincronizadas pelo Google Drive nos seus dispositivos.',
+                    subtitle: Text(
+                      AppLocalizations.of(context)!.audioNotesDriveSync,
                     ),
                   ),
                   Expanded(
                     child: notes.isEmpty
-                        ? const Center(
-                            child: Text('Nenhuma nota de áudio nesta página.'),
+                        ? Center(
+                            child: Text(AppLocalizations.of(context)!.noAudioNotesHere),
                           )
                         : ListView(
                             children: notes
@@ -43,13 +43,13 @@ extension _ReaderAudioTools on _ReaderPageState {
                                     trailing: Wrap(
                                       children: [
                                         IconButton(
-                                          tooltip: 'Reproduzir',
+                                          tooltip: AppLocalizations.of(context)!.playButton,
                                           onPressed: () =>
                                               unawaited(_playAudioNote(note)),
                                           icon: const Icon(Icons.play_arrow),
                                         ),
                                         IconButton(
-                                          tooltip: 'Excluir nota de áudio',
+                                          tooltip: AppLocalizations.of(context)!.deleteAudioNoteTooltip,
                                           onPressed: () =>
                                               unawaited(_deleteAudioNote(note)),
                                           icon: const Icon(
@@ -77,15 +77,15 @@ extension _ReaderAudioTools on _ReaderPageState {
                             ),
                             label: Text(
                               _isRecordingAudio
-                                  ? 'Parar e salvar'
-                                  : 'Gravar nota',
+                                  ? AppLocalizations.of(context)!.stopAndSaveAudio
+                                  : AppLocalizations.of(context)!.recordAudioNote,
                             ),
                           ),
                         ),
                         if (_isRecordingAudio) ...[
                           const SizedBox(width: 8),
                           IconButton(
-                            tooltip: 'Cancelar gravação',
+                            tooltip: AppLocalizations.of(context)!.cancelAudioRecording,
                             onPressed: () => unawaited(_cancelAudioRecording()),
                             icon: const Icon(Icons.close),
                           ),
@@ -115,8 +115,8 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (!await recorder.hasPermission()) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('A permissão de microfone não foi concedida.'),
+            SnackBar(
+              content: Text(AppLocalizations.of(context)!.microphonePermissionDenied),
             ),
           );
         }
@@ -147,7 +147,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível iniciar a gravação: $error'),
+            content: Text(AppLocalizations.of(context)!.startAudioRecordingError(error)),
           ),
         );
       }
@@ -172,15 +172,15 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (mounted) _setReaderState(() => _isRecordingAudio = false);
       _audioSheetStateSetter?.call(() {});
       if (filePath == null || page == null || startedAt == null) {
-        throw const FormatException(
-          'A gravação não produziu um arquivo de áudio.',
+        throw FormatException(
+          AppLocalizations.of(context)!.audioRecordingNoFile,
         );
       }
       final recordedAudio = await readAudioRecording(filePath);
       final audioBytes = recordedAudio.bytes;
       if (audioBytes.isEmpty || audioBytes.length > 6 * 1024 * 1024) {
-        throw const FormatException(
-          'A gravação está vazia ou excede o limite de 6 MB.',
+        throw FormatException(
+          AppLocalizations.of(context)!.audioRecordingSizeLimit,
         );
       }
       final note = BookAudioNote(
@@ -188,7 +188,7 @@ extension _ReaderAudioTools on _ReaderPageState {
         page: page,
         data: base64Encode(audioBytes),
         durationMs: DateTime.now().difference(startedAt).inMilliseconds,
-        name: 'Nota de áudio ${widget.book.audioNotes.length + 1}',
+        name: AppLocalizations.of(context)!.audioNoteName(widget.book.audioNotes.length + 1),
         mimeType: recordedAudio.mimeType,
       );
       widget.book.audioNotes.add(note);
@@ -202,12 +202,12 @@ extension _ReaderAudioTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('Nota de áudio salva.')));
+        ).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.audioNoteSaved)));
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível salvar a gravação: $error')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.saveAudioRecordingError(error))),
         );
       }
     } finally {
@@ -269,7 +269,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível reproduzir o áudio: $error'),
+            content: Text(AppLocalizations.of(context)!.playAudioError(error)),
           ),
         );
       }
@@ -289,7 +289,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível excluir a nota de áudio: $error'),
+            content: Text(AppLocalizations.of(context)!.deleteAudioNoteError(error)),
           ),
         );
       }

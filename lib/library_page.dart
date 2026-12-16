@@ -26,7 +26,7 @@ class _ReadConAppState extends State<ReadConApp> {
       if (json != null) {
         final decoded = jsonDecode(json);
         if (decoded is! Map) {
-          throw const FormatException('Preferências visuais inválidas.');
+          throw FormatException('Invalid appearance preferences.');
         }
         loaded = AppPreferences.fromJson(Map<String, dynamic>.from(decoded));
       }
@@ -103,7 +103,6 @@ class _LibraryPageState extends State<LibraryPage> {
   GoogleSignInAccount? cachedGoogleAccount;
   bool loading = true;
   bool syncingGoogleDrive = false;
-  bool checkingUpdates = false;
   Timer? googleDriveDebounce;
   int tab = 0;
   int dailyGoal = 20;
@@ -175,267 +174,10 @@ class _LibraryPageState extends State<LibraryPage> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (isAndroidPlatform) {
-        _checkForUpdates(automatic: true);
-      }
       if (p?.getBool('readcon_google_drive_linked') ?? false) {
         if (!kIsWeb) _syncGoogleDrive(interactiveAuth: false);
       }
     });
-  }
-
-  Future<void> _checkForUpdates({bool automatic = false}) async {
-    if (!isAndroidPlatform || checkingUpdates || !mounted) return;
-
-    final prefs = await PreferencesStore.getInstance();
-    final now = DateTime.now();
-    final lastCheck = prefs.getInt('readcon_update_last_check_ms') ?? 0;
-    if (automatic &&
-        now.millisecondsSinceEpoch - lastCheck <
-            const Duration(hours: 24).inMilliseconds) {
-      return;
-    }
-
-    setState(() => checkingUpdates = true);
-    final client = http.Client();
-    try {
-      final installed = await PackageInfo.fromPlatform();
-      final uri = Uri.https(
-        'api.github.com',
-        '/repos/danihmorais/ReadCon/releases/latest',
-      );
-      final response = await client
-          .get(uri, headers: {'Accept': 'application/vnd.github+json'})
-          .timeout(const Duration(seconds: 12));
-
-      if (response.statusCode == 404) {
-        await prefs.setInt(
-          'readcon_update_last_check_ms',
-          now.millisecondsSinceEpoch,
-        );
-        if (!automatic && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Ainda não há versões publicadas na página de Releases do ReadCon no GitHub.',
-              ),
-            ),
-          );
-        }
-        return;
-      }
-      if (response.statusCode != 200) {
-        throw Exception('O GitHub respondeu com HTTP ${response.statusCode}.');
-      }
-      if (response.bodyBytes.length > 1024 * 1024) {
-        throw const FormatException(
-          'A resposta do GitHub excedeu o tamanho esperado.',
-        );
-      }
-
-      final release = jsonDecode(utf8.decode(response.bodyBytes));
-      if (release is! Map<String, dynamic>) {
-        throw const FormatException(
-          'O GitHub retornou dados de versão inválidos.',
-        );
-      }
-
-      await prefs.setInt(
-        'readcon_update_last_check_ms',
-        now.millisecondsSinceEpoch,
-      );
-      final latestVersion = (release['tag_name'] ?? '').toString().trim();
-      if (latestVersion.isEmpty) {
-        throw const FormatException('A Release não informa uma tag de versão.');
-      }
-
-      final comparison = compareSemanticVersions(
-        installed.version,
-        latestVersion,
-      );
-      if (comparison >= 0) {
-        if (!automatic && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'O ReadCon está atualizado. Versão instalada: ${installed.version}.',
-              ),
-            ),
-          );
-        }
-        return;
-      }
-
-      final alreadyNotified =
-          prefs.getString('readcon_update_notified_tag') == latestVersion;
-      if (automatic && alreadyNotified) return;
-      await prefs.setString('readcon_update_notified_tag', latestVersion);
-      if (!mounted) return;
-      await _showAvailableUpdate(
-        release: release,
-        installedVersion: installed.version,
-        latestVersion: latestVersion,
-      );
-    } catch (e) {
-      if (!automatic && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Não foi possível verificar atualizações no GitHub: $e',
-            ),
-          ),
-        );
-      }
-    } finally {
-      client.close();
-      if (mounted) setState(() => checkingUpdates = false);
-    }
-  }
-
-  Uri? _validGitHubReleaseUrl(String? value) {
-    if (value == null || value.isEmpty) return null;
-    final uri = Uri.tryParse(value);
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host != 'github.com' ||
-        !uri.path.startsWith('/danihmorais/ReadCon/releases/')) {
-      return null;
-    }
-    return uri;
-  }
-
-  Future<void> _openGitHubReleaseUrl(Uri uri) async {
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Não foi possível abrir o link do GitHub.'),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Não foi possível abrir o link do GitHub: $e'),
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _showAvailableUpdate({
-    required Map<String, dynamic> release,
-    required String installedVersion,
-    required String latestVersion,
-  }) async {
-    final releaseUrl =
-        _validGitHubReleaseUrl(release['html_url']?.toString()) ??
-        Uri.https('github.com', '/danihmorais/ReadCon/releases/latest');
-    final assets = (release['assets'] as List? ?? const [])
-        .whereType<Map>()
-        .map((asset) => Map<String, dynamic>.from(asset))
-        .where(
-          (asset) =>
-              (asset['name']?.toString() ?? '').toLowerCase().endsWith('.apk'),
-        )
-        .toList();
-    final apkUrl = assets.length == 1
-        ? _validGitHubReleaseUrl(
-            assets.single['browser_download_url']?.toString(),
-          )
-        : null;
-    final title = (release['name']?.toString().trim().isNotEmpty ?? false)
-        ? release['name'].toString().trim()
-        : latestVersion;
-    final notes = (release['body'] ?? '').toString().trim();
-    final publishedAt = DateTime.tryParse(
-      (release['published_at'] ?? '').toString(),
-    );
-    final localPublishedAt = publishedAt?.toLocal();
-    final publishedLabel = localPublishedAt == null
-        ? ''
-        : 'Publicada em ${localPublishedAt.year.toString().padLeft(4, '0')}-'
-              '${localPublishedAt.month.toString().padLeft(2, '0')}-'
-              '${localPublishedAt.day.toString().padLeft(2, '0')}';
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Row(
-          children: [
-            const Icon(Icons.system_update_alt),
-            const SizedBox(width: 10),
-            const Expanded(child: Text('Nova versão disponível')),
-          ],
-        ),
-        content: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 6),
-                Text(
-                  'Instalada: $installedVersion  ·  Disponível: $latestVersion',
-                ),
-                if (publishedLabel.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    publishedLabel,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Text(
-                  'Novidades',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 6),
-                SelectableText(
-                  notes.isEmpty
-                      ? 'Consulte a página da versão no GitHub para ver os detalhes.'
-                      : notes,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  apkUrl == null
-                      ? 'O APK não está anexado como arquivo único. Abra a página da versão para consultar os arquivos disponíveis.'
-                      : 'O download será aberto no navegador. Depois, confirme a instalação do APK no Android.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Depois'),
-          ),
-          TextButton.icon(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              _openGitHubReleaseUrl(releaseUrl);
-            },
-            icon: const Icon(Icons.open_in_new),
-            label: const Text('Ver Release'),
-          ),
-          FilledButton.icon(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              _openGitHubReleaseUrl(apkUrl ?? releaseUrl);
-            },
-            icon: Icon(
-              apkUrl == null ? Icons.download_outlined : Icons.download,
-            ),
-            label: Text(apkUrl == null ? 'Abrir download' : 'Baixar APK'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _save({bool scheduleSync = true}) async {
@@ -496,7 +238,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (bytes.length > 8 * 1024 * 1024) {
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${f.name}: limite local de 8 MB')),
+            SnackBar(content: Text(AppLocalizations.of(context)!.fileSizeLimit(f.name))),
           );
         continue;
       }
@@ -511,8 +253,8 @@ class _LibraryPageState extends State<LibraryPage> {
               .where((value) => value.trim().isNotEmpty)
               .join('\n\n');
           if (extracted.isEmpty)
-            throw const FormatException(
-              'O arquivo não contém texto que possa ser convertido.',
+            throw FormatException(
+              AppLocalizations.of(context)!.conversionNoText,
             );
           outputBytes = _makeEpub(
             f.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
@@ -524,7 +266,7 @@ class _LibraryPageState extends State<LibraryPage> {
           if (mounted)
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Não foi possível converter ${f.name}: $e'),
+                content: Text(AppLocalizations.of(context)!.conversionError(f.name, e)),
               ),
             );
           continue;
@@ -648,7 +390,7 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           ),
           const SizedBox(width: 10),
-          const Text(
+          Text(
             'ReadCon',
             style: TextStyle(
               fontSize: 25,
@@ -672,9 +414,7 @@ class _LibraryPageState extends State<LibraryPage> {
         PopupMenuButton<String>(
           tooltip: _appStrings(context).backupSyncUpdates,
           onSelected: (v) {
-            if (v == 'updates') {
-              _checkForUpdates();
-            } else if (v == 'backup') {
+            if (v == 'backup') {
               _backup();
             } else if (v == 'restore') {
               _restore();
@@ -687,24 +427,6 @@ class _LibraryPageState extends State<LibraryPage> {
             }
           },
           itemBuilder: (_) => [
-            if (isAndroidPlatform)
-              PopupMenuItem(
-                value: 'updates',
-                child: Row(
-                  children: [
-                    Icon(
-                      checkingUpdates ? Icons.sync : Icons.system_update_alt,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      checkingUpdates
-                          ? _appStrings(context).checkingUpdates
-                          : _appStrings(context).checkUpdates,
-                    ),
-                  ],
-                ),
-              ),
-            if (isAndroidPlatform) const PopupMenuDivider(),
             PopupMenuItem(
               value: 'backup',
               child: Text(_appStrings(context).exportCopy),
@@ -762,7 +484,7 @@ class _LibraryPageState extends State<LibraryPage> {
       ],
     ),
     body: loading
-        ? const Center(child: CircularProgressIndicator())
+        ? Center(child: CircularProgressIndicator())
         : tab == 0
         ? _library()
         : _discover(),
@@ -916,27 +638,27 @@ class _LibraryPageState extends State<LibraryPage> {
             ?.copyWith(fontWeight: FontWeight.bold),
       ),
       const SizedBox(height: 16),
-      const Card(
+      Card(
         child: ListTile(
           leading: Icon(Icons.language),
-          title: Text('Leitor web'),
+          title: Text(AppLocalizations.of(context)!.webReaderTitle),
           subtitle: Text(
-            'Salve artigos e capítulos como HTML para ler offline.',
+            AppLocalizations.of(context)!.webReaderDescription,
           ),
         ),
       ),
       FilledButton.icon(
         onPressed: _addUrl,
         icon: const Icon(Icons.link),
-        label: const Text('Salvar artigo por URL'),
+        label: Text(AppLocalizations.of(context)!.saveArticleByUrl),
       ),
       const SizedBox(height: 18),
-      Text('Catálogos OPDS', style: Theme.of(context).textTheme.titleLarge),
+      Text(AppLocalizations.of(context)!.opdsCatalogs, style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
       FilledButton.tonalIcon(
         onPressed: _addCatalog,
         icon: const Icon(Icons.add),
-        label: const Text('Adicionar catálogo'),
+        label: Text(AppLocalizations.of(context)!.addCatalog),
       ),
       ...catalogs.map(
         (url) => Card(
@@ -961,19 +683,19 @@ class _LibraryPageState extends State<LibraryPage> {
     await showDialog(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Salvar artigo'),
+        title: Text(AppLocalizations.of(context)!.saveArticleTitle),
         content: TextField(
           controller: c,
-          decoration: const InputDecoration(hintText: 'https://…'),
+          decoration: InputDecoration(hintText: 'https://…'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(d),
-            child: const Text('Salvar'),
+            child: Text(AppLocalizations.of(context)!.saveButton),
           ),
         ],
       ),
@@ -982,12 +704,12 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final uri = Uri.parse(c.text.trim());
       if (!['https', 'http'].contains(uri.scheme) || uri.host.isEmpty)
-        throw const FormatException('Informe uma URL HTTP ou HTTPS.');
+        throw FormatException(AppLocalizations.of(context)!.invalidArticleUrl);
       final response = await http
           .get(uri)
           .timeout(const Duration(seconds: 20));
       if (response.statusCode < 200 || response.statusCode >= 400) {
-        throw Exception('O servidor respondeu ${response.statusCode}.');
+        throw Exception(AppLocalizations.of(context)!.httpStatusError(response.statusCode));
       }
       final html = utf8.decode(response.bodyBytes);
       final title =
@@ -1009,12 +731,12 @@ class _LibraryPageState extends State<LibraryPage> {
       await _save();
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Artigo salvo para leitura offline.')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.articleSavedOffline)),
         );
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível salvar o artigo: $e')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.articleSaveError(e))),
         );
     }
   }
@@ -1024,22 +746,22 @@ class _LibraryPageState extends State<LibraryPage> {
     await showDialog<void>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Adicionar catálogo OPDS'),
+        title: Text(AppLocalizations.of(context)!.addOpdsCatalogTitle),
         content: TextField(
           controller: c,
           keyboardType: TextInputType.url,
-          decoration: const InputDecoration(
-            hintText: 'https://exemplo.org/catalog.atom',
+          decoration: InputDecoration(
+            hintText: https://example.org/catalog.atom,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(d),
-            child: const Text('Adicionar'),
+            child: Text(AppLocalizations.of(context)!.addButton),
           ),
         ],
       ),
@@ -1060,7 +782,7 @@ class _LibraryPageState extends State<LibraryPage> {
           .get(uri)
           .timeout(const Duration(seconds: 20));
       if (response.statusCode < 200 || response.statusCode >= 400) {
-        throw Exception('Resposta ${response.statusCode}');
+        throw Exception(AppLocalizations.of(context)!.httpStatusError(response.statusCode));
       }
       final xml = XmlDocument.parse(utf8.decode(response.bodyBytes));
       final entries = xml
@@ -1068,7 +790,7 @@ class _LibraryPageState extends State<LibraryPage> {
           .map((entry) {
             final titles = entry.findElements('title');
             final title = titles.isEmpty
-                ? 'Livro'
+                ? AppLocalizations.of(context)!.bookSingular
                 : titles.first.innerText.trim();
             final links = entry.findElements('link').toList();
             final acquisitions = links
@@ -1096,7 +818,7 @@ class _LibraryPageState extends State<LibraryPage> {
               children: [
                 ListTile(
                   title: Text(
-                    'Livros · ${entries.length}',
+                    AppLocalizations.of(context)!.booksCount(entries.length),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -1118,7 +840,7 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Falha ao abrir o catálogo: $e')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.catalogOpenError(e))),
         );
     }
   }
@@ -1129,10 +851,10 @@ class _LibraryPageState extends State<LibraryPage> {
           .get(uri)
           .timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 400) {
-        throw Exception('Resposta ${response.statusCode}');
+        throw Exception(AppLocalizations.of(context)!.httpStatusError(response.statusCode));
       }
       if (response.bodyBytes.length > 8 * 1024 * 1024) {
-        throw const FormatException('O livro excede o limite local de 8 MB.');
+        throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
       }
       final bytes = response.bodyBytes;
       setState(
@@ -1144,7 +866,7 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível baixar o livro: $e')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.downloadBookError(e))),
         );
     }
   }
@@ -1178,7 +900,7 @@ class _LibraryPageState extends State<LibraryPage> {
         utf8.decode(await files.first.readAsBytes()),
       ) as Map<String, dynamic>;
       if (data['schema'] != 1 || data['books'] is! List)
-        throw const FormatException('Arquivo de cópia incompatível.');
+        throw FormatException(AppLocalizations.of(context)!.incompatibleBackupFile);
       final restored = (data['books'] as List)
           .map((v) => Book.fromJson(Map<String, dynamic>.from(v)))
           .toList();
@@ -1186,18 +908,18 @@ class _LibraryPageState extends State<LibraryPage> {
       final yes = await showDialog<bool>(
         context: context,
         builder: (d) => AlertDialog(
-          title: const Text('Restaurar biblioteca?'),
+          title: Text(AppLocalizations.of(context)!.restoreLibraryTitle),
           content: Text(
-            'A cópia contém ${restored.length} livros, marcações e notas de áudio incluídas. Ela substituirá a biblioteca atual.',
+            AppLocalizations.of(context)!.restoreLibraryDescription(restored.length),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(d, false),
-              child: const Text('Cancelar'),
+              child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(d, true),
-              child: const Text('Restaurar'),
+              child: Text(AppLocalizations.of(context)!.restoreButton),
             ),
           ],
         ),
@@ -1229,7 +951,7 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível restaurar: $e')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.restoreError(e))),
         );
     }
   }
@@ -1239,16 +961,16 @@ class _LibraryPageState extends State<LibraryPage> {
     await showDialog(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Meta diária de leitura'),
+        title: Text(AppLocalizations.of(context)!.dailyReadingGoalTitle),
         content: TextField(
           controller: c,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(suffixText: 'minutos'),
+          decoration: InputDecoration(suffixText: AppLocalizations.of(context)!.minutesSuffix),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () {
@@ -1256,7 +978,7 @@ class _LibraryPageState extends State<LibraryPage> {
               _save();
               Navigator.pop(d);
             },
-            child: const Text('Salvar'),
+            child: Text(AppLocalizations.of(context)!.saveButton),
           ),
         ],
       ),
@@ -1277,25 +999,25 @@ class _LibraryPageState extends State<LibraryPage> {
     showDialog<void>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Estatísticas de leitura'),
+        title: Text(AppLocalizations.of(context)!.readingStatisticsTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Tempo registrado: $minutes minutos'),
-            Text('Sequência atual: $streak ${streak == 1 ? 'dia' : 'dias'}'),
-            Text('Dias com leitura: ${readingDays.length}'),
-            Text('Livros na biblioteca: ${books.length}'),
-            Text('Marca-textos: $highlights'),
-            Text('Flashcards: $cards'),
+            Text(AppLocalizations.of(context)!.readingTimeRecorded(minutes)),
+            Text(streak == 1 ? AppLocalizations.of(context)!.currentStreakSingle(streak) : AppLocalizations.of(context)!.currentStreakPlural(streak)),
+            Text(AppLocalizations.of(context)!.readingDaysCount(readingDays.length)),
+            Text(AppLocalizations.of(context)!.libraryBooksCount(books.length)),
+            Text(AppLocalizations.of(context)!.highlightsCount(highlights)),
+            Text(AppLocalizations.of(context)!.flashcardsCount(cards)),
             const SizedBox(height: 10),
-            const Text('O tempo é contado enquanto um livro está aberto.'),
+            Text(AppLocalizations.of(context)!.readingTimeExplanation),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d),
-            child: const Text('Fechar'),
+            child: Text(_appStrings(context).close),
           ),
         ],
       ),
@@ -1316,28 +1038,28 @@ class _LibraryPageState extends State<LibraryPage> {
                   book.note.toLowerCase().contains(query))
                 results.add((
                   book: book,
-                  kind: 'Nota do livro',
+                  kind: AppLocalizations.of(context)!.bookNoteKind,
                   content: book.note,
                 ));
               for (final highlight in book.highlights) {
                 if (highlight.quote.toLowerCase().contains(query))
                   results.add((
                     book: book,
-                    kind: 'Marca-texto',
+                    kind: AppLocalizations.of(context)!.highlighterNoteKind,
                     content: highlight.quote,
                   ));
                 if (highlight.note.trim().isNotEmpty &&
                     highlight.note.toLowerCase().contains(query))
                   results.add((
                     book: book,
-                    kind: 'Nota da marcação',
+                    kind: AppLocalizations.of(context)!.markupNoteKind,
                     content: highlight.note,
                   ));
               }
             }
           }
           return AlertDialog(
-            title: const Text('Pesquisar marcações e notas'),
+            title: Text(AppLocalizations.of(context)!.searchMarkupsTitle),
             content: SizedBox(
               width: 520,
               height: 460,
@@ -1347,22 +1069,22 @@ class _LibraryPageState extends State<LibraryPage> {
                     controller: controller,
                     autofocus: true,
                     onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       prefixIcon: Icon(Icons.search),
-                      hintText: 'Palavra ou frase',
+                      hintText: AppLocalizations.of(context)!.wordOrPhrase,
                     ),
                   ),
                   const SizedBox(height: 10),
                   Expanded(
                     child: query.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(
-                              'Digite para pesquisar em todos os livros.',
+                              AppLocalizations.of(context)!.searchAllBooksHint,
                             ),
                           )
                         : results.isEmpty
-                        ? const Center(
-                            child: Text('Nenhuma marcação ou nota encontrada.'),
+                        ? Center(
+                            child: Text(AppLocalizations.of(context)!.noMarkupResults),
                           )
                         : ListView.separated(
                             itemCount: results.length,
@@ -1406,7 +1128,7 @@ class _LibraryPageState extends State<LibraryPage> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Fechar'),
+                child: Text(_appStrings(context).close),
               ),
             ],
           );
@@ -1433,12 +1155,12 @@ class _LibraryPageState extends State<LibraryPage> {
     if (initializedGoogleClientId != null &&
         initializedGoogleClientId != clientId) {
       throw StateError(
-        'A configuração interna do Google Drive mudou. Reinicie o ReadCon.',
+        AppLocalizations.of(context)!.driveSettingsChanged,
       );
     }
     if (kIsWeb && clientId.isEmpty) {
       throw StateError(
-        'A sincronização Web requer GOOGLE_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.',
+        AppLocalizations.of(context)!.driveWebClientMissing,
       );
     }
     if (initializedGoogleClientId == null) {
@@ -1449,7 +1171,7 @@ class _LibraryPageState extends State<LibraryPage> {
       initializedGoogleClientId = clientId;
     }
     if (!mounted) {
-      throw StateError('A tela do ReadCon foi fechada durante a autenticação.');
+      throw StateError(AppLocalizations.of(context)!.authWindowClosed);
     }
 
     var account = cachedGoogleAccount;
@@ -1459,7 +1181,7 @@ class _LibraryPageState extends State<LibraryPage> {
             ? await showGoogleSignInDialog(context)
             : await googleSignIn.authenticate();
         if (!mounted) {
-          throw StateError('A tela do ReadCon foi fechada durante a autenticação.');
+          throw StateError(AppLocalizations.of(context)!.authWindowClosed);
         }
       } else {
         final attempt = googleSignIn.attemptLightweightAuthentication();
@@ -1469,7 +1191,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     if (account == null) {
       throw Exception(
-        'Toque em “Sincronizar Google Drive” e selecione sua conta Google.',
+        AppLocalizations.of(context)!.driveTapToAuthorize,
       );
     }
 
@@ -1479,14 +1201,14 @@ class _LibraryPageState extends State<LibraryPage> {
     if (authorization == null) {
       if (!interactiveAuth) {
         throw Exception(
-          'A autorização do Google Drive precisa ser renovada. Toque em “Sincronizar Google Drive”.',
+          AppLocalizations.of(context)!.driveAuthorizationExpired,
         );
       }
       authorization = kIsWeb
           ? await _authorizeGoogleDriveOnWeb(account, scopes)
           : await account.authorizationClient.authorizeScopes(scopes);
       if (authorization == null) {
-        throw Exception('A autorização do Google Drive foi cancelada.');
+        throw Exception(AppLocalizations.of(context)!.driveAuthorizationCanceled);
       }
     }
     return authorization.accessToken;
@@ -1500,14 +1222,14 @@ class _LibraryPageState extends State<LibraryPage> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Autorizar Google Drive'),
-        content: const Text(
-          'Permita que o ReadCon acesse somente a pasta privada de backups do aplicativo.',
+        title: Text(AppLocalizations.of(context)!.authorizeGoogleDrive),
+        content: Text(
+          AppLocalizations.of(context)!.driveBackupPermission,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () async {
@@ -1521,13 +1243,13 @@ class _LibraryPageState extends State<LibraryPage> {
                 if (dialogContext.mounted) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
-                      content: Text('Não foi possível autorizar o Drive: $error'),
+                      content: Text(AppLocalizations.of(context)!.driveAuthorizationError(error)),
                     ),
                   );
                 }
               }
             },
-            child: const Text('Autorizar acesso'),
+            child: Text(AppLocalizations.of(context)!.authorizeAccess),
           ),
         ],
       ),
@@ -1635,12 +1357,12 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     if (init.statusCode < 200 || init.statusCode >= 300)
       throw Exception(
-        'Não foi possível iniciar o envio ao Google Drive: ${init.text}',
+        AppLocalizations.of(context)!.driveUploadInitError(init.text),
       );
     final uploadLocation = init.location;
     if (uploadLocation == null || uploadLocation.isEmpty)
       throw Exception(
-        'O Google Drive não retornou o endereço da transferência.',
+        AppLocalizations.of(context)!.driveTransferUrlMissing,
       );
     return _googleDriveJson(
       'PUT',
@@ -1655,22 +1377,22 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<String?> _chooseSyncDirection() => showDialog<String>(
     context: context,
     builder: (d) => AlertDialog(
-      title: const Text('Duas versões foram alteradas'),
-      content: const Text(
-        'A biblioteca local e o arquivo do Google Drive mudaram desde a última sincronização. Qual versão deseja manter?',
+      title: Text(AppLocalizations.of(context)!.syncConflictTitle),
+      content: Text(
+        AppLocalizations.of(context)!.syncConflictDescription,
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(d, 'cancel'),
-          child: const Text('Cancelar'),
+          child: Text(AppLocalizations.of(context)!.cancel),
         ),
         TextButton(
           onPressed: () => Navigator.pop(d, 'remote'),
-          child: const Text('Usar Google Drive'),
+          child: Text(AppLocalizations.of(context)!.useGoogleDrive),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(d, 'local'),
-          child: const Text('Usar biblioteca local'),
+          child: Text(AppLocalizations.of(context)!.useLocalLibrary),
         ),
       ],
     ),
@@ -1725,9 +1447,9 @@ class _LibraryPageState extends State<LibraryPage> {
       if (direction == 'none') {
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Google Drive e biblioteca já estão sincronizados.',
+                AppLocalizations.of(context)!.driveAlreadySynced,
               ),
             ),
           );
@@ -1736,8 +1458,8 @@ class _LibraryPageState extends State<LibraryPage> {
       if (direction == 'remote') {
         final fileId = remoteData!['id']?.toString();
         if (fileId == null || fileId.isEmpty)
-          throw const FormatException(
-            'O arquivo de backup do Google Drive não possui um identificador válido.',
+          throw FormatException(
+            AppLocalizations.of(context)!.invalidDriveBackupId,
           );
         final fileUri = Uri.https(
           'www.googleapis.com',
@@ -1752,12 +1474,12 @@ class _LibraryPageState extends State<LibraryPage> {
         if (!mounted) return;
         if (response.statusCode < 200 || response.statusCode >= 300)
           throw Exception(
-            'Falha ao baixar a cópia do Google Drive: ${response.text}',
+            AppLocalizations.of(context)!.driveDownloadError(response.text),
           );
         final data = jsonDecode(response.text) as Map<String, dynamic>;
         if (data['schema'] != 1 || data['books'] is! List)
-          throw const FormatException(
-            'A cópia do Google Drive não é compatível com esta versão do ReadCon.',
+          throw FormatException(
+            AppLocalizations.of(context)!.driveBackupIncompatible,
           );
         final bookPayloads = (data['books'] as List)
             .map((value) => Map<String, dynamic>.from(value as Map))
@@ -1823,8 +1545,8 @@ class _LibraryPageState extends State<LibraryPage> {
           SnackBar(
             content: Text(
               direction == 'remote'
-                  ? 'Biblioteca baixada do Google Drive.'
-                  : 'Biblioteca enviada ao Google Drive.',
+                  ? AppLocalizations.of(context)!.driveLibraryDownloaded
+                  : AppLocalizations.of(context)!.driveLibraryUploaded,
             ),
           ),
         );
@@ -1833,7 +1555,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Não foi possível sincronizar com o Google Drive: $e',
+              AppLocalizations.of(context)!.driveSyncError(e),
             ),
           ),
         );
@@ -1866,9 +1588,9 @@ class _LibraryPageState extends State<LibraryPage> {
       if (permitted == false) {
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Permita notificações do ReadCon nas configurações do dispositivo.',
+                AppLocalizations.of(context)!.notificationsPermissionHint,
               ),
             ),
           );
@@ -1886,14 +1608,14 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!next.isAfter(current)) next = next.add(const Duration(days: 1));
       await readingNotifications.zonedSchedule(
         id: 4101,
-        title: 'Hora de ler',
-        body: 'Reserve alguns minutos para continuar sua leitura.',
+        title: AppLocalizations.of(context)!.readingReminderTitle,
+        body: AppLocalizations.of(context)!.reminderNotificationBody,
         scheduledDate: next,
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             'readcon_reading',
-            'Lembretes de leitura',
-            channelDescription: 'Lembrete diário da sua meta de leitura',
+            AppLocalizations.of(context)!.reminderChannelName,
+            channelDescription: AppLocalizations.of(context)!.reminderChannelDescription,
             importance: Importance.defaultImportance,
           ),
           iOS: DarwinNotificationDetails(),
@@ -1910,14 +1632,14 @@ class _LibraryPageState extends State<LibraryPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Lembrete diário definido para ${time.format(context)}.',
+              AppLocalizations.of(context)!.reminderSetConfirmation(time.format(context)),
             ),
           ),
         );
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível definir o lembrete: $e')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.reminderSetError(e))),
         );
     }
   }
@@ -1929,7 +1651,7 @@ class _LibraryPageState extends State<LibraryPage> {
     await p.remove('readcon_reminder');
     if (mounted)
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Lembrete desativado.')));
+          .showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.reminderDisabled)));
   }
 
   void _bookMenu(Book b) => showModalBottomSheet(
@@ -1939,7 +1661,7 @@ class _LibraryPageState extends State<LibraryPage> {
         children: [
           ListTile(
             leading: const Icon(Icons.edit_note),
-            title: const Text('Anotações e destaques'),
+            title: Text(AppLocalizations.of(context)!.bookAnnotationsTitle),
             onTap: () {
               Navigator.pop(c);
               _note(b);
@@ -1947,7 +1669,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
           ListTile(
             leading: const Icon(Icons.style_outlined),
-            title: Text('Estudar flashcards (${b.flashcards.length})'),
+            title: Text(AppLocalizations.of(context)!.studyFlashcardsCount(b.flashcards.length)),
             onTap: () {
               Navigator.pop(c);
               Navigator.push(
@@ -1960,7 +1682,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
           ListTile(
             leading: const Icon(Icons.delete_outline),
-            title: const Text('Remover da biblioteca'),
+            title: Text(AppLocalizations.of(context)!.removeFromLibraryTitle),
             onTap: () {
               setState(() => books.remove(b));
               _save();
@@ -1976,12 +1698,12 @@ class _LibraryPageState extends State<LibraryPage> {
     await showDialog(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Notas do livro'),
+        title: Text(AppLocalizations.of(context)!.bookNotesTitle),
         content: TextField(
           controller: c,
           maxLines: 6,
-          decoration: const InputDecoration(
-            hintText: 'Guarde uma citação, destaque ou nota…',
+          decoration: InputDecoration(
+            hintText: AppLocalizations.of(context)!.noteInputHint,
           ),
         ),
         actions: [
@@ -1991,7 +1713,7 @@ class _LibraryPageState extends State<LibraryPage> {
               _save();
               Navigator.pop(d);
             },
-            child: const Text('Salvar'),
+            child: Text(AppLocalizations.of(context)!.saveButton),
           ),
         ],
       ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_web/web_only.dart' as google_sign_in_web;
+import 'l10n/app_localizations.dart';
 
 Future<GoogleSignInAccount?> showGoogleSignInDialog(
   BuildContext context,
@@ -35,7 +36,7 @@ class _GoogleSignInDialogState extends State<_GoogleSignInDialog> {
       onError: (Object error) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Falha na autenticação Google: $error')),
+            SnackBar(content: Text(AppLocalizations.of(context)!.googleSignInError(error))),
           );
         }
       },
@@ -50,7 +51,7 @@ class _GoogleSignInDialogState extends State<_GoogleSignInDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Entrar com Google'),
+    title: Text(AppLocalizations.of(context)!.signInWithGoogle),
     content: SizedBox(
       width: 360,
       height: 52,
@@ -59,7 +60,7 @@ class _GoogleSignInDialogState extends State<_GoogleSignInDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancelar'),
+        child: Text(AppLocalizations.of(context)!.cancel),
       ),
     ],
   );

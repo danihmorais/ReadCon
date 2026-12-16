@@ -8,8 +8,8 @@ extension _ReaderPdfTools on _ReaderPageState {
         ?.findRenderObject();
     if (renderObject is! RenderRepaintBoundary) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('A página ainda não está pronta para captura.'),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.snapshotPageNotReady),
         ),
       );
       return;
@@ -22,8 +22,8 @@ extension _ReaderPdfTools on _ReaderPageState {
         format: ui.ImageByteFormat.png,
       );
       if (data == null)
-        throw const FormatException(
-          'Não foi possível gerar a imagem da página.',
+        throw FormatException(
+          AppLocalizations.of(context)!.snapshotImageGenerationError,
         );
       final bytes = data.buffer.asUint8List();
       final result = await FilePicker.saveFile(
@@ -33,13 +33,13 @@ extension _ReaderPdfTools on _ReaderPageState {
       );
       if (result != null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Captura da página salva.')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.snapshotSaved)),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível capturar a página: $error')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.snapshotError(error))),
         );
       }
     } finally {
@@ -94,7 +94,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       if (data == null)
-        throw const FormatException('Falha ao renderizar a escrita.');
+        throw FormatException(AppLocalizations.of(context)!.renderHandwritingError);
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
@@ -130,7 +130,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       if (data == null)
-        throw const FormatException('Falha ao renderizar o texto inserido.');
+        throw FormatException(AppLocalizations.of(context)!.renderInsertedTextError);
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
@@ -157,7 +157,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       if (data == null)
-        throw const FormatException('Falha ao renderizar as marcações.');
+        throw FormatException(AppLocalizations.of(context)!.renderMarkupError);
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
@@ -189,7 +189,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       if (data == null)
-        throw const FormatException('Falha ao renderizar o destaque.');
+        throw FormatException(AppLocalizations.of(context)!.renderHighlightError);
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
@@ -387,7 +387,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível abrir a imagem: $error')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.openImageError(error))),
         );
       }
       return;
@@ -407,12 +407,12 @@ extension _ReaderPdfTools on _ReaderPageState {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: Text('Inserir imagem · página $pageNumber'),
+        title: Text(AppLocalizations.of(context)!.insertImagePageTitle(pageNumber)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'A imagem será centralizada na página. Informe a largura em pontos; a proporção original será mantida.',
+              AppLocalizations.of(context)!.imageCenteringHelp,
             ),
             const SizedBox(height: 12),
             TextField(
@@ -420,18 +420,18 @@ extension _ReaderPdfTools on _ReaderPageState {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(labelText: 'Largura (pt)'),
+              decoration: InputDecoration(labelText: AppLocalizations.of(context)!.imageWidthPoints),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(d, true),
-            child: const Text('Inserir'),
+            child: Text(AppLocalizations.of(context)!.insert),
           ),
         ],
       ),
@@ -441,9 +441,9 @@ extension _ReaderPdfTools on _ReaderPageState {
     if (width == null || width <= 0 || width > page.width) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Informe uma largura válida, menor ou igual à largura da página.',
+              AppLocalizations.of(context)!.validImageWidth,
             ),
           ),
         );
@@ -453,8 +453,8 @@ extension _ReaderPdfTools on _ReaderPageState {
     if (height > page.height) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('A imagem é maior que a página. Reduza a largura.'),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.imageTooLarge),
           ),
         );
       return;
@@ -474,13 +474,13 @@ extension _ReaderPdfTools on _ReaderPageState {
       await _rebuildPdf();
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Imagem inserida e salva no PDF.')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.imageInsertedSavedPdf)),
         );
     } catch (e) {
       widget.book.images.removeLast();
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível inserir a imagem: $e')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.insertImageError(e))),
         );
     }
   }

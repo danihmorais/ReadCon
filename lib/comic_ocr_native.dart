@@ -21,7 +21,7 @@ Future<String> recognizeComicImage(
       codec.dispose();
     }
     if (png == null) {
-      throw const FormatException('Não foi possível preparar a imagem para OCR.');
+      throw const FormatException('Could not prepare the image for OCR.');
     }
     return await const MethodChannel('app.readcon.reader/ocr')
             .invokeMethod<String>(

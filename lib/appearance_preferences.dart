@@ -3,14 +3,6 @@ part of 'main.dart';
 enum ReaderBackground { paper, sepia, mint, blue, night }
 
 extension ReaderBackgroundStyle on ReaderBackground {
-  String get label => switch (this) {
-    ReaderBackground.paper => 'Papel claro',
-    ReaderBackground.sepia => 'Sépia',
-    ReaderBackground.mint => 'Verde suave',
-    ReaderBackground.blue => 'Azul suave',
-    ReaderBackground.night => 'Noturno',
-  };
-
   Color get color => switch (this) {
     ReaderBackground.paper => const Color(0xfff8f8f5),
     ReaderBackground.sepia => const Color(0xfff1e7d1),

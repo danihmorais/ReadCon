@@ -56,6 +56,7 @@ jobs:
           python-version: '3.12'
 
       - run: flutter pub get
+      - run: flutter gen-l10n
       - run: npm install --no-audit --no-fund
       - run: flutter pub run pdf_manipulator:setup web
 

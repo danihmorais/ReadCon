@@ -20,7 +20,7 @@ Future<RecordedAudio> readAudioRecording(String path) async {
   final response = await http.get(Uri.parse(path));
   if (response.statusCode != 200) {
     throw FormatException(
-      'Não foi possível ler o áudio gravado (HTTP ${response.statusCode}).',
+      'Could not read the recorded audio (HTTP ${response.statusCode}).',
     );
   }
   final mimeType = response.headers['content-type']?.split(';').first ??

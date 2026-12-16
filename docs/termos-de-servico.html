@@ -57,7 +57,7 @@
       <li>organização da biblioteca, busca, progresso, metas e estatísticas de leitura;</li>
       <li>grifos, notas, flashcards, marcadores, escrita à mão, imagens, textos digitados e ferramentas de anotação e medição;</li>
       <li>OCR local, dicionário inglês, leitura em voz alta e notas de áudio;</li>
-      <li>salvamento de artigos por URL, consulta a catálogos OPDS, exportação e restauração de cópias e verificação de atualizações;</li>
+      <li>salvamento de artigos por URL, consulta a catálogos OPDS, exportação e restauração de cópias e atualização automática do PWA;</li>
       <li>sincronização opcional com Google Drive, atualmente em fase de testes e sem disponibilidade geral.</li>
     </ul>
     <p>O aplicativo não exige uma conta ReadCon. A biblioteca é armazenada localmente, salvo quando o usuário escolhe utilizar uma integração externa, como a sincronização com Google Drive.</p>
@@ -78,7 +78,7 @@
     <p>O usuário também é responsável por proteger o próprio dispositivo, as contas de terceiros que conectar e os arquivos de backup exportados. Não deve compartilhar credenciais, tokens de autenticação ou cópias contendo dados pessoais em repositórios, links públicos ou canais sem proteção adequada.</p>
 
     <h2>6. Microfone e gravações</h2>
-    <p>As notas de áudio são gravadas somente após comando do usuário e concessão da permissão de microfone pelo sistema operacional. Antes de gravar outras pessoas, o usuário deve obter as autorizações e observar as regras legais aplicáveis, inclusive quanto à privacidade e ao tratamento de voz. O usuário é responsável pelo conteúdo e pela divulgação das gravações.</p>
+    <p>As notas de áudio são gravadas somente após comando do usuário e concessão da permissão de microfone solicitada pelo navegador. Antes de gravar outras pessoas, o usuário deve obter as autorizações e observar as regras legais aplicáveis, inclusive quanto à privacidade e ao tratamento de voz. O usuário é responsável pelo conteúdo e pela divulgação das gravações.</p>
 
     <h2>7. Limites do OCR e do dicionário</h2>
     <p>As definições de dicionário e os resultados de OCR são recursos auxiliares e podem conter erros, omissões ou interpretações inadequadas. Não constituem fonte oficial ou garantia de precisão. O usuário deve conferir os resultados antes de utilizá-los em decisões ou documentos relevantes.</p>
@@ -108,7 +108,7 @@
     <p>Os arquivos e conteúdos pessoais adicionados à biblioteca continuam pertencendo aos respectivos titulares. O usuário não transfere ao mantenedor a titularidade desses conteúdos ao utilizar as funções locais do aplicativo.</p>
 
     <h2>12. Atualizações e alterações do serviço</h2>
-    <p>O ReadCon pode consultar as Releases públicas do GitHub para verificar a disponibilidade de atualizações do aplicativo. O usuário decide instalar as atualizações disponibilizadas, observadas as mensagens do sistema operacional e as condições de distribuição. A instalação de uma nova versão pode alterar recursos, requisitos, compatibilidade ou estrutura dos dados; recomenda-se exportar uma cópia antes de atualizações relevantes.</p>
+    <p>O ReadCon é distribuído como PWA pelo GitHub Pages. O Service Worker verifica a disponibilidade de novos arquivos, prepara a atualização em cache e apresenta um aviso quando ela está pronta. O usuário pode atualizar imediatamente ou continuar utilizando a versão aberta até reiniciar o aplicativo. As atualizações do PWA não devem apagar a biblioteca armazenada localmente, mas recomenda-se exportar cópias de segurança regularmente.</p>
     <p>O mantenedor pode corrigir, modificar, substituir, limitar ou descontinuar recursos, especialmente os que estejam em fase de testes ou dependam de terceiros. Sempre que possível, mudanças relevantes serão descritas no repositório, nas notas da versão ou no site oficial.</p>
 
     <h2>13. Segurança, funcionamento e limitações</h2>
