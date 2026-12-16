@@ -7,7 +7,7 @@ int compareSemanticVersions(String left, String right) {
   final leftMatch = pattern.firstMatch(left.trim());
   final rightMatch = pattern.firstMatch(right.trim());
   if (leftMatch == null || rightMatch == null) {
-    throw FormatException('Versão inválida. Use o formato X.Y.Z.', left);
+    throw FormatException('Invalid version. Use the X.Y.Z format.', left);
   }
 
   for (var i = 1; i <= 3; i++) {

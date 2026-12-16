@@ -49,8 +49,8 @@ class DesktopGoogleDriveAuth {
   }) async {
     if (clientId.isEmpty) {
       throw const HttpException(
-        'Google Drive no Windows requer o ID de um cliente OAuth do tipo Desktop app. '
-        'Configure GOOGLE_OAUTH_DESKTOP_CLIENT_ID na compilação; não use um ID Web.',
+        'Google Drive on Windows requires a Desktop app OAuth client ID. '
+        'Set GOOGLE_OAUTH_DESKTOP_CLIENT_ID at build time; do not use a Web client ID.',
       );
     }
 
@@ -63,13 +63,13 @@ class DesktopGoogleDriveAuth {
         await _secureStorage.delete(key: _refreshTokenKey);
         if (!interactiveAuth) {
           throw const HttpException(
-            'A autorização do Google Drive expirou. Execute a sincronização manual para autorizar novamente.',
+            'Google Drive authorization expired. Run a manual sync to authorize again.',
           );
         }
       }
     } else if (!interactiveAuth) {
       throw const HttpException(
-        'Toque em “Sincronizar Google Drive” para autorizar esta instalação do Windows.',
+        'Select “Sync Google Drive” to authorize this Windows installation.',
       );
     }
 
@@ -81,7 +81,7 @@ class DesktopGoogleDriveAuth {
     final accessToken = tokens['access_token'] as String?;
     if (accessToken == null || accessToken.isEmpty) {
       throw const FormatException(
-        'O Google não retornou um token de acesso válido.',
+        'Google did not return a valid access token.',
       );
     }
     return accessToken;
@@ -99,7 +99,7 @@ class DesktopGoogleDriveAuth {
     final accessToken = response['access_token'] as String?;
     if (accessToken == null || accessToken.isEmpty) {
       throw const FormatException(
-        'O Google não retornou um token de acesso válido.',
+        'Google did not return a valid access token.',
       );
     }
     return accessToken;
@@ -142,9 +142,9 @@ class DesktopGoogleDriveAuth {
         ..write(
           code != null && validState
               ? '<!doctype html><meta charset="utf-8"><title>ReadCon</title>'
-                    '<p>Autorização concluída. Você pode fechar esta janela.</p>'
+                    '<p>Authorization completed. You can close this window.</p>'
               : '<!doctype html><meta charset="utf-8"><title>ReadCon</title>'
-                    '<p>Não foi possível concluir a autorização. Volte ao ReadCon.</p>',
+                    '<p>Authorization could not be completed. Return to ReadCon.</p>',
         );
       await request.response.close();
       if (!validState) return;
@@ -154,8 +154,8 @@ class DesktopGoogleDriveAuth {
         callback.completeError(
           HttpException(
             error == null
-                ? 'A resposta OAuth não corresponde à solicitação.'
-                : 'Autorização recusada: $error',
+                ? 'The OAuth response does not match the request.'
+                : 'Authorization denied: $error',
           ),
         );
       }
@@ -164,7 +164,7 @@ class DesktopGoogleDriveAuth {
     try {
       if (!await _launchAuthorization(authorizationUri)) {
         throw const HttpException(
-          'Não foi possível abrir o navegador para autorizar o Google Drive.',
+          'Could not open the browser to authorize Google Drive.',
         );
       }
       final code = await callback.future.timeout(const Duration(minutes: 3));
@@ -177,7 +177,7 @@ class DesktopGoogleDriveAuth {
       });
     } on TimeoutException {
       throw const HttpException(
-        'A autorização do Google Drive expirou. Tente sincronizar novamente.',
+        'Google Drive authorization expired. Try syncing again.',
       );
     } finally {
       await subscription.cancel();

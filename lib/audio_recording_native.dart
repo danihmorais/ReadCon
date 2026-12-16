@@ -14,7 +14,7 @@ String createAudioRecordingPath() =>
 Future<RecordedAudio> readAudioRecording(String path) async {
   final file = File(path);
   if (!await file.exists()) {
-    throw const FormatException('O arquivo da gravação não foi encontrado.');
+    throw const FormatException('The recording file was not found.');
   }
   return RecordedAudio(await file.readAsBytes(), 'audio/mp4');
 }

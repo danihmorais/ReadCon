@@ -18,20 +18,20 @@ class _StudyPageState extends State<StudyPage> {
     final cards = widget.book.flashcards;
     if (cards.isEmpty)
       return Scaffold(
-        appBar: AppBar(title: Text('Flashcards · ${widget.book.name}')),
-        body: const Center(
+        appBar: AppBar(title: Text(AppLocalizations.of(context)!.flashcardsTitle(widget.book.name))),
+        body: Center(
           child: Text(
-            'Selecione um trecho no leitor e crie seu primeiro flashcard.',
+            AppLocalizations.of(context)!.firstFlashcardHint,
           ),
         ),
       );
     return Scaffold(
-      appBar: AppBar(title: Text('Flashcards · ${widget.book.name}')),
+      appBar: AppBar(title: Text(AppLocalizations.of(context)!.flashcardsTitle(widget.book.name))),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            Text('${index + 1} de ${cards.length}'),
+            Text(AppLocalizations.of(context)!.progressCounter(index + 1, cards.length)),
             const SizedBox(height: 20),
             Expanded(
               child: InkWell(
@@ -52,12 +52,12 @@ class _StudyPageState extends State<StudyPage> {
               ),
             ),
             const SizedBox(height: 10),
-            Text(reveal ? 'Resposta' : 'Toque no cartão para ver a resposta'),
+            Text(reveal ? AppLocalizations.of(context)!.answerLabel : AppLocalizations.of(context)!.tapToRevealAnswer),
             const SizedBox(height: 18),
             Row(
               children: [
                 IconButton(
-                  tooltip: 'Excluir cartão',
+                  tooltip: AppLocalizations.of(context)!.deleteFlashcardTooltip,
                   onPressed: () async {
                     setState(() {
                       cards.removeAt(index);
@@ -80,7 +80,7 @@ class _StudyPageState extends State<StudyPage> {
                       reveal = false;
                     }),
                     icon: const Icon(Icons.arrow_forward),
-                    label: const Text('Próximo'),
+                    label: Text(AppLocalizations.of(context)!.nextFlashcard),
                   ),
               ],
             ),

@@ -45,6 +45,7 @@ Requisitos: Flutter stable, Node.js 22 e npm.
 
 ```sh
 flutter pub get
+flutter gen-l10n
 npm install
 flutter pub run pdf_manipulator:setup web
 mkdir -p web/tesseract

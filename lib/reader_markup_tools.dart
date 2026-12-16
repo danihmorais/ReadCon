@@ -29,8 +29,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
     }.contains(tool)) {
       final controller = TextEditingController();
       final title = tool == ReaderTool.hyperlink
-          ? 'Endereço do hiperlink'
-          : tool.label;
+          ? AppLocalizations.of(context)!.hyperlinkAddress
+          : tool.localizedLabel(AppLocalizations.of(context)!);
       final value = await showDialog<String>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -47,17 +47,17 @@ extension _ReaderMarkupTools on _ReaderPageState {
             decoration: InputDecoration(
               hintText: tool == ReaderTool.hyperlink
                   ? 'https://…'
-                  : 'Digite o conteúdo',
+                  : AppLocalizations.of(context)!.enterContent,
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar'),
+              child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, controller.text),
-              child: const Text('Salvar'),
+              child: Text(AppLocalizations.of(context)!.saveButton),
             ),
           ],
         ),
@@ -71,8 +71,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
             !{'https', 'http'}.contains(uri.scheme) ||
             uri.host.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Informe um endereço HTTP ou HTTPS válido.'),
+            SnackBar(
+              content: Text(AppLocalizations.of(context)!.invalidHttpAddress),
             ),
           );
           return;
@@ -149,7 +149,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         measurementLabel = '${measurement.toStringAsFixed(1)} $unit';
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${tool.label}: $measurementLabel')),
+        SnackBar(content: Text('${tool.localizedLabel(AppLocalizations.of(context)!)}: $measurementLabel')),
       );
       if (tool == ReaderTool.tape || tool == ReaderTool.length) {
         points = [points.first, points.last];
@@ -158,8 +158,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (tool == ReaderTool.redaction) {
       if (widget.book.ext != 'pdf') {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('A redação segura está disponível somente em PDFs.'),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.redactionPdfOnly),
           ),
         );
         return;
@@ -174,25 +174,25 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
       if (normalizedBounds.width < .002 || normalizedBounds.height < .002) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Desenhe uma região de redação maior.')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.redactionRegionTooSmall)),
         );
         return;
       }
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Redigir permanentemente'),
-          content: const Text(
-            'O conteúdo da região desta página será removido e uma nova cópia do PDF será exportada. Ocorrências em outras páginas, metadados e anexos não são removidos automaticamente. Revise a cópia antes de compartilhá-la; o livro original não será alterado.',
+          title: Text(AppLocalizations.of(context)!.redactPermanently),
+          content: Text(
+            AppLocalizations.of(context)!.redactionWarning,
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancelar'),
+              child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Redigir e exportar cópia'),
+              child: Text(AppLocalizations.of(context)!.redactAndExportCopy),
             ),
           ],
         ),
@@ -293,8 +293,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
     );
     if (distance <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Desenhe uma linha para calibrar a página.'),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.drawLineToCalibrate),
         ),
       );
       return;
@@ -303,24 +303,24 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final rawValue = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Calibrar escala da página'),
+        title: Text(AppLocalizations.of(context)!.calibratePageScale),
         content: TextField(
           controller: controller,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Distância real',
-            hintText: 'Ex.: 2.5',
+          decoration: InputDecoration(
+            labelText: AppLocalizations.of(context)!.realDistance,
+            hintText: AppLocalizations.of(context)!.decimalExample,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: const Text('Calibrar'),
+            child: Text(AppLocalizations.of(context)!.calibrate),
           ),
         ],
       ),
@@ -330,7 +330,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
     if (value == null || value <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Informe uma distância real positiva.')),
+        SnackBar(content: Text(AppLocalizations.of(context)!.positiveDistanceRequired)),
       );
       return;
     }
@@ -342,7 +342,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Escala salva: ${value.toStringAsFixed(2)} unidades.',
+              AppLocalizations.of(context)!.scaleSaved(value.toStringAsFixed(2)),
             ),
           ),
         );
@@ -356,7 +356,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível salvar a calibração: $error'),
+            content: Text(AppLocalizations.of(context)!.calibrationSaveError(error)),
           ),
         );
       }
@@ -368,23 +368,23 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final rawValue = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Profundidade do volume'),
+        title: Text(AppLocalizations.of(context)!.volumeDepthTitle),
         content: TextField(
           controller: controller,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Profundidade (unidades)',
+          decoration: InputDecoration(
+            labelText: AppLocalizations.of(context)!.measurementDepthUnits,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: const Text('Calcular'),
+            child: Text(AppLocalizations.of(context)!.calculateButton),
           ),
         ],
       ),
@@ -394,7 +394,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
     if (value == null || value <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Informe uma profundidade positiva.')),
+        SnackBar(content: Text(AppLocalizations.of(context)!.positiveDepthRequired)),
       );
       return null;
     }
@@ -452,6 +452,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
     }
     if (tool == ReaderTool.select) {
       _setReaderState(() => selectedMarkupIndex = matchIndex);
+      final selectedKind = ReaderTool.values
+              .where((readerTool) => readerTool.name == match.kind)
+              .firstOrNull
+              ?.localizedLabel(AppLocalizations.of(context)!) ??
+          match.kind;
       if (match.kind == ReaderTool.hyperlink.name) {
         final uri = Uri.tryParse(match.text);
         if (uri != null &&
@@ -459,9 +464,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
             uri.host.isNotEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Hiperlink: ${match.text}'),
+              content: Text(AppLocalizations.of(context)!.hyperlinkPrefix(match.text)),
               action: SnackBarAction(
-                label: 'Abrir',
+                label: AppLocalizations.of(context)!.openButton,
                 onPressed: () => unawaited(_openMarkupHyperlink(uri)),
               ),
             ),
@@ -472,9 +477,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Selecionado: ${match.kind}'),
+            content: Text(AppLocalizations.of(context)!.selectedMarkup(selectedKind)),
             action: SnackBarAction(
-              label: 'Excluir',
+              label: AppLocalizations.of(context)!.deleteButton,
               onPressed: () => _removeMarkup(matchIndex),
             ),
           ),
@@ -490,13 +495,13 @@ extension _ReaderMarkupTools on _ReaderPageState {
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!opened && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível abrir o hiperlink.')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.openHyperlinkError)),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível abrir o hiperlink: $error')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.openHyperlinkErrorDetails(error))),
         );
       }
     }
@@ -513,7 +518,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível apagar o traço: $error')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.deleteStrokeError(error))),
         );
       }
     }
@@ -533,7 +538,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível remover a marcação: $error'),
+            content: Text(AppLocalizations.of(context)!.removeMarkupError(error)),
           ),
         );
       }
@@ -551,7 +556,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível salvar a marcação: $error')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.saveMarkupError(error))),
         );
       }
     }
@@ -567,7 +572,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Propriedades da marcação'),
+          title: Text(AppLocalizations.of(context)!.markupProperties),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -576,14 +581,14 @@ extension _ReaderMarkupTools on _ReaderPageState {
                 TextField(
                   controller: contentsController,
                   maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Conteúdo'),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context)!.contentLabel),
                 ),
                 TextField(
                   controller: authorController,
-                  decoration: const InputDecoration(labelText: 'Autor'),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context)!.authorLabel),
                 ),
                 const SizedBox(height: 12),
-                const Text('Cor'),
+                Text(AppLocalizations.of(context)!.colorLabel),
                 Wrap(
                   spacing: 8,
                   children:
@@ -596,7 +601,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
                           ]
                           .map(
                             (color) => IconButton(
-                              tooltip: 'Selecionar cor',
+                              tooltip: AppLocalizations.of(context)!.selectColorTooltip,
                               onPressed: () =>
                                   setDialogState(() => strokeColor = color),
                               icon: Icon(
@@ -609,7 +614,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
                           )
                           .toList(),
                 ),
-                const Text('Opacidade'),
+                Text(AppLocalizations.of(context)!.opacityLabel),
                 Slider(
                   value: opacity,
                   onChanged: (value) => setDialogState(() => opacity = value),
@@ -617,8 +622,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
                 TextField(
                   controller: replyController,
                   maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Resposta (opcional)',
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)!.optionalAnswerLabel,
                   ),
                 ),
               ],
@@ -627,11 +632,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancelar'),
+              child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Salvar'),
+              child: Text(AppLocalizations.of(context)!.saveButton),
             ),
           ],
         ),
@@ -674,7 +679,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível salvar as propriedades: $error'),
+            content: Text(AppLocalizations.of(context)!.saveMarkupPropertiesError(error)),
           ),
         );
       }
@@ -710,7 +715,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
           .replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '')
           .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_');
       final fileName =
-          '${baseName.isEmpty ? 'documento' : baseName}-redigido-${DateTime.now().millisecondsSinceEpoch}.pdf';
+          '${baseName.isEmpty ? document : baseName}-redigido-${DateTime.now().millisecondsSinceEpoch}.pdf';
       final saved = await FilePicker.saveFile(
         fileName: fileName,
         mimeType: 'application/pdf',
@@ -719,9 +724,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (!mounted) return;
       if (saved == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Exportação cancelada; o PDF original permanece intacto.',
+              AppLocalizations.of(context)!.redactionExportCanceled,
             ),
           ),
         );
@@ -735,7 +740,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Cópia redigida salva. Elementos removidos ou modificados: $removed.',
+            AppLocalizations.of(context)!.redactedCopySaved(removed),
           ),
         ),
       );
@@ -743,7 +748,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível aplicar a redação segura: $error'),
+            content: Text(AppLocalizations.of(context)!.applySecureRedactionError(error)),
           ),
         );
       }
@@ -766,8 +771,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
     }
     if (selectedText.trim().isEmpty || selectedPdfBoxes.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Selecione texto real na página do PDF primeiro.'),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.selectRealPdfText),
         ),
       );
       return;
@@ -836,7 +841,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível aplicar a marcação: $error'),
+            content: Text(AppLocalizations.of(context)!.applyMarkupError(error)),
           ),
         );
       }
@@ -862,8 +867,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
         .toList();
     if (removed.isEmpty && removedHighlights.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Não há marcações de texto nesta página.'),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.noTextMarkupsThisPage),
         ),
       );
       return;
@@ -880,7 +885,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível limpar as marcações: $error'),
+            content: Text(AppLocalizations.of(context)!.clearMarkupsError(error)),
           ),
         );
       }
@@ -901,8 +906,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Escolha a cor do marca-texto',
+              Text(
+                AppLocalizations.of(context)!.chooseHighlighterColor,
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
@@ -933,7 +938,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Salvar marca-texto'),
+        title: Text(AppLocalizations.of(context)!.saveHighlighterTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -947,18 +952,18 @@ extension _ReaderMarkupTools on _ReaderPageState {
             const SizedBox(height: 12),
             TextField(
               controller: note,
-              decoration: const InputDecoration(labelText: 'Nota opcional'),
+              decoration: InputDecoration(labelText: AppLocalizations.of(context)!.optionalNoteLabel),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(d, true),
-            child: const Text('Grifar'),
+            child: Text(AppLocalizations.of(context)!.highlight),
           ),
         ],
       ),
@@ -984,7 +989,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Não foi possível gravar a marcação no PDF: $e'),
+              content: Text(AppLocalizations.of(context)!.saveMarkupPdfError(e)),
             ),
           );
         return;

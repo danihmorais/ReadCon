@@ -240,8 +240,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         SnackBar(
           content: Text(
             stylusMode
-                ? 'Escrita livre ativada. Use a S Pen sobre a página; toque com o dedo para virar.'
-                : 'Escrita livre desativada.',
+                ? AppLocalizations.of(context)!.stylusModeEnabled
+                : AppLocalizations.of(context)!.stylusModeDisabled,
           ),
         ),
       );
@@ -268,8 +268,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         SnackBar(
           content: Text(
             insertTextMode
-                ? 'Toque no local da página em que deseja inserir o texto.'
-                : 'Inserção de texto desativada.',
+                ? AppLocalizations.of(context)!.textInsertionTapHint
+                : AppLocalizations.of(context)!.textInsertionDisabled,
           ),
         ),
       );
@@ -295,7 +295,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível desfazer o traço: $error')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.undoStrokeError(error))),
         );
       }
     }
@@ -466,7 +466,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             setState(() {});
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Não foi possível salvar a escrita: $error'),
+                content: Text(AppLocalizations.of(context)!.saveHandwritingError(error)),
               ),
             );
           }
@@ -581,7 +581,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Não foi possível salvar o marcador: $error'),
+              content: Text(AppLocalizations.of(context)!.saveBookmarkError(error)),
             ),
           );
         }
@@ -592,8 +592,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           SnackBar(
             content: Text(
               widget.book.bookmarks.contains(page)
-                  ? 'Marcador adicionado à página ${page + (widget.book.ext == 'pdf' ? 0 : 1)}.'
-                  : 'Marcador removido.',
+                  ? AppLocalizations.of(context)!.bookmarkAdded(page + (widget.book.ext == 'pdf' ? 0 : 1))
+                  : AppLocalizations.of(context)!.bookmarkRemoved,
             ),
           ),
         );
@@ -613,7 +613,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'A inserção de imagem está disponível em páginas PDF.',
+              AppLocalizations.of(context)!.imageOnlyPdf,
             ),
           ),
         );
@@ -884,32 +884,32 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           : Icons.check_box_outline_blank,
                     ),
                     const SizedBox(width: 10),
-                    const Text('Escrever à mão livre'),
+                    Text(AppLocalizations.of(context)!.freehandWriting),
                   ],
                 ),
               ),
               if (stylusMode)
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'undo-ink',
-                  child: Text('Desfazer último traço'),
+                  child: Text(AppLocalizations.of(context)!.undoLastStroke),
                 ),
               if (isSpeaking)
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'stop',
-                  child: Text('Parar leitura'),
+                  child: Text(AppLocalizations.of(context)!.stopReading),
                 ),
-              const PopupMenuItem(value: 'tts', child: Text('Ler em voz alta')),
-              const PopupMenuItem(
+              PopupMenuItem(value: 'tts', child: Text(AppLocalizations.of(context)!.readAloud)),
+              PopupMenuItem(
                 value: 'voice',
-                child: Text('Velocidade da voz'),
+                child: Text(AppLocalizations.of(context)!.voiceSpeed),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'sleep',
-                child: Text('Temporizador de leitura'),
+                child: Text(AppLocalizations.of(context)!.readingTimer),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'note',
-                child: Text('Anotação do livro'),
+                child: Text(AppLocalizations.of(context)!.bookAnnotation),
               ),
             ],
             onSelected: (v) async {
@@ -942,7 +942,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 await showDialog(
                   context: context,
                   builder: (d) => AlertDialog(
-                    title: const Text('Anotação do livro'),
+                    title: Text(AppLocalizations.of(context)!.bookAnnotation),
                     content: TextField(controller: c, maxLines: 5),
                     actions: [
                       FilledButton(
@@ -951,7 +951,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           await widget.onSave();
                           if (d.mounted) Navigator.pop(d);
                         },
-                        child: const Text('Salvar'),
+                        child: Text(AppLocalizations.of(context)!.saveButton),
                       ),
                     ],
                   ),
@@ -1442,7 +1442,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ),
                     if (selectedText.isNotEmpty)
                       IconButton(
-                        tooltip: 'Criar flashcard com o trecho',
+                        tooltip: AppLocalizations.of(context)!.createFlashcardFromSelection,
                         onPressed: _addFlashcard,
                         icon: const Icon(Icons.style_outlined),
                       ),
@@ -1552,25 +1552,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Inserir texto na página'),
+        title: Text(AppLocalizations.of(context)!.insertTextPageTitle),
         content: TextField(
           controller: controller,
           autofocus: true,
           minLines: 2,
           maxLines: 6,
           decoration: InputDecoration(
-            hintText: 'Digite o texto que deseja inserir',
+            hintText: AppLocalizations.of(context)!.insertTextHint,
             border: OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Inserir'),
+            child: Text(AppLocalizations.of(context)!.insert),
           ),
         ],
       ),
@@ -1630,7 +1630,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possível inserir o texto: $error')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.insertTextError(error))),
         );
       }
     }
@@ -1678,30 +1678,30 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Novo flashcard'),
+        title: Text(AppLocalizations.of(context)!.newFlashcardTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: question,
-              decoration: const InputDecoration(labelText: 'Pergunta'),
+              decoration: InputDecoration(labelText: AppLocalizations.of(context)!.questionLabel),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: answer,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Resposta'),
+              decoration: InputDecoration(labelText: AppLocalizations.of(context)!.answerLabel),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d, false),
-            child: const Text('Cancelar'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(d, true),
-            child: const Text('Salvar'),
+            child: Text(AppLocalizations.of(context)!.saveButton),
           ),
         ],
       ),
@@ -1716,7 +1716,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     await widget.onSave();
     if (mounted)
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Flashcard adicionado ao livro.')),
+        SnackBar(content: Text(AppLocalizations.of(context)!.flashcardAdded)),
       );
   }
 
@@ -1757,8 +1757,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (query.length > 80) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Pesquise uma palavra ou expressão curta.'),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.dictionarySearchPrompt),
           ),
         );
       return;
@@ -1767,9 +1767,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (!RegExp(r"^[A-Za-z][A-Za-z' -]*$").hasMatch(query)) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Informe um termo em inglês usando letras, espaços ou hífen.',
+              AppLocalizations.of(context)!.dictionaryEnglishInputInvalid,
             ),
           ),
         );
@@ -1791,13 +1791,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             context: context,
             builder: (d) => AlertDialog(
               title: Text(query),
-              content: const Text(
-                'Nenhuma definição foi encontrada no dicionário inglês. Verifique a grafia ou tente pesquisar uma palavra isolada.',
+              content: Text(
+                AppLocalizations.of(context)!.dictionaryNoDefinitionFound,
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(d),
-                  child: const Text('Fechar'),
+                  child: Text(AppLocalizations.of(context)!.close),
                 ),
               ],
             ),
@@ -1806,14 +1806,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         return;
       }
       if (response.statusCode != 200)
-        throw Exception('O dicionário respondeu ${response.statusCode}.');
+        throw Exception(AppLocalizations.of(context)!.dictionaryResponseError(response.statusCode));
       final decoded = jsonDecode(body);
       final entries = decoded is List ? decoded : const [];
       final definitions = <String>[];
       for (final entry in entries) {
         final phonetic = entry['phonetic']?.toString();
         if (phonetic != null && phonetic.isNotEmpty)
-          definitions.add('Pronúncia: $phonetic');
+          definitions.add('${AppLocalizations.of(context)!.pronunciation}: $phonetic');
         final meanings = entry['meanings'] as List? ?? const [];
         for (final meaning in meanings) {
           final partOfSpeech = meaning['partOfSpeech']?.toString() ?? '';
@@ -1830,13 +1830,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       }
       final result = definitions.isEmpty
-          ? 'Nenhuma definição disponível para este termo.'
+          ? AppLocalizations.of(context)!.dictionaryNoDefinitionForTerm
           : definitions.join('\n\n');
       if (!mounted) return;
       await showDialog<void>(
         context: context,
         builder: (d) => AlertDialog(
-          title: Text('Dicionário inglês · $query'),
+          title: Text(AppLocalizations.of(context)!.dictionaryTitle(query)),
           content: SizedBox(
             width: 480,
             child: SingleChildScrollView(
@@ -1845,8 +1845,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 children: [
                   SelectableText(result),
                   const SizedBox(height: 10),
-                  const Text(
-                    'Fonte: Free Dictionary API',
+                  Text(
+                    AppLocalizations.of(context)!.dictionarySource,
                     style: TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                 ],
@@ -1856,7 +1856,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(d),
-              child: const Text('Fechar'),
+              child: Text(AppLocalizations.of(context)!.close),
             ),
           ],
         ),
@@ -1866,7 +1866,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Não foi possível consultar o dicionário. Verifique a conexão com a internet. ($e)',
+              AppLocalizations.of(context)!.dictionaryLookupError(e),
             ),
           ),
         );
@@ -1884,13 +1884,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const ListTile(title: Text('Idioma do texto da página')),
+                  ListTile(title: Text(AppLocalizations.of(context)!.pageTextLanguage)),
                   ...const <String, String>{
-                    'latin': 'Latino (português e inglês)',
-                    'chinese': 'Chinês',
-                    'japanese': 'Japonês',
+                    'latin': AppLocalizations.of(context)!.languageLatin,
+                    'chinese': AppLocalizations.of(context)!.languageChinese,
+                    'japanese': AppLocalizations.of(context)!.languageJapanese,
                     'korean': 'Coreano',
-                    'devanagari': 'Devanágari',
+                    'devanagari': AppLocalizations.of(context)!.languageDevanagari,
                   }.entries.map(
                     (option) => ListTile(
                       title: Text(option.value),
@@ -1922,13 +1922,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Texto reconhecido'),
+          title: Text(AppLocalizations.of(context)!.recognizedTextTitle),
           content: SizedBox(
             width: 420,
             child: SingleChildScrollView(
               child: SelectableText(
                 recognizedText.isEmpty
-                    ? 'Nenhum texto reconhecido nesta página.'
+                    ? AppLocalizations.of(context)!.noTextRecognized
                     : recognizedText,
               ),
             ),
@@ -1936,7 +1936,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Fechar'),
+              child: Text(AppLocalizations.of(context)!.close),
             ),
           ],
         ),
@@ -1944,7 +1944,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não consegui reconhecer esta página: $error')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.ocrPageError(error))),
         );
       }
     }
@@ -1970,10 +1970,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 widget.book.markups.isEmpty &&
                 widget.book.audioNotes.isEmpty &&
                 widget.book.bookmarks.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Ainda não há marcações, escrita ou marcadores salvos.',
+                  AppLocalizations.of(context)!.noSavedAnnotations,
                 ),
               ),
             ...widget.book.highlights.asMap().entries.map(
@@ -1990,7 +1990,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ? null
                     : Text(entry.value.note),
                 trailing: IconButton(
-                  tooltip: 'Excluir marcação salva',
+                  tooltip: AppLocalizations.of(context)!.deleteSavedMarkupTooltip,
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () async {
                     final removed = widget.book.highlights.removeAt(entry.key);
@@ -2009,7 +2009,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              'Não foi possível excluir a marcação: $error',
+                              AppLocalizations.of(context)!.deleteMarkupError(error),
                             ),
                           ),
                         );
@@ -2033,20 +2033,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ? (ReaderTool.values
                                 .where((tool) => tool.name == entry.value.kind)
                                 .firstOrNull
-                                ?.label ??
+                                ?.localizedLabel(AppLocalizations.of(context)!) ??
                             entry.value.kind)
                       : entry.value.text,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  'Marcação · página ${entry.value.page + (widget.book.ext == "pdf" ? 0 : 1)}'
+                  '${AppLocalizations.of(context)!.markupPageLabel(entry.value.page + (widget.book.ext == "pdf" ? 0 : 1))}'
                   '${entry.value.author.isEmpty ? '' : ' · ${entry.value.author}'}'
-                  '${entry.value.replies.isEmpty ? '' : ' · ${entry.value.replies.length} respostas'}',
+                  '${entry.value.replies.isEmpty ? '' : ' · ${AppLocalizations.of(context)!.repliesCount(entry.value.replies.length)}'}',
                 ),
                 onTap: () => unawaited(_editMarkup(entry.value)),
                 trailing: IconButton(
-                  tooltip: 'Excluir marcação salva',
+                  tooltip: AppLocalizations.of(context)!.deleteSavedMarkupTooltip,
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () async {
                     final removed = widget.book.markups.removeAt(entry.key);
@@ -2061,7 +2061,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              'Não foi possível excluir a marcação: $error',
+                              AppLocalizations.of(context)!.deleteMarkupError(error),
                             ),
                           ),
                         );
@@ -2074,12 +2074,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ...widget.book.audioNotes.map(
               (note) => ListTile(
                 leading: const Icon(Icons.headphones),
-                title: Text(note.name),
+                title: Text(
+                  note.name.isEmpty
+                      ? AppLocalizations.of(context)!.toolAudioNote
+                      : note.name,
+                ),
                 subtitle: Text(
-                  'Nota de áudio · página ${note.page + (widget.book.ext == 'pdf' ? 0 : 1)} · ${(note.durationMs / 1000).round()} s',
+                  '${AppLocalizations.of(context)!.audioNotePageLabel(note.page + (widget.book.ext == 'pdf' ? 0 : 1))} · ${(note.durationMs / 1000).round()} s',
                 ),
                 trailing: IconButton(
-                  tooltip: 'Reproduzir nota de áudio',
+                  tooltip: AppLocalizations.of(context)!.playAudioNoteTooltip,
                   onPressed: () => unawaited(_playAudioNote(note)),
                   icon: const Icon(Icons.play_arrow),
                 ),
@@ -2089,7 +2093,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               (page) => ListTile(
                 leading: const Icon(Icons.bookmark_outline),
                 title: Text(
-                  'Marcador · página ${page + (widget.book.ext == "pdf" ? 0 : 1)}',
+                  AppLocalizations.of(context)!.bookmarkPageLabel(page + (widget.book.ext == "pdf" ? 0 : 1)),
                 ),
                 onTap: () {
                   Navigator.pop(sheetContext);
@@ -2117,12 +2121,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ...widget.book.inkStrokes.asMap().entries.map(
               (entry) => ListTile(
                 leading: const Icon(Icons.draw_outlined),
-                title: const Text('Escrita à mão livre'),
+                title: Text(AppLocalizations.of(context)!.freehandWriting),
                 subtitle: Text(
-                  'Página ${entry.value.page + (widget.book.ext == "pdf" ? 0 : 1)}',
+                  AppLocalizations.of(context)!.handwritingPageLabel(entry.value.page + (widget.book.ext == "pdf" ? 0 : 1)),
                 ),
                 trailing: IconButton(
-                  tooltip: 'Excluir escrita salva',
+                  tooltip: AppLocalizations.of(context)!.deleteHandwritingTooltip,
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () async {
                     final removed = widget.book.inkStrokes.removeAt(entry.key);
@@ -2141,7 +2145,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              'Não foi possível excluir a escrita: $error',
+                              AppLocalizations.of(context)!.deleteHandwritingError(error),
                             ),
                           ),
                         );
@@ -2160,10 +2164,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  'Texto inserido · página ${entry.value.page + (widget.book.ext == "pdf" ? 0 : 1)}',
+                  AppLocalizations.of(context)!.insertedTextPageLabel(entry.value.page + (widget.book.ext == "pdf" ? 0 : 1)),
                 ),
                 trailing: IconButton(
-                  tooltip: 'Excluir texto salvo',
+                  tooltip: AppLocalizations.of(context)!.deleteInsertedTextTooltip,
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () async {
                     final removed = widget.book.textAnnotations.removeAt(
@@ -2184,7 +2188,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              'Não foi possível excluir o texto: $error',
+                              AppLocalizations.of(context)!.deleteInsertedTextError(error),
                             ),
                           ),
                         );
@@ -2249,8 +2253,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       if (content.isEmpty) {
         final message = widget.book.ext == 'cbz'
-            ? 'Execute o OCR da página para disponibilizar o texto para leitura em voz alta.'
-            : 'Não foi encontrado texto legível nesta página ou documento.';
+            ? AppLocalizations.of(context)!.ocrForReadAloudHint
+            : AppLocalizations.of(context)!.noReadableTextFound;
         if (mounted)
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(message)));
@@ -2269,7 +2273,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Não foi possível iniciar a leitura em voz alta: $e'),
+            content: Text(AppLocalizations.of(context)!.startReadAloudError(e)),
           ),
         );
     } finally {
@@ -2283,7 +2287,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, setDialog) => AlertDialog(
-          title: const Text('Velocidade da leitura em voz alta'),
+          title: Text(AppLocalizations.of(context)!.readAloudSpeedTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -2295,20 +2299,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 label: '${(value * 100).round()}%',
                 onChanged: (v) => setDialog(() => value = v),
               ),
-              Text('${(value * 100).round()}% da velocidade normal'),
+              Text(AppLocalizations.of(context)!.normalSpeechSpeed((value * 100).round())),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(d),
-              child: const Text('Cancelar'),
+              child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
               onPressed: () {
                 setState(() => speechRate = value);
                 Navigator.pop(d);
               },
-              child: const Text('Salvar'),
+              child: Text(AppLocalizations.of(context)!.saveButton),
             ),
           ],
         ),
@@ -2323,14 +2327,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(title: Text('Parar a voz após')),
+            ListTile(title: Text(AppLocalizations.of(context)!.stopVoiceAfter)),
             for (final m in [15, 30, 60])
               ListTile(
-                title: Text('$m minutos'),
+                title: Text(AppLocalizations.of(context)!.minutesValue(m)),
                 onTap: () => Navigator.pop(c, m),
               ),
             ListTile(
-              title: const Text('Desativar temporizador'),
+              title: Text(AppLocalizations.of(context)!.disableTimer),
               onTap: () => Navigator.pop(c, 0),
             ),
           ],
@@ -2342,7 +2346,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (mins == 0) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Temporizador desativado.')),
+          SnackBar(content: Text(AppLocalizations.of(context)!.timerDisabled)),
         );
       return;
     }
@@ -2351,7 +2355,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     });
     if (mounted)
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('A voz vai parar em $mins minutos.')),
+        SnackBar(content: Text(AppLocalizations.of(context)!.voiceStopsInMinutes(mins))),
       );
   }
 
@@ -2393,8 +2397,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final message = isPdf && pdfTextSearcher.isSearching
         ? 'Pesquisando PDF · $count encontrados'
         : count == 0
-        ? 'Nenhuma ocorrência encontrada'
-        : '$current de $count ocorrências';
+        ? AppLocalizations.of(context)!.noSearchMatches
+        : AppLocalizations.of(context)!.occurrenceCounter(current, count);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
       child: Row(
@@ -2405,7 +2409,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             child: Text(message, style: Theme.of(context).textTheme.bodySmall),
           ),
           IconButton(
-            tooltip: 'Ocorrência anterior',
+            tooltip: AppLocalizations.of(context)!.previousOccurrence,
             visualDensity: VisualDensity.compact,
             onPressed: count == 0
                 ? null
@@ -2419,7 +2423,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             icon: const Icon(Icons.keyboard_arrow_up),
           ),
           IconButton(
-            tooltip: 'Próxima ocorrência',
+            tooltip: AppLocalizations.of(context)!.nextOccurrence,
             visualDensity: VisualDensity.compact,
             onPressed: count == 0
                 ? null
@@ -2433,7 +2437,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             icon: const Icon(Icons.keyboard_arrow_down),
           ),
           IconButton(
-            tooltip: 'Fechar pesquisa',
+            tooltip: AppLocalizations.of(context)!.closeSearchTooltip,
             visualDensity: VisualDensity.compact,
             onPressed: _clearBookSearch,
             icon: const Icon(Icons.close),

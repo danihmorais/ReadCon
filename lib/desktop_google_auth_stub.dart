@@ -4,7 +4,7 @@ class DesktopGoogleDriveAuth {
     required bool interactiveAuth,
   }) async {
     throw UnsupportedError(
-      'A autenticação OAuth Desktop não está disponível no navegador.',
+      'Desktop OAuth is not available in the browser.',
     );
   }
 }
