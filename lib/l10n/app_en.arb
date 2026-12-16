@@ -793,7 +793,7 @@
   "feedbackDescriptionHint": "Tell us what happened or what you would like to see in ReadCon.",
   "feedbackAddScreenshot": "Add screenshot (optional)",
   "feedbackRemoveScreenshot": "Remove image",
-  "feedbackPrivacyNotice": "Your report and image may be publicly visible as part of project tracking. Do not include passwords, documents, or personal information.",
+  "feedbackPrivacyNotice": "Your report, image, and technical browser/platform details may be publicly visible for project tracking. Do not include passwords, documents, or personal information.",
   "feedbackSend": "Send",
   "feedbackSent": "Feedback sent. Thank you for helping improve ReadCon!",
   "feedbackUnavailable": "Feedback submission is currently unavailable. Please try again later.",
