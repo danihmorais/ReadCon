@@ -97,6 +97,21 @@ class AppLocalizationsPt extends AppLocalizations {
   String get noFavoriteTools => 'Nenhum atalho selecionado.';
 
   @override
+  String get markupTools => 'Ferramentas de marcação';
+
+  @override
+  String get markupStrokeWidth => 'Espessura do traço';
+
+  @override
+  String get stylusButtonTool => 'Ação do botão da S Pen';
+
+  @override
+  String get clearAllMarkupsConfirmation => 'Isso apagará todas as marcações, desenhos, textos e imagens inseridos neste livro. Favoritos e notas de áudio serão preservados.';
+
+  @override
+  String get toolClearTextMarkups => 'Limpar marcações';
+
+  @override
   String appearanceSaveError(Object error) {
     return 'Não foi possível salvar as preferências: $error';
   }

@@ -97,6 +97,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noFavoriteTools => 'No shortcuts selected.';
 
   @override
+  String get markupTools => 'Markup tools';
+
+  @override
+  String get markupStrokeWidth => 'Stroke width';
+
+  @override
+  String get stylusButtonTool => 'S Pen button action';
+
+  @override
+  String get clearAllMarkupsConfirmation => 'This will erase all markups, drawings, inserted text, and images in this book. Bookmarks and audio notes will be preserved.';
+
+  @override
+  String get toolClearTextMarkups => 'Clear markups';
+
+  @override
   String appearanceSaveError(Object error) {
     return 'Could not save preferences: $error';
   }
