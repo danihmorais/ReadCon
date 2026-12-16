@@ -54,6 +54,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _pageMetricsInitialized = false;
   List<TextRange> _textPageRanges = const [];
   int _pdfSelectionRequestId = 0;
+  Timer? _textHighlightSaveTimer;
+  Timer? _pdfTextHighlightSaveTimer;
+  String? _lastSavedPdfTextHighlightKey;
   double? _pageNavigationPreview;
   String selectedText = '';
   List<PdfHighlightBox> selectedPdfBoxes = [];
@@ -69,6 +72,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int? _activeMarkupPointerId;
   ReaderTool? _activeMarkupPointerTool;
   int? selectedMarkupIndex;
+  int? selectedImageIndex;
+  int? selectedTextAnnotationIndex;
+  BookImage? _imageTransformStart;
+  bool _imageTransformChanged = false;
+  double _imageTransformLastScale = 1;
+  double _imageTransformLastRotation = 0;
+  BookTextAnnotation? _textTransformStart;
+  bool _textTransformChanged = false;
+  double _textTransformLastScale = 1;
+  double _textTransformLastRotation = 0;
   AudioRecorder? _audioRecorder;
   AudioPlayer? _audioPlayer;
   Timer? _audioRecordingLimit;
@@ -86,6 +99,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         widget.book.ext == 'pdf' &&
         (widget.book.currentPage != null || widget.book.progress > 0);
     WidgetsBinding.instance.addObserver(this);
+    bytes = base64Decode(
+      widget.book.ext == 'pdf'
+          ? widget.book.pdfOriginalData ?? widget.book.data
+          : widget.book.data,
+    );
     PreferencesStore.getInstance().then((prefs) {
       if (mounted)
         setState(
@@ -100,7 +118,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       const Duration(minutes: 1),
       (_) => widget.onMinute(),
     );
-    bytes = base64Decode(widget.book.data);
     text = utf8.decode(bytes, allowMalformed: true);
     comicPages = [];
     if (widget.book.ext == 'epub' || widget.book.ext == 'cbz') {
@@ -194,6 +211,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     readingTimer?.cancel();
     sleepTimer?.cancel();
+    _textHighlightSaveTimer?.cancel();
+    _pdfTextHighlightSaveTimer?.cancel();
     _audioRecordingLimit?.cancel();
     final recorder = _audioRecorder;
     if (recorder != null) {
@@ -732,6 +751,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ReaderTool? get _effectiveActiveMarkupTool =>
       _activeMarkupPointerTool ?? activeTool;
 
+  bool _isToolActive(ReaderTool tool) =>
+      activeTool == tool ||
+      _activeMarkupPointerTool == tool ||
+      (tool == ReaderTool.text && insertTextMode) ||
+      (tool == ReaderTool.ink && stylusMode);
+
   void _pointerDown(PointerDownEvent event, Size area, {int? pageNumber}) {
     if (_activeMarkupPointerId != null) return;
     if (_isStylus(event) &&
@@ -1038,6 +1063,172 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return _virtualPageAt(Offset.zero, area);
   }
 
+  List<BookMarkup> _pdfTextHighlightMarkups(
+    Iterable<PdfHighlightBox> boxes, {
+    required int color,
+    required String text,
+  }) {
+    final boxesByPage = <int, List<PdfHighlightBox>>{};
+    for (final box in boxes) {
+      boxesByPage.putIfAbsent(box.page, () => []).add(box);
+    }
+    return [
+      for (final entry in boxesByPage.entries)
+        BookMarkup(
+          page: entry.key,
+          kind: 'textHighlight',
+          points: const [],
+          quads: [
+            for (final box in entry.value)
+              PdfMarkupQuad([
+                Offset(
+                  box.left / box.pageWidth,
+                  (box.pageHeight - box.top) / box.pageHeight,
+                ),
+                Offset(
+                  box.right / box.pageWidth,
+                  (box.pageHeight - box.top) / box.pageHeight,
+                ),
+                Offset(
+                  box.right / box.pageWidth,
+                  (box.pageHeight - box.bottom) / box.pageHeight,
+                ),
+                Offset(
+                  box.left / box.pageWidth,
+                  (box.pageHeight - box.bottom) / box.pageHeight,
+                ),
+              ]),
+          ],
+          color: color,
+          fillColor: color,
+          text: text,
+        ),
+    ];
+  }
+
+  List<BookMarkup> get _pdfDisplayMarkups {
+    final markups = List<BookMarkup>.of(widget.book.markups);
+    for (final highlight in widget.book.highlights) {
+      markups.addAll(
+        _pdfTextHighlightMarkups(
+          highlight.pdfBoxes,
+          color: highlight.color,
+          text: highlight.quote,
+        ),
+      );
+    }
+    if (activeTool == ReaderTool.textHighlight &&
+        selectedPdfBoxes.isNotEmpty &&
+        _pdfTextHighlightKey(selectedText, selectedPdfBoxes) !=
+            _lastSavedPdfTextHighlightKey) {
+      markups.addAll(
+        _pdfTextHighlightMarkups(
+          selectedPdfBoxes,
+          color: widget.preferences.readerMarkupColor,
+          text: selectedText,
+        ),
+      );
+    }
+    return markups;
+  }
+
+  String _pdfTextHighlightKey(String quote, List<PdfHighlightBox> boxes) => [
+    quote,
+    for (final box in boxes)
+      '${box.page}:${box.left},${box.top},${box.right},${box.bottom}',
+  ].join('|');
+
+  void _queueTextSelectionHighlight(String quote, int start, int end) {
+    _textHighlightSaveTimer?.cancel();
+    _textHighlightSaveTimer = Timer(const Duration(milliseconds: 450), () {
+      unawaited(_saveTextSelectionHighlight(quote, start, end));
+    });
+  }
+
+  Future<void> _saveTextSelectionHighlight(
+    String quote,
+    int start,
+    int end,
+  ) async {
+    if (!mounted ||
+        quote.trim().isEmpty ||
+        start < 0 ||
+        end <= start ||
+        end > text.length ||
+        widget.book.highlights.any(
+          (highlight) =>
+              highlight.start == start &&
+              highlight.end == end &&
+              highlight.quote == quote,
+        )) {
+      return;
+    }
+    final highlight = BookHighlight(
+      start: start,
+      end: end,
+      quote: quote,
+      color: widget.preferences.readerMarkupColor,
+      note: '',
+    );
+    widget.book.highlights.add(highlight);
+    setState(() {});
+    try {
+      await widget.onSave();
+    } catch (error) {
+      widget.book.highlights.remove(highlight);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.saveHighlightError(error)),
+          ),
+        );
+      }
+    }
+  }
+
+  void _queuePdfTextSelectionHighlight(
+    String quote,
+    List<PdfHighlightBox> boxes,
+  ) {
+    if (boxes.isEmpty) return;
+    _pdfTextHighlightSaveTimer?.cancel();
+    _pdfTextHighlightSaveTimer = Timer(const Duration(milliseconds: 450), () {
+      unawaited(_savePdfTextSelectionHighlight(quote, boxes));
+    });
+  }
+
+  Future<void> _savePdfTextSelectionHighlight(
+    String quote,
+    List<PdfHighlightBox> boxes,
+  ) async {
+    if (!mounted || quote.trim().isEmpty || boxes.isEmpty) return;
+    final key = _pdfTextHighlightKey(quote, boxes);
+    if (key == _lastSavedPdfTextHighlightKey) return;
+    final additions = _pdfTextHighlightMarkups(
+      boxes,
+      color: widget.preferences.readerMarkupColor,
+      text: quote,
+    );
+    widget.book.markups.addAll(additions);
+    setState(() {});
+    try {
+      await _persistReaderChanges();
+      _lastSavedPdfTextHighlightKey = key;
+      if (mounted) setState(() {});
+    } catch (error) {
+      widget.book.markups.removeWhere(additions.contains);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.saveHighlightError(error)),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _activateTool(ReaderTool tool) async {
     if (tool == ReaderTool.textSelect) {
       setState(() {
@@ -1051,6 +1242,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         insertTextMode = false;
         activeInkPoints = null;
         inkPointerId = null;
+        _clearTextSelection();
+      });
+      return;
+    }
+    if (tool == ReaderTool.textHighlight) {
+      setState(() {
+        activeTool = tool;
+        stylusMode = false;
+        insertTextMode = false;
+        activeInkPoints = null;
+        inkPointerId = null;
+        activeMarkupPoints = null;
+        _activeMarkupPointerId = null;
+        _activeMarkupPointerTool = null;
+        selectedMarkupIndex = null;
         _clearTextSelection();
       });
       return;
@@ -1136,7 +1342,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     if ({
-      ReaderTool.textHighlight,
       ReaderTool.textUnderline,
       ReaderTool.textSquiggly,
       ReaderTool.textStrike,
@@ -1524,21 +1729,72 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       pdfTextSearcher.pageTextMatchPaintCallback,
                     ],
                     pageOverlaysBuilder: (overlayContext, pageRect, page) {
-                      final pageHasMarkups = widget.book.markups.any(
+                      final pageHasMarkups = _pdfDisplayMarkups.any(
                         (markup) => markup.page == page.pageNumber,
+                      );
+                      final pageHasInk = widget.book.inkStrokes.any(
+                        (stroke) => stroke.page == page.pageNumber,
+                      );
+                      final pageHasText = widget.book.textAnnotations.any(
+                        (annotation) => annotation.page == page.pageNumber,
+                      );
+                      final pageHasImages = widget.book.images.any(
+                        (image) => image.page == page.pageNumber,
                       );
                       final acceptsPointerInput =
                           stylusMode ||
                           insertTextMode ||
                           (activeTool != null &&
                               _usesMarkupGestures(activeTool!));
-                      if (!acceptsPointerInput && !pageHasMarkups)
+                      if (!acceptsPointerInput &&
+                          !pageHasMarkups &&
+                          !pageHasInk &&
+                          !pageHasText &&
+                          !pageHasImages &&
+                          widget.preferences.stylusButtonTool.isEmpty)
                         return const [];
                       final area = pageRect.size;
                       return [
                         Positioned.fill(
-                          child: Stack(
-                            children: [
+                          child: Listener(
+                            behavior: HitTestBehavior.translucent,
+                            onPointerDown: (event) {
+                              if (!acceptsPointerInput &&
+                                  _isStylus(event) &&
+                                  (event.buttons &
+                                          (kPrimaryStylusButton |
+                                              kSecondaryStylusButton)) !=
+                                      0) {
+                                _pointerDown(
+                                  event,
+                                  area,
+                                  pageNumber: page.pageNumber,
+                                );
+                              }
+                            },
+                            onPointerMove: (event) {
+                              if (!acceptsPointerInput &&
+                                  event.pointer == _activeMarkupPointerId) {
+                                _pointerMove(event, area);
+                              }
+                            },
+                            onPointerUp: (event) {
+                              if (!acceptsPointerInput &&
+                                  event.pointer == _activeMarkupPointerId) {
+                                _pointerUp(
+                                  event,
+                                  area,
+                                  pageNumber: page.pageNumber,
+                                );
+                              }
+                            },
+                            onPointerCancel: (event) {
+                              if (event.pointer == _activeMarkupPointerId) {
+                                _pointerCancel(event);
+                              }
+                            },
+                            child: Stack(
+                              children: [
                               IgnorePointer(
                                 child: CustomPaint(
                                   painter: _InkPainter(
@@ -1565,7 +1821,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 child: IgnorePointer(
                                   child: CustomPaint(
                                     painter: _MarkupPainter(
-                                      markups: widget.book.markups,
+                                      markups: _pdfDisplayMarkups,
                                       page: page.pageNumber,
                                       active:
                                           activeMarkupPoints == null ||
@@ -1592,6 +1848,32 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   ),
                                 ),
                               ),
+                              ...widget.book.images.asMap().entries
+                                  .where(
+                                    (entry) =>
+                                        entry.value.page == page.pageNumber,
+                                  )
+                                  .map(
+                                    (entry) => _positionPdfImage(
+                                      entry.value,
+                                      entry.key,
+                                      area,
+                                      page.width,
+                                      page.height,
+                                    ),
+                                  ),
+                              ...widget.book.textAnnotations.asMap().entries
+                                  .where(
+                                    (entry) =>
+                                        entry.value.page == page.pageNumber,
+                                  )
+                                  .map(
+                                    (entry) => _positionTextAnnotation(
+                                      entry.value,
+                                      area,
+                                      index: entry.key,
+                                    ),
+                                  ),
                               if (acceptsPointerInput)
                                 Positioned.fill(
                                   child: Listener(
@@ -1612,7 +1894,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     child: const SizedBox.expand(),
                                   ),
                                 ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ];
@@ -1667,9 +1950,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               selectedPdfBoxes = boxes;
                               selectedTextIsOcr = false;
                             });
+                            if (activeTool == ReaderTool.textHighlight) {
+                              _queuePdfTextSelectionHighlight(quote, boxes);
+                            }
                           }
                         } catch (error) {
-                          if (!mounted || requestId != _pdfSelectionRequestId)
+                          if (!mounted ||
+                              !context.mounted ||
+                              requestId != _pdfSelectionRequestId)
                             return;
                           debugPrint(
                             'Could not read the selected PDF text: $error',
@@ -1694,7 +1982,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               : widget.book.ext == 'cbz'
               ? PageView.builder(
                   controller: comicController,
-                  physics: stylusMode || insertTextMode
+                  physics:
+                      stylusMode ||
+                          insertTextMode ||
+                          (activeTool != null &&
+                              _usesMarkupGestures(activeTool!))
                       ? const NeverScrollableScrollPhysics()
                       : null,
                   itemCount: comicPages.length,
@@ -1704,6 +1996,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         pageConstraints.maxWidth,
                         pageConstraints.maxHeight,
                       );
+                      final acceptsPointerInput =
+                          stylusMode ||
+                          insertTextMode ||
+                          (activeTool != null &&
+                              _usesMarkupGestures(activeTool!));
                       final pageReader = InteractiveViewer(
                         child: Center(
                           child: Image.memory(
@@ -1717,9 +2014,46 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       final pageNotes = widget.book.textAnnotations.where(
                         (annotation) => annotation.page == index,
                       );
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
+                      return Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (event) {
+                          if (!acceptsPointerInput &&
+                              _isStylus(event) &&
+                              (event.buttons &
+                                      (kPrimaryStylusButton |
+                                          kSecondaryStylusButton)) !=
+                                  0) {
+                            _pointerDown(
+                              event,
+                              area,
+                              pageNumber: index,
+                            );
+                          }
+                        },
+                        onPointerMove: (event) {
+                          if (!acceptsPointerInput &&
+                              event.pointer == _activeMarkupPointerId) {
+                            _pointerMove(event, area);
+                          }
+                        },
+                        onPointerUp: (event) {
+                          if (!acceptsPointerInput &&
+                              event.pointer == _activeMarkupPointerId) {
+                            _pointerUp(
+                              event,
+                              area,
+                              pageNumber: index,
+                            );
+                          }
+                        },
+                        onPointerCancel: (event) {
+                          if (event.pointer == _activeMarkupPointerId) {
+                            _pointerCancel(event);
+                          }
+                        },
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
                           if (stylusMode ||
                               insertTextMode ||
                               (activeTool != null &&
@@ -1782,8 +2116,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             ),
                           ),
                           ...pageNotes.map(
-                            (annotation) =>
-                                _positionTextAnnotation(annotation, area),
+                            (annotation) => _positionTextAnnotation(
+                              annotation,
+                              area,
+                              index: widget.book.textAnnotations.indexOf(
+                                annotation,
+                              ),
+                            ),
                           ),
                           if (stylusMode ||
                               insertTextMode ||
@@ -1805,7 +2144,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 child: const SizedBox.expand(),
                               ),
                             ),
-                        ],
+                          ],
+                        ),
                       );
                     },
                   ),
@@ -1829,6 +2169,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   physics:
                       stylusMode ||
                           insertTextMode ||
+                          selectedTextAnnotationIndex != null ||
                           (activeTool != null &&
                               _usesMarkupGestures(activeTool!))
                       ? const NeverScrollableScrollPhysics()
@@ -1920,8 +2261,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             ),
                           ),
                           ...pageNotes.map(
-                            (annotation) =>
-                                _positionTextAnnotation(annotation, area),
+                            (annotation) => _positionTextAnnotation(
+                              annotation,
+                              area,
+                              index: widget.book.textAnnotations.indexOf(
+                                annotation,
+                              ),
+                            ),
                           ),
                           if (acceptsPointerInput)
                             Positioned.fill(
@@ -1993,11 +2339,44 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           }
 
           final area = constraints.biggest;
+          final acceptsPointerInput =
+              !_usesHorizontalTextFlow &&
+              (stylusMode ||
+                  insertTextMode ||
+                  (activeTool != null && _usesMarkupGestures(activeTool!)));
           return RepaintBoundary(
             key: _snapshotBoundaryKey,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) {
+                if (!acceptsPointerInput &&
+                    _isStylus(event) &&
+                    (event.buttons &
+                            (kPrimaryStylusButton | kSecondaryStylusButton)) !=
+                        0) {
+                  _pointerDown(event, area);
+                }
+              },
+              onPointerMove: (event) {
+                if (!acceptsPointerInput &&
+                    event.pointer == _activeMarkupPointerId) {
+                  _pointerMove(event, area);
+                }
+              },
+              onPointerUp: (event) {
+                if (!acceptsPointerInput &&
+                    event.pointer == _activeMarkupPointerId) {
+                  _pointerUp(event, area);
+                }
+              },
+              onPointerCancel: (event) {
+                if (event.pointer == _activeMarkupPointerId) {
+                  _pointerCancel(event);
+                }
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
                 if (!_usesHorizontalTextFlow &&
                     (stylusMode ||
                         insertTextMode ||
@@ -2006,11 +2385,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   IgnorePointer(child: reader)
                 else
                   reader,
+                if (!_usesHorizontalTextFlow)
                 Positioned.fill(
-                  child: IgnorePointer(
-                    child: AnimatedBuilder(
-                      animation: scroll,
-                      builder: (context, _) {
+                  child: AnimatedBuilder(
+                    animation: scroll,
+                    builder: (context, _) {
                         final offset = _readerScrollPosition?.pixels ?? 0.0;
                         final firstPage = area.height > 0
                             ? (offset / area.height).floor()
@@ -2026,54 +2405,58 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         return Stack(
                           children: [
                             Positioned.fill(
-                              child: CustomPaint(
-                                painter: _VirtualPageInkPainter(
-                                  strokes: widget.book.inkStrokes,
-                                  active: activeInkPoints == null
-                                      ? null
-                                      : InkStroke(
-                                          page: inkPage,
-                                          points: activeInkPoints!,
-                                          color: widget
-                                              .preferences
-                                              .readerMarkupColor,
-                                          width: widget
-                                              .preferences
-                                              .readerMarkupWidth,
-                                        ),
-                                  firstPage: firstPage,
-                                  pageHeight: area.height,
-                                  pageOffset: pageOffset,
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _VirtualPageInkPainter(
+                                    strokes: widget.book.inkStrokes,
+                                    active: activeInkPoints == null
+                                        ? null
+                                        : InkStroke(
+                                            page: inkPage,
+                                            points: activeInkPoints!,
+                                            color: widget
+                                                .preferences
+                                                .readerMarkupColor,
+                                            width: widget
+                                                .preferences
+                                                .readerMarkupWidth,
+                                          ),
+                                    firstPage: firstPage,
+                                    pageHeight: area.height,
+                                    pageOffset: pageOffset,
+                                  ),
                                 ),
                               ),
                             ),
                             Positioned.fill(
-                              child: CustomPaint(
-                                painter: _VirtualPageMarkupPainter(
-                                  markups: widget.book.markups,
-                                  active:
-                                      activeMarkupPoints == null ||
-                                          activeMarkupPage == null
-                                      ? null
-                                      : BookMarkup(
-                                          page: activeMarkupPage ?? inkPage,
-                                          kind:
-                                              _effectiveActiveMarkupTool
-                                                  ?.name ??
-                                              'ink',
-                                          points: activeMarkupPoints!,
-                                          color: _markupColorFor(
-                                            _effectiveActiveMarkupTool ??
-                                                ReaderTool.ink,
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _VirtualPageMarkupPainter(
+                                    markups: widget.book.markups,
+                                    active:
+                                        activeMarkupPoints == null ||
+                                            activeMarkupPage == null
+                                        ? null
+                                        : BookMarkup(
+                                            page: activeMarkupPage ?? inkPage,
+                                            kind:
+                                                _effectiveActiveMarkupTool
+                                                    ?.name ??
+                                                'ink',
+                                            points: activeMarkupPoints!,
+                                            color: _markupColorFor(
+                                              _effectiveActiveMarkupTool ??
+                                                  ReaderTool.ink,
+                                            ),
+                                            width: _markupWidthFor(
+                                              _effectiveActiveMarkupTool ??
+                                                  ReaderTool.ink,
+                                            ),
                                           ),
-                                          width: _markupWidthFor(
-                                            _effectiveActiveMarkupTool ??
-                                                ReaderTool.ink,
-                                          ),
-                                        ),
-                                  firstPage: firstPage,
-                                  pageHeight: area.height,
-                                  pageOffset: pageOffset,
+                                    firstPage: firstPage,
+                                    pageHeight: area.height,
+                                    pageOffset: pageOffset,
+                                  ),
                                 ),
                               ),
                             ),
@@ -2081,6 +2464,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               (annotation) => _positionTextAnnotation(
                                 annotation,
                                 area,
+                                index: widget.book.textAnnotations.indexOf(
+                                  annotation,
+                                ),
                                 topOffset:
                                     (annotation.page - firstPage) *
                                         area.height -
@@ -2089,8 +2475,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             ),
                           ],
                         );
-                      },
-                    ),
+                    },
                   ),
                 ),
                 if (!_usesHorizontalTextFlow &&
@@ -2108,7 +2493,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       child: const SizedBox.expand(),
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
           );
         },
@@ -2144,12 +2530,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         IconButton(
                           tooltip: tool.localizedLabel(strings),
                           onPressed: () => _activateTool(tool),
-                          color: activeTool == tool
-                              ? Theme.of(context).colorScheme.primary
-                              : null,
+                          style: IconButton.styleFrom(
+                            backgroundColor: _isToolActive(tool)
+                                ? Theme.of(context).colorScheme.primaryContainer
+                                : Colors.transparent,
+                            foregroundColor: _isToolActive(tool)
+                                ? Theme.of(context).colorScheme.onPrimaryContainer
+                                : null,
+                            hoverColor: Colors.transparent,
+                            focusColor: Colors.transparent,
+                            overlayColor: Colors.transparent,
+                          ),
                           icon: Icon(tool.icon),
                         ),
-                    if (_canHighlightSelection)
+                    if (_canHighlightSelection &&
+                        activeTool != ReaderTool.textHighlight)
                       TextButton.icon(
                         onPressed: _addHighlight,
                         icon: const Icon(Icons.edit_note),
@@ -2230,8 +2625,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ),
       children: _textSpans(range),
     ),
-    selectionColor: Theme.of(context).colorScheme.primary
-        .withValues(alpha: .22),
+    selectionColor: activeTool == ReaderTool.textHighlight
+        ? Color(widget.preferences.readerMarkupColor).withValues(alpha: .45)
+        : Theme.of(context).colorScheme.primary.withValues(alpha: .22),
     onSelectionChanged: (selection, cause) {
       if (!selection.isValid) return;
       final start = range.start + selection.start;
@@ -2246,6 +2642,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           selectedText = text.substring(start, end).trim();
           selectedTextIsOcr = false;
         });
+        if (activeTool == ReaderTool.textHighlight) {
+          _queueTextSelectionHighlight(
+            text.substring(start, end).trim(),
+            start,
+            end,
+          );
+        }
       } else if (selection.isCollapsed && selectedText.isNotEmpty) {
         setState(_clearTextSelection);
       }
@@ -2287,6 +2690,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         (match) => match <= start && match + activeSearchQuery.length >= end,
       );
       final isCurrentMatch = matchIndex >= 0 && matchIndex == textSearchIndex;
+      final isActiveTextHighlight =
+          activeTool == ReaderTool.textHighlight &&
+          selectionStart != null &&
+          selectionEnd != null &&
+          selectionStart! <= start &&
+          selectionEnd! >= end;
       final searchColor = isCurrentMatch
           ? const Color(0xffffab91)
           : const Color(0xffffe082);
@@ -2298,6 +2707,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ? searchColor
                 : matchIndex >= 0
                 ? searchColor
+                : isActiveTextHighlight
+                ? Color(
+                    widget.preferences.readerMarkupColor,
+                  ).withValues(alpha: .5)
                 : savedMark == null
                 ? null
                 : Color(savedMark.color),
@@ -2355,17 +2768,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           .clamp(1, pdfController.pages.length)
           .toInt();
       final page = pdfController.pages[number - 1];
+      final width = (page.width * .58).clamp(80.0, page.width).toDouble();
       annotation = BookTextAnnotation(
         page: number,
         pageWidth: page.width,
         pageHeight: page.height,
         x: (position.dx / area.width * page.width)
-            .clamp(0.0, page.width)
+            .clamp(0.0, page.width - width)
             .toDouble(),
         y: (position.dy / area.height * page.height)
             .clamp(0.0, page.height)
             .toDouble(),
-        width: (page.width * .58).clamp(80.0, page.width).toDouble(),
+        width: width,
         fontSize: 16,
         text: value,
         color: widget.preferences.readerMarkupColor,
@@ -2376,13 +2790,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ? (pageNumber ?? comicPageIndex)
           : _virtualPageAt(position, area);
       final y = isComic ? position.dy : _virtualPageY(position, area, number);
+      final width = area.width * .58;
       annotation = BookTextAnnotation(
         page: number,
         pageWidth: area.width,
         pageHeight: area.height,
-        x: position.dx.clamp(0.0, area.width).toDouble(),
+        x: position.dx.clamp(0.0, area.width - width).toDouble(),
         y: y.clamp(0.0, area.height).toDouble(),
-        width: area.width * .58,
+        width: width,
         fontSize: 18,
         text: value,
         color: widget.preferences.readerMarkupColor,
@@ -2390,15 +2805,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
 
     widget.book.textAnnotations.add(annotation);
+    selectedTextAnnotationIndex = widget.book.textAnnotations.length - 1;
+    insertTextMode = false;
+    setState(() {});
     try {
       if (widget.book.ext == 'pdf') {
         await _rebuildPdf();
       } else {
         await widget.onSave();
       }
-      if (mounted) setState(() {});
     } catch (error) {
       widget.book.textAnnotations.remove(annotation);
+      selectedTextAnnotationIndex = null;
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2410,39 +2828,390 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
+  Widget _positionPdfImage(
+    BookImage image,
+    int index,
+    Size area,
+    double pageWidth,
+    double pageHeight,
+  ) {
+    final scaleX = area.width / pageWidth;
+    final scaleY = area.height / pageHeight;
+    final top = (pageHeight - image.y - image.height) * scaleY;
+    final width = image.width * scaleX;
+    final height = image.height * scaleY;
+    final selected = selectedImageIndex == index;
+    return Positioned(
+      left: image.x * scaleX,
+      top: top,
+      width: width,
+      height: height,
+      child: Transform.rotate(
+        angle: image.rotation,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => selectedImageIndex = index),
+          onScaleStart: (details) {
+            _imageTransformStart = image;
+            _imageTransformChanged = false;
+            _imageTransformLastScale = 1;
+            _imageTransformLastRotation = 0;
+            setState(() => selectedImageIndex = index);
+          },
+          onScaleUpdate: (details) {
+            final start = _imageTransformStart;
+            if (start == null) return;
+            final current = widget.book.images[index];
+            final scaleFactor = details.scale / _imageTransformLastScale;
+            final rotationDelta =
+                details.rotation - _imageTransformLastRotation;
+            _imageTransformLastScale = details.scale;
+            _imageTransformLastRotation = details.rotation;
+            final resizedWidth = (current.width * scaleFactor)
+                .clamp(28.0, pageWidth)
+                .toDouble();
+            final imageAspect = current.width / current.height;
+            final resizedHeight = (resizedWidth / imageAspect)
+                .clamp(28.0, pageHeight)
+                .toDouble();
+            final dx = details.focalPointDelta.dx / scaleX;
+            final dy = details.focalPointDelta.dy / scaleY;
+            final currentTop = pageHeight - current.y - current.height;
+            final nextX = (current.x + dx)
+                .clamp(0.0, pageWidth - resizedWidth)
+                .toDouble();
+            final nextTop = (currentTop + dy)
+                .clamp(0.0, pageHeight - resizedHeight)
+                .toDouble();
+            widget.book.images[index] = current.copyWith(
+              x: nextX,
+              y: pageHeight - nextTop - resizedHeight,
+              width: resizedWidth,
+              height: resizedHeight,
+              rotation: current.rotation + rotationDelta,
+            );
+            _imageTransformChanged = true;
+            setState(() {});
+          },
+          onScaleEnd: (_) => unawaited(_finishImageTransform(index)),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: selected
+                  ? Border.all(
+                      color: Theme.of(context).colorScheme.primary,
+                      width: 2,
+                    )
+                  : null,
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.memory(
+                  base64Decode(image.data),
+                  fit: BoxFit.fill,
+                  gaplessPlayback: true,
+                ),
+                if (selected)
+                  Positioned(
+                    right: 2,
+                    bottom: 2,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (_) =>
+                          _beginImageHandleTransform(image, index),
+                      onPanUpdate: (details) => _resizeImageFromHandle(
+                        index,
+                        details.delta,
+                        scaleX,
+                        scaleY,
+                        pageWidth,
+                        pageHeight,
+                      ),
+                      onPanEnd: (_) =>
+                          unawaited(_finishImageTransform(index)),
+                      child: const Icon(Icons.open_in_full, size: 22),
+                    ),
+                  ),
+                if (selected)
+                  Positioned(
+                    right: 2,
+                    top: 2,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (_) =>
+                          _beginImageHandleTransform(image, index),
+                      onPanUpdate: (details) => _rotateImageFromHandle(
+                        index,
+                        details.delta.dx,
+                      ),
+                      onPanEnd: (_) =>
+                          unawaited(_finishImageTransform(index)),
+                      child: const Icon(Icons.rotate_right, size: 22),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _beginImageHandleTransform(BookImage image, int index) {
+    _imageTransformStart = image;
+    _imageTransformChanged = false;
+    setState(() => selectedImageIndex = index);
+  }
+
+  void _resizeImageFromHandle(
+    int index,
+    Offset delta,
+    double scaleX,
+    double scaleY,
+    double pageWidth,
+    double pageHeight,
+  ) {
+    final current = widget.book.images[index];
+    final ratio = current.width / current.height;
+    final widthDelta = (delta.dx / scaleX + delta.dy / scaleY * ratio) / 2;
+    final requestedWidth = (current.width + widthDelta)
+        .clamp(28.0, pageWidth - current.x)
+        .toDouble();
+    final top = pageHeight - current.y - current.height;
+    final maxHeight = pageHeight - top;
+    var height = requestedWidth / ratio;
+    var width = requestedWidth;
+    if (height > maxHeight) {
+      height = maxHeight;
+      width = height * ratio;
+    }
+    widget.book.images[index] = current.copyWith(
+      width: width,
+      height: height,
+      y: pageHeight - top - height,
+    );
+    _imageTransformChanged = true;
+    setState(() {});
+  }
+
+  void _rotateImageFromHandle(int index, double deltaX) {
+    final current = widget.book.images[index];
+    widget.book.images[index] = current.copyWith(
+      rotation: current.rotation + deltaX * .01,
+    );
+    _imageTransformChanged = true;
+    setState(() {});
+  }
+
+  Future<void> _finishImageTransform(int index) async {
+    final original = _imageTransformStart;
+    final changed = _imageTransformChanged;
+    _imageTransformStart = null;
+    _imageTransformChanged = false;
+    if (!changed || original == null) return;
+    try {
+      await _rebuildPdf();
+    } catch (error) {
+      if (index < widget.book.images.length) {
+        widget.book.images[index] = original;
+      }
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.insertImageError(error)),
+          ),
+        );
+      }
+    }
+  }
+
   Widget _positionTextAnnotation(
     BookTextAnnotation annotation,
     Size area, {
+    required int index,
     double topOffset = 0,
   }) {
     final scaleX = area.width / annotation.pageWidth;
     final scaleY = area.height / annotation.pageHeight;
+    final selected = selectedTextAnnotationIndex == index;
     return Positioned(
       left: annotation.x * scaleX,
       top: annotation.y * scaleY + topOffset,
       width: (annotation.width * scaleX).clamp(40.0, area.width).toDouble(),
-      child: IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: const Color(0x22ffeb3b),
-            borderRadius: BorderRadius.circular(3),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(3),
-            child: Text(
-              annotation.text,
-              style: TextStyle(
-                color: Color(annotation.color),
-                fontSize: (annotation.fontSize * scaleY)
-                    .clamp(10.0, 32.0)
-                    .toDouble(),
-                height: 1.2,
+      child: Transform.rotate(
+        angle: annotation.rotation,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => selectedTextAnnotationIndex = index),
+          onScaleStart: (details) {
+            _textTransformStart = annotation;
+            _textTransformChanged = false;
+            _textTransformLastScale = 1;
+            _textTransformLastRotation = 0;
+            setState(() => selectedTextAnnotationIndex = index);
+          },
+          onScaleUpdate: (details) {
+            final start = _textTransformStart;
+            if (start == null) return;
+            final current = widget.book.textAnnotations[index];
+            final scaleFactor = details.scale / _textTransformLastScale;
+            final rotationDelta =
+                details.rotation - _textTransformLastRotation;
+            _textTransformLastScale = details.scale;
+            _textTransformLastRotation = details.rotation;
+            final nextWidth = (current.width * scaleFactor)
+                .clamp(40.0, annotation.pageWidth)
+                .toDouble();
+            final nextFontSize = (current.fontSize * scaleFactor)
+                .clamp(8.0, 144.0)
+                .toDouble();
+            final dx = details.focalPointDelta.dx / scaleX;
+            final dy = details.focalPointDelta.dy / scaleY;
+            widget.book.textAnnotations[index] = current.copyWith(
+              x: (current.x + dx)
+                  .clamp(0.0, annotation.pageWidth - nextWidth)
+                  .toDouble(),
+              y: (current.y + dy)
+                  .clamp(0.0, annotation.pageHeight)
+                  .toDouble(),
+              width: nextWidth,
+              fontSize: nextFontSize,
+              rotation: current.rotation + rotationDelta,
+            );
+            _textTransformChanged = true;
+            setState(() {});
+          },
+          onScaleEnd: (_) => unawaited(_finishTextTransform(index)),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: selected ? const Color(0x22ffeb3b) : null,
+              border: selected
+                  ? Border.all(
+                      color: Theme.of(context).colorScheme.primary,
+                      width: 1.5,
+                    )
+                  : null,
+              borderRadius: BorderRadius.circular(3),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Text(
+                    annotation.text,
+                    style: TextStyle(
+                      color: Color(annotation.color),
+                      fontSize: (annotation.fontSize * scaleY)
+                          .clamp(10.0, 144.0)
+                          .toDouble(),
+                      height: 1.2,
+                    ),
+                  ),
+                  if (selected)
+                    Positioned(
+                      right: -9,
+                      bottom: -9,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanStart: (_) =>
+                            _beginTextHandleTransform(annotation, index),
+                        onPanUpdate: (details) => _resizeTextFromHandle(
+                          index,
+                          details.delta.dx,
+                          scaleX,
+                          annotation.pageWidth,
+                        ),
+                        onPanEnd: (_) =>
+                            unawaited(_finishTextTransform(index)),
+                        child: const Icon(Icons.open_in_full, size: 22),
+                      ),
+                    ),
+                  if (selected)
+                    Positioned(
+                      right: -9,
+                      top: -9,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanStart: (_) =>
+                            _beginTextHandleTransform(annotation, index),
+                        onPanUpdate: (details) => _rotateTextFromHandle(
+                          index,
+                          details.delta.dx,
+                        ),
+                        onPanEnd: (_) =>
+                            unawaited(_finishTextTransform(index)),
+                        child: const Icon(Icons.rotate_right, size: 22),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  void _beginTextHandleTransform(BookTextAnnotation annotation, int index) {
+    _textTransformStart = annotation;
+    _textTransformChanged = false;
+    setState(() => selectedTextAnnotationIndex = index);
+  }
+
+  void _resizeTextFromHandle(
+    int index,
+    double deltaX,
+    double scaleX,
+    double pageWidth,
+  ) {
+    final current = widget.book.textAnnotations[index];
+    final maxWidth = (pageWidth - current.x)
+        .clamp(40.0, pageWidth)
+        .toDouble();
+    final nextWidth = (current.width + deltaX / scaleX)
+        .clamp(40.0, maxWidth)
+        .toDouble();
+    final scaleFactor = nextWidth / current.width;
+    widget.book.textAnnotations[index] = current.copyWith(
+      width: nextWidth,
+      fontSize: (current.fontSize * scaleFactor).clamp(8.0, 144.0).toDouble(),
+    );
+    _textTransformChanged = true;
+    setState(() {});
+  }
+
+  void _rotateTextFromHandle(int index, double deltaX) {
+    final current = widget.book.textAnnotations[index];
+    widget.book.textAnnotations[index] = current.copyWith(
+      rotation: current.rotation + deltaX * .01,
+    );
+    _textTransformChanged = true;
+    setState(() {});
+  }
+
+  Future<void> _finishTextTransform(int index) async {
+    final original = _textTransformStart;
+    final changed = _textTransformChanged;
+    _textTransformStart = null;
+    _textTransformChanged = false;
+    if (!changed || original == null) return;
+    try {
+      await _persistReaderChanges();
+    } catch (error) {
+      if (index < widget.book.textAnnotations.length) {
+        widget.book.textAnnotations[index] = original;
+      }
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.insertTextError(error)),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _addFlashcard() async {

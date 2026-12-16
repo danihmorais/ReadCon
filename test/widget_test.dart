@@ -57,6 +57,19 @@ void main() {
           width: 260,
           fontSize: 18,
           text: 'Texto digitado',
+          rotation: .25,
+        ),
+      ],
+      images: [
+        BookImage(
+          name: 'Figura.png',
+          page: 2,
+          x: 80,
+          y: 120,
+          width: 160,
+          height: 90,
+          data: base64Encode([1, 2, 3]),
+          rotation: -.4,
         ),
       ],
       inkStrokes: [
@@ -73,6 +86,8 @@ void main() {
     expect(restored.textAnnotations.single.text, 'Texto digitado');
     expect(restored.textAnnotations.single.page, 2);
     expect(restored.textAnnotations.single.x, 72);
+    expect(restored.textAnnotations.single.rotation, .25);
+    expect(restored.images.single.rotation, -.4);
     expect(restored.inkStrokes, hasLength(1));
     expect(restored.inkStrokes.single.page, 2);
     expect(restored.inkStrokes.single.points, [
@@ -497,6 +512,48 @@ void main() {
     expect(find.text(strings.toolSignature), findsNothing);
   });
 
+  testWidgets('active favorite tool receives a selected background', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto para testar favoritos.')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            favoriteReaderTools: ['eraser'],
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final eraser = find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton &&
+          widget.tooltip == ReaderTool.eraser.localizedLabel(strings),
+    );
+    await tester.tap(eraser);
+    await tester.pumpAndSettle();
+
+    final button = tester.widget<IconButton>(eraser);
+    final selectedColor = Theme.of(
+      tester.element(find.byType(ReaderPage)),
+    ).colorScheme.primaryContainer;
+    expect(button.style?.backgroundColor?.resolve({}), selectedColor);
+  });
+
   testWidgets('text reader paginates horizontally with quick page navigation', (
     tester,
   ) async {
@@ -592,7 +649,6 @@ void main() {
   testWidgets('S Pen primary button activates the configured eraser', (
     tester,
   ) async {
-    final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});
     final book = Book(
       name: 'Leitura.txt',
@@ -600,6 +656,13 @@ void main() {
       data: base64Encode(utf8.encode('Texto para apagar uma marcação.')),
       inkStrokes: [
         InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
+      ],
+      markups: [
+        BookMarkup(
+          page: 0,
+          kind: 'line',
+          points: const [Offset(.5, .3), Offset(.5, .7)],
+        ),
       ],
     );
     await tester.pumpWidget(
@@ -610,11 +673,6 @@ void main() {
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
     );
-    await tester.pumpAndSettle();
-
-    final stylusModeButton = find.text(strings.stylusModeLabel);
-    await tester.ensureVisible(stylusModeButton);
-    await tester.tap(stylusModeButton);
     await tester.pumpAndSettle();
 
     final readerArea = tester.getRect(find.byType(ListView).first);
@@ -636,6 +694,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(book.inkStrokes, isEmpty);
+    expect(book.markups, isEmpty);
   });
 
   testWidgets('text selection exposes the highlight action', (tester) async {
@@ -683,6 +742,47 @@ void main() {
     expect(book.highlights.single.quote, 'Texto');
   });
 
+  testWidgets('text highlighter saves a drag selection without another tap', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto selecionável para realçar.')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            favoriteReaderTools: ['textHighlight'],
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byTooltip(ReaderTool.textHighlight.localizedLabel(strings)),
+    );
+    await tester.pumpAndSettle();
+
+    final text = find.byType(SelectableText).first;
+    await tester.longPressAt(tester.getRect(text).topLeft + const Offset(12, 12));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    expect(book.highlights, hasLength(1));
+    expect(book.highlights.single.quote, isNotEmpty);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
   testWidgets('text insertion in horizontal reader creates one annotation', (
     tester,
   ) async {
@@ -727,6 +827,31 @@ void main() {
 
     expect(book.textAnnotations, hasLength(1));
     expect(book.textAnnotations.single.text, 'Nota inserida');
+    final initialX = book.textAnnotations.single.x;
+    final initialFontSize = book.textAnnotations.single.fontSize;
+    var annotationRect = tester.getRect(find.text('Nota inserida').first);
+    await tester.dragFrom(annotationRect.center, const Offset(-25, 15));
+    await tester.pumpAndSettle();
+    expect(book.textAnnotations.single.x, lessThan(initialX));
+
+    annotationRect = tester.getRect(find.text('Nota inserida').first);
+    final center = annotationRect.center;
+    final firstTouch = await tester.startGesture(
+      center - const Offset(20, 0),
+      pointer: 11,
+    );
+    final secondTouch = await tester.startGesture(
+      center + const Offset(20, 0),
+      pointer: 12,
+    );
+    await firstTouch.moveTo(center - const Offset(0, 35));
+    await secondTouch.moveTo(center + const Offset(0, 35));
+    await tester.pump();
+    await firstTouch.up();
+    await secondTouch.up();
+    await tester.pumpAndSettle();
+    expect(book.textAnnotations.single.fontSize, greaterThan(initialFontSize));
+    expect(book.textAnnotations.single.rotation, isNot(0));
   });
 
   testWidgets('free highlighter uses the user-selected markup color', (

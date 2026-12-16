@@ -47,6 +47,16 @@ List<Offset> _simplifyMarkupPoints(List<Offset> points, Size size) {
   ];
 }
 
+List<Offset> _trianglePoints(Offset first, Offset last) {
+  final bounds = Rect.fromPoints(first, last);
+  return [
+    Offset(bounds.center.dx, bounds.top),
+    Offset(bounds.right, bounds.bottom),
+    Offset(bounds.left, bounds.bottom),
+    Offset(bounds.center.dx, bounds.top),
+  ];
+}
+
 extension _ReaderMarkupTools on _ReaderPageState {
   Future<void> _finishMarkupGesture(
     ReaderTool tool,
@@ -154,13 +164,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       points = _simplifyMarkupPoints(points, pageArea);
     }
     if (tool == ReaderTool.polygon && points.length == 2) {
-      final bounds = Rect.fromPoints(points.first, points.last);
-      points = [
-        Offset(bounds.center.dx, bounds.top),
-        Offset(bounds.right, bounds.bottom),
-        Offset(bounds.left, bounds.bottom),
-        Offset(bounds.center.dx, bounds.top),
-      ];
+      points = _trianglePoints(points.first, points.last);
     }
     var measurementLabel = '';
     if ({
@@ -502,15 +506,61 @@ extension _ReaderMarkupTools on _ReaderPageState {
   ) async {
     final point = selectionPoints.last;
     if (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) {
-      final strokeIndex = widget.book.inkStrokes.lastIndexWhere(
-        (stroke) =>
-            stroke.page == page &&
-            _pathsAreNear(selectionPoints, stroke.points, .04),
-      );
-      if (strokeIndex >= 0) {
-        await _removeInkStroke(strokeIndex);
-        return;
+      const tolerance = .025;
+      final removedStrokes = <(int, InkStroke)>[];
+      for (var index = widget.book.inkStrokes.length - 1; index >= 0; index--) {
+        final stroke = widget.book.inkStrokes[index];
+        if (stroke.page == page &&
+            _pathsAreNear(selectionPoints, stroke.points, tolerance)) {
+          removedStrokes.add((index, stroke));
+        }
       }
+      final removedMarkups = <(int, BookMarkup)>[];
+      for (var index = widget.book.markups.length - 1; index >= 0; index--) {
+        final markup = widget.book.markups[index];
+        if (markup.page != page) continue;
+        final bounds = markup.bounds?.inflate(tolerance);
+        final crossesBounds =
+            bounds != null &&
+            (selectionPoints.any(bounds.contains) ||
+                selectionPoints.asMap().entries.any((entry) {
+                  if (entry.key == 0) return false;
+                  final previous = selectionPoints[entry.key - 1];
+                  final current = entry.value;
+                  return Rect.fromPoints(previous, current).overlaps(bounds);
+                }));
+        if (crossesBounds ||
+            _pathsAreNear(selectionPoints, markup.points, tolerance)) {
+          removedMarkups.add((index, markup));
+        }
+      }
+      if (removedStrokes.isEmpty && removedMarkups.isEmpty) return;
+      for (final (index, _) in removedStrokes) {
+        widget.book.inkStrokes.removeAt(index);
+      }
+      for (final (index, _) in removedMarkups) {
+        widget.book.markups.removeAt(index);
+      }
+      try {
+        await _persistReaderChanges();
+        if (mounted) _setReaderState(() => selectedMarkupIndex = null);
+      } catch (error) {
+        for (final (index, stroke) in removedStrokes.reversed) {
+          widget.book.inkStrokes.insert(index, stroke);
+        }
+        for (final (index, markup) in removedMarkups.reversed) {
+          widget.book.markups.insert(index, markup);
+        }
+        if (mounted) {
+          _setReaderState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(AppLocalizations.of(context)!.saveMarkupError(error)),
+            ),
+          );
+        }
+      }
+      return;
     }
     final selectionLeft = selectionPoints
         .map((value) => value.dx)
@@ -595,23 +645,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(AppLocalizations.of(context)!.openHyperlinkErrorDetails(error))),
-        );
-      }
-    }
-  }
-
-  Future<void> _removeInkStroke(int index) async {
-    if (index < 0 || index >= widget.book.inkStrokes.length) return;
-    final removed = widget.book.inkStrokes.removeAt(index);
-    try {
-      await _persistReaderChanges();
-      if (mounted) _setReaderState(() {});
-    } catch (error) {
-      widget.book.inkStrokes.insert(index, removed);
-      if (mounted) {
-        _setReaderState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.deleteStrokeError(error))),
         );
       }
     }

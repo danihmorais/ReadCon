@@ -241,7 +241,9 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     case 'ellipse':
       canvas.drawOval(rect, paint);
     case 'polygon':
-      drawPath(points);
+      drawPath(
+        points.length == 2 ? _trianglePoints(first, last) : points,
+      );
     case 'cloud':
       final width = rect.width;
       final height = rect.height;

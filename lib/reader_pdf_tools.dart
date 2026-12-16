@@ -117,7 +117,19 @@ extension _ReaderPdfTools on _ReaderPageState {
         ),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: annotation.width * scale);
-      painter.paint(canvas, Offset(annotation.x * scale, annotation.y * scale));
+      final center = Offset(
+        (annotation.x + annotation.width / 2) * scale,
+        annotation.y * scale + painter.height / 2,
+      );
+      canvas
+        ..save()
+        ..translate(center.dx, center.dy)
+        ..rotate(annotation.rotation);
+      painter.paint(
+        canvas,
+        Offset(-annotation.width * scale / 2, -painter.height / 2),
+      );
+      canvas.restore();
     }
     final image = await recorder.endRecording().toImage(
       (pageWidth * scale).ceil(),
@@ -129,6 +141,54 @@ extension _ReaderPdfTools on _ReaderPageState {
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
+    }
+  }
+
+  Future<Uint8List> _imageOnPagePng(
+    BookImage image,
+    double pageWidth,
+    double pageHeight,
+  ) async {
+    final strings = _appStrings(context);
+    final codec = await ui.instantiateImageCodec(base64Decode(image.data));
+    final frame = await codec.getNextFrame();
+    const scale = 2.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder)
+      ..scale(scale)
+      ..translate(
+        image.x + image.width / 2,
+        pageHeight - image.y - image.height / 2,
+      )
+      ..rotate(image.rotation);
+    final destination = Rect.fromCenter(
+      center: Offset.zero,
+      width: image.width,
+      height: image.height,
+    );
+    canvas.drawImageRect(
+      frame.image,
+      Rect.fromLTWH(
+        0,
+        0,
+        frame.image.width.toDouble(),
+        frame.image.height.toDouble(),
+      ),
+      destination,
+      Paint(),
+    );
+    frame.image.dispose();
+    codec.dispose();
+    final rendered = await recorder.endRecording().toImage(
+      (pageWidth * scale).ceil(),
+      (pageHeight * scale).ceil(),
+    );
+    try {
+      final data = await rendered.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw FormatException(strings.renderMarkupError);
+      return data.buffer.asUint8List();
+    } finally {
+      rendered.dispose();
     }
   }
 
@@ -323,16 +383,31 @@ extension _ReaderPdfTools on _ReaderPageState {
           );
         }
         for (final image in widget.book.images) {
-          await editor.addImageStamp(
-            pdfm.MemorySource(base64Decode(image.data)),
-            bounds: pdfm.PdfRect(
-              x: image.x,
-              y: image.y,
-              width: image.width,
-              height: image.height,
-            ),
-            pages: pdfm.PdfPages.single(image.page - 1),
-          );
+          if (image.rotation == 0) {
+            await editor.addImageStamp(
+              pdfm.MemorySource(base64Decode(image.data)),
+              bounds: pdfm.PdfRect(
+                x: image.x,
+                y: image.y,
+                width: image.width,
+                height: image.height,
+              ),
+              pages: pdfm.PdfPages.single(image.page - 1),
+            );
+          } else {
+            final page = pdfController.pages[image.page - 1];
+            final png = await _imageOnPagePng(image, page.width, page.height);
+            await editor.addImageStamp(
+              pdfm.MemorySource(png),
+              bounds: pdfm.PdfRect(
+                x: 0,
+                y: 0,
+                width: page.width,
+                height: page.height,
+              ),
+              pages: pdfm.PdfPages.single(image.page - 1),
+            );
+          }
         }
       });
       widget.book.data = base64Encode(output.takeBytes());
@@ -356,7 +431,9 @@ extension _ReaderPdfTools on _ReaderPageState {
       final nextSearcher = PdfTextSearcher(nextController)
         ..addListener(_onPdfSearchChanged);
       _setReaderState(() {
-        bytes = base64Decode(widget.book.data);
+        bytes = base64Decode(
+          widget.book.pdfOriginalData ?? widget.book.data,
+        );
         pdfRevision++;
         pdfController = nextController;
         pdfTextSearcher = nextSearcher;
@@ -368,8 +445,9 @@ extension _ReaderPdfTools on _ReaderPageState {
   }
 
   Future<void> _insertImage() async {
-    Uint8List imageBytes;
-    String imageName;
+    late final Uint8List imageBytes;
+    late final String imageName;
+    late final ui.Image decodedImage;
     try {
       final picked = await FilePicker.pickFiles(
         type: FileType.custom,
@@ -379,6 +457,10 @@ extension _ReaderPdfTools on _ReaderPageState {
       final file = picked.first;
       imageBytes = await file.readAsBytes();
       imageName = file.name;
+      final codec = await ui.instantiateImageCodec(imageBytes);
+      final frame = await codec.getNextFrame();
+      decodedImage = frame.image;
+      codec.dispose();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -390,91 +472,40 @@ extension _ReaderPdfTools on _ReaderPageState {
       return;
     }
     final pageNumber = pdfController.pageNumber ?? 1;
-    if (pageNumber < 1 || pageNumber > pdfController.pages.length) return;
+    if (pageNumber < 1 || pageNumber > pdfController.pages.length) {
+      decodedImage.dispose();
+      return;
+    }
     final page = pdfController.pages[pageNumber - 1];
-    final codec = await ui.instantiateImageCodec(imageBytes);
-    final frame = await codec.getNextFrame();
-    final ratio = frame.image.width / frame.image.height;
-    frame.image.dispose();
-    codec.dispose();
+    final size = Size(
+      decodedImage.width.toDouble(),
+      decodedImage.height.toDouble(),
+    );
+    decodedImage.dispose();
     if (!mounted) return;
-    final widthController = TextEditingController(
-      text: (page.width * .35).toStringAsFixed(0),
+    final scale = math.min(
+      (page.width * .35) / size.width,
+      (page.height * .35) / size.height,
     );
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(
-          AppLocalizations.of(context)!.insertImagePageTitle(pageNumber),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(AppLocalizations.of(context)!.imageCenteringHelp),
-            const SizedBox(height: 12),
-            TextField(
-              controller: widthController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: AppLocalizations.of(context)!.imageWidthPoints,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: Text(AppLocalizations.of(context)!.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: Text(AppLocalizations.of(context)!.insert),
-          ),
-        ],
-      ),
+    final width = size.width * scale;
+    final height = size.height * scale;
+    final image = BookImage(
+      name: imageName,
+      page: pageNumber,
+      x: (page.width - width) / 2,
+      y: (page.height - height) / 2,
+      width: width,
+      height: height,
+      data: base64Encode(imageBytes),
     );
-    if (confirmed != true || !mounted) return;
-    final width = double.tryParse(widthController.text.replaceAll(',', '.'));
-    if (width == null || width <= 0 || width > page.width) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.validImageWidth),
-          ),
-        );
-      return;
-    }
-    final height = width / ratio;
-    if (height > page.height) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.imageTooLarge)),
-        );
-      return;
-    }
-    widget.book.images.add(
-      BookImage(
-        name: imageName,
-        page: pageNumber,
-        x: (page.width - width) / 2,
-        y: (page.height - height) / 2,
-        width: width,
-        height: height,
-        data: base64Encode(imageBytes),
-      ),
-    );
+    widget.book.images.add(image);
+    selectedImageIndex = widget.book.images.length - 1;
+    _setReaderState(() {});
     try {
       await _rebuildPdf();
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.imageInsertedSavedPdf),
-          ),
-        );
     } catch (e) {
-      widget.book.images.removeLast();
+      widget.book.images.remove(image);
+      selectedImageIndex = null;
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

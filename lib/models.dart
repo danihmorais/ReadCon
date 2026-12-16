@@ -75,10 +75,29 @@ class BookImage {
     required this.width,
     required this.height,
     required this.data,
+    this.rotation = 0,
   });
   final String name, data;
   final int page;
-  final double x, y, width, height;
+  final double x, y, width, height, rotation;
+
+  BookImage copyWith({
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+    double? rotation,
+  }) => BookImage(
+    name: name,
+    page: page,
+    x: x ?? this.x,
+    y: y ?? this.y,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    data: data,
+    rotation: rotation ?? this.rotation,
+  );
+
   Map<String, dynamic> toJson() => {
     'name': name,
     'page': page,
@@ -86,6 +105,7 @@ class BookImage {
     'y': y,
     'width': width,
     'height': height,
+    'rotation': rotation,
     'data': data,
   };
   factory BookImage.fromJson(Map<String, dynamic> j) => BookImage(
@@ -96,6 +116,7 @@ class BookImage {
     width: (j['width'] as num).toDouble(),
     height: (j['height'] as num).toDouble(),
     data: j['data'],
+    rotation: (j['rotation'] as num?)?.toDouble() ?? 0,
   );
 }
 
@@ -110,12 +131,32 @@ class BookTextAnnotation {
     required this.fontSize,
     required this.text,
     this.color = 0xff202020,
+    this.rotation = 0,
   });
 
   final int page;
-  final double pageWidth, pageHeight, x, y, width, fontSize;
+  final double pageWidth, pageHeight, x, y, width, fontSize, rotation;
   final String text;
   final int color;
+
+  BookTextAnnotation copyWith({
+    double? x,
+    double? y,
+    double? width,
+    double? fontSize,
+    double? rotation,
+  }) => BookTextAnnotation(
+    page: page,
+    pageWidth: pageWidth,
+    pageHeight: pageHeight,
+    x: x ?? this.x,
+    y: y ?? this.y,
+    width: width ?? this.width,
+    fontSize: fontSize ?? this.fontSize,
+    text: text,
+    color: color,
+    rotation: rotation ?? this.rotation,
+  );
 
   Map<String, dynamic> toJson() => {
     'page': page,
@@ -127,6 +168,7 @@ class BookTextAnnotation {
     'fontSize': fontSize,
     'text': text,
     'color': color,
+    'rotation': rotation,
   };
 
   factory BookTextAnnotation.fromJson(Map<String, dynamic> json) =>
@@ -140,6 +182,7 @@ class BookTextAnnotation {
         fontSize: (json['fontSize'] as num?)?.toDouble() ?? 18,
         text: (json['text'] ?? '').toString(),
         color: (json['color'] as num?)?.toInt() ?? 0xff202020,
+        rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
       );
 }
 
