@@ -1,0 +1,8 @@
+{
+  "name": "readcon-pwa-assets",
+  "private": true,
+  "description": "Build-time assets for the ReadCon PWA.",
+  "devDependencies": {
+    "tesseract.js": "^7.0.0"
+  }
+}

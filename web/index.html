@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#173b68">
+  <meta name="description" content="ReadCon — sua biblioteca pessoal de livros, PDFs e quadrinhos.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ReadCon">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="google-signin-client_id" content="%GOOGLE_OAUTH_WEB_CLIENT_ID%">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icons/readcon.svg">
+  <link rel="apple-touch-icon" href="icons/readcon-1024.png">
+  <title>ReadCon</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #f6f8fb; }
+    body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #f6f8fb; color: #173b68; z-index: 5; }
+    #loading-content { display: grid; justify-items: center; gap: 14px; font-weight: 600; }
+    #loading img { width: 84px; height: 84px; border-radius: 22px; }
+    #loading[hidden] { display: none; }
+    #pwa-update { position: fixed; z-index: 10000; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: none; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; color: #102b4b; background: #fff; box-shadow: 0 8px 32px #102b4b33; }
+    #pwa-update.visible { display: flex; }
+    #pwa-update span { flex: 1; font-size: 14px; }
+    #pwa-update button { border: 0; border-radius: 10px; padding: 10px 14px; color: #fff; background: #173b68; font-weight: 700; }
+    #install-hint { position: fixed; z-index: 9999; bottom: max(12px, env(safe-area-inset-bottom)); right: 12px; display: none; border: 0; border-radius: 12px; padding: 11px 15px; color: #fff; background: #173b68; font-weight: 700; }
+    #install-hint.visible { display: block; }
+  </style>
+  <script src="tesseract/tesseract.min.js"></script>
+  <script src="ocr_bridge.js"></script>
+</head>
+<body>
+  <div id="loading" role="status" aria-live="polite">
+    <div id="loading-content">
+      <img src="icons/readcon.svg" alt="">
+      <span>Carregando ReadCon…</span>
+    </div>
+  </div>
+  <div id="pwa-update" role="status" aria-live="polite">
+    <span>Uma atualização do ReadCon está pronta.</span>
+    <button id="pwa-update-button" type="button">Atualizar agora</button>
+  </div>
+  <button id="install-hint" type="button">Instalar ReadCon</button>
+  <script>
+    window.addEventListener('flutter-first-frame', () => {
+      document.getElementById('loading').hidden = true;
+    });
+
+    let deferredInstallPrompt;
+    const installButton = document.getElementById('install-hint');
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      installButton.classList.add('visible');
+    });
+    installButton.addEventListener('click', async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        installButton.classList.remove('visible');
+      } else {
+        alert('No iPhone ou iPad, abra o menu Compartilhar do Safari e escolha “Adicionar à Tela de Início”.');
+      }
+    });
+
+    if ('serviceWorker' in navigator) {
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('sw.js', { scope: './' }).then((registration) => {
+        const updateBanner = document.getElementById('pwa-update');
+        const updateButton = document.getElementById('pwa-update-button');
+        const showUpdate = () => {
+          if (registration.waiting && navigator.serviceWorker.controller) {
+            updateBanner.classList.add('visible');
+          }
+        };
+        updateButton.addEventListener('click', () => {
+          registration.waiting?.postMessage({ type: 'SKIP_WAITING' });
+        });
+        showUpdate();
+        registration.addEventListener('updatefound', () => {
+          const installing = registration.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed') showUpdate();
+          });
+        });
+        window.setInterval(() => registration.update().catch(() => {}), 60 * 60 * 1000);
+      }).catch((error) => console.warn('ReadCon service worker registration failed:', error));
+    }
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
