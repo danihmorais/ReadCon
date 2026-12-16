@@ -21,7 +21,7 @@ Não é necessário criar uma conta para utilizar a biblioteca. O Google Drive �
 - Captura de artigos e capítulos por URL e catálogos OPDS, sujeitos às políticas CORS dos sites de origem.
 - OCR local no navegador para páginas CBZ, usando Tesseract.js/WebAssembly e modelos de idioma sob demanda.
 - Exportação e restauração da biblioteca.
-- Sincronização opcional com Google Drive. O OAuth Web exige que `GOOGLE_OAUTH_WEB_CLIENT_ID` esteja cadastrado em Repository Variables e que `https://danihmorais.github.io` conste nas origens JavaScript autorizadas do cliente OAuth.
+- Sincronização opcional com Google Drive. O OAuth Web exige um cliente OAuth do tipo **Aplicativo da Web**: cadastre seu ID em `GOOGLE_OAUTH_WEB_CLIENT_ID` nas Repository Variables e inclua `https://danihmorais.github.io` nas origens JavaScript autorizadas. Não use o ID do cliente Android ou Desktop.
 
 ## Armazenamento e privacidade
 
