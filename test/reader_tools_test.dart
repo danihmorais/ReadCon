@@ -50,4 +50,29 @@ void main() {
     expect(icons.toSet(), hasLength(icons.length));
   });
 
+  test('Book persists its current reading page and accepts old data', () {
+    final book = Book(
+      name: 'sample.txt', ext: 'txt', data: 'c2FtcGxl', progress: .5,
+      currentPage: 4,
+    );
+    expect(Book.fromJson(book.toJson()).currentPage, 4);
+    final legacyJson = book.toJson()..remove('currentPage');
+    expect(Book.fromJson(legacyJson).currentPage, isNull);
+  });
+
+  test('markup preferences round-trip and S Pen defaults to eraser', () {
+    const defaults = AppPreferences();
+    expect(defaults.stylusButtonTool, 'eraser');
+    final restored = AppPreferences.fromJson(
+      const AppPreferences(
+        readerMarkupColor: 0xffc62828,
+        readerMarkupWidth: 9,
+        stylusButtonTool: 'highlighter',
+      ).toJson(),
+    );
+    expect(restored.readerMarkupColor, 0xffc62828);
+    expect(restored.readerMarkupWidth, 9);
+    expect(restored.stylusButtonTool, 'highlighter');
+  });
+
 }

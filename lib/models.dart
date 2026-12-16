@@ -370,6 +370,7 @@ class Book {
     required this.ext,
     required this.data,
     this.progress = 0,
+    this.currentPage,
     this.note = '',
     List<BookHighlight>? highlights,
     List<BookFlashcard>? flashcards,
@@ -394,6 +395,7 @@ class Book {
   String name, ext, data, note;
   String? pdfOriginalData;
   double progress;
+  int? currentPage;
   final List<BookHighlight> highlights;
   final List<BookFlashcard> flashcards;
   final List<InkStroke> inkStrokes;
@@ -413,6 +415,7 @@ class Book {
     if (includeAudioNotes)
       'audioNotes': audioNotes.map((e) => e.toJson()).toList(),
     'progress': progress,
+    'currentPage': currentPage,
     'note': note,
     'highlights': highlights.map((h) => h.toJson()).toList(),
     'flashcards': flashcards.map((c) => c.toJson()).toList(),
@@ -438,6 +441,7 @@ class Book {
         .map((e) => BookAudioNote.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
     progress: (j['progress'] as num?)?.toDouble() ?? 0,
+    currentPage: (j['currentPage'] as num?)?.toInt(),
     note: j['note'] ?? '',
     highlights: (j['highlights'] as List? ?? [])
         .map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h)))

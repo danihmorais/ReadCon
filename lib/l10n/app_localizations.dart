@@ -269,6 +269,16 @@ abstract class AppLocalizations {
   /// **'Nenhum atalho selecionado.'**
   String get noFavoriteTools;
 
+  String get markupTools;
+
+  String get markupStrokeWidth;
+
+  String get stylusButtonTool;
+
+  String get clearAllMarkupsConfirmation;
+
+  String get toolClearTextMarkups;
+
   /// No description provided for @appearanceSaveError.
   ///
   /// In pt, this message translates to:

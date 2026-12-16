@@ -31,12 +31,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int pdfRevision = 0;
   Future<void>? _pdfRebuildInFlight;
   bool _pdfRebuildRequested = false;
+  bool _restoringPdfPage = false;
   final tts = ReadConTts();
   late Uint8List bytes;
   late String text;
   late List<ArchiveFile> comicPages;
   final scroll = ScrollController();
-  final comicController = PageController();
+  late final PageController comicController;
   late PdfViewerController pdfController;
   late PdfTextSearcher pdfTextSearcher;
   String activeSearchQuery = '';
@@ -45,6 +46,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   String recognizedComicText = '';
   bool selectedTextIsOcr = false;
   bool stopReadingRequested = false;
+  Completer<void>? _speechResumeGate;
   Timer? readingTimer;
   int? selectionStart, selectionEnd;
   int comicPageIndex = 0;
@@ -59,6 +61,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Offset? fingerDownPosition;
   List<Offset>? activeMarkupPoints;
   int? activeMarkupPage;
+  int? _activeMarkupPointerId;
+  ReaderTool? _activeMarkupPointerTool;
   int? selectedMarkupIndex;
   AudioRecorder? _audioRecorder;
   AudioPlayer? _audioPlayer;
@@ -73,6 +77,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _restoringPdfPage = widget.book.ext == 'pdf' &&
+        (widget.book.currentPage != null || widget.book.progress > 0);
     WidgetsBinding.instance.addObserver(this);
     PreferencesStore.getInstance().then((prefs) {
       if (mounted)
@@ -122,6 +128,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       } catch (_) {}
     }
+    if (widget.book.ext == 'cbz' && comicPages.isNotEmpty) {
+      final savedPage = widget.book.currentPage ??
+          (widget.book.progress > 0
+              ? (widget.book.progress * comicPages.length).ceil()
+              : 1);
+      comicPageIndex = (savedPage - 1).clamp(0, comicPages.length - 1);
+    }
+    comicController = PageController(initialPage: comicPageIndex);
     text = text
         .replaceAll(
           RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false),
@@ -133,9 +147,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.book.ext == 'pdf' || widget.book.ext == 'cbz') return;
       final position = _readerScrollPosition;
       if (position != null) {
-        scroll.jumpTo(position.maxScrollExtent * widget.book.progress);
+        final target = widget.book.currentPage == null
+            ? position.maxScrollExtent * widget.book.progress
+            : (widget.book.currentPage! - 1) * position.viewportDimension;
+        scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
       }
     });
   }
@@ -162,8 +180,81 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _isRecordingAudio) {
-      unawaited(_stopAudioRecording());
+    if (state != AppLifecycleState.resumed) {
+      _saveCurrentReadingPosition();
+      if (_isRecordingAudio) unawaited(_stopAudioRecording());
+    }
+  }
+
+  void _saveCurrentReadingPosition() {
+    if (widget.book.ext == 'pdf') {
+      try {
+        final page = pdfController.pageNumber ?? widget.book.currentPage;
+        if (page != null) {
+          widget.book.currentPage = page;
+          if (pdfController.pageCount > 0) {
+            widget.book.progress = page / pdfController.pageCount;
+          }
+        }
+      } catch (_) {}
+    } else if (widget.book.ext == 'cbz') {
+      widget.book.currentPage = comicPageIndex + 1;
+      if (comicPages.isNotEmpty) {
+        widget.book.progress = (comicPageIndex + 1) / comicPages.length;
+      }
+    } else {
+      final position = _readerScrollPosition;
+      if (position != null && position.viewportDimension > 0) {
+        widget.book.currentPage =
+            (position.pixels / position.viewportDimension).floor() + 1;
+        if (position.maxScrollExtent > 0) {
+          widget.book.progress =
+              (position.pixels / position.maxScrollExtent).clamp(0.0, 1.0);
+        }
+      }
+    }
+    unawaited(widget.onSave().then<void>(
+      (_) {},
+      onError: (Object error) => debugPrint('Could not save reading position: $error'),
+    ));
+  }
+
+  void _handlePdfPageChanged(int? pageNumber) {
+    if (pageNumber == null || _restoringPdfPage) return;
+    widget.book.currentPage = pageNumber;
+    if (pdfController.pageCount > 0) {
+      widget.book.progress =
+          (pageNumber / pdfController.pageCount).clamp(0.0, 1.0);
+    }
+    unawaited(widget.onSave());
+  }
+
+  Future<void> _restorePdfReadingPosition(
+    PdfDocument document,
+    PdfViewerController controller,
+  ) async {
+    if (!mounted) return;
+    _restoringPdfPage = true;
+    try {
+      final pageCount = document.pages.length;
+      if (pageCount == 0) return;
+      final savedPage = widget.book.currentPage ??
+          (widget.book.progress > 0
+              ? (widget.book.progress * pageCount).ceil()
+              : 1);
+      final targetPage = savedPage.clamp(1, pageCount).toInt();
+      if (controller.pageNumber != targetPage) {
+        await controller.goToPage(
+          pageNumber: targetPage,
+          duration: Duration.zero,
+        );
+      }
+      if (!mounted) return;
+      widget.book.currentPage = targetPage;
+      widget.book.progress = targetPage / pageCount;
+      await widget.onSave();
+    } finally {
+      _restoringPdfPage = false;
     }
   }
 
@@ -973,6 +1064,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   sourceName: widget.book.name,
                   controller: pdfController,
                   params: PdfViewerParams(
+                    onPageChanged: _handlePdfPageChanged,
+                    onViewerReady: (document, controller) {
+                      unawaited(_restorePdfReadingPosition(document, controller));
+                    },
                     pagePaintCallbacks: [
                       pdfTextSearcher.pageTextMatchPaintCallback,
                     ],
@@ -1222,6 +1317,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       selectedTextIsOcr = false;
                     });
                     if (comicPages.isNotEmpty) {
+                      widget.book.currentPage = index + 1;
                       widget.book.progress = (index + 1) / comicPages.length;
                       widget.onSave();
                     }
@@ -1234,6 +1330,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           (notification.metrics.pixels /
                                   notification.metrics.maxScrollExtent)
                               .clamp(0.0, 1.0);
+                      if (notification.metrics.viewportDimension > 0) {
+                        widget.book.currentPage =
+                            (notification.metrics.pixels /
+                                    notification.metrics.viewportDimension)
+                                .floor() + 1;
+                      }
                       if (notification is ScrollEndNotification)
                         widget.onSave();
                     }
