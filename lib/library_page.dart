@@ -1455,6 +1455,9 @@ class _LibraryPageState extends State<LibraryPage> {
         account = kIsWeb
             ? await showGoogleSignInDialog(context)
             : await googleSignIn.authenticate();
+        if (!mounted) {
+          throw StateError('A tela do ReadCon foi fechada durante a autenticação.');
+        }
       } else {
         final attempt = googleSignIn.attemptLightweightAuthentication();
         if (attempt != null) account = await attempt;
@@ -1462,7 +1465,7 @@ class _LibraryPageState extends State<LibraryPage> {
       cachedGoogleAccount = account;
     }
     if (account == null) {
-      throw const Exception(
+      throw Exception(
         'Toque em “Sincronizar Google Drive” e selecione sua conta Google.',
       );
     }
@@ -1472,7 +1475,7 @@ class _LibraryPageState extends State<LibraryPage> {
         .authorizationForScopes(scopes);
     if (authorization == null) {
       if (!interactiveAuth) {
-        throw const Exception(
+        throw Exception(
           'A autorização do Google Drive precisa ser renovada. Toque em “Sincronizar Google Drive”.',
         );
       }
@@ -1480,7 +1483,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ? await _authorizeGoogleDriveOnWeb(account, scopes)
           : await account.authorizationClient.authorizeScopes(scopes);
       if (authorization == null) {
-        throw const Exception('A autorização do Google Drive foi cancelada.');
+        throw Exception('A autorização do Google Drive foi cancelada.');
       }
     }
     return authorization.accessToken;
@@ -1633,7 +1636,7 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     final uploadLocation = init.location;
     if (uploadLocation == null || uploadLocation.isEmpty)
-      throw const Exception(
+      throw Exception(
         'O Google Drive não retornou o endereço da transferência.',
       );
     return _googleDriveJson(
