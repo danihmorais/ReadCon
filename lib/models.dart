@@ -194,6 +194,7 @@ class BookAudioNote {
     required this.data,
     required this.durationMs,
     this.name = 'Nota de áudio',
+    this.mimeType = 'audio/mp4',
   });
 
   final String id;
@@ -201,6 +202,7 @@ class BookAudioNote {
   final String data;
   final int durationMs;
   final String name;
+  final String mimeType;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -208,6 +210,7 @@ class BookAudioNote {
     'data': data,
     'durationMs': durationMs,
     'name': name,
+    'mimeType': mimeType,
   };
 
   factory BookAudioNote.fromJson(Map<String, dynamic> json) => BookAudioNote(
@@ -216,6 +219,7 @@ class BookAudioNote {
     data: (json['data'] ?? '').toString(),
     durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
     name: (json['name'] ?? 'Nota de áudio').toString(),
+    mimeType: (json['mimeType'] ?? 'audio/mp4').toString(),
   );
 }
 
