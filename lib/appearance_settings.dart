@@ -95,8 +95,13 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
       0xffb44e0c,
     ];
     const markupColors = <int>[
-      0xff185d9b, 0xff202020, 0xffc62828, 0xff2e7d32,
-      0xff6a1b9a, 0xffff9800, 0xffffeb3b,
+      0xff185d9b,
+      0xff202020,
+      0xffc62828,
+      0xff2e7d32,
+      0xff6a1b9a,
+      0xffff9800,
+      0xffffeb3b,
     ];
     final stylusTools = ReaderTool.values
         .where((tool) => stylusButtonToolNames.contains(tool.name))
@@ -230,6 +235,34 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                           },
                   ),
                   const SizedBox(height: 16),
+                  Text(strings.readerPageFlow),
+                  DropdownButtonFormField<ReaderPageFlow>(
+                    initialValue: preferences.readerPageFlow,
+                    items: [
+                      DropdownMenuItem(
+                        value: ReaderPageFlow.automatic,
+                        child: Text(strings.readerPageFlowAutomatic),
+                      ),
+                      DropdownMenuItem(
+                        value: ReaderPageFlow.vertical,
+                        child: Text(strings.readerPageFlowVertical),
+                      ),
+                      DropdownMenuItem(
+                        value: ReaderPageFlow.horizontal,
+                        child: Text(strings.readerPageFlowHorizontal),
+                      ),
+                    ],
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              _update(
+                                preferences.copyWith(readerPageFlow: value),
+                              );
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 16),
                   _slider(
                     context,
                     key: 'readerFontSize',
@@ -322,16 +355,20 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                   DropdownButtonFormField<String>(
                     initialValue: preferences.stylusButtonTool,
                     items: stylusTools
-                        .map((tool) => DropdownMenuItem(
-                              value: tool.name,
-                              child: Text(tool.localizedLabel(strings)),
-                            ))
+                        .map(
+                          (tool) => DropdownMenuItem(
+                            value: tool.name,
+                            child: Text(tool.localizedLabel(strings)),
+                          ),
+                        )
                         .toList(),
                     onChanged: saving
                         ? null
                         : (value) {
                             if (value != null) {
-                              _update(preferences.copyWith(stylusButtonTool: value));
+                              _update(
+                                preferences.copyWith(stylusButtonTool: value),
+                              );
                             }
                           },
                   ),

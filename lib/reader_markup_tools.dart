@@ -398,12 +398,74 @@ extension _ReaderMarkupTools on _ReaderPageState {
     return value;
   }
 
+  bool _pathsAreNear(
+    List<Offset> first,
+    List<Offset> second,
+    double tolerance,
+  ) {
+    if (first.isEmpty || second.isEmpty) return false;
+
+    bool pointNearPath(Offset point, List<Offset> path) {
+      if (path.length == 1) return (point - path.first).distance <= tolerance;
+      for (var index = 1; index < path.length; index++) {
+        final start = path[index - 1];
+        final segment = path[index] - start;
+        final lengthSquared = segment.dx * segment.dx + segment.dy * segment.dy;
+        final projection = lengthSquared == 0
+            ? 0.0
+            : (((point.dx - start.dx) * segment.dx +
+                      (point.dy - start.dy) * segment.dy) /
+                  lengthSquared)
+                  .clamp(0.0, 1.0)
+                  .toDouble();
+        final nearest = start + segment * projection;
+        if ((point - nearest).distance <= tolerance) return true;
+      }
+      return false;
+    }
+
+    double cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
+    bool segmentsCross(Offset a, Offset b, Offset c, Offset d) {
+      final ab = b - a;
+      final cd = d - c;
+      final firstSide = cross(ab, c - a);
+      final secondSide = cross(ab, d - a);
+      final thirdSide = cross(cd, a - c);
+      final fourthSide = cross(cd, b - c);
+      return (firstSide < 0 && secondSide > 0 ||
+              firstSide > 0 && secondSide < 0) &&
+          (thirdSide < 0 && fourthSide > 0 ||
+              thirdSide > 0 && fourthSide < 0);
+    }
+
+    for (var i = 1; i < first.length; i++) {
+      for (var j = 1; j < second.length; j++) {
+        if (segmentsCross(first[i - 1], first[i], second[j - 1], second[j])) {
+          return true;
+        }
+      }
+    }
+    return first.any((point) => pointNearPath(point, second)) ||
+        second.any((point) => pointNearPath(point, first));
+  }
+
   Future<void> _selectOrEraseMarkup(
     ReaderTool tool,
     int page,
     List<Offset> selectionPoints,
   ) async {
     final point = selectionPoints.last;
+    if (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) {
+      final strokeIndex = widget.book.inkStrokes.lastIndexWhere(
+        (stroke) =>
+            stroke.page == page &&
+            _pathsAreNear(selectionPoints, stroke.points, .04),
+      );
+      if (strokeIndex >= 0) {
+        await _removeInkStroke(strokeIndex);
+        return;
+      }
+    }
     final selectionLeft = selectionPoints
         .map((value) => value.dx)
         .reduce((a, b) => a < b ? a : b);
@@ -434,19 +496,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ? -1
         : widget.book.markups.indexWhere((markup) => markup.id == selected.id);
     final match = matchIndex < 0 ? null : widget.book.markups[matchIndex];
-    if (match == null) {
-      if (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) {
-        final strokeIndex = widget.book.inkStrokes.lastIndexWhere(
-          (stroke) =>
-              stroke.page == page &&
-              stroke.points.any(
-                (strokePoint) => (strokePoint - point).distance <= .04,
-              ),
-        );
-        if (strokeIndex >= 0) await _removeInkStroke(strokeIndex);
-      }
-      return;
-    }
+    if (match == null) return;
     if (tool.isMarkupSelection) {
       _setReaderState(() => selectedMarkupIndex = matchIndex);
       final selectedKind = ReaderTool.values
@@ -892,20 +942,29 @@ extension _ReaderMarkupTools on _ReaderPageState {
   }
 
   Future<void> _addHighlight() async {
+    final strings = _appStrings(context);
     if (!_canHighlightSelection) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context)!.selectTextToHighlight,
-          ),
-        ),
+        SnackBar(content: Text(strings.selectTextToHighlight)),
       );
       return;
     }
 
-    final start = selectionStart ?? 0;
-    final end = selectionEnd ?? selectedText.length;
+    final start = selectionStart;
+    final end = selectionEnd;
     final quote = selectedText.trim();
+    if (quote.isEmpty ||
+        (widget.book.ext != 'pdf' &&
+            (start == null ||
+                end == null ||
+                start < 0 ||
+                end > text.length ||
+                start >= end))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.selectTextToHighlight)),
+      );
+      return;
+    }
     final pdfBoxes = List<PdfHighlightBox>.of(selectedPdfBoxes);
     const colors = [0xffffeb3b, 0xff80cbc4, 0xffffab91, 0xffce93d8];
     final color = await showModalBottomSheet<int>(
@@ -918,7 +977,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                AppLocalizations.of(context)!.chooseHighlighterColor,
+                strings.chooseHighlighterColor,
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
@@ -950,7 +1009,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.saveHighlighterTitle),
+        title: Text(strings.saveHighlighterTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -965,7 +1024,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
             TextField(
               controller: note,
               decoration: InputDecoration(
-                labelText: AppLocalizations.of(context)!.optionalNoteLabel,
+                labelText: strings.optionalNoteLabel,
               ),
             ),
           ],
@@ -973,11 +1032,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d, false),
-            child: Text(AppLocalizations.of(context)!.cancel),
+            child: Text(strings.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(d, true),
-            child: Text(AppLocalizations.of(context)!.highlight),
+            child: Text(strings.highlight),
           ),
         ],
       ),
@@ -987,8 +1046,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (accepted != true || !mounted) return;
 
     final highlight = BookHighlight(
-      start: start,
-      end: end,
+      start: start ?? 0,
+      end: end ?? quote.length,
       quote: quote,
       color: color,
       note: noteText,
@@ -1005,7 +1064,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.saveHighlightError(error),
+              strings.saveHighlightError(error),
             ),
           ),
         );

@@ -10,6 +10,39 @@
   "portuguese": "Português",
   "english": "Inglês",
   "readerAppearance": "Aparência da leitura",
+  "readerPageFlow": "Modo de navegação",
+  "readerPageFlowAutomatic": "Automático",
+  "readerPageFlowVertical": "Rolagem vertical contínua",
+  "readerPageFlowHorizontal": "Passar páginas na horizontal",
+  "previousPage": "Página anterior",
+  "nextPage": "Próxima página",
+  "readerPageIndicator": "Página {current} de {total}",
+  "@readerPageIndicator": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfTextSelectionError": "Não foi possível ler o texto selecionado: {error}",
+  "@pdfTextSelectionError": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "feedbackSendFailedStatus": "Não foi possível enviar o feedback (HTTP {status}). Verifique o serviço e tente novamente.",
+  "@feedbackSendFailedStatus": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
   "fontFamily": "Fonte",
   "systemFont": "Padrão",
   "serifFont": "Serifada",
@@ -802,6 +835,14 @@
   "feedbackSent": "Feedback enviado. Obrigado por ajudar a melhorar o ReadCon!",
   "feedbackUnavailable": "O envio de feedback não está disponível no momento. Tente novamente mais tarde.",
   "feedbackSendFailed": "Não foi possível enviar o feedback. Verifique sua conexão e tente novamente.",
+  "feedbackSendFailedDetails": "Não foi possível enviar o feedback. Detalhe: {details}",
+  "@feedbackSendFailedDetails": {
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
   "feedbackDescriptionRequired": "Escreva um comentário com pelo menos 10 caracteres.",
   "feedbackScreenshotTooLarge": "A imagem deve ter no máximo 5 MB.",
   "feedbackScreenshotUnsupported": "Use uma imagem PNG, JPG ou WebP."

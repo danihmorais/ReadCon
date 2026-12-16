@@ -2,6 +2,8 @@ part of 'main.dart';
 
 enum ReaderBackground { paper, sepia, mint, blue, night }
 
+enum ReaderPageFlow { automatic, vertical, horizontal }
+
 extension ReaderBackgroundStyle on ReaderBackground {
   Color get color => switch (this) {
     ReaderBackground.paper => const Color(0xfff8f8f5),
@@ -25,9 +27,22 @@ const defaultFavoriteReaderTools = [
 ];
 
 const stylusButtonToolNames = <String>{
-  'ink', 'highlighter', 'eraser', 'line', 'arrow', 'polyLine', 'rectangle',
-  'ellipse', 'polygon', 'cloud', 'tape', 'length', 'perimeter', 'polyLength',
-  'area', 'rectangleArea',
+  'ink',
+  'highlighter',
+  'eraser',
+  'line',
+  'arrow',
+  'polyLine',
+  'rectangle',
+  'ellipse',
+  'polygon',
+  'cloud',
+  'tape',
+  'length',
+  'perimeter',
+  'polyLength',
+  'area',
+  'rectangleArea',
 };
 
 Future<void> _ignoreAppearancePreferenceChange(AppPreferences _) async {}
@@ -46,6 +61,7 @@ class AppPreferences {
     this.accentColor = 0xff185d9b,
     this.readerMarkupColor = 0xff185d9b,
     this.readerMarkupWidth = 3,
+    this.readerPageFlow = ReaderPageFlow.automatic,
     this.stylusButtonTool = 'eraser',
     this.favoriteReaderTools = defaultFavoriteReaderTools,
   });
@@ -59,6 +75,7 @@ class AppPreferences {
   final int accentColor;
   final int readerMarkupColor;
   final double readerMarkupWidth;
+  final ReaderPageFlow readerPageFlow;
   final String stylusButtonTool;
   final List<String> favoriteReaderTools;
 
@@ -72,6 +89,7 @@ class AppPreferences {
     int? accentColor,
     int? readerMarkupColor,
     double? readerMarkupWidth,
+    ReaderPageFlow? readerPageFlow,
     String? stylusButtonTool,
     List<String>? favoriteReaderTools,
   }) => AppPreferences(
@@ -84,6 +102,7 @@ class AppPreferences {
     accentColor: accentColor ?? this.accentColor,
     readerMarkupColor: readerMarkupColor ?? this.readerMarkupColor,
     readerMarkupWidth: readerMarkupWidth ?? this.readerMarkupWidth,
+    readerPageFlow: readerPageFlow ?? this.readerPageFlow,
     stylusButtonTool: stylusButtonTool ?? this.stylusButtonTool,
     favoriteReaderTools: List.unmodifiable(
       favoriteReaderTools ?? this.favoriteReaderTools,
@@ -100,6 +119,7 @@ class AppPreferences {
     'accentColor': accentColor,
     'readerMarkupColor': readerMarkupColor,
     'readerMarkupWidth': readerMarkupWidth,
+    'readerPageFlow': readerPageFlow.name,
     'stylusButtonTool': stylusButtonTool,
     'favoriteReaderTools': favoriteReaderTools,
   };
@@ -111,10 +131,14 @@ class AppPreferences {
     final background = ReaderBackground.values
         .where((value) => value.name == json['readerBackground'])
         .firstOrNull;
+    final pageFlow = ReaderPageFlow.values
+        .where((value) => value.name == json['readerPageFlow'])
+        .firstOrNull;
     const fontFamilies = {'system', 'serif', 'sans-serif', 'monospace'};
     final requestedFont = json['readerFontFamily']?.toString() ?? 'system';
     final requestedLanguage = json['languageCode']?.toString() ?? 'pt';
-    final requestedStylusTool = json['stylusButtonTool']?.toString() ?? 'eraser';
+    final requestedStylusTool =
+        json['stylusButtonTool']?.toString() ?? 'eraser';
     final hasFavoriteTools = json['favoriteReaderTools'] is List;
     final favoriteTools = (json['favoriteReaderTools'] as List? ?? [])
         .map((tool) => tool.toString())
@@ -140,10 +164,12 @@ class AppPreferences {
               .toDouble(),
       readerBackground: background ?? ReaderBackground.paper,
       accentColor: (json['accentColor'] as num?)?.toInt() ?? 0xff185d9b,
-      readerMarkupColor: (json['readerMarkupColor'] as num?)?.toInt() ?? 0xff185d9b,
+      readerMarkupColor:
+          (json['readerMarkupColor'] as num?)?.toInt() ?? 0xff185d9b,
       readerMarkupWidth: ((json['readerMarkupWidth'] as num?)?.toDouble() ?? 3)
           .clamp(1, 40)
           .toDouble(),
+      readerPageFlow: pageFlow ?? ReaderPageFlow.automatic,
       stylusButtonTool: stylusButtonToolNames.contains(requestedStylusTool)
           ? requestedStylusTool
           : 'eraser',

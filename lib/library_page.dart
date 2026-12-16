@@ -1644,6 +1644,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         sending = true;
                         formError = '';
                       });
+                      int? failureStatusCode;
                       try {
                         final request = http.MultipartRequest(
                           'POST',
@@ -1676,6 +1677,7 @@ class _LibraryPageState extends State<LibraryPage> {
                             await response.stream.bytesToString();
                         if (response.statusCode < 200 ||
                             response.statusCode >= 300) {
+                          failureStatusCode = response.statusCode;
                           debugPrint(
                             'Feedback endpoint returned ' +
                                 response.statusCode.toString() +
@@ -1700,10 +1702,13 @@ class _LibraryPageState extends State<LibraryPage> {
                               error.toString(),
                         );
                         if (!mounted || !dialogContext.mounted) return;
+                        final statusCode = failureStatusCode;
                         setDialogState(() {
                           sending = false;
-                          formError = AppLocalizations.of(context)!
-                              .feedbackSendFailed;
+                          formError = statusCode == null
+                              ? AppLocalizations.of(context)!.feedbackSendFailed
+                              : AppLocalizations.of(context)!
+                                    .feedbackSendFailedStatus(statusCode);
                         });
                       }
                     },

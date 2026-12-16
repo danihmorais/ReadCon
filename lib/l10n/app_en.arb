@@ -10,6 +10,39 @@
   "portuguese": "Portuguese",
   "english": "English",
   "readerAppearance": "Reading appearance",
+  "readerPageFlow": "Page navigation",
+  "readerPageFlowAutomatic": "Automatic",
+  "readerPageFlowVertical": "Continuous vertical scrolling",
+  "readerPageFlowHorizontal": "Turn pages horizontally",
+  "previousPage": "Previous page",
+  "nextPage": "Next page",
+  "readerPageIndicator": "Page {current} of {total}",
+  "@readerPageIndicator": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfTextSelectionError": "Could not read the selected text: {error}",
+  "@pdfTextSelectionError": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "feedbackSendFailedStatus": "Could not send feedback (HTTP {status}). Check the service and try again.",
+  "@feedbackSendFailedStatus": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
   "fontFamily": "Font family",
   "systemFont": "Default",
   "serifFont": "Serif",
@@ -802,6 +835,14 @@
   "feedbackSent": "Feedback sent. Thank you for helping improve ReadCon!",
   "feedbackUnavailable": "Feedback submission is currently unavailable. Please try again later.",
   "feedbackSendFailed": "Feedback could not be sent. Check your connection and try again.",
+  "feedbackSendFailedDetails": "Feedback could not be sent. Details: {details}",
+  "@feedbackSendFailedDetails": {
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
   "feedbackDescriptionRequired": "Enter a comment with at least 10 characters.",
   "feedbackScreenshotTooLarge": "The image must be 5 MB or smaller.",
   "feedbackScreenshotUnsupported": "Use a PNG, JPG, or WebP image."

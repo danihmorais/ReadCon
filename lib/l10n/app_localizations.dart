@@ -155,6 +155,60 @@ abstract class AppLocalizations {
   /// **'Aparência da leitura'**
   String get readerAppearance;
 
+  /// No description provided for @readerPageFlow.
+  ///
+  /// In pt, this message translates to:
+  /// **'Modo de navegação'**
+  String get readerPageFlow;
+
+  /// No description provided for @readerPageFlowAutomatic.
+  ///
+  /// In pt, this message translates to:
+  /// **'Automático'**
+  String get readerPageFlowAutomatic;
+
+  /// No description provided for @readerPageFlowVertical.
+  ///
+  /// In pt, this message translates to:
+  /// **'Rolagem vertical contínua'**
+  String get readerPageFlowVertical;
+
+  /// No description provided for @readerPageFlowHorizontal.
+  ///
+  /// In pt, this message translates to:
+  /// **'Passar páginas na horizontal'**
+  String get readerPageFlowHorizontal;
+
+  /// No description provided for @previousPage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Página anterior'**
+  String get previousPage;
+
+  /// No description provided for @nextPage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Próxima página'**
+  String get nextPage;
+
+  /// No description provided for @readerPageIndicator.
+  ///
+  /// In pt, this message translates to:
+  /// **'Página {current} de {total}'**
+  String readerPageIndicator(int current, int total);
+
+  /// No description provided for @pdfTextSelectionError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível ler o texto selecionado: {error}'**
+  String pdfTextSelectionError(Object error);
+
+  /// No description provided for @feedbackSendFailedStatus.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível enviar o feedback (HTTP {status}). Verifique o serviço e tente novamente.'**
+  String feedbackSendFailedStatus(int status);
+
   /// No description provided for @fontFamily.
   ///
   /// In pt, this message translates to:
@@ -2506,6 +2560,12 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Não foi possível enviar o feedback. Verifique sua conexão e tente novamente.'**
   String get feedbackSendFailed;
+
+  /// No description provided for @feedbackSendFailedDetails.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível enviar o feedback. Detalhe: {details}'**
+  String feedbackSendFailedDetails(String details);
 
   /// No description provided for @feedbackDescriptionRequired.
   ///

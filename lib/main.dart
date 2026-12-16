@@ -158,7 +158,7 @@ class ReadConTts {
     _speechCompletion = completion;
     _speechError = null;
     try {
-      final status = await _pluginTts.speak(text);
+      final status = await _pluginTts.speak(text, focus: true);
       _validateSpeakStatus(status);
       if (waitForCompletion) {
         await completion.future;
@@ -180,7 +180,7 @@ class ReadConTts {
   Future<void> resume(String currentText) async {
     await _ensureConfigured();
     if (currentText.trim().isEmpty) return;
-    final status = await _pluginTts.speak(currentText);
+    final status = await _pluginTts.speak(currentText, focus: true);
     _validateSpeakStatus(status);
   }
 

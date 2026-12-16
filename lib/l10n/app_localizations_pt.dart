@@ -40,6 +40,39 @@ class AppLocalizationsPt extends AppLocalizations {
   String get readerAppearance => 'Aparência da leitura';
 
   @override
+  String get readerPageFlow => 'Modo de navegação';
+
+  @override
+  String get readerPageFlowAutomatic => 'Automático';
+
+  @override
+  String get readerPageFlowVertical => 'Rolagem vertical contínua';
+
+  @override
+  String get readerPageFlowHorizontal => 'Passar páginas na horizontal';
+
+  @override
+  String get previousPage => 'Página anterior';
+
+  @override
+  String get nextPage => 'Próxima página';
+
+  @override
+  String readerPageIndicator(int current, int total) {
+    return 'Página $current de $total';
+  }
+
+  @override
+  String pdfTextSelectionError(Object error) {
+    return 'Não foi possível ler o texto selecionado: $error';
+  }
+
+  @override
+  String feedbackSendFailedStatus(int status) {
+    return 'Não foi possível enviar o feedback (HTTP $status). Verifique o serviço e tente novamente.';
+  }
+
+  @override
   String get fontFamily => 'Fonte';
 
   @override
@@ -1427,6 +1460,11 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get feedbackSendFailed =>
       'Não foi possível enviar o feedback. Verifique sua conexão e tente novamente.';
+
+  @override
+  String feedbackSendFailedDetails(String details) {
+    return 'Não foi possível enviar o feedback. Detalhe: $details';
+  }
 
   @override
   String get feedbackDescriptionRequired =>

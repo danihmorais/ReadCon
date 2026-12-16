@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -350,6 +350,7 @@ void main() {
         readerLineSpacing: 2,
         readerBackground: ReaderBackground.mint,
         accentColor: 0xff6750a4,
+        readerPageFlow: ReaderPageFlow.horizontal,
         favoriteReaderTools: [],
       );
       final restored = AppPreferences.fromJson(
@@ -365,6 +366,7 @@ void main() {
       expect(restored.readerLineSpacing, 2);
       expect(restored.readerBackground, ReaderBackground.mint);
       expect(restored.accentColor, 0xff6750a4);
+      expect(restored.readerPageFlow, ReaderPageFlow.horizontal);
       expect(restored.favoriteReaderTools, isEmpty);
     },
   );
@@ -387,6 +389,7 @@ void main() {
     expect(strings.appearanceSettings, 'Appearance settings');
     expect(strings.searchInBook, 'Search in book');
     expect(strings.dictionaryLookup, 'Look up English term');
+    expect(strings.readerPageIndicator(2, 8), 'Page 2 of 8');
     expect(ReaderTool.ink.localizedLabel(strings), 'Pen');
   });
 
@@ -398,10 +401,7 @@ void main() {
 
     expect(find.text('ReadCon'), findsOneWidget);
     expect(find.text('Minha biblioteca'), findsOneWidget);
-    expect(
-      find.byTooltip(strings.searchAnnotations),
-      findsOneWidget,
-    );
+    expect(find.byTooltip(strings.searchAnnotations), findsOneWidget);
   });
 
   testWidgets('English interface and appearance controls load from settings', (
@@ -488,7 +488,81 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text(ReaderTool.redaction.localizedLabel(strings)), findsOneWidget);
+    expect(
+      find.text(ReaderTool.redaction.localizedLabel(strings)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('text reader paginates horizontally with quick page navigation', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode(List.filled(8000, 'texto').join(' '))),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PageView), findsOneWidget);
+    expect(find.byTooltip(strings.nextPage), findsOneWidget);
+    await tester.tap(find.byTooltip(strings.nextPage));
+    await tester.pumpAndSettle();
+
+    expect(book.currentPage, 2);
+  });
+
+  testWidgets('eraser removes ink when a drag crosses the stroke', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto para apagar uma marcação.')),
+      inkStrokes: [
+        InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ReaderTool.eraser.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+
+    final readerArea = tester.getRect(find.byType(ListView).first);
+    final start = Offset(
+      readerArea.left + readerArea.width * .45,
+      readerArea.top + readerArea.height * .5,
+    );
+    final end = Offset(
+      readerArea.left + readerArea.width * .55,
+      readerArea.top + readerArea.height * .5,
+    );
+    await tester.dragFrom(start, end - start);
+    await tester.pumpAndSettle();
+
+    expect(book.inkStrokes, isEmpty);
   });
 
   testWidgets('reader saves a drawn shape markup', (tester) async {
@@ -541,6 +615,8 @@ void main() {
     await tts.setSpeechRate(0.48);
     await tts.awaitSpeakCompletion(true);
     await tts.speak('Capítulo um');
+    await tts.pause();
+    await tts.resume('Capítulo um');
     await tts.stop();
 
     expect(
@@ -550,6 +626,8 @@ void main() {
         'setSpeechRate',
         'awaitSpeakCompletion',
         'speak',
+        'pause',
+        'speak',
         'stop',
       ]),
     );
@@ -557,5 +635,3 @@ void main() {
     expect(speakCall.arguments, 'Capítulo um');
   });
 }
-
-

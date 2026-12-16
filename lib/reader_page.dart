@@ -49,6 +49,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Timer? readingTimer;
   int? selectionStart, selectionEnd;
   int comicPageIndex = 0;
+  bool _isRestoringTextPage = false;
+  bool _textPageRestorationScheduled = false;
+  bool _pageMetricsInitialized = false;
+  List<TextRange> _textPageRanges = const [];
+  int _pdfSelectionRequestId = 0;
+  double? _pageNavigationPreview;
   String selectedText = '';
   List<PdfHighlightBox> selectedPdfBoxes = [];
   double speechRate = .48;
@@ -149,6 +155,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         .trim();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.book.ext == 'pdf' || widget.book.ext == 'cbz') return;
+      if (_usesHorizontalTextFlow) return;
       final position = _readerScrollPosition;
       if (position != null) {
         final target = widget.book.currentPage == null
@@ -157,6 +164,29 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant ReaderPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.preferences.readerPageFlow ==
+        widget.preferences.readerPageFlow) {
+      return;
+    }
+    _textPageRestorationScheduled = false;
+    _pageMetricsInitialized = false;
+    _isRestoringTextPage = _usesHorizontalTextFlow;
+    if (!_usesHorizontalTextFlow &&
+        widget.book.ext != 'pdf' &&
+        widget.book.ext != 'cbz') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final position = _readerScrollPosition;
+        if (!mounted || position == null) return;
+        final target =
+            ((widget.book.currentPage ?? 1) - 1) * position.viewportDimension;
+        scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
+      });
+    }
   }
 
   @override
@@ -233,6 +263,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
     }
     unawaited(widget.onSave());
+    if (mounted) setState(() {});
   }
 
   Future<void> _restorePdfReadingPosition(
@@ -310,6 +341,197 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         selectionStart! >= 0 &&
         selectionEnd! <= text.length &&
         selectionStart! < selectionEnd!;
+  }
+
+  bool get _usesHorizontalPageFlow =>
+      widget.preferences.readerPageFlow == ReaderPageFlow.horizontal ||
+      (widget.preferences.readerPageFlow == ReaderPageFlow.automatic &&
+          widget.book.ext == 'cbz');
+
+  bool get _usesHorizontalTextFlow =>
+      widget.book.ext != 'pdf' &&
+      widget.book.ext != 'cbz' &&
+      widget.preferences.readerPageFlow == ReaderPageFlow.horizontal;
+
+  int get _readingPageCount {
+    if (widget.book.ext == 'pdf') {
+      try {
+        return pdfController.pageCount;
+      } catch (_) {
+        return 0;
+      }
+    }
+    if (widget.book.ext == 'cbz') return comicPages.length;
+    if (_usesHorizontalTextFlow) return _textPageRanges.length;
+    final position = _readerScrollPosition;
+    if (position == null || position.viewportDimension <= 0) return 1;
+    return (position.maxScrollExtent / position.viewportDimension).floor() + 1;
+  }
+
+  int get _readingPageIndex {
+    if (widget.book.ext == 'pdf') {
+      try {
+        return ((pdfController.pageNumber ?? widget.book.currentPage ?? 1) - 1)
+            .clamp(0, math.max(0, _readingPageCount - 1))
+            .toInt();
+      } catch (_) {
+        return 0;
+      }
+    }
+    if (widget.book.ext == 'cbz' || _usesHorizontalTextFlow) {
+      return comicPageIndex
+          .clamp(0, math.max(0, _readingPageCount - 1))
+          .toInt();
+    }
+    final position = _readerScrollPosition;
+    if (position == null || position.viewportDimension <= 0) return 0;
+    return (position.pixels / position.viewportDimension)
+        .floor()
+        .clamp(0, math.max(0, _readingPageCount - 1))
+        .toInt();
+  }
+
+  Future<void> _navigateToPage(int index) async {
+    final lastPage = _readingPageCount - 1;
+    if (lastPage < 0) return;
+    final page = index.clamp(0, lastPage).toInt();
+    setState(() => _pageNavigationPreview = null);
+    if (widget.book.ext == 'pdf') {
+      await pdfController.goToPage(pageNumber: page + 1);
+      return;
+    }
+    if (widget.book.ext == 'cbz' || _usesHorizontalTextFlow) {
+      if (comicController.hasClients) {
+        await comicController.animateToPage(
+          page,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
+    final position = _readerScrollPosition;
+    if (position == null) return;
+    await position.animateTo(
+      (page * position.viewportDimension)
+          .clamp(0.0, position.maxScrollExtent)
+          .toDouble(),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Widget _pageNavigationBar(AppLocalizations strings) => AnimatedBuilder(
+    animation: scroll,
+    builder: (context, _) {
+      final pageCount = _readingPageCount;
+      if (pageCount <= 1) return const SizedBox.shrink();
+      final pageIndex = _readingPageIndex;
+      final sliderValue = (_pageNavigationPreview ?? pageIndex.toDouble())
+          .clamp(0.0, (pageCount - 1).toDouble())
+          .toDouble();
+      final displayedPage = sliderValue.round() + 1;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: strings.previousPage,
+              onPressed: pageIndex > 0
+                  ? () => unawaited(_navigateToPage(pageIndex - 1))
+                  : null,
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Expanded(
+              child: Slider(
+                min: 0,
+                max: (pageCount - 1).toDouble(),
+                divisions: pageCount - 1,
+                value: sliderValue,
+                onChanged: (value) =>
+                    setState(() => _pageNavigationPreview = value),
+                onChangeEnd: (value) =>
+                    unawaited(_navigateToPage(value.round())),
+              ),
+            ),
+            SizedBox(
+              width: 92,
+              child: Text(
+                strings.readerPageIndicator(displayedPage, pageCount),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            IconButton(
+              tooltip: strings.nextPage,
+              onPressed: pageIndex < pageCount - 1
+                  ? () => unawaited(_navigateToPage(pageIndex + 1))
+                  : null,
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  List<TextRange> _paginateText(Size area) {
+    final contentWidth = (area.width - 52).clamp(1.0, double.infinity);
+    final contentHeight = (area.height - 56).clamp(1.0, double.infinity);
+    final averageCharacterWidth = widget.preferences.readerFontSize * .52;
+    final lineHeight =
+        widget.preferences.readerFontSize *
+        widget.preferences.readerLineSpacing;
+    final charactersPerPage = math.max(
+      120,
+      (contentWidth / averageCharacterWidth * contentHeight / lineHeight)
+          .floor(),
+    );
+    if (text.isEmpty) return const [TextRange(start: 0, end: 0)];
+    final pages = <TextRange>[];
+    var start = 0;
+    while (start < text.length) {
+      var end = math.min(start + charactersPerPage, text.length);
+      if (end < text.length) {
+        final wordBoundary = text.lastIndexOf(' ', end);
+        if (wordBoundary > start + (charactersPerPage * .65).floor()) {
+          end = wordBoundary + 1;
+        }
+      }
+      pages.add(TextRange(start: start, end: end));
+      start = end;
+    }
+    return pages;
+  }
+
+  void _scheduleTextPageRestoration(int pageCount) {
+    if (_textPageRestorationScheduled) return;
+    _textPageRestorationScheduled = true;
+    _isRestoringTextPage = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !comicController.hasClients) {
+        _isRestoringTextPage = false;
+        return;
+      }
+      final target = ((widget.book.currentPage ?? 1) - 1)
+          .clamp(0, pageCount - 1)
+          .toInt();
+      comicController.jumpToPage(target);
+      comicPageIndex = target;
+      widget.book.currentPage = target + 1;
+      widget.book.progress = (target + 1) / pageCount;
+      _isRestoringTextPage = false;
+      unawaited(widget.onSave());
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _handleTextPageChanged(int page, int pageCount) {
+    if (_isRestoringTextPage || pageCount == 0) return;
+    comicPageIndex = page;
+    widget.book.currentPage = page + 1;
+    widget.book.progress = (page + 1) / pageCount;
+    unawaited(widget.onSave());
+    if (mounted) setState(() {});
   }
 
   void _clearTextSelection() {
@@ -412,6 +634,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   int _currentInkPage(Size size) {
     if (widget.book.ext == 'cbz') return comicPageIndex;
+    if (_usesHorizontalTextFlow && comicController.hasClients) {
+      return (comicController.page ?? 0).round();
+    }
     if (widget.book.ext == 'pdf') {
       try {
         return pdfController.pageNumber ?? 1;
@@ -426,11 +651,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   int _virtualPageAt(Offset position, Size area) {
+    if (_usesHorizontalTextFlow && comicController.hasClients) {
+      return (comicController.page ?? 0).round();
+    }
     final documentY = (_readerScrollPosition?.pixels ?? 0.0) + position.dy;
     return area.height > 0 ? (documentY / area.height).floor() : 0;
   }
 
   double _virtualPageY(Offset position, Size area, int page) {
+    if (_usesHorizontalTextFlow) {
+      return position.dy;
+    }
     final documentY = (_readerScrollPosition?.pixels ?? 0.0) + position.dy;
     return (documentY - page * area.height).clamp(0.0, area.height).toDouble();
   }
@@ -513,6 +744,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final point = _normalizedMarkupPoint(event.localPosition, area);
       if (tool == ReaderTool.ink ||
           tool == ReaderTool.highlighter ||
+          tool == ReaderTool.eraser ||
+          tool == ReaderTool.eraserSelect ||
           tool == ReaderTool.signature ||
           tool == ReaderTool.polyLine ||
           tool == ReaderTool.lassoSelect) {
@@ -566,6 +799,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if ({
         ReaderTool.ink,
         ReaderTool.highlighter,
+        ReaderTool.eraser,
+        ReaderTool.eraserSelect,
         ReaderTool.signature,
         ReaderTool.polyLine,
         ReaderTool.lassoSelect,
@@ -1170,6 +1405,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
+          final horizontalTextFlow = _usesHorizontalTextFlow;
+          final textPageRanges = horizontalTextFlow
+              ? _paginateText(constraints.biggest)
+              : const <TextRange>[];
+          if (horizontalTextFlow) {
+            _textPageRanges = textPageRanges;
+            _scheduleTextPageRestoration(textPageRanges.length);
+          } else if (!isPdf &&
+              widget.book.ext != 'cbz' &&
+              !_pageMetricsInitialized) {
+            _pageMetricsInitialized = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) setState(() {});
+            });
+          }
           final reader = isPdf
               ? PdfViewer.data(
                   bytes,
@@ -1177,6 +1427,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   sourceName: widget.book.name,
                   controller: pdfController,
                   params: PdfViewerParams(
+                    layoutStrategy: _usesHorizontalPageFlow
+                        ? const SequentialPagesLayout(
+                            scrollDirection: Axis.horizontal,
+                            fitMode: PdfFitMode.fit,
+                          )
+                        : const SequentialPagesLayout(),
+                    paging: _usesHorizontalPageFlow ? const PdfPaging() : null,
                     onPageChanged: _handlePdfPageChanged,
                     onViewerReady: (document, controller) {
                       unawaited(
@@ -1282,6 +1539,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     },
                     textSelectionParams: PdfTextSelectionParams(
                       onTextSelectionChange: (selection) async {
+                        final requestId = ++_pdfSelectionRequestId;
                         if (!selection.hasSelectedText) {
                           if (mounted) {
                             setState(() {
@@ -1292,39 +1550,62 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           }
                           return;
                         }
-                        final quote = (await selection.getSelectedText())
-                            .trim();
-                        final ranges = await selection.getSelectedTextRanges();
-                        final boxes = <PdfHighlightBox>[];
-                        for (final range in ranges) {
-                          if (range.pageNumber < 1 ||
-                              range.pageNumber > pdfController.pages.length)
-                            continue;
-                          final page =
-                              pdfController.pages[range.pageNumber - 1];
-                          for (final fragment
-                              in range.enumerateFragmentBoundingRects()) {
-                            final rect = fragment.bounds;
-                            if (rect.isEmpty) continue;
-                            boxes.add(
-                              PdfHighlightBox(
-                                page: range.pageNumber,
-                                pageWidth: page.width,
-                                pageHeight: page.height,
-                                left: rect.left,
-                                bottom: rect.bottom,
-                                right: rect.right,
-                                top: rect.top,
+                        try {
+                          final quote = (await selection.getSelectedText())
+                              .trim();
+                          final ranges = await selection
+                              .getSelectedTextRanges();
+                          if (requestId != _pdfSelectionRequestId) return;
+                          final boxes = <PdfHighlightBox>[];
+                          for (final range in ranges) {
+                            if (range.pageNumber < 1 ||
+                                range.pageNumber > pdfController.pages.length) {
+                              continue;
+                            }
+                            final page =
+                                pdfController.pages[range.pageNumber - 1];
+                            for (final fragment
+                                in range.enumerateFragmentBoundingRects()) {
+                              final rect = fragment.bounds;
+                              if (rect.isEmpty) continue;
+                              boxes.add(
+                                PdfHighlightBox(
+                                  page: range.pageNumber,
+                                  pageWidth: page.width,
+                                  pageHeight: page.height,
+                                  left: rect.left,
+                                  bottom: rect.bottom,
+                                  right: rect.right,
+                                  top: rect.top,
+                                ),
+                              );
+                            }
+                          }
+                          if (mounted && requestId == _pdfSelectionRequestId) {
+                            setState(() {
+                              selectedText = quote;
+                              selectedPdfBoxes = boxes;
+                              selectedTextIsOcr = false;
+                            });
+                          }
+                        } catch (error) {
+                            if (!mounted || requestId != _pdfSelectionRequestId)
+                              return;
+                            debugPrint(
+                              'Could not read the selected PDF text: $error',
+                            );
+                            setState(() {
+                              selectedText = '';
+                              selectedPdfBoxes = [];
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  _appStrings(context)
+                                      .pdfTextSelectionError(error),
+                                ),
                               ),
                             );
-                          }
-                        }
-                        if (mounted) {
-                          setState(() {
-                            selectedText = quote;
-                            selectedPdfBoxes = boxes;
-                            selectedTextIsOcr = false;
-                          });
                         }
                       },
                     ),
@@ -1462,6 +1743,128 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     }
                   },
                 )
+              : horizontalTextFlow
+              ? PageView.builder(
+                  controller: comicController,
+                  physics:
+                      stylusMode ||
+                          insertTextMode ||
+                          (activeTool != null &&
+                              _usesMarkupGestures(activeTool!))
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  itemCount: textPageRanges.length,
+                  onPageChanged: (index) =>
+                      _handleTextPageChanged(index, textPageRanges.length),
+                  itemBuilder: (pageContext, index) => LayoutBuilder(
+                    builder: (pageContext, pageConstraints) {
+                      final area = Size(
+                        pageConstraints.maxWidth,
+                        pageConstraints.maxHeight,
+                      );
+                      final range = textPageRanges[index];
+                      final pageNotes = widget.book.textAnnotations.where(
+                        (annotation) => annotation.page == index,
+                      );
+                      final pageReader = Padding(
+                        padding: const EdgeInsets.fromLTRB(26, 28, 26, 28),
+                        child: Align(
+                          alignment: Alignment.topLeft,
+                          child: _selectableTextRange(range),
+                        ),
+                      );
+                      final acceptsPointerInput =
+                          stylusMode ||
+                          insertTextMode ||
+                          (activeTool != null &&
+                              _usesMarkupGestures(activeTool!));
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (acceptsPointerInput)
+                            IgnorePointer(child: pageReader)
+                          else
+                            pageReader,
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                painter: _InkPainter(
+                                  strokes: widget.book.inkStrokes,
+                                  page: index,
+                                  active:
+                                      activeInkPoints == null ||
+                                          inkPage != index
+                                      ? null
+                                      : InkStroke(
+                                          page: inkPage,
+                                          points: activeInkPoints!,
+                                          color: widget
+                                              .preferences
+                                              .readerMarkupColor,
+                                          width: widget
+                                              .preferences
+                                              .readerMarkupWidth,
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                painter: _MarkupPainter(
+                                  markups: widget.book.markups,
+                                  page: index,
+                                  active:
+                                      activeMarkupPoints == null ||
+                                          activeMarkupPage != index
+                                      ? null
+                                      : BookMarkup(
+                                          page: index,
+                                          kind:
+                                              _effectiveActiveMarkupTool
+                                                  ?.name ??
+                                              'ink',
+                                          points: activeMarkupPoints!,
+                                          color: _markupColorFor(
+                                            _effectiveActiveMarkupTool ??
+                                                ReaderTool.ink,
+                                          ),
+                                          width: _markupWidthFor(
+                                            _effectiveActiveMarkupTool ??
+                                                ReaderTool.ink,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          ...pageNotes.map(
+                            (annotation) =>
+                                _positionTextAnnotation(annotation, area),
+                          ),
+                          if (acceptsPointerInput)
+                            Positioned.fill(
+                              child: Listener(
+                                behavior: HitTestBehavior.opaque,
+                                onPointerDown: (event) => _pointerDown(
+                                  event,
+                                  area,
+                                  pageNumber: index,
+                                ),
+                                onPointerMove: (event) =>
+                                    _pointerMove(event, area),
+                                onPointerUp: (event) =>
+                                    _pointerUp(event, area, pageNumber: index),
+                                onPointerCancel: _pointerCancel,
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                )
               : NotificationListener<ScrollNotification>(
                   onNotification: (notification) {
                     if (notification.metrics.maxScrollExtent > 0) {
@@ -1498,32 +1901,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ),
                       ),
                       const SizedBox(height: 26),
-                      SelectableText.rich(
-                        TextSpan(
-                          style: TextStyle(
-                            fontSize: widget.preferences.readerFontSize,
-                            height: widget.preferences.readerLineSpacing,
-                            fontFamily: _readerFontFamily,
-                            color:
-                                widget.preferences.readerBackground.foreground,
-                          ),
-                          children: _textSpans(),
-                        ),
-                        onSelectionChanged: (selection, cause) {
-                          if (selection.isValid &&
-                              !selection.isCollapsed &&
-                              selection.start >= 0 &&
-                              selection.end <= text.length) {
-                            setState(() {
-                              selectionStart = selection.start;
-                              selectionEnd = selection.end;
-                              selectedText = text
-                                  .substring(selection.start, selection.end)
-                                  .trim();
-                              selectedTextIsOcr = false;
-                            });
-                          }
-                        },
+                      _selectableTextRange(
+                        TextRange(start: 0, end: text.length),
                       ),
                     ],
                   ),
@@ -1654,6 +2033,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            _pageNavigationBar(strings),
             if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -1755,17 +2135,52 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  List<InlineSpan> _textSpans() {
+  Widget _selectableTextRange(TextRange range) => SelectableText.rich(
+    TextSpan(
+      style: TextStyle(
+        fontSize: widget.preferences.readerFontSize,
+        height: widget.preferences.readerLineSpacing,
+        fontFamily: _readerFontFamily,
+        color: widget.preferences.readerBackground.foreground,
+      ),
+      children: _textSpans(range),
+    ),
+    onSelectionChanged: (selection, cause) {
+      if (!selection.isValid) return;
+      final start = range.start + selection.start;
+      final end = range.start + selection.end;
+      if (!selection.isCollapsed &&
+          start >= range.start &&
+          end <= range.end &&
+          end <= text.length) {
+        setState(() {
+          selectionStart = start;
+          selectionEnd = end;
+          selectedText = text.substring(start, end).trim();
+          selectedTextIsOcr = false;
+        });
+      } else if (selection.isCollapsed && selectedText.isNotEmpty) {
+        setState(_clearTextSelection);
+      }
+    },
+  );
+
+  List<InlineSpan> _textSpans([TextRange? range]) {
+    final pageStart = range?.start ?? 0;
+    final pageEnd = range?.end ?? text.length;
     final marks = [...widget.book.highlights]
       ..sort((a, b) => a.start.compareTo(b.start));
-    final boundaries = <int>{0, text.length};
+    final boundaries = <int>{pageStart, pageEnd};
     for (final mark in marks) {
-      boundaries.add(mark.start.clamp(0, text.length));
-      boundaries.add(mark.end.clamp(0, text.length));
+      if (mark.end <= pageStart || mark.start >= pageEnd) continue;
+      boundaries.add(mark.start.clamp(pageStart, pageEnd).toInt());
+      boundaries.add(mark.end.clamp(pageStart, pageEnd).toInt());
     }
     for (final match in textSearchMatches) {
-      boundaries.add(match.clamp(0, text.length));
-      boundaries.add((match + activeSearchQuery.length).clamp(0, text.length));
+      final end = match + activeSearchQuery.length;
+      if (end <= pageStart || match >= pageEnd) continue;
+      boundaries.add(match.clamp(pageStart, pageEnd).toInt());
+      boundaries.add(end.clamp(pageStart, pageEnd).toInt());
     }
 
     final positions = boundaries.toList()..sort();
@@ -1806,7 +2221,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
       );
     }
-    if (spans.isEmpty) spans.add(TextSpan(text: text));
+    if (spans.isEmpty)
+      spans.add(TextSpan(text: text.substring(pageStart, pageEnd)));
     return spans;
   }
 
