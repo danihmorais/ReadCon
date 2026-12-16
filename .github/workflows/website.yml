@@ -74,13 +74,18 @@ jobs:
           path.write_text(html)
           PY
 
+          if grep -Eq 'serviceWorkerSettings|flutter_service_worker[.]js' build/web/flutter_bootstrap.js; then
+            echo "O bootstrap Flutter ainda tenta registrar o Service Worker legado."
+            exit 1
+          fi
+
       - name: Gerar manifesto de cache offline
         run: |
           python3 - <<'PY'
           import json
           from pathlib import Path
           root = Path("build/web")
-          excluded = {"index.html", "precache_manifest.json", "sw.js"}
+          excluded = {"index.html", "precache_manifest.json", "sw.js", "flutter_service_worker.js"}
           entries = [
               {"url": path.relative_to(root).as_posix()}
               for path in sorted(root.rglob("*"))
