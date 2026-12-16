@@ -1479,6 +1479,7 @@ class _LibraryPageState extends State<LibraryPage> {
     var sending = false;
     var formError = '';
     PlatformFile? attachment;
+    List<int>? attachmentBytes;
 
     await showDialog<void>(
       context: context,
@@ -1493,7 +1494,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DropdownButtonFormField<String>(
-                    value: category,
+                    initialValue: category,
                     decoration: InputDecoration(
                       labelText: AppLocalizations.of(context)!.feedbackCategory,
                     ),
@@ -1552,7 +1553,9 @@ class _LibraryPageState extends State<LibraryPage> {
                               });
                               return;
                             }
-                            if (file.size > 5 * 1024 * 1024) {
+                            final imageBytes = await file.readAsBytes();
+                            if (!mounted || !dialogContext.mounted) return;
+                            if (imageBytes.length > 5 * 1024 * 1024) {
                               setDialogState(() {
                                 formError = AppLocalizations.of(context)!
                                     .feedbackScreenshotTooLarge;
@@ -1561,6 +1564,7 @@ class _LibraryPageState extends State<LibraryPage> {
                             }
                             setDialogState(() {
                               attachment = file;
+                              attachmentBytes = imageBytes;
                               formError = '';
                             });
                           },
@@ -1584,7 +1588,10 @@ class _LibraryPageState extends State<LibraryPage> {
                           tooltip: AppLocalizations.of(context)!.feedbackRemoveScreenshot,
                           onPressed: sending
                               ? null
-                              : () => setDialogState(() => attachment = null),
+                              : () => setDialogState(() {
+                                  attachment = null;
+                                  attachmentBytes = null;
+                                }),
                           icon: const Icon(Icons.close),
                         ),
                       ],
@@ -1650,13 +1657,13 @@ class _LibraryPageState extends State<LibraryPage> {
                           ..fields['website'] = '';
 
                         final selectedAttachment = attachment;
-                        if (selectedAttachment != null) {
-                          final imageBytes =
-                              await selectedAttachment.readAsBytes();
+                        final selectedAttachmentBytes = attachmentBytes;
+                        if (selectedAttachment != null &&
+                            selectedAttachmentBytes != null) {
                           request.files.add(
                             http.MultipartFile.fromBytes(
                               'attachment',
-                              imageBytes,
+                              selectedAttachmentBytes,
                               filename: selectedAttachment.name,
                             ),
                           );
