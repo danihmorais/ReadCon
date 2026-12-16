@@ -93,7 +93,11 @@ async function serveAttachment(request, env, key) {
 async function createFeedbackIssue(request, env) {
   const contentLength = Number(request.headers.get("Content-Length") || 0);
   if (contentLength > MAX_REQUEST_BYTES) {
-    return jsonResponse({ error: "request_too_large" }, 413);
+    return jsonResponse(
+      { error: "request_too_large" },
+      413,
+      { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN },
+    );
   }
 
   const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
