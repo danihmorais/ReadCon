@@ -24,6 +24,12 @@ const defaultFavoriteReaderTools = [
   'select',
 ];
 
+const stylusButtonToolNames = <String>{
+  'ink', 'highlighter', 'eraser', 'line', 'arrow', 'polyLine', 'rectangle',
+  'ellipse', 'polygon', 'cloud', 'tape', 'length', 'perimeter', 'polyLength',
+  'area', 'rectangleArea',
+};
+
 Future<void> _ignoreAppearancePreferenceChange(AppPreferences _) async {}
 
 AppLocalizations _appStrings(BuildContext context) =>
@@ -38,6 +44,9 @@ class AppPreferences {
     this.readerLineSpacing = 1.75,
     this.readerBackground = ReaderBackground.paper,
     this.accentColor = 0xff185d9b,
+    this.readerMarkupColor = 0xff185d9b,
+    this.readerMarkupWidth = 3,
+    this.stylusButtonTool = 'eraser',
     this.favoriteReaderTools = defaultFavoriteReaderTools,
   });
 
@@ -48,6 +57,9 @@ class AppPreferences {
   final double readerLineSpacing;
   final ReaderBackground readerBackground;
   final int accentColor;
+  final int readerMarkupColor;
+  final double readerMarkupWidth;
+  final String stylusButtonTool;
   final List<String> favoriteReaderTools;
 
   AppPreferences copyWith({
@@ -58,6 +70,9 @@ class AppPreferences {
     double? readerLineSpacing,
     ReaderBackground? readerBackground,
     int? accentColor,
+    int? readerMarkupColor,
+    double? readerMarkupWidth,
+    String? stylusButtonTool,
     List<String>? favoriteReaderTools,
   }) => AppPreferences(
     themeMode: themeMode ?? this.themeMode,
@@ -67,6 +82,9 @@ class AppPreferences {
     readerLineSpacing: readerLineSpacing ?? this.readerLineSpacing,
     readerBackground: readerBackground ?? this.readerBackground,
     accentColor: accentColor ?? this.accentColor,
+    readerMarkupColor: readerMarkupColor ?? this.readerMarkupColor,
+    readerMarkupWidth: readerMarkupWidth ?? this.readerMarkupWidth,
+    stylusButtonTool: stylusButtonTool ?? this.stylusButtonTool,
     favoriteReaderTools: List.unmodifiable(
       favoriteReaderTools ?? this.favoriteReaderTools,
     ),
@@ -80,6 +98,9 @@ class AppPreferences {
     'readerLineSpacing': readerLineSpacing,
     'readerBackground': readerBackground.name,
     'accentColor': accentColor,
+    'readerMarkupColor': readerMarkupColor,
+    'readerMarkupWidth': readerMarkupWidth,
+    'stylusButtonTool': stylusButtonTool,
     'favoriteReaderTools': favoriteReaderTools,
   };
 
@@ -93,6 +114,7 @@ class AppPreferences {
     const fontFamilies = {'system', 'serif', 'sans-serif', 'monospace'};
     final requestedFont = json['readerFontFamily']?.toString() ?? 'system';
     final requestedLanguage = json['languageCode']?.toString() ?? 'pt';
+    final requestedStylusTool = json['stylusButtonTool']?.toString() ?? 'eraser';
     final hasFavoriteTools = json['favoriteReaderTools'] is List;
     final favoriteTools = (json['favoriteReaderTools'] as List? ?? [])
         .map((tool) => tool.toString())
@@ -118,6 +140,13 @@ class AppPreferences {
               .toDouble(),
       readerBackground: background ?? ReaderBackground.paper,
       accentColor: (json['accentColor'] as num?)?.toInt() ?? 0xff185d9b,
+      readerMarkupColor: (json['readerMarkupColor'] as num?)?.toInt() ?? 0xff185d9b,
+      readerMarkupWidth: ((json['readerMarkupWidth'] as num?)?.toDouble() ?? 3)
+          .clamp(1, 40)
+          .toDouble(),
+      stylusButtonTool: stylusButtonToolNames.contains(requestedStylusTool)
+          ? requestedStylusTool
+          : 'eraser',
       favoriteReaderTools: hasFavoriteTools
           ? favoriteTools
           : defaultFavoriteReaderTools,

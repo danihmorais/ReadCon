@@ -94,6 +94,13 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
       0xffad1457,
       0xffb44e0c,
     ];
+    const markupColors = <int>[
+      0xff185d9b, 0xff202020, 0xffc62828, 0xff2e7d32,
+      0xff6a1b9a, 0xffff9800, 0xffffeb3b,
+    ];
+    final stylusTools = ReaderTool.values
+        .where((tool) => stylusButtonToolNames.contains(tool.name))
+        .toList();
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * .9,
@@ -272,7 +279,63 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
+                  Text(
+                    strings.markupTools,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(strings.colorLabel),
+                  Wrap(
+                    spacing: 8,
+                    children: markupColors.map((value) {
+                      final selected = preferences.readerMarkupColor == value;
+                      return IconButton(
+                        tooltip: value.toRadixString(16),
+                        onPressed: saving
+                            ? null
+                            : () => _update(
+                                preferences.copyWith(readerMarkupColor: value),
+                              ),
+                        icon: CircleAvatar(
+                          backgroundColor: Color(value),
+                          child: selected
+                              ? const Icon(Icons.check, color: Colors.white)
+                              : null,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  _slider(
+                    context,
+                    key: 'readerMarkupWidth',
+                    label: strings.markupStrokeWidth,
+                    value: preferences.readerMarkupWidth,
+                    minimum: 1,
+                    maximum: 40,
+                    divisions: 39,
+                    updatePreferences: (value) =>
+                        preferences.copyWith(readerMarkupWidth: value),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(strings.stylusButtonTool),
+                  DropdownButtonFormField<String>(
+                    initialValue: preferences.stylusButtonTool,
+                    items: stylusTools
+                        .map((tool) => DropdownMenuItem(
+                              value: tool.name,
+                              child: Text(tool.localizedLabel(strings)),
+                            ))
+                        .toList(),
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              _update(preferences.copyWith(stylusButtonTool: value));
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 20),
                   Text(
                     strings.accentColor,
                     style: Theme.of(context).textTheme.titleMedium,
