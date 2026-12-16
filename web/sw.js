@@ -6,20 +6,22 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.addAll(SHELL);
-    try {
-      const response = await fetch('./precache_manifest.json', { cache: 'no-store' });
-      if (response.ok) {
-        const entries = await response.json();
-        await Promise.all(entries.map(async (entry) => {
-          const url = new URL(entry.url, self.registration.scope);
-          if (url.origin !== self.location.origin) return;
-          try {
-            const asset = await fetch(url, { cache: 'no-store' });
-            if (asset.ok) await cache.put(url, asset);
-          } catch (_) {}
-        }));
-      }
-    } catch (_) {}
+
+    const manifestResponse = await fetch('./precache_manifest.json', {
+      cache: 'no-store',
+    });
+    if (!manifestResponse.ok) {
+      throw new Error('Flutter precache manifest is unavailable.');
+    }
+    const manifest = await manifestResponse.json();
+    const entries = Array.isArray(manifest) ? manifest : (manifest.entries || []);
+    await Promise.all(entries.map(async (entry) => {
+      if (!entry.url) return;
+      const url = new URL(entry.url, self.registration.scope);
+      if (url.origin !== self.location.origin) return;
+      const asset = await fetch(url, { cache: 'no-store' });
+      if (asset.ok) await cache.put(url, asset);
+    }));
   })());
 });
 
@@ -30,7 +32,11 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key)));
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+        .map((key) => caches.delete(key)),
+    );
     await self.clients.claim();
   })());
 });
@@ -40,6 +46,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
@@ -55,6 +62,7 @@ self.addEventListener('fetch', (event) => {
     })());
     return;
   }
+
   event.respondWith((async () => {
     const cached = await caches.match(request);
     if (cached) return cached;

@@ -58,16 +58,24 @@
       deferredInstallPrompt = event;
       installButton.classList.add('visible');
     });
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const isInstalled = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (isIos && !isInstalled) installButton.classList.add('visible');
+
     installButton.addEventListener('click', async () => {
       if (deferredInstallPrompt) {
         deferredInstallPrompt.prompt();
         await deferredInstallPrompt.userChoice;
         deferredInstallPrompt = null;
         installButton.classList.remove('visible');
-      } else {
-        alert('No iPhone ou iPad, abra o menu Compartilhar do Safari e escolha “Adicionar à Tela de Início”.');
+      } else if (isIos) {
+        alert('Para instalar: toque em Compartilhar no Safari e escolha “Adicionar à Tela de Início”.');
       }
     });
+
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => false);
+    }
 
     if ('serviceWorker' in navigator) {
       let refreshing = false;

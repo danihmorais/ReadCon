@@ -60,13 +60,21 @@ jobs:
           cp node_modules/tesseract.js/dist/worker.min.js web/tesseract/
           cp -R node_modules/tesseract.js-core/. web/tesseract/
 
-      - name: Compilar aplicação Web
-        run: flutter build web --release --base-href /ReadCon/app/ --web-content-hash
-
       - name: Preparar implantação
+        env:
+          GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
         run: |
           mkdir -p docs/app
           sed "s/__READCON_BUILD_VERSION__/$GITHUB_SHA/g" web/sw.js > build/web/sw.js
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path("build/web/index.html")
+          html = path.read_text()
+          html = html.replace("%GOOGLE_OAUTH_WEB_CLIENT_ID%", os.environ.get("GOOGLE_OAUTH_WEB_CLIENT_ID", ""))
+          path.write_text(html)
+          PY
+          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID"
           cp -R build/web/. docs/app/
 
       - uses: actions/configure-pages@v5
@@ -76,7 +84,7 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          name: github-pages-__RUN_ID__-__RUN_ATTEMPT__
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: docs
 
   deploy:
@@ -95,4 +103,4 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
         with:
-          artifact_name: github-pages-__RUN_ID__-__RUN_ATTEMPT__
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}

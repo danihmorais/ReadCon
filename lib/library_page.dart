@@ -1436,6 +1436,11 @@ class _LibraryPageState extends State<LibraryPage> {
         'A configuração interna do Google Drive mudou. Reinicie o ReadCon.',
       );
     }
+    if (kIsWeb && clientId.isEmpty) {
+      throw StateError(
+        'A sincronização Web requer GOOGLE_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.',
+      );
+    }
     if (initializedGoogleClientId == null) {
       await googleSignIn.initialize(
         clientId: kIsWeb ? clientId : null,
