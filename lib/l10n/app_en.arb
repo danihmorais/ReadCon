@@ -772,10 +772,33 @@
   "selectTextToHighlight": "Select a text passage before applying the highlighter.",
   "saveHighlightError": "Could not save the highlight: {error}",
   "insertedTextKind": "Inserted text",
-  "driveInvalidClient": "Google rejected the OAuth client (invalid_client). In repository settings, set GOOGLE_OAUTH_WEB_CLIENT_ID to the ID of an OAuth client of type Web application and add https://danihmorais.github.io under Authorized JavaScript origins. Do not use the Android or Desktop client ID.",
   "@saveHighlightError": {
     "placeholders": {
       "error": {}
     }
-  }
+  },
+  "driveContactSupport": "Google Drive could not be connected. Please try again. If the problem persists, send feedback from ReadCon.",
+  "checkForUpdates": "Check for updates",
+  "updateAvailable": "An update is ready. Use the on-screen notice to update ReadCon.",
+  "updateDownloading": "An update was found and is downloading. A notice will appear when it is ready.",
+  "alreadyUpToDate": "ReadCon is up to date.",
+  "updateCheckFailed": "Updates could not be checked right now. Please try again.",
+  "sendFeedback": "Send feedback",
+  "feedbackTitle": "Send feedback",
+  "feedbackCategory": "Message type",
+  "feedbackBug": "Report a problem",
+  "feedbackFeature": "Suggest a feature",
+  "feedbackOther": "Other",
+  "feedbackDescription": "Comment",
+  "feedbackDescriptionHint": "Tell us what happened or what you would like to see in ReadCon.",
+  "feedbackAddScreenshot": "Add screenshot (optional)",
+  "feedbackRemoveScreenshot": "Remove image",
+  "feedbackPrivacyNotice": "Your report and image may be publicly visible as part of project tracking. Do not include passwords, documents, or personal information.",
+  "feedbackSend": "Send",
+  "feedbackSent": "Feedback sent. Thank you for helping improve ReadCon!",
+  "feedbackUnavailable": "Feedback submission is currently unavailable. Please try again later.",
+  "feedbackSendFailed": "Feedback could not be sent. Check your connection and try again.",
+  "feedbackDescriptionRequired": "Enter a comment with at least 10 characters.",
+  "feedbackScreenshotTooLarge": "The image must be 5 MB or smaller.",
+  "feedbackScreenshotUnsupported": "Use a PNG, JPG, or WebP image."
 }
