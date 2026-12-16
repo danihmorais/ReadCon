@@ -75,4 +75,16 @@ void main() {
     expect(restored.stylusButtonTool, 'highlighter');
   });
 
+  test('readerToolFromName resolves tools and rejects unknown names', () {
+    expect(readerToolFromName('eraser'), ReaderTool.eraser);
+    expect(readerToolFromName('highlighter'), ReaderTool.highlighter);
+    expect(readerToolFromName('unknown'), isNull);
+  });
+
+  test('lasso and point selection tools preserve selected markups', () {
+    expect(ReaderTool.lassoSelect.isMarkupSelection, isTrue);
+    expect(ReaderTool.select.isMarkupSelection, isTrue);
+    expect(ReaderTool.eraserSelect.isMarkupSelection, isFalse);
+  });
+
 }

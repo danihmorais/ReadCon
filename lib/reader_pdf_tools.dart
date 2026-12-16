@@ -4,14 +4,12 @@ part of 'main.dart';
 
 extension _ReaderPdfTools on _ReaderPageState {
   Future<void> _captureSnapshot() async {
+    final strings = _appStrings(context);
     final renderObject = _snapshotBoundaryKey.currentContext
         ?.findRenderObject();
     if (renderObject is! RenderRepaintBoundary) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.snapshotPageNotReady),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(strings.snapshotPageNotReady)));
       return;
     }
     ui.Image? image;
@@ -22,9 +20,7 @@ extension _ReaderPdfTools on _ReaderPageState {
         format: ui.ImageByteFormat.png,
       );
       if (data == null)
-        throw FormatException(
-          AppLocalizations.of(context)!.snapshotImageGenerationError,
-        );
+        throw FormatException(strings.snapshotImageGenerationError);
       final bytes = data.buffer.asUint8List();
       final result = await FilePicker.saveFile(
         fileName: 'readcon-pagina-${DateTime.now().millisecondsSinceEpoch}.png',
@@ -32,15 +28,14 @@ extension _ReaderPdfTools on _ReaderPageState {
         bytes: bytes,
       );
       if (result != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.snapshotSaved)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(strings.snapshotSaved)));
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.snapshotError(error))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(strings.snapshotError(error))));
       }
     } finally {
       image?.dispose();
@@ -52,6 +47,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     double pageWidth,
     double pageHeight,
   ) async {
+    final strings = _appStrings(context);
     const scale = 2.0;
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
@@ -93,8 +89,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     );
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null)
-        throw FormatException(AppLocalizations.of(context)!.renderHandwritingError);
+      if (data == null) throw FormatException(strings.renderHandwritingError);
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
@@ -106,6 +101,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     double pageWidth,
     double pageHeight,
   ) async {
+    final strings = _appStrings(context);
     const scale = 2.0;
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
@@ -129,8 +125,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     );
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null)
-        throw FormatException(AppLocalizations.of(context)!.renderInsertedTextError);
+      if (data == null) throw FormatException(strings.renderInsertedTextError);
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
@@ -143,6 +138,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     double pageWidth,
     double pageHeight,
   ) async {
+    final strings = _appStrings(context);
     const scale = 2.0;
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder)..scale(scale);
@@ -156,8 +152,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     );
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null)
-        throw FormatException(AppLocalizations.of(context)!.renderMarkupError);
+      if (data == null) throw FormatException(strings.renderMarkupError);
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
@@ -170,6 +165,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     double pageWidth,
     double pageHeight,
   ) async {
+    final strings = _appStrings(context);
     const scale = 2.0;
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
@@ -188,8 +184,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     );
     try {
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null)
-        throw FormatException(AppLocalizations.of(context)!.renderHighlightError);
+      if (data == null) throw FormatException(strings.renderHighlightError);
       return data.buffer.asUint8List();
     } finally {
       image.dispose();
@@ -387,7 +382,9 @@ extension _ReaderPdfTools on _ReaderPageState {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.openImageError(error))),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.openImageError(error)),
+          ),
         );
       }
       return;
@@ -407,20 +404,22 @@ extension _ReaderPdfTools on _ReaderPageState {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.insertImagePageTitle(pageNumber)),
+        title: Text(
+          AppLocalizations.of(context)!.insertImagePageTitle(pageNumber),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              AppLocalizations.of(context)!.imageCenteringHelp,
-            ),
+            Text(AppLocalizations.of(context)!.imageCenteringHelp),
             const SizedBox(height: 12),
             TextField(
               controller: widthController,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: InputDecoration(labelText: AppLocalizations.of(context)!.imageWidthPoints),
+              decoration: InputDecoration(
+                labelText: AppLocalizations.of(context)!.imageWidthPoints,
+              ),
             ),
           ],
         ),
@@ -442,9 +441,7 @@ extension _ReaderPdfTools on _ReaderPageState {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.validImageWidth,
-            ),
+            content: Text(AppLocalizations.of(context)!.validImageWidth),
           ),
         );
       return;
@@ -453,9 +450,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     if (height > page.height) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.imageTooLarge),
-          ),
+          SnackBar(content: Text(AppLocalizations.of(context)!.imageTooLarge)),
         );
       return;
     }
@@ -474,13 +469,17 @@ extension _ReaderPdfTools on _ReaderPageState {
       await _rebuildPdf();
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.imageInsertedSavedPdf)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.imageInsertedSavedPdf),
+          ),
         );
     } catch (e) {
       widget.book.images.removeLast();
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.insertImageError(e))),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.insertImageError(e)),
+          ),
         );
     }
   }

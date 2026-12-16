@@ -269,7 +269,18 @@ enum ReaderTool {
   redaction,
 }
 
+ReaderTool? readerToolFromName(String? name) {
+  if (name == null) return null;
+  for (final tool in ReaderTool.values) {
+    if (tool.name == name) return tool;
+  }
+  return null;
+}
+
 extension ReaderToolDetails on ReaderTool {
+  bool get isMarkupSelection =>
+      this == ReaderTool.select || this == ReaderTool.lassoSelect;
+
   String localizedLabel(AppLocalizations strings) {
     return switch (this) {
       ReaderTool.ink => strings.toolPen,

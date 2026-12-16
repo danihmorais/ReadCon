@@ -83,7 +83,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
           page: page,
           kind: tool.name,
           points: [points.last],
-          color: tool == ReaderTool.pin ? 0xffc62828 : 0xff185d9b,
+          color: _markupColorFor(tool),
+          width: _markupWidthFor(tool),
           text: textValue,
         ),
       );
@@ -103,11 +104,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     }
 
     final kind = tool == ReaderTool.highlighter ? 'highlighter' : tool.name;
-    final color = tool == ReaderTool.highlighter
-        ? 0x66ffeb3b
-        : tool == ReaderTool.signature
-        ? 0xff202020
-        : 0xff185d9b;
+    final color = _markupColorFor(tool);
     if (tool == ReaderTool.polygon && points.length == 2) {
       final start = points.first;
       final end = points.last;
@@ -207,7 +204,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         kind: kind,
         points: points,
         color: color,
-        width: tool == ReaderTool.highlighter ? 18 : 3,
+        width: _markupWidthFor(tool),
         text:
             {
               ReaderTool.tape,
@@ -450,7 +447,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       }
       return;
     }
-    if (tool == ReaderTool.select) {
+    if (tool.isMarkupSelection) {
       _setReaderState(() => selectedMarkupIndex = matchIndex);
       final selectedKind = ReaderTool.values
               .where((readerTool) => readerTool.name == match.kind)
@@ -758,6 +755,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
   void _deactivateMarkupTool() {
     _setReaderState(() {
       activeTool = null;
+      _activeMarkupPointerId = null;
+      _activeMarkupPointerTool = null;
       activeMarkupPoints = null;
       activeMarkupPage = null;
       selectedMarkupIndex = null;
@@ -802,8 +801,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
               (page.height - box.bottom) / page.height,
             ),
           ],
-          color: 0xffd32f2f,
-          width: 1.5,
+          color: widget.preferences.readerMarkupColor,
+          width: widget.preferences.readerMarkupWidth,
           quads: [
             PdfMarkupQuad([
               Offset(

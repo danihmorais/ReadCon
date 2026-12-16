@@ -85,6 +85,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get favoriteTools => 'Toolbar shortcuts';
 
   @override
+  String get markupTools => 'Markup tools';
+
+  @override
+  String get markupStrokeWidth => 'Stroke width';
+
+  @override
+  String get stylusButtonTool => 'S Pen button action';
+
+  @override
+  String get clearAllMarkupsConfirmation =>
+      'This will erase all markups, drawings, inserted text, and images in this book. Bookmarks and audio notes will be preserved.';
+
+  @override
   String get favoriteToolsHint => 'Drag to reorder or remove a shortcut.';
 
   @override
@@ -95,21 +108,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noFavoriteTools => 'No shortcuts selected.';
-
-  @override
-  String get markupTools => 'Markup tools';
-
-  @override
-  String get markupStrokeWidth => 'Stroke width';
-
-  @override
-  String get stylusButtonTool => 'S Pen button action';
-
-  @override
-  String get clearAllMarkupsConfirmation => 'This will erase all markups, drawings, inserted text, and images in this book. Bookmarks and audio notes will be preserved.';
-
-  @override
-  String get toolClearTextMarkups => 'Clear markups';
 
   @override
   String appearanceSaveError(Object error) {
@@ -199,7 +197,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statistics => 'Statistics';
 
   @override
-  String get backupSyncUpdates => 'Backups, sync and updates';
+  String get backupSyncUpdates => 'Backups and sync';
 
   @override
   String get checkingUpdates => 'Checking for updates…';
@@ -300,4 +298,1139 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedMarkups => 'Saved markups and text';
+
+  @override
+  String get saveButton => 'Save';
+
+  @override
+  String get addButton => 'Add';
+
+  @override
+  String get restoreButton => 'Restore';
+
+  @override
+  String get bookNoteKind => 'Book note';
+
+  @override
+  String get highlighterNoteKind => 'Highlight';
+
+  @override
+  String get markupNoteKind => 'Markup note';
+
+  @override
+  String get webReaderTitle => 'Web reader';
+
+  @override
+  String get webReaderDescription =>
+      'Save articles and chapters as HTML for offline reading.';
+
+  @override
+  String get saveArticleByUrl => 'Save article by URL';
+
+  @override
+  String get opdsCatalogs => 'OPDS catalogs';
+
+  @override
+  String get addCatalog => 'Add catalog';
+
+  @override
+  String get saveArticleTitle => 'Save article';
+
+  @override
+  String get articleSavedOffline => 'Article saved for offline reading.';
+
+  @override
+  String articleSaveError(Object error) {
+    return 'Could not save the article: $error';
+  }
+
+  @override
+  String get addOpdsCatalogTitle => 'Add OPDS catalog';
+
+  @override
+  String get bookSingular => 'Book';
+
+  @override
+  String booksCount(Object count) {
+    return 'Books · $count';
+  }
+
+  @override
+  String catalogOpenError(Object error) {
+    return 'Could not open the catalog: $error';
+  }
+
+  @override
+  String get bookSizeLimit => 'The book exceeds the 8 MB local limit.';
+
+  @override
+  String downloadBookError(Object error) {
+    return 'Could not download the book: $error';
+  }
+
+  @override
+  String get incompatibleBackupFile => 'Incompatible backup file.';
+
+  @override
+  String get restoreLibraryTitle => 'Restore library?';
+
+  @override
+  String restoreLibraryDescription(Object count) {
+    return 'The backup contains $count books, including markups and audio notes. It will replace the current library.';
+  }
+
+  @override
+  String restoreError(Object error) {
+    return 'Could not restore the backup: $error';
+  }
+
+  @override
+  String get dailyReadingGoalTitle => 'Daily reading goal';
+
+  @override
+  String get readingStatisticsTitle => 'Reading statistics';
+
+  @override
+  String currentStreakSingle(Object count) {
+    return 'Current streak: $count day';
+  }
+
+  @override
+  String currentStreakPlural(Object count) {
+    return 'Current streak: $count days';
+  }
+
+  @override
+  String readingDaysCount(Object count) {
+    return 'Days read: $count';
+  }
+
+  @override
+  String libraryBooksCount(Object count) {
+    return 'Books in library: $count';
+  }
+
+  @override
+  String get readingTimeExplanation =>
+      'Reading time is counted while a book is open.';
+
+  @override
+  String get searchMarkupsTitle => 'Search markups and notes';
+
+  @override
+  String get searchAllBooksHint => 'Type to search across all books.';
+
+  @override
+  String get noMarkupResults => 'No markups or notes found.';
+
+  @override
+  String get driveSettingsChanged =>
+      'The Google Drive configuration changed. Restart ReadCon.';
+
+  @override
+  String get driveWebClientMissing =>
+      'Web sync requires GOOGLE_OAUTH_WEB_CLIENT_ID in the repository variables.';
+
+  @override
+  String get authWindowClosed =>
+      'The ReadCon window was closed during authentication.';
+
+  @override
+  String get driveTapToAuthorize =>
+      'Select “Sync Google Drive” and choose your Google account.';
+
+  @override
+  String get driveAuthorizationExpired =>
+      'Google Drive authorization must be renewed. Select “Sync Google Drive”.';
+
+  @override
+  String get driveAuthorizationCanceled =>
+      'Google Drive authorization was cancelled.';
+
+  @override
+  String get driveBackupPermission =>
+      'Allow ReadCon to access only the app\'s private backup folder.';
+
+  @override
+  String driveAuthorizationError(Object error) {
+    return 'Could not authorize Google Drive: $error';
+  }
+
+  @override
+  String driveUploadInitError(Object error) {
+    return 'Could not start the Google Drive upload: $error';
+  }
+
+  @override
+  String get driveTransferUrlMissing =>
+      'Google Drive did not return the upload URL.';
+
+  @override
+  String get syncConflictTitle => 'Both versions have changed';
+
+  @override
+  String get syncConflictDescription =>
+      'The local library and the Google Drive backup have changed since the last sync. Which version would you like to keep?';
+
+  @override
+  String get useLocalLibrary => 'Use local library';
+
+  @override
+  String get driveAlreadySynced =>
+      'Google Drive and the library are already in sync.';
+
+  @override
+  String get invalidDriveBackupId =>
+      'The Google Drive backup has an invalid file ID.';
+
+  @override
+  String driveDownloadError(Object error) {
+    return 'Could not download the Google Drive backup: $error';
+  }
+
+  @override
+  String get driveBackupIncompatible =>
+      'The Google Drive backup is not compatible with this version of ReadCon.';
+
+  @override
+  String get driveLibraryDownloaded => 'Library downloaded from Google Drive.';
+
+  @override
+  String get driveLibraryUploaded => 'Library uploaded to Google Drive.';
+
+  @override
+  String driveSyncError(Object error) {
+    return 'Could not sync with Google Drive: $error';
+  }
+
+  @override
+  String get removeFromLibraryTitle => 'Remove from library';
+
+  @override
+  String get bookAnnotationsTitle => 'Notes and highlights';
+
+  @override
+  String get bookNotesTitle => 'Book notes';
+
+  @override
+  String get noteInputHint => 'Save a quote, highlight, or note…';
+
+  @override
+  String get conversionNoText =>
+      'The file contains no text that can be converted.';
+
+  @override
+  String conversionError(Object name, Object error) {
+    return 'Could not convert $name: $error';
+  }
+
+  @override
+  String get stylusModeEnabled =>
+      'Freehand writing is on. Use the S Pen on the page; tap with a finger to turn the page.';
+
+  @override
+  String get stylusModeDisabled => 'Freehand writing is off.';
+
+  @override
+  String get textInsertionTapHint =>
+      'Tap the position on the page where you want to insert text.';
+
+  @override
+  String get textInsertionDisabled => 'Text insertion is off.';
+
+  @override
+  String undoStrokeError(Object error) {
+    return 'Could not undo the stroke: $error';
+  }
+
+  @override
+  String saveHandwritingError(Object error) {
+    return 'Could not save the handwriting: $error';
+  }
+
+  @override
+  String saveBookmarkError(Object error) {
+    return 'Could not save the bookmark: $error';
+  }
+
+  @override
+  String bookmarkAdded(Object page) {
+    return 'Bookmark added to page $page.';
+  }
+
+  @override
+  String get imageOnlyPdf => 'Image insertion is available on PDF pages.';
+
+  @override
+  String get freehandWriting => 'Freehand writing';
+
+  @override
+  String get undoLastStroke => 'Undo last stroke';
+
+  @override
+  String get readAloud => 'Read aloud';
+
+  @override
+  String get voiceSpeed => 'Speech rate';
+
+  @override
+  String get readingTimer => 'Reading timer';
+
+  @override
+  String get bookAnnotation => 'Book note';
+
+  @override
+  String get insertTextPageTitle => 'Insert text on page';
+
+  @override
+  String get insertTextHint => 'Enter the text to insert';
+
+  @override
+  String get flashcardAdded => 'Flashcard added to the book.';
+
+  @override
+  String get dictionarySearchPrompt => 'Search for a word or short phrase.';
+
+  @override
+  String get dictionaryEnglishInputInvalid =>
+      'Enter an English term using letters, spaces, or hyphens.';
+
+  @override
+  String get dictionaryNoDefinitionFound =>
+      'No definition was found in the English dictionary. Check the spelling or try a single word.';
+
+  @override
+  String get dictionaryNoDefinitionForTerm =>
+      'No definition is available for this term.';
+
+  @override
+  String dictionaryTitle(Object query) {
+    return 'English dictionary · $query';
+  }
+
+  @override
+  String get dictionarySource => 'Source: Free Dictionary API';
+
+  @override
+  String dictionaryLookupError(Object error) {
+    return 'Could not look up the dictionary. Check your internet connection. ($error)';
+  }
+
+  @override
+  String get pageTextLanguage => 'Page text language';
+
+  @override
+  String get languageLatin => 'Latin (Portuguese and English)';
+
+  @override
+  String get languageChinese => 'Chinese';
+
+  @override
+  String get languageJapanese => 'Japanese';
+
+  @override
+  String get languageDevanagari => 'Devanagari';
+
+  @override
+  String get recognizedTextTitle => 'Recognized text';
+
+  @override
+  String get noTextRecognized => 'No text was recognized on this page.';
+
+  @override
+  String ocrPageError(Object error) {
+    return 'Could not recognize this page: $error';
+  }
+
+  @override
+  String get noSavedAnnotations =>
+      'There are no saved markups, handwriting, or bookmarks yet.';
+
+  @override
+  String get deleteSavedMarkupTooltip => 'Delete saved markup';
+
+  @override
+  String markupPageLabel(Object page) {
+    return 'Markup · page $page';
+  }
+
+  @override
+  String audioNotePageLabel(Object page) {
+    return 'Audio note · page $page';
+  }
+
+  @override
+  String bookmarkPageLabel(Object page) {
+    return 'Bookmark · page $page';
+  }
+
+  @override
+  String handwritingPageLabel(Object page) {
+    return 'Page $page';
+  }
+
+  @override
+  String insertedTextPageLabel(Object page) {
+    return 'Inserted text · page $page';
+  }
+
+  @override
+  String get deleteHandwritingTooltip => 'Delete saved handwriting';
+
+  @override
+  String get deleteInsertedTextTooltip => 'Delete saved text';
+
+  @override
+  String get playAudioNoteTooltip => 'Play audio note';
+
+  @override
+  String get ocrForReadAloudHint =>
+      'Run page OCR to make its text available for read aloud.';
+
+  @override
+  String get noReadableTextFound =>
+      'No readable text was found on this page or document.';
+
+  @override
+  String startReadAloudError(Object error) {
+    return 'Could not start read aloud: $error';
+  }
+
+  @override
+  String get readAloudSpeedTitle => 'Read-aloud speed';
+
+  @override
+  String get stopVoiceAfter => 'Stop speech after';
+
+  @override
+  String voiceStopsInMinutes(Object minutes) {
+    return 'Speech will stop in $minutes minutes.';
+  }
+
+  @override
+  String occurrenceCounter(Object current, Object count) {
+    return '$current of $count matches';
+  }
+
+  @override
+  String get previousOccurrence => 'Previous match';
+
+  @override
+  String get nextOccurrence => 'Next match';
+
+  @override
+  String get closeSearchTooltip => 'Close search';
+
+  @override
+  String get hyperlinkAddress => 'Hyperlink address';
+
+  @override
+  String get enterContent => 'Enter the content';
+
+  @override
+  String get invalidHttpAddress => 'Enter a valid HTTP or HTTPS address.';
+
+  @override
+  String get redactionPdfOnly => 'Secure redaction is available only for PDFs.';
+
+  @override
+  String get redactionRegionTooSmall => 'Draw a larger redaction area.';
+
+  @override
+  String get redactionWarning =>
+      'The content inside the selected region on this page will be removed and a new PDF copy will be exported. Occurrences on other pages, metadata, and attachments are not removed automatically. Review the copy before sharing it; the original book will not be changed.';
+
+  @override
+  String get redactAndExportCopy => 'Redact and export copy';
+
+  @override
+  String get drawLineToCalibrate => 'Draw a line to calibrate the page.';
+
+  @override
+  String get calibratePageScale => 'Calibrate page scale';
+
+  @override
+  String get realDistance => 'Actual distance';
+
+  @override
+  String get positiveDistanceRequired => 'Enter a positive actual distance.';
+
+  @override
+  String calibrationSaveError(Object error) {
+    return 'Could not save calibration: $error';
+  }
+
+  @override
+  String get openButton => 'Open';
+
+  @override
+  String get deleteButton => 'Delete';
+
+  @override
+  String get openHyperlinkError => 'Could not open the hyperlink.';
+
+  @override
+  String openHyperlinkErrorDetails(Object error) {
+    return 'Could not open the hyperlink: $error';
+  }
+
+  @override
+  String deleteStrokeError(Object error) {
+    return 'Could not delete the stroke: $error';
+  }
+
+  @override
+  String removeMarkupError(Object error) {
+    return 'Could not remove the markup: $error';
+  }
+
+  @override
+  String saveMarkupError(Object error) {
+    return 'Could not save the markup: $error';
+  }
+
+  @override
+  String get markupProperties => 'Markup properties';
+
+  @override
+  String get contentLabel => 'Content';
+
+  @override
+  String saveMarkupPropertiesError(Object error) {
+    return 'Could not save the properties: $error';
+  }
+
+  @override
+  String get redactionExportCanceled =>
+      'Export cancelled; the original PDF remains unchanged.';
+
+  @override
+  String redactedCopySaved(Object count) {
+    return 'Redacted copy saved. Elements removed or modified: $count.';
+  }
+
+  @override
+  String get selectRealPdfText => 'Select actual text on the PDF page first.';
+
+  @override
+  String applyMarkupError(Object error) {
+    return 'Could not apply the markup: $error';
+  }
+
+  @override
+  String get noTextMarkupsThisPage => 'There are no text markups on this page.';
+
+  @override
+  String clearMarkupsError(Object error) {
+    return 'Could not clear the markups: $error';
+  }
+
+  @override
+  String get chooseHighlighterColor => 'Choose the highlighter color';
+
+  @override
+  String get saveHighlighterTitle => 'Save highlight';
+
+  @override
+  String applyRedactionError(Object error) {
+    return 'Could not apply secure redaction: $error';
+  }
+
+  @override
+  String audioNotesPageTitle(Object page) {
+    return 'Audio notes · page $page';
+  }
+
+  @override
+  String get audioNotesDriveSync =>
+      'Synced across your devices with Google Drive.';
+
+  @override
+  String get noAudioNotesHere => 'No audio notes on this page.';
+
+  @override
+  String get playButton => 'Play';
+
+  @override
+  String get deleteAudioNoteTooltip => 'Delete audio note';
+
+  @override
+  String get stopAndSaveAudio => 'Stop and save';
+
+  @override
+  String get recordAudioNote => 'Record note';
+
+  @override
+  String get cancelAudioRecording => 'Cancel recording';
+
+  @override
+  String get microphonePermissionDenied =>
+      'Microphone permission was not granted.';
+
+  @override
+  String startAudioRecordingError(Object error) {
+    return 'Could not start recording: $error';
+  }
+
+  @override
+  String get audioRecordingNoFile =>
+      'The recording did not produce an audio file.';
+
+  @override
+  String get audioRecordingSizeLimit =>
+      'The recording is empty or exceeds the 6 MB limit.';
+
+  @override
+  String audioNoteName(Object count) {
+    return 'Audio note $count';
+  }
+
+  @override
+  String get audioNoteSaved => 'Audio note saved.';
+
+  @override
+  String saveAudioRecordingError(Object error) {
+    return 'Could not save the recording: $error';
+  }
+
+  @override
+  String playAudioError(Object error) {
+    return 'Could not play the audio: $error';
+  }
+
+  @override
+  String deleteAudioNoteError(Object error) {
+    return 'Could not delete the audio note: $error';
+  }
+
+  @override
+  String get snapshotPageNotReady =>
+      'The page is not ready to be captured yet.';
+
+  @override
+  String get snapshotImageGenerationError =>
+      'Could not generate the page image.';
+
+  @override
+  String get snapshotSaved => 'Page snapshot saved.';
+
+  @override
+  String snapshotError(Object error) {
+    return 'Could not capture the page: $error';
+  }
+
+  @override
+  String get renderHandwritingError => 'Could not render handwriting.';
+
+  @override
+  String get renderInsertedTextError => 'Could not render inserted text.';
+
+  @override
+  String get renderMarkupError => 'Could not render markups.';
+
+  @override
+  String get renderHighlightError => 'Could not render the highlight.';
+
+  @override
+  String openImageError(Object error) {
+    return 'Could not open the image: $error';
+  }
+
+  @override
+  String insertImagePageTitle(Object page) {
+    return 'Insert image · page $page';
+  }
+
+  @override
+  String get imageCenteringHelp =>
+      'The image will be centered on the page. Enter its width in points; the original aspect ratio will be preserved.';
+
+  @override
+  String get validImageWidth =>
+      'Enter a valid width no greater than the page width.';
+
+  @override
+  String get imageTooLarge =>
+      'The image is larger than the page. Reduce its width.';
+
+  @override
+  String insertImageError(Object error) {
+    return 'Could not insert the image: $error';
+  }
+
+  @override
+  String flashcardsTitle(Object book) {
+    return 'Flashcards · $book';
+  }
+
+  @override
+  String get firstFlashcardHint =>
+      'Select a passage in the reader and create your first flashcard.';
+
+  @override
+  String get answerLabel => 'Answer';
+
+  @override
+  String get tapToRevealAnswer => 'Tap the card to reveal the answer';
+
+  @override
+  String get deleteFlashcardTooltip => 'Delete card';
+
+  @override
+  String get nextFlashcard => 'Next';
+
+  @override
+  String get signInWithGoogle => 'Sign in with Google';
+
+  @override
+  String googleSignInError(Object error) {
+    return 'Google sign-in failed: $error';
+  }
+
+  @override
+  String get toolPen => 'Pen';
+
+  @override
+  String get toolFreeHighlighter => 'Free highlighter';
+
+  @override
+  String get toolEraser => 'Eraser';
+
+  @override
+  String get toolLassoSelection => 'Lasso select';
+
+  @override
+  String get toolSelectText => 'Select text';
+
+  @override
+  String get toolEraseSelection => 'Erase selection';
+
+  @override
+  String get toolSelectMarkup => 'Select markup';
+
+  @override
+  String get toolMovePage => 'Pan page';
+
+  @override
+  String get toolLine => 'Line';
+
+  @override
+  String get toolArrow => 'Arrow';
+
+  @override
+  String get toolPolyline => 'Polyline';
+
+  @override
+  String get toolRectangle => 'Rectangle';
+
+  @override
+  String get toolEllipse => 'Ellipse';
+
+  @override
+  String get toolPolygon => 'Polygon';
+
+  @override
+  String get toolCloud => 'Cloud';
+
+  @override
+  String get toolLinearMeasure => 'Linear measure';
+
+  @override
+  String get toolLaserPointer => 'Laser pointer';
+
+  @override
+  String get toolInsertText => 'Insert text';
+
+  @override
+  String get toolCallout => 'Callout';
+
+  @override
+  String get toolHighlightText => 'Highlight text';
+
+  @override
+  String get toolUnderlineText => 'Underline text';
+
+  @override
+  String get toolWavyUnderline => 'Wavy underline';
+
+  @override
+  String get toolStrikethroughText => 'Strikethrough';
+
+  @override
+  String get toolClearTextMarkups => 'Clear markups';
+
+  @override
+  String get toolNote => 'Note';
+
+  @override
+  String get toolPin => 'Pin';
+
+  @override
+  String get toolMarkupLibrary => 'Markup library';
+
+  @override
+  String get toolInsertImage => 'Insert image';
+
+  @override
+  String get toolHyperlink => 'Hyperlink';
+
+  @override
+  String get toolAudioNote => 'Audio note';
+
+  @override
+  String get toolCapturePage => 'Capture page';
+
+  @override
+  String get toolBookmark => 'Add/remove bookmark';
+
+  @override
+  String get toolSignature => 'Signature';
+
+  @override
+  String get toolStamp => 'Stamp';
+
+  @override
+  String get toolCalibrateMeasurement => 'Calibrate measurement';
+
+  @override
+  String get toolMeasureLength => 'Measure length';
+
+  @override
+  String get toolMeasurePerimeter => 'Measure perimeter';
+
+  @override
+  String get toolMeasurePolyline => 'Measure polyline';
+
+  @override
+  String get toolMeasureArea => 'Measure area';
+
+  @override
+  String get toolMeasureVolume => 'Measure volume';
+
+  @override
+  String get toolMeasureRectangleArea => 'Measure rectangle area';
+
+  @override
+  String get toolRedactSafely => 'Redact securely';
+
+  @override
+  String get pronunciation => 'Pronunciation';
+
+  @override
+  String insertTextError(Object error) {
+    return 'Could not insert the text: $error';
+  }
+
+  @override
+  String deleteMarkupError(Object error) {
+    return 'Could not delete the markup: $error';
+  }
+
+  @override
+  String deleteHandwritingError(Object error) {
+    return 'Could not delete the handwriting: $error';
+  }
+
+  @override
+  String deleteInsertedTextError(Object error) {
+    return 'Could not delete the text: $error';
+  }
+
+  @override
+  String dictionaryResponseError(Object status) {
+    return 'The dictionary returned HTTP $status.';
+  }
+
+  @override
+  String get notificationsPermissionHint =>
+      'Allow ReadCon notifications in your device settings.';
+
+  @override
+  String get reminderNotificationBody =>
+      'Set aside a few minutes to continue reading.';
+
+  @override
+  String get reminderChannelName => 'Reading reminders';
+
+  @override
+  String get reminderChannelDescription =>
+      'Daily reminder for your reading goal';
+
+  @override
+  String reminderSetConfirmation(Object time) {
+    return 'Daily reminder set for $time.';
+  }
+
+  @override
+  String reminderSetError(Object error) {
+    return 'Could not set the reminder: $error';
+  }
+
+  @override
+  String get bookmarkRemoved => 'Bookmark removed.';
+
+  @override
+  String get redactPermanently => 'Apply redaction permanently';
+
+  @override
+  String get calibrate => 'Calibrate';
+
+  @override
+  String get positiveDepthRequired => 'Enter a positive depth.';
+
+  @override
+  String applySecureRedactionError(Object error) {
+    return 'Could not apply secure redaction: $error';
+  }
+
+  @override
+  String saveMarkupPdfError(Object error) {
+    return 'Could not write the markup to the PDF: $error';
+  }
+
+  @override
+  String get imageWidthPoints => 'Width (pt)';
+
+  @override
+  String get imageInsertedSavedPdf => 'Image inserted and saved to the PDF.';
+
+  @override
+  String get invalidArticleUrl => 'Enter an HTTP or HTTPS URL.';
+
+  @override
+  String get createFlashcardFromSelection => 'Create flashcard from selection';
+
+  @override
+  String normalSpeechSpeed(Object percent) {
+    return '$percent% of normal speed';
+  }
+
+  @override
+  String get volumeDepthTitle => 'Volume depth';
+
+  @override
+  String get optionalNoteLabel => 'Optional note';
+
+  @override
+  String httpStatusError(Object status) {
+    return 'The server returned HTTP $status.';
+  }
+
+  @override
+  String get minutesSuffix => 'minutes';
+
+  @override
+  String readingTimeRecorded(Object minutes) {
+    return 'Reading time recorded: $minutes minutes';
+  }
+
+  @override
+  String highlightsCount(Object count) {
+    return 'Highlights: $count';
+  }
+
+  @override
+  String flashcardsCount(Object count) {
+    return 'Flashcards: $count';
+  }
+
+  @override
+  String studyFlashcardsCount(Object count) {
+    return 'Study flashcards ($count)';
+  }
+
+  @override
+  String minutesValue(Object minutes) {
+    return '$minutes minutes';
+  }
+
+  @override
+  String scaleSaved(Object value) {
+    return 'Scale saved: $value units.';
+  }
+
+  @override
+  String get measurementDepthUnits => 'Depth (units)';
+
+  @override
+  String get optionalAnswerLabel => 'Answer (optional)';
+
+  @override
+  String repliesCount(Object count) {
+    return '$count replies';
+  }
+
+  @override
+  String hyperlinkPrefix(Object url) {
+    return 'Hyperlink: $url';
+  }
+
+  @override
+  String selectedMarkup(Object kind) {
+    return 'Selected: $kind';
+  }
+
+  @override
+  String get authorLabel => 'Author';
+
+  @override
+  String get colorLabel => 'Color';
+
+  @override
+  String get selectColorTooltip => 'Select color';
+
+  @override
+  String get opacityLabel => 'Opacity';
+
+  @override
+  String get newFlashcardTitle => 'New flashcard';
+
+  @override
+  String fileSizeLimit(Object name) {
+    return '$name: 8 MB local limit';
+  }
+
+  @override
+  String get authorizeGoogleDrive => 'Authorize Google Drive';
+
+  @override
+  String get authorizeAccess => 'Authorize access';
+
+  @override
+  String get useGoogleDrive => 'Use Google Drive';
+
+  @override
+  String get reminderDisabled => 'Reminder disabled.';
+
+  @override
+  String get readingReminderTitle => 'Time to read';
+
+  @override
+  String get disableTimer => 'Disable timer';
+
+  @override
+  String get timerDisabled => 'Timer disabled.';
+
+  @override
+  String get questionLabel => 'Question';
+
+  @override
+  String get calculateButton => 'Calculate';
+
+  @override
+  String get decimalExample => 'E.g. 2.5';
+
+  @override
+  String progressCounter(Object current, Object total) {
+    return '$current of $total';
+  }
+
+  @override
+  String get languageKorean => 'Korean';
+
+  @override
+  String get playReading => 'Start reading';
+
+  @override
+  String get pauseReading => 'Pause reading';
+
+  @override
+  String get resumeReading => 'Resume reading';
+
+  @override
+  String get stylusModeLabel => 'S Pen/Stylus mode';
+
+  @override
+  String get selectTextToHighlight =>
+      'Select a text passage before applying the highlighter.';
+
+  @override
+  String saveHighlightError(Object error) {
+    return 'Could not save the highlight: $error';
+  }
+
+  @override
+  String get insertedTextKind => 'Inserted text';
+
+  @override
+  String get driveContactSupport =>
+      'Google Drive could not be connected. Please try again. If the problem persists, send feedback from ReadCon.';
+
+  @override
+  String get checkForUpdates => 'Check for updates';
+
+  @override
+  String get updateAvailable =>
+      'An update is ready. Use the on-screen notice to update ReadCon.';
+
+  @override
+  String get updateDownloading =>
+      'An update was found and is downloading. A notice will appear when it is ready.';
+
+  @override
+  String get alreadyUpToDate => 'ReadCon is up to date.';
+
+  @override
+  String get updateCheckFailed =>
+      'Updates could not be checked right now. Please try again.';
+
+  @override
+  String get sendFeedback => 'Send feedback';
+
+  @override
+  String get feedbackTitle => 'Send feedback';
+
+  @override
+  String get feedbackCategory => 'Message type';
+
+  @override
+  String get feedbackBug => 'Report a problem';
+
+  @override
+  String get feedbackFeature => 'Suggest a feature';
+
+  @override
+  String get feedbackOther => 'Other';
+
+  @override
+  String get feedbackDescription => 'Comment';
+
+  @override
+  String get feedbackDescriptionHint =>
+      'Tell us what happened or what you would like to see in ReadCon.';
+
+  @override
+  String get feedbackAddScreenshot => 'Add screenshot (optional)';
+
+  @override
+  String get feedbackRemoveScreenshot => 'Remove image';
+
+  @override
+  String get feedbackPrivacyNotice =>
+      'Your report, image, and technical browser/platform details may be publicly visible for project tracking. Do not include passwords, documents, or personal information.';
+
+  @override
+  String get feedbackSend => 'Send';
+
+  @override
+  String get feedbackSent =>
+      'Feedback sent. Thank you for helping improve ReadCon!';
+
+  @override
+  String get feedbackUnavailable =>
+      'Feedback submission is currently unavailable. Please try again later.';
+
+  @override
+  String get feedbackSendFailed =>
+      'Feedback could not be sent. Check your connection and try again.';
+
+  @override
+  String get feedbackDescriptionRequired =>
+      'Enter a comment with at least 10 characters.';
+
+  @override
+  String get feedbackScreenshotTooLarge => 'The image must be 5 MB or smaller.';
+
+  @override
+  String get feedbackScreenshotUnsupported => 'Use a PNG, JPG, or WebP image.';
 }

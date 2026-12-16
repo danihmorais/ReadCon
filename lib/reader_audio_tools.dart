@@ -20,7 +20,9 @@ extension _ReaderAudioTools on _ReaderPageState {
                 children: [
                   ListTile(
                     title: Text(
-                      AppLocalizations.of(context)!.audioNotesPageTitle(page + (widget.book.ext == 'pdf' ? 0 : 1)),
+                      AppLocalizations.of(context)!.audioNotesPageTitle(
+                        page + (widget.book.ext == 'pdf' ? 0 : 1),
+                      ),
                     ),
                     subtitle: Text(
                       AppLocalizations.of(context)!.audioNotesDriveSync,
@@ -29,7 +31,9 @@ extension _ReaderAudioTools on _ReaderPageState {
                   Expanded(
                     child: notes.isEmpty
                         ? Center(
-                            child: Text(AppLocalizations.of(context)!.noAudioNotesHere),
+                            child: Text(
+                              AppLocalizations.of(context)!.noAudioNotesHere,
+                            ),
                           )
                         : ListView(
                             children: notes
@@ -43,13 +47,15 @@ extension _ReaderAudioTools on _ReaderPageState {
                                     trailing: Wrap(
                                       children: [
                                         IconButton(
-                                          tooltip: AppLocalizations.of(context)!.playButton,
+                                          tooltip: AppLocalizations.of(context)!
+                                              .playButton,
                                           onPressed: () =>
                                               unawaited(_playAudioNote(note)),
                                           icon: const Icon(Icons.play_arrow),
                                         ),
                                         IconButton(
-                                          tooltip: AppLocalizations.of(context)!.deleteAudioNoteTooltip,
+                                          tooltip: AppLocalizations.of(context)!
+                                              .deleteAudioNoteTooltip,
                                           onPressed: () =>
                                               unawaited(_deleteAudioNote(note)),
                                           icon: const Icon(
@@ -77,15 +83,18 @@ extension _ReaderAudioTools on _ReaderPageState {
                             ),
                             label: Text(
                               _isRecordingAudio
-                                  ? AppLocalizations.of(context)!.stopAndSaveAudio
-                                  : AppLocalizations.of(context)!.recordAudioNote,
+                                  ? AppLocalizations.of(context)!
+                                        .stopAndSaveAudio
+                                  : AppLocalizations.of(context)!
+                                        .recordAudioNote,
                             ),
                           ),
                         ),
                         if (_isRecordingAudio) ...[
                           const SizedBox(width: 8),
                           IconButton(
-                            tooltip: AppLocalizations.of(context)!.cancelAudioRecording,
+                            tooltip: AppLocalizations.of(context)!
+                                .cancelAudioRecording,
                             onPressed: () => unawaited(_cancelAudioRecording()),
                             icon: const Icon(Icons.close),
                           ),
@@ -116,7 +125,9 @@ extension _ReaderAudioTools on _ReaderPageState {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(AppLocalizations.of(context)!.microphonePermissionDenied),
+              content: Text(
+                AppLocalizations.of(context)!.microphonePermissionDenied,
+              ),
             ),
           );
         }
@@ -147,7 +158,9 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.startAudioRecordingError(error)),
+            content: Text(
+              AppLocalizations.of(context)!.startAudioRecordingError(error),
+            ),
           ),
         );
       }
@@ -155,7 +168,8 @@ extension _ReaderAudioTools on _ReaderPageState {
   }
 
   Future<void> _stopAudioRecording() async {
-    if (!_isRecordingAudio) return;
+    if (!mounted || !_isRecordingAudio) return;
+    final strings = _appStrings(context);
     _audioRecordingLimit?.cancel();
     final recorder = _audioRecorder;
     if (recorder == null) return;
@@ -172,23 +186,20 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (mounted) _setReaderState(() => _isRecordingAudio = false);
       _audioSheetStateSetter?.call(() {});
       if (filePath == null || page == null || startedAt == null) {
-        throw FormatException(
-          AppLocalizations.of(context)!.audioRecordingNoFile,
-        );
+        throw FormatException(strings.audioRecordingNoFile);
       }
       final recordedAudio = await readAudioRecording(filePath);
+      if (!mounted) return;
       final audioBytes = recordedAudio.bytes;
       if (audioBytes.isEmpty || audioBytes.length > 6 * 1024 * 1024) {
-        throw FormatException(
-          AppLocalizations.of(context)!.audioRecordingSizeLimit,
-        );
+        throw FormatException(strings.audioRecordingSizeLimit);
       }
       final note = BookAudioNote(
         id: DateTime.now().microsecondsSinceEpoch.toString(),
         page: page,
         data: base64Encode(audioBytes),
         durationMs: DateTime.now().difference(startedAt).inMilliseconds,
-        name: AppLocalizations.of(context)!.audioNoteName(widget.book.audioNotes.length + 1),
+        name: strings.audioNoteName(widget.book.audioNotes.length + 1),
         mimeType: recordedAudio.mimeType,
       );
       widget.book.audioNotes.add(note);
@@ -200,14 +211,13 @@ extension _ReaderAudioTools on _ReaderPageState {
       }
       if (mounted) {
         _setReaderState(() {});
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.audioNoteSaved)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(strings.audioNoteSaved)));
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.saveAudioRecordingError(error))),
+          SnackBar(content: Text(strings.saveAudioRecordingError(error))),
         );
       }
     } finally {
@@ -289,7 +299,9 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.deleteAudioNoteError(error)),
+            content: Text(
+              AppLocalizations.of(context)!.deleteAudioNoteError(error),
+            ),
           ),
         );
       }

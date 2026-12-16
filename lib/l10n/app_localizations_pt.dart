@@ -85,6 +85,19 @@ class AppLocalizationsPt extends AppLocalizations {
   String get favoriteTools => 'Atalhos da barra de ferramentas';
 
   @override
+  String get markupTools => 'Ferramentas de marcação';
+
+  @override
+  String get markupStrokeWidth => 'Espessura do traço';
+
+  @override
+  String get stylusButtonTool => 'Ação do botão da S Pen';
+
+  @override
+  String get clearAllMarkupsConfirmation =>
+      'Isso apagará todas as marcações, desenhos, textos e imagens inseridos neste livro. Favoritos e notas de áudio serão preservados.';
+
+  @override
   String get favoriteToolsHint => 'Arraste para reordenar ou remova um atalho.';
 
   @override
@@ -95,21 +108,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get noFavoriteTools => 'Nenhum atalho selecionado.';
-
-  @override
-  String get markupTools => 'Ferramentas de marcação';
-
-  @override
-  String get markupStrokeWidth => 'Espessura do traço';
-
-  @override
-  String get stylusButtonTool => 'Ação do botão da S Pen';
-
-  @override
-  String get clearAllMarkupsConfirmation => 'Isso apagará todas as marcações, desenhos, textos e imagens inseridos neste livro. Favoritos e notas de áudio serão preservados.';
-
-  @override
-  String get toolClearTextMarkups => 'Limpar marcações';
 
   @override
   String appearanceSaveError(Object error) {
@@ -199,7 +197,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get statistics => 'Estatísticas';
 
   @override
-  String get backupSyncUpdates => 'Cópias, sincronização e atualizações';
+  String get backupSyncUpdates => 'Cópias e sincronização';
 
   @override
   String get checkingUpdates => 'Verificando atualizações…';
@@ -300,4 +298,1144 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get savedMarkups => 'Marcações e textos salvos';
+
+  @override
+  String get saveButton => 'Salvar';
+
+  @override
+  String get addButton => 'Adicionar';
+
+  @override
+  String get restoreButton => 'Restaurar';
+
+  @override
+  String get bookNoteKind => 'Nota do livro';
+
+  @override
+  String get highlighterNoteKind => 'Marca-texto';
+
+  @override
+  String get markupNoteKind => 'Nota da marcação';
+
+  @override
+  String get webReaderTitle => 'Leitor web';
+
+  @override
+  String get webReaderDescription =>
+      'Salve artigos e capítulos como HTML para ler offline.';
+
+  @override
+  String get saveArticleByUrl => 'Salvar artigo por URL';
+
+  @override
+  String get opdsCatalogs => 'Catálogos OPDS';
+
+  @override
+  String get addCatalog => 'Adicionar catálogo';
+
+  @override
+  String get saveArticleTitle => 'Salvar artigo';
+
+  @override
+  String get articleSavedOffline => 'Artigo salvo para leitura offline.';
+
+  @override
+  String articleSaveError(Object error) {
+    return 'Não foi possível salvar o artigo: $error';
+  }
+
+  @override
+  String get addOpdsCatalogTitle => 'Adicionar catálogo OPDS';
+
+  @override
+  String get bookSingular => 'Livro';
+
+  @override
+  String booksCount(Object count) {
+    return 'Livros · $count';
+  }
+
+  @override
+  String catalogOpenError(Object error) {
+    return 'Falha ao abrir o catálogo: $error';
+  }
+
+  @override
+  String get bookSizeLimit => 'O livro excede o limite local de 8 MB.';
+
+  @override
+  String downloadBookError(Object error) {
+    return 'Não foi possível baixar o livro: $error';
+  }
+
+  @override
+  String get incompatibleBackupFile => 'Arquivo de cópia incompatível.';
+
+  @override
+  String get restoreLibraryTitle => 'Restaurar biblioteca?';
+
+  @override
+  String restoreLibraryDescription(Object count) {
+    return 'A cópia contém $count livros, marcações e notas de áudio incluídas. Ela substituirá a biblioteca atual.';
+  }
+
+  @override
+  String restoreError(Object error) {
+    return 'Não foi possível restaurar: $error';
+  }
+
+  @override
+  String get dailyReadingGoalTitle => 'Meta diária de leitura';
+
+  @override
+  String get readingStatisticsTitle => 'Estatísticas de leitura';
+
+  @override
+  String currentStreakSingle(Object count) {
+    return 'Sequência atual: $count dia';
+  }
+
+  @override
+  String currentStreakPlural(Object count) {
+    return 'Sequência atual: $count dias';
+  }
+
+  @override
+  String readingDaysCount(Object count) {
+    return 'Dias com leitura: $count';
+  }
+
+  @override
+  String libraryBooksCount(Object count) {
+    return 'Livros na biblioteca: $count';
+  }
+
+  @override
+  String get readingTimeExplanation =>
+      'O tempo é contado enquanto um livro está aberto.';
+
+  @override
+  String get searchMarkupsTitle => 'Pesquisar marcações e notas';
+
+  @override
+  String get searchAllBooksHint => 'Digite para pesquisar em todos os livros.';
+
+  @override
+  String get noMarkupResults => 'Nenhuma marcação ou nota encontrada.';
+
+  @override
+  String get driveSettingsChanged =>
+      'A configuração interna do Google Drive mudou. Reinicie o ReadCon.';
+
+  @override
+  String get driveWebClientMissing =>
+      'A sincronização Web requer GOOGLE_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.';
+
+  @override
+  String get authWindowClosed =>
+      'A tela do ReadCon foi fechada durante a autenticação.';
+
+  @override
+  String get driveTapToAuthorize =>
+      'Toque em “Sincronizar Google Drive” e selecione sua conta Google.';
+
+  @override
+  String get driveAuthorizationExpired =>
+      'A autorização do Google Drive precisa ser renovada. Toque em “Sincronizar Google Drive”.';
+
+  @override
+  String get driveAuthorizationCanceled =>
+      'A autorização do Google Drive foi cancelada.';
+
+  @override
+  String get driveBackupPermission =>
+      'Permita que o ReadCon acesse somente a pasta privada de backups do aplicativo.';
+
+  @override
+  String driveAuthorizationError(Object error) {
+    return 'Não foi possível autorizar o Drive: $error';
+  }
+
+  @override
+  String driveUploadInitError(Object error) {
+    return 'Não foi possível iniciar o envio ao Google Drive: $error';
+  }
+
+  @override
+  String get driveTransferUrlMissing =>
+      'O Google Drive não retornou o endereço da transferência.';
+
+  @override
+  String get syncConflictTitle => 'Duas versões foram alteradas';
+
+  @override
+  String get syncConflictDescription =>
+      'A biblioteca local e o arquivo do Google Drive mudaram desde a última sincronização. Qual versão deseja manter?';
+
+  @override
+  String get useLocalLibrary => 'Usar biblioteca local';
+
+  @override
+  String get driveAlreadySynced =>
+      'Google Drive e biblioteca já estão sincronizados.';
+
+  @override
+  String get invalidDriveBackupId =>
+      'O arquivo de backup do Google Drive não possui um identificador válido.';
+
+  @override
+  String driveDownloadError(Object error) {
+    return 'Falha ao baixar a cópia do Google Drive: $error';
+  }
+
+  @override
+  String get driveBackupIncompatible =>
+      'A cópia do Google Drive não é compatível com esta versão do ReadCon.';
+
+  @override
+  String get driveLibraryDownloaded => 'Biblioteca baixada do Google Drive.';
+
+  @override
+  String get driveLibraryUploaded => 'Biblioteca enviada ao Google Drive.';
+
+  @override
+  String driveSyncError(Object error) {
+    return 'Não foi possível sincronizar com o Google Drive: $error';
+  }
+
+  @override
+  String get removeFromLibraryTitle => 'Remover da biblioteca';
+
+  @override
+  String get bookAnnotationsTitle => 'Anotações e destaques';
+
+  @override
+  String get bookNotesTitle => 'Notas do livro';
+
+  @override
+  String get noteInputHint => 'Guarde uma citação, destaque ou nota…';
+
+  @override
+  String get conversionNoText =>
+      'O arquivo não contém texto que possa ser convertido.';
+
+  @override
+  String conversionError(Object name, Object error) {
+    return 'Não foi possível converter $name: $error';
+  }
+
+  @override
+  String get stylusModeEnabled =>
+      'Escrita livre ativada. Use a S Pen sobre a página; toque com o dedo para virar.';
+
+  @override
+  String get stylusModeDisabled => 'Escrita livre desativada.';
+
+  @override
+  String get textInsertionTapHint =>
+      'Toque no local da página em que deseja inserir o texto.';
+
+  @override
+  String get textInsertionDisabled => 'Inserção de texto desativada.';
+
+  @override
+  String undoStrokeError(Object error) {
+    return 'Não foi possível desfazer o traço: $error';
+  }
+
+  @override
+  String saveHandwritingError(Object error) {
+    return 'Não foi possível salvar a escrita: $error';
+  }
+
+  @override
+  String saveBookmarkError(Object error) {
+    return 'Não foi possível salvar o marcador: $error';
+  }
+
+  @override
+  String bookmarkAdded(Object page) {
+    return 'Marcador adicionado à página $page.';
+  }
+
+  @override
+  String get imageOnlyPdf =>
+      'A inserção de imagem está disponível em páginas PDF.';
+
+  @override
+  String get freehandWriting => 'Escrever à mão livre';
+
+  @override
+  String get undoLastStroke => 'Desfazer último traço';
+
+  @override
+  String get readAloud => 'Ler em voz alta';
+
+  @override
+  String get voiceSpeed => 'Velocidade da voz';
+
+  @override
+  String get readingTimer => 'Temporizador de leitura';
+
+  @override
+  String get bookAnnotation => 'Anotação do livro';
+
+  @override
+  String get insertTextPageTitle => 'Inserir texto na página';
+
+  @override
+  String get insertTextHint => 'Digite o texto que deseja inserir';
+
+  @override
+  String get flashcardAdded => 'Flashcard adicionado ao livro.';
+
+  @override
+  String get dictionarySearchPrompt =>
+      'Pesquise uma palavra ou expressão curta.';
+
+  @override
+  String get dictionaryEnglishInputInvalid =>
+      'Informe um termo em inglês usando letras, espaços ou hífen.';
+
+  @override
+  String get dictionaryNoDefinitionFound =>
+      'Nenhuma definição foi encontrada no dicionário inglês. Verifique a grafia ou tente pesquisar uma palavra isolada.';
+
+  @override
+  String get dictionaryNoDefinitionForTerm =>
+      'Nenhuma definição disponível para este termo.';
+
+  @override
+  String dictionaryTitle(Object query) {
+    return 'Dicionário inglês · $query';
+  }
+
+  @override
+  String get dictionarySource => 'Fonte: Free Dictionary API';
+
+  @override
+  String dictionaryLookupError(Object error) {
+    return 'Não foi possível consultar o dicionário. Verifique a conexão com a internet. ($error)';
+  }
+
+  @override
+  String get pageTextLanguage => 'Idioma do texto da página';
+
+  @override
+  String get languageLatin => 'Latino (português e inglês)';
+
+  @override
+  String get languageChinese => 'Chinês';
+
+  @override
+  String get languageJapanese => 'Japonês';
+
+  @override
+  String get languageDevanagari => 'Devanágari';
+
+  @override
+  String get recognizedTextTitle => 'Texto reconhecido';
+
+  @override
+  String get noTextRecognized => 'Nenhum texto reconhecido nesta página.';
+
+  @override
+  String ocrPageError(Object error) {
+    return 'Não consegui reconhecer esta página: $error';
+  }
+
+  @override
+  String get noSavedAnnotations =>
+      'Ainda não há marcações, escrita ou marcadores salvos.';
+
+  @override
+  String get deleteSavedMarkupTooltip => 'Excluir marcação salva';
+
+  @override
+  String markupPageLabel(Object page) {
+    return 'Marcação · página $page';
+  }
+
+  @override
+  String audioNotePageLabel(Object page) {
+    return 'Nota de áudio · página $page';
+  }
+
+  @override
+  String bookmarkPageLabel(Object page) {
+    return 'Marcador · página $page';
+  }
+
+  @override
+  String handwritingPageLabel(Object page) {
+    return 'Página $page';
+  }
+
+  @override
+  String insertedTextPageLabel(Object page) {
+    return 'Texto inserido · página $page';
+  }
+
+  @override
+  String get deleteHandwritingTooltip => 'Excluir escrita salva';
+
+  @override
+  String get deleteInsertedTextTooltip => 'Excluir texto salvo';
+
+  @override
+  String get playAudioNoteTooltip => 'Reproduzir nota de áudio';
+
+  @override
+  String get ocrForReadAloudHint =>
+      'Execute o OCR da página para disponibilizar o texto para leitura em voz alta.';
+
+  @override
+  String get noReadableTextFound =>
+      'Não foi encontrado texto legível nesta página ou documento.';
+
+  @override
+  String startReadAloudError(Object error) {
+    return 'Não foi possível iniciar a leitura em voz alta: $error';
+  }
+
+  @override
+  String get readAloudSpeedTitle => 'Velocidade da leitura em voz alta';
+
+  @override
+  String get stopVoiceAfter => 'Parar a voz após';
+
+  @override
+  String voiceStopsInMinutes(Object minutes) {
+    return 'A voz vai parar em $minutes minutos.';
+  }
+
+  @override
+  String occurrenceCounter(Object current, Object count) {
+    return '$current de $count ocorrências';
+  }
+
+  @override
+  String get previousOccurrence => 'Ocorrência anterior';
+
+  @override
+  String get nextOccurrence => 'Próxima ocorrência';
+
+  @override
+  String get closeSearchTooltip => 'Fechar pesquisa';
+
+  @override
+  String get hyperlinkAddress => 'Endereço do hiperlink';
+
+  @override
+  String get enterContent => 'Digite o conteúdo';
+
+  @override
+  String get invalidHttpAddress => 'Informe um endereço HTTP ou HTTPS válido.';
+
+  @override
+  String get redactionPdfOnly =>
+      'A redação segura está disponível somente em PDFs.';
+
+  @override
+  String get redactionRegionTooSmall => 'Desenhe uma região de redação maior.';
+
+  @override
+  String get redactionWarning =>
+      'O conteúdo da região desta página será removido e uma nova cópia do PDF será exportada. Ocorrências em outras páginas, metadados e anexos não são removidos automaticamente. Revise a cópia antes de compartilhá-la; o livro original não será alterado.';
+
+  @override
+  String get redactAndExportCopy => 'Redigir e exportar cópia';
+
+  @override
+  String get drawLineToCalibrate => 'Desenhe uma linha para calibrar a página.';
+
+  @override
+  String get calibratePageScale => 'Calibrar escala da página';
+
+  @override
+  String get realDistance => 'Distância real';
+
+  @override
+  String get positiveDistanceRequired => 'Informe uma distância real positiva.';
+
+  @override
+  String calibrationSaveError(Object error) {
+    return 'Não foi possível salvar a calibração: $error';
+  }
+
+  @override
+  String get openButton => 'Abrir';
+
+  @override
+  String get deleteButton => 'Excluir';
+
+  @override
+  String get openHyperlinkError => 'Não foi possível abrir o hiperlink.';
+
+  @override
+  String openHyperlinkErrorDetails(Object error) {
+    return 'Não foi possível abrir o hiperlink: $error';
+  }
+
+  @override
+  String deleteStrokeError(Object error) {
+    return 'Não foi possível apagar o traço: $error';
+  }
+
+  @override
+  String removeMarkupError(Object error) {
+    return 'Não foi possível remover a marcação: $error';
+  }
+
+  @override
+  String saveMarkupError(Object error) {
+    return 'Não foi possível salvar a marcação: $error';
+  }
+
+  @override
+  String get markupProperties => 'Propriedades da marcação';
+
+  @override
+  String get contentLabel => 'Conteúdo';
+
+  @override
+  String saveMarkupPropertiesError(Object error) {
+    return 'Não foi possível salvar as propriedades: $error';
+  }
+
+  @override
+  String get redactionExportCanceled =>
+      'Exportação cancelada; o PDF original permanece intacto.';
+
+  @override
+  String redactedCopySaved(Object count) {
+    return 'Cópia redigida salva. Elementos removidos ou modificados: $count.';
+  }
+
+  @override
+  String get selectRealPdfText =>
+      'Selecione texto real na página do PDF primeiro.';
+
+  @override
+  String applyMarkupError(Object error) {
+    return 'Não foi possível aplicar a marcação: $error';
+  }
+
+  @override
+  String get noTextMarkupsThisPage => 'Não há marcações de texto nesta página.';
+
+  @override
+  String clearMarkupsError(Object error) {
+    return 'Não foi possível limpar as marcações: $error';
+  }
+
+  @override
+  String get chooseHighlighterColor => 'Escolha a cor do marca-texto';
+
+  @override
+  String get saveHighlighterTitle => 'Salvar marca-texto';
+
+  @override
+  String applyRedactionError(Object error) {
+    return 'Não foi possível aplicar a redação segura: $error';
+  }
+
+  @override
+  String audioNotesPageTitle(Object page) {
+    return 'Notas de áudio · página $page';
+  }
+
+  @override
+  String get audioNotesDriveSync =>
+      'Sincronizadas pelo Google Drive nos seus dispositivos.';
+
+  @override
+  String get noAudioNotesHere => 'Nenhuma nota de áudio nesta página.';
+
+  @override
+  String get playButton => 'Reproduzir';
+
+  @override
+  String get deleteAudioNoteTooltip => 'Excluir nota de áudio';
+
+  @override
+  String get stopAndSaveAudio => 'Parar e salvar';
+
+  @override
+  String get recordAudioNote => 'Gravar nota';
+
+  @override
+  String get cancelAudioRecording => 'Cancelar gravação';
+
+  @override
+  String get microphonePermissionDenied =>
+      'A permissão de microfone não foi concedida.';
+
+  @override
+  String startAudioRecordingError(Object error) {
+    return 'Não foi possível iniciar a gravação: $error';
+  }
+
+  @override
+  String get audioRecordingNoFile =>
+      'A gravação não produziu um arquivo de áudio.';
+
+  @override
+  String get audioRecordingSizeLimit =>
+      'A gravação está vazia ou excede o limite de 6 MB.';
+
+  @override
+  String audioNoteName(Object count) {
+    return 'Nota de áudio $count';
+  }
+
+  @override
+  String get audioNoteSaved => 'Nota de áudio salva.';
+
+  @override
+  String saveAudioRecordingError(Object error) {
+    return 'Não foi possível salvar a gravação: $error';
+  }
+
+  @override
+  String playAudioError(Object error) {
+    return 'Não foi possível reproduzir o áudio: $error';
+  }
+
+  @override
+  String deleteAudioNoteError(Object error) {
+    return 'Não foi possível excluir a nota de áudio: $error';
+  }
+
+  @override
+  String get snapshotPageNotReady =>
+      'A página ainda não está pronta para captura.';
+
+  @override
+  String get snapshotImageGenerationError =>
+      'Não foi possível gerar a imagem da página.';
+
+  @override
+  String get snapshotSaved => 'Captura da página salva.';
+
+  @override
+  String snapshotError(Object error) {
+    return 'Não foi possível capturar a página: $error';
+  }
+
+  @override
+  String get renderHandwritingError => 'Falha ao renderizar a escrita.';
+
+  @override
+  String get renderInsertedTextError => 'Falha ao renderizar o texto inserido.';
+
+  @override
+  String get renderMarkupError => 'Falha ao renderizar as marcações.';
+
+  @override
+  String get renderHighlightError => 'Falha ao renderizar o destaque.';
+
+  @override
+  String openImageError(Object error) {
+    return 'Não foi possível abrir a imagem: $error';
+  }
+
+  @override
+  String insertImagePageTitle(Object page) {
+    return 'Inserir imagem · página $page';
+  }
+
+  @override
+  String get imageCenteringHelp =>
+      'A imagem será centralizada na página. Informe a largura em pontos; a proporção original será mantida.';
+
+  @override
+  String get validImageWidth =>
+      'Informe uma largura válida, menor ou igual à largura da página.';
+
+  @override
+  String get imageTooLarge =>
+      'A imagem é maior que a página. Reduza a largura.';
+
+  @override
+  String insertImageError(Object error) {
+    return 'Não foi possível inserir a imagem: $error';
+  }
+
+  @override
+  String flashcardsTitle(Object book) {
+    return 'Flashcards · $book';
+  }
+
+  @override
+  String get firstFlashcardHint =>
+      'Selecione um trecho no leitor e crie seu primeiro flashcard.';
+
+  @override
+  String get answerLabel => 'Resposta';
+
+  @override
+  String get tapToRevealAnswer => 'Toque no cartão para ver a resposta';
+
+  @override
+  String get deleteFlashcardTooltip => 'Excluir cartão';
+
+  @override
+  String get nextFlashcard => 'Próximo';
+
+  @override
+  String get signInWithGoogle => 'Entrar com Google';
+
+  @override
+  String googleSignInError(Object error) {
+    return 'Falha na autenticação Google: $error';
+  }
+
+  @override
+  String get toolPen => 'Caneta';
+
+  @override
+  String get toolFreeHighlighter => 'Marca-texto livre';
+
+  @override
+  String get toolEraser => 'Borracha';
+
+  @override
+  String get toolLassoSelection => 'Laço de seleção';
+
+  @override
+  String get toolSelectText => 'Selecionar texto';
+
+  @override
+  String get toolEraseSelection => 'Apagar seleção';
+
+  @override
+  String get toolSelectMarkup => 'Selecionar marcação';
+
+  @override
+  String get toolMovePage => 'Mover página';
+
+  @override
+  String get toolLine => 'Linha';
+
+  @override
+  String get toolArrow => 'Seta';
+
+  @override
+  String get toolPolyline => 'Polilinha';
+
+  @override
+  String get toolRectangle => 'Retângulo';
+
+  @override
+  String get toolEllipse => 'Elipse';
+
+  @override
+  String get toolPolygon => 'Polígono';
+
+  @override
+  String get toolCloud => 'Nuvem';
+
+  @override
+  String get toolLinearMeasure => 'Medida linear';
+
+  @override
+  String get toolLaserPointer => 'Ponteiro laser';
+
+  @override
+  String get toolInsertText => 'Inserir texto';
+
+  @override
+  String get toolCallout => 'Balão de texto';
+
+  @override
+  String get toolHighlightText => 'Realçar texto';
+
+  @override
+  String get toolUnderlineText => 'Sublinhar texto';
+
+  @override
+  String get toolWavyUnderline => 'Sublinhado ondulado';
+
+  @override
+  String get toolStrikethroughText => 'Tachar texto';
+
+  @override
+  String get toolClearTextMarkups => 'Limpar marcações';
+
+  @override
+  String get toolNote => 'Nota';
+
+  @override
+  String get toolPin => 'Alfinete';
+
+  @override
+  String get toolMarkupLibrary => 'Biblioteca de marcações';
+
+  @override
+  String get toolInsertImage => 'Inserir imagem';
+
+  @override
+  String get toolHyperlink => 'Hiperlink';
+
+  @override
+  String get toolAudioNote => 'Nota de áudio';
+
+  @override
+  String get toolCapturePage => 'Capturar página';
+
+  @override
+  String get toolBookmark => 'Adicionar/remover marcador';
+
+  @override
+  String get toolSignature => 'Assinatura';
+
+  @override
+  String get toolStamp => 'Carimbo';
+
+  @override
+  String get toolCalibrateMeasurement => 'Calibrar medida';
+
+  @override
+  String get toolMeasureLength => 'Medir comprimento';
+
+  @override
+  String get toolMeasurePerimeter => 'Medir perímetro';
+
+  @override
+  String get toolMeasurePolyline => 'Medir polilinha';
+
+  @override
+  String get toolMeasureArea => 'Medir área';
+
+  @override
+  String get toolMeasureVolume => 'Medir volume';
+
+  @override
+  String get toolMeasureRectangleArea => 'Medir área do retângulo';
+
+  @override
+  String get toolRedactSafely => 'Redigir com segurança';
+
+  @override
+  String get pronunciation => 'Pronúncia';
+
+  @override
+  String insertTextError(Object error) {
+    return 'Não foi possível inserir o texto: $error';
+  }
+
+  @override
+  String deleteMarkupError(Object error) {
+    return 'Não foi possível excluir a marcação: $error';
+  }
+
+  @override
+  String deleteHandwritingError(Object error) {
+    return 'Não foi possível excluir a escrita: $error';
+  }
+
+  @override
+  String deleteInsertedTextError(Object error) {
+    return 'Não foi possível excluir o texto: $error';
+  }
+
+  @override
+  String dictionaryResponseError(Object status) {
+    return 'O dicionário respondeu com HTTP $status.';
+  }
+
+  @override
+  String get notificationsPermissionHint =>
+      'Permita notificações do ReadCon nas configurações do dispositivo.';
+
+  @override
+  String get reminderNotificationBody =>
+      'Reserve alguns minutos para continuar sua leitura.';
+
+  @override
+  String get reminderChannelName => 'Lembretes de leitura';
+
+  @override
+  String get reminderChannelDescription =>
+      'Lembrete diário da sua meta de leitura';
+
+  @override
+  String reminderSetConfirmation(Object time) {
+    return 'Lembrete diário definido para $time.';
+  }
+
+  @override
+  String reminderSetError(Object error) {
+    return 'Não foi possível definir o lembrete: $error';
+  }
+
+  @override
+  String get bookmarkRemoved => 'Marcador removido.';
+
+  @override
+  String get redactPermanently => 'Redigir permanentemente';
+
+  @override
+  String get calibrate => 'Calibrar';
+
+  @override
+  String get positiveDepthRequired => 'Informe uma profundidade positiva.';
+
+  @override
+  String applySecureRedactionError(Object error) {
+    return 'Não foi possível aplicar a redação segura: $error';
+  }
+
+  @override
+  String saveMarkupPdfError(Object error) {
+    return 'Não foi possível gravar a marcação no PDF: $error';
+  }
+
+  @override
+  String get imageWidthPoints => 'Largura (pt)';
+
+  @override
+  String get imageInsertedSavedPdf => 'Imagem inserida e salva no PDF.';
+
+  @override
+  String get invalidArticleUrl => 'Informe uma URL HTTP ou HTTPS.';
+
+  @override
+  String get createFlashcardFromSelection => 'Criar flashcard com o trecho';
+
+  @override
+  String normalSpeechSpeed(Object percent) {
+    return '$percent% da velocidade normal';
+  }
+
+  @override
+  String get volumeDepthTitle => 'Profundidade do volume';
+
+  @override
+  String get optionalNoteLabel => 'Nota opcional';
+
+  @override
+  String httpStatusError(Object status) {
+    return 'O servidor respondeu com HTTP $status.';
+  }
+
+  @override
+  String get minutesSuffix => 'minutos';
+
+  @override
+  String readingTimeRecorded(Object minutes) {
+    return 'Tempo registrado: $minutes minutos';
+  }
+
+  @override
+  String highlightsCount(Object count) {
+    return 'Marca-textos: $count';
+  }
+
+  @override
+  String flashcardsCount(Object count) {
+    return 'Flashcards: $count';
+  }
+
+  @override
+  String studyFlashcardsCount(Object count) {
+    return 'Estudar flashcards ($count)';
+  }
+
+  @override
+  String minutesValue(Object minutes) {
+    return '$minutes minutos';
+  }
+
+  @override
+  String scaleSaved(Object value) {
+    return 'Escala salva: $value unidades.';
+  }
+
+  @override
+  String get measurementDepthUnits => 'Profundidade (unidades)';
+
+  @override
+  String get optionalAnswerLabel => 'Resposta (opcional)';
+
+  @override
+  String repliesCount(Object count) {
+    return '$count respostas';
+  }
+
+  @override
+  String hyperlinkPrefix(Object url) {
+    return 'Hiperlink: $url';
+  }
+
+  @override
+  String selectedMarkup(Object kind) {
+    return 'Selecionado: $kind';
+  }
+
+  @override
+  String get authorLabel => 'Autor';
+
+  @override
+  String get colorLabel => 'Cor';
+
+  @override
+  String get selectColorTooltip => 'Selecionar cor';
+
+  @override
+  String get opacityLabel => 'Opacidade';
+
+  @override
+  String get newFlashcardTitle => 'Novo flashcard';
+
+  @override
+  String fileSizeLimit(Object name) {
+    return '$name: limite local de 8 MB';
+  }
+
+  @override
+  String get authorizeGoogleDrive => 'Autorizar Google Drive';
+
+  @override
+  String get authorizeAccess => 'Autorizar acesso';
+
+  @override
+  String get useGoogleDrive => 'Usar Google Drive';
+
+  @override
+  String get reminderDisabled => 'Lembrete desativado.';
+
+  @override
+  String get readingReminderTitle => 'Hora de ler';
+
+  @override
+  String get disableTimer => 'Desativar temporizador';
+
+  @override
+  String get timerDisabled => 'Temporizador desativado.';
+
+  @override
+  String get questionLabel => 'Pergunta';
+
+  @override
+  String get calculateButton => 'Calcular';
+
+  @override
+  String get decimalExample => 'Ex.: 2.5';
+
+  @override
+  String progressCounter(Object current, Object total) {
+    return '$current de $total';
+  }
+
+  @override
+  String get languageKorean => 'Coreano';
+
+  @override
+  String get playReading => 'Iniciar leitura';
+
+  @override
+  String get pauseReading => 'Pausar leitura';
+
+  @override
+  String get resumeReading => 'Retomar leitura';
+
+  @override
+  String get stylusModeLabel => 'Modo S Pen/Stylus';
+
+  @override
+  String get selectTextToHighlight =>
+      'Selecione um trecho de texto para aplicar o marca-texto.';
+
+  @override
+  String saveHighlightError(Object error) {
+    return 'Não foi possível salvar o marca-texto: $error';
+  }
+
+  @override
+  String get insertedTextKind => 'Texto inserido';
+
+  @override
+  String get driveContactSupport =>
+      'Não foi possível conectar ao Google Drive. Tente novamente. Se o problema continuar, envie um feedback pelo ReadCon.';
+
+  @override
+  String get checkForUpdates => 'Verificar atualizações';
+
+  @override
+  String get updateAvailable =>
+      'Há uma atualização pronta. Use o aviso na tela para atualizar o ReadCon.';
+
+  @override
+  String get updateDownloading =>
+      'Uma atualização foi encontrada e está sendo baixada. O aviso aparecerá quando estiver pronta.';
+
+  @override
+  String get alreadyUpToDate => 'O ReadCon já está atualizado.';
+
+  @override
+  String get updateCheckFailed =>
+      'Não foi possível verificar atualizações agora. Tente novamente.';
+
+  @override
+  String get sendFeedback => 'Enviar feedback';
+
+  @override
+  String get feedbackTitle => 'Enviar feedback';
+
+  @override
+  String get feedbackCategory => 'Tipo de mensagem';
+
+  @override
+  String get feedbackBug => 'Relatar um problema';
+
+  @override
+  String get feedbackFeature => 'Sugerir uma funcionalidade';
+
+  @override
+  String get feedbackOther => 'Outro assunto';
+
+  @override
+  String get feedbackDescription => 'Comentário';
+
+  @override
+  String get feedbackDescriptionHint =>
+      'Conte o que aconteceu ou o que gostaria de ver no ReadCon.';
+
+  @override
+  String get feedbackAddScreenshot => 'Adicionar captura de tela (opcional)';
+
+  @override
+  String get feedbackRemoveScreenshot => 'Remover imagem';
+
+  @override
+  String get feedbackPrivacyNotice =>
+      'O relato, a imagem e informações técnicas do navegador/plataforma poderão ficar visíveis publicamente para acompanhamento do projeto. Não envie senhas, documentos ou informações pessoais.';
+
+  @override
+  String get feedbackSend => 'Enviar';
+
+  @override
+  String get feedbackSent =>
+      'Feedback enviado. Obrigado por ajudar a melhorar o ReadCon!';
+
+  @override
+  String get feedbackUnavailable =>
+      'O envio de feedback não está disponível no momento. Tente novamente mais tarde.';
+
+  @override
+  String get feedbackSendFailed =>
+      'Não foi possível enviar o feedback. Verifique sua conexão e tente novamente.';
+
+  @override
+  String get feedbackDescriptionRequired =>
+      'Escreva um comentário com pelo menos 10 caracteres.';
+
+  @override
+  String get feedbackScreenshotTooLarge => 'A imagem deve ter no máximo 5 MB.';
+
+  @override
+  String get feedbackScreenshotUnsupported =>
+      'Use uma imagem PNG, JPG ou WebP.';
 }

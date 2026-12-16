@@ -245,6 +245,30 @@ abstract class AppLocalizations {
   /// **'Atalhos da barra de ferramentas'**
   String get favoriteTools;
 
+  /// No description provided for @markupTools.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ferramentas de marcação'**
+  String get markupTools;
+
+  /// No description provided for @markupStrokeWidth.
+  ///
+  /// In pt, this message translates to:
+  /// **'Espessura do traço'**
+  String get markupStrokeWidth;
+
+  /// No description provided for @stylusButtonTool.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ação do botão da S Pen'**
+  String get stylusButtonTool;
+
+  /// No description provided for @clearAllMarkupsConfirmation.
+  ///
+  /// In pt, this message translates to:
+  /// **'Isso apagará todas as marcações, desenhos, textos e imagens inseridos neste livro. Favoritos e notas de áudio serão preservados.'**
+  String get clearAllMarkupsConfirmation;
+
   /// No description provided for @favoriteToolsHint.
   ///
   /// In pt, this message translates to:
@@ -268,16 +292,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Nenhum atalho selecionado.'**
   String get noFavoriteTools;
-
-  String get markupTools;
-
-  String get markupStrokeWidth;
-
-  String get stylusButtonTool;
-
-  String get clearAllMarkupsConfirmation;
-
-  String get toolClearTextMarkups;
 
   /// No description provided for @appearanceSaveError.
   ///
@@ -450,7 +464,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupSyncUpdates.
   ///
   /// In pt, this message translates to:
-  /// **'Cópias, sincronização e atualizações'**
+  /// **'Cópias e sincronização'**
   String get backupSyncUpdates;
 
   /// No description provided for @checkingUpdates.
@@ -638,6 +652,1878 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Marcações e textos salvos'**
   String get savedMarkups;
+
+  /// No description provided for @saveButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Salvar'**
+  String get saveButton;
+
+  /// No description provided for @addButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Adicionar'**
+  String get addButton;
+
+  /// No description provided for @restoreButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Restaurar'**
+  String get restoreButton;
+
+  /// No description provided for @bookNoteKind.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nota do livro'**
+  String get bookNoteKind;
+
+  /// No description provided for @highlighterNoteKind.
+  ///
+  /// In pt, this message translates to:
+  /// **'Marca-texto'**
+  String get highlighterNoteKind;
+
+  /// No description provided for @markupNoteKind.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nota da marcação'**
+  String get markupNoteKind;
+
+  /// No description provided for @webReaderTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Leitor web'**
+  String get webReaderTitle;
+
+  /// No description provided for @webReaderDescription.
+  ///
+  /// In pt, this message translates to:
+  /// **'Salve artigos e capítulos como HTML para ler offline.'**
+  String get webReaderDescription;
+
+  /// No description provided for @saveArticleByUrl.
+  ///
+  /// In pt, this message translates to:
+  /// **'Salvar artigo por URL'**
+  String get saveArticleByUrl;
+
+  /// No description provided for @opdsCatalogs.
+  ///
+  /// In pt, this message translates to:
+  /// **'Catálogos OPDS'**
+  String get opdsCatalogs;
+
+  /// No description provided for @addCatalog.
+  ///
+  /// In pt, this message translates to:
+  /// **'Adicionar catálogo'**
+  String get addCatalog;
+
+  /// No description provided for @saveArticleTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Salvar artigo'**
+  String get saveArticleTitle;
+
+  /// No description provided for @articleSavedOffline.
+  ///
+  /// In pt, this message translates to:
+  /// **'Artigo salvo para leitura offline.'**
+  String get articleSavedOffline;
+
+  /// No description provided for @articleSaveError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar o artigo: {error}'**
+  String articleSaveError(Object error);
+
+  /// No description provided for @addOpdsCatalogTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Adicionar catálogo OPDS'**
+  String get addOpdsCatalogTitle;
+
+  /// No description provided for @bookSingular.
+  ///
+  /// In pt, this message translates to:
+  /// **'Livro'**
+  String get bookSingular;
+
+  /// No description provided for @booksCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Livros · {count}'**
+  String booksCount(Object count);
+
+  /// No description provided for @catalogOpenError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falha ao abrir o catálogo: {error}'**
+  String catalogOpenError(Object error);
+
+  /// No description provided for @bookSizeLimit.
+  ///
+  /// In pt, this message translates to:
+  /// **'O livro excede o limite local de 8 MB.'**
+  String get bookSizeLimit;
+
+  /// No description provided for @downloadBookError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível baixar o livro: {error}'**
+  String downloadBookError(Object error);
+
+  /// No description provided for @incompatibleBackupFile.
+  ///
+  /// In pt, this message translates to:
+  /// **'Arquivo de cópia incompatível.'**
+  String get incompatibleBackupFile;
+
+  /// No description provided for @restoreLibraryTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Restaurar biblioteca?'**
+  String get restoreLibraryTitle;
+
+  /// No description provided for @restoreLibraryDescription.
+  ///
+  /// In pt, this message translates to:
+  /// **'A cópia contém {count} livros, marcações e notas de áudio incluídas. Ela substituirá a biblioteca atual.'**
+  String restoreLibraryDescription(Object count);
+
+  /// No description provided for @restoreError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível restaurar: {error}'**
+  String restoreError(Object error);
+
+  /// No description provided for @dailyReadingGoalTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Meta diária de leitura'**
+  String get dailyReadingGoalTitle;
+
+  /// No description provided for @readingStatisticsTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Estatísticas de leitura'**
+  String get readingStatisticsTitle;
+
+  /// No description provided for @currentStreakSingle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sequência atual: {count} dia'**
+  String currentStreakSingle(Object count);
+
+  /// No description provided for @currentStreakPlural.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sequência atual: {count} dias'**
+  String currentStreakPlural(Object count);
+
+  /// No description provided for @readingDaysCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Dias com leitura: {count}'**
+  String readingDaysCount(Object count);
+
+  /// No description provided for @libraryBooksCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Livros na biblioteca: {count}'**
+  String libraryBooksCount(Object count);
+
+  /// No description provided for @readingTimeExplanation.
+  ///
+  /// In pt, this message translates to:
+  /// **'O tempo é contado enquanto um livro está aberto.'**
+  String get readingTimeExplanation;
+
+  /// No description provided for @searchMarkupsTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pesquisar marcações e notas'**
+  String get searchMarkupsTitle;
+
+  /// No description provided for @searchAllBooksHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Digite para pesquisar em todos os livros.'**
+  String get searchAllBooksHint;
+
+  /// No description provided for @noMarkupResults.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhuma marcação ou nota encontrada.'**
+  String get noMarkupResults;
+
+  /// No description provided for @driveSettingsChanged.
+  ///
+  /// In pt, this message translates to:
+  /// **'A configuração interna do Google Drive mudou. Reinicie o ReadCon.'**
+  String get driveSettingsChanged;
+
+  /// No description provided for @driveWebClientMissing.
+  ///
+  /// In pt, this message translates to:
+  /// **'A sincronização Web requer GOOGLE_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.'**
+  String get driveWebClientMissing;
+
+  /// No description provided for @authWindowClosed.
+  ///
+  /// In pt, this message translates to:
+  /// **'A tela do ReadCon foi fechada durante a autenticação.'**
+  String get authWindowClosed;
+
+  /// No description provided for @driveTapToAuthorize.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque em “Sincronizar Google Drive” e selecione sua conta Google.'**
+  String get driveTapToAuthorize;
+
+  /// No description provided for @driveAuthorizationExpired.
+  ///
+  /// In pt, this message translates to:
+  /// **'A autorização do Google Drive precisa ser renovada. Toque em “Sincronizar Google Drive”.'**
+  String get driveAuthorizationExpired;
+
+  /// No description provided for @driveAuthorizationCanceled.
+  ///
+  /// In pt, this message translates to:
+  /// **'A autorização do Google Drive foi cancelada.'**
+  String get driveAuthorizationCanceled;
+
+  /// No description provided for @driveBackupPermission.
+  ///
+  /// In pt, this message translates to:
+  /// **'Permita que o ReadCon acesse somente a pasta privada de backups do aplicativo.'**
+  String get driveBackupPermission;
+
+  /// No description provided for @driveAuthorizationError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível autorizar o Drive: {error}'**
+  String driveAuthorizationError(Object error);
+
+  /// No description provided for @driveUploadInitError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível iniciar o envio ao Google Drive: {error}'**
+  String driveUploadInitError(Object error);
+
+  /// No description provided for @driveTransferUrlMissing.
+  ///
+  /// In pt, this message translates to:
+  /// **'O Google Drive não retornou o endereço da transferência.'**
+  String get driveTransferUrlMissing;
+
+  /// No description provided for @syncConflictTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Duas versões foram alteradas'**
+  String get syncConflictTitle;
+
+  /// No description provided for @syncConflictDescription.
+  ///
+  /// In pt, this message translates to:
+  /// **'A biblioteca local e o arquivo do Google Drive mudaram desde a última sincronização. Qual versão deseja manter?'**
+  String get syncConflictDescription;
+
+  /// No description provided for @useLocalLibrary.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar biblioteca local'**
+  String get useLocalLibrary;
+
+  /// No description provided for @driveAlreadySynced.
+  ///
+  /// In pt, this message translates to:
+  /// **'Google Drive e biblioteca já estão sincronizados.'**
+  String get driveAlreadySynced;
+
+  /// No description provided for @invalidDriveBackupId.
+  ///
+  /// In pt, this message translates to:
+  /// **'O arquivo de backup do Google Drive não possui um identificador válido.'**
+  String get invalidDriveBackupId;
+
+  /// No description provided for @driveDownloadError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falha ao baixar a cópia do Google Drive: {error}'**
+  String driveDownloadError(Object error);
+
+  /// No description provided for @driveBackupIncompatible.
+  ///
+  /// In pt, this message translates to:
+  /// **'A cópia do Google Drive não é compatível com esta versão do ReadCon.'**
+  String get driveBackupIncompatible;
+
+  /// No description provided for @driveLibraryDownloaded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Biblioteca baixada do Google Drive.'**
+  String get driveLibraryDownloaded;
+
+  /// No description provided for @driveLibraryUploaded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Biblioteca enviada ao Google Drive.'**
+  String get driveLibraryUploaded;
+
+  /// No description provided for @driveSyncError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível sincronizar com o Google Drive: {error}'**
+  String driveSyncError(Object error);
+
+  /// No description provided for @removeFromLibraryTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover da biblioteca'**
+  String get removeFromLibraryTitle;
+
+  /// No description provided for @bookAnnotationsTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Anotações e destaques'**
+  String get bookAnnotationsTitle;
+
+  /// No description provided for @bookNotesTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Notas do livro'**
+  String get bookNotesTitle;
+
+  /// No description provided for @noteInputHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Guarde uma citação, destaque ou nota…'**
+  String get noteInputHint;
+
+  /// No description provided for @conversionNoText.
+  ///
+  /// In pt, this message translates to:
+  /// **'O arquivo não contém texto que possa ser convertido.'**
+  String get conversionNoText;
+
+  /// No description provided for @conversionError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível converter {name}: {error}'**
+  String conversionError(Object name, Object error);
+
+  /// No description provided for @stylusModeEnabled.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escrita livre ativada. Use a S Pen sobre a página; toque com o dedo para virar.'**
+  String get stylusModeEnabled;
+
+  /// No description provided for @stylusModeDisabled.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escrita livre desativada.'**
+  String get stylusModeDisabled;
+
+  /// No description provided for @textInsertionTapHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque no local da página em que deseja inserir o texto.'**
+  String get textInsertionTapHint;
+
+  /// No description provided for @textInsertionDisabled.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inserção de texto desativada.'**
+  String get textInsertionDisabled;
+
+  /// No description provided for @undoStrokeError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível desfazer o traço: {error}'**
+  String undoStrokeError(Object error);
+
+  /// No description provided for @saveHandwritingError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar a escrita: {error}'**
+  String saveHandwritingError(Object error);
+
+  /// No description provided for @saveBookmarkError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar o marcador: {error}'**
+  String saveBookmarkError(Object error);
+
+  /// No description provided for @bookmarkAdded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Marcador adicionado à página {page}.'**
+  String bookmarkAdded(Object page);
+
+  /// No description provided for @imageOnlyPdf.
+  ///
+  /// In pt, this message translates to:
+  /// **'A inserção de imagem está disponível em páginas PDF.'**
+  String get imageOnlyPdf;
+
+  /// No description provided for @freehandWriting.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escrever à mão livre'**
+  String get freehandWriting;
+
+  /// No description provided for @undoLastStroke.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desfazer último traço'**
+  String get undoLastStroke;
+
+  /// No description provided for @readAloud.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ler em voz alta'**
+  String get readAloud;
+
+  /// No description provided for @voiceSpeed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Velocidade da voz'**
+  String get voiceSpeed;
+
+  /// No description provided for @readingTimer.
+  ///
+  /// In pt, this message translates to:
+  /// **'Temporizador de leitura'**
+  String get readingTimer;
+
+  /// No description provided for @bookAnnotation.
+  ///
+  /// In pt, this message translates to:
+  /// **'Anotação do livro'**
+  String get bookAnnotation;
+
+  /// No description provided for @insertTextPageTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inserir texto na página'**
+  String get insertTextPageTitle;
+
+  /// No description provided for @insertTextHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Digite o texto que deseja inserir'**
+  String get insertTextHint;
+
+  /// No description provided for @flashcardAdded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Flashcard adicionado ao livro.'**
+  String get flashcardAdded;
+
+  /// No description provided for @dictionarySearchPrompt.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pesquise uma palavra ou expressão curta.'**
+  String get dictionarySearchPrompt;
+
+  /// No description provided for @dictionaryEnglishInputInvalid.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informe um termo em inglês usando letras, espaços ou hífen.'**
+  String get dictionaryEnglishInputInvalid;
+
+  /// No description provided for @dictionaryNoDefinitionFound.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhuma definição foi encontrada no dicionário inglês. Verifique a grafia ou tente pesquisar uma palavra isolada.'**
+  String get dictionaryNoDefinitionFound;
+
+  /// No description provided for @dictionaryNoDefinitionForTerm.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhuma definição disponível para este termo.'**
+  String get dictionaryNoDefinitionForTerm;
+
+  /// No description provided for @dictionaryTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Dicionário inglês · {query}'**
+  String dictionaryTitle(Object query);
+
+  /// No description provided for @dictionarySource.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fonte: Free Dictionary API'**
+  String get dictionarySource;
+
+  /// No description provided for @dictionaryLookupError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível consultar o dicionário. Verifique a conexão com a internet. ({error})'**
+  String dictionaryLookupError(Object error);
+
+  /// No description provided for @pageTextLanguage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Idioma do texto da página'**
+  String get pageTextLanguage;
+
+  /// No description provided for @languageLatin.
+  ///
+  /// In pt, this message translates to:
+  /// **'Latino (português e inglês)'**
+  String get languageLatin;
+
+  /// No description provided for @languageChinese.
+  ///
+  /// In pt, this message translates to:
+  /// **'Chinês'**
+  String get languageChinese;
+
+  /// No description provided for @languageJapanese.
+  ///
+  /// In pt, this message translates to:
+  /// **'Japonês'**
+  String get languageJapanese;
+
+  /// No description provided for @languageDevanagari.
+  ///
+  /// In pt, this message translates to:
+  /// **'Devanágari'**
+  String get languageDevanagari;
+
+  /// No description provided for @recognizedTextTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Texto reconhecido'**
+  String get recognizedTextTitle;
+
+  /// No description provided for @noTextRecognized.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhum texto reconhecido nesta página.'**
+  String get noTextRecognized;
+
+  /// No description provided for @ocrPageError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não consegui reconhecer esta página: {error}'**
+  String ocrPageError(Object error);
+
+  /// No description provided for @noSavedAnnotations.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ainda não há marcações, escrita ou marcadores salvos.'**
+  String get noSavedAnnotations;
+
+  /// No description provided for @deleteSavedMarkupTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir marcação salva'**
+  String get deleteSavedMarkupTooltip;
+
+  /// No description provided for @markupPageLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Marcação · página {page}'**
+  String markupPageLabel(Object page);
+
+  /// No description provided for @audioNotePageLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nota de áudio · página {page}'**
+  String audioNotePageLabel(Object page);
+
+  /// No description provided for @bookmarkPageLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Marcador · página {page}'**
+  String bookmarkPageLabel(Object page);
+
+  /// No description provided for @handwritingPageLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Página {page}'**
+  String handwritingPageLabel(Object page);
+
+  /// No description provided for @insertedTextPageLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Texto inserido · página {page}'**
+  String insertedTextPageLabel(Object page);
+
+  /// No description provided for @deleteHandwritingTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir escrita salva'**
+  String get deleteHandwritingTooltip;
+
+  /// No description provided for @deleteInsertedTextTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir texto salvo'**
+  String get deleteInsertedTextTooltip;
+
+  /// No description provided for @playAudioNoteTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reproduzir nota de áudio'**
+  String get playAudioNoteTooltip;
+
+  /// No description provided for @ocrForReadAloudHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Execute o OCR da página para disponibilizar o texto para leitura em voz alta.'**
+  String get ocrForReadAloudHint;
+
+  /// No description provided for @noReadableTextFound.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi encontrado texto legível nesta página ou documento.'**
+  String get noReadableTextFound;
+
+  /// No description provided for @startReadAloudError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível iniciar a leitura em voz alta: {error}'**
+  String startReadAloudError(Object error);
+
+  /// No description provided for @readAloudSpeedTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Velocidade da leitura em voz alta'**
+  String get readAloudSpeedTitle;
+
+  /// No description provided for @stopVoiceAfter.
+  ///
+  /// In pt, this message translates to:
+  /// **'Parar a voz após'**
+  String get stopVoiceAfter;
+
+  /// No description provided for @voiceStopsInMinutes.
+  ///
+  /// In pt, this message translates to:
+  /// **'A voz vai parar em {minutes} minutos.'**
+  String voiceStopsInMinutes(Object minutes);
+
+  /// No description provided for @occurrenceCounter.
+  ///
+  /// In pt, this message translates to:
+  /// **'{current} de {count} ocorrências'**
+  String occurrenceCounter(Object current, Object count);
+
+  /// No description provided for @previousOccurrence.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ocorrência anterior'**
+  String get previousOccurrence;
+
+  /// No description provided for @nextOccurrence.
+  ///
+  /// In pt, this message translates to:
+  /// **'Próxima ocorrência'**
+  String get nextOccurrence;
+
+  /// No description provided for @closeSearchTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fechar pesquisa'**
+  String get closeSearchTooltip;
+
+  /// No description provided for @hyperlinkAddress.
+  ///
+  /// In pt, this message translates to:
+  /// **'Endereço do hiperlink'**
+  String get hyperlinkAddress;
+
+  /// No description provided for @enterContent.
+  ///
+  /// In pt, this message translates to:
+  /// **'Digite o conteúdo'**
+  String get enterContent;
+
+  /// No description provided for @invalidHttpAddress.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informe um endereço HTTP ou HTTPS válido.'**
+  String get invalidHttpAddress;
+
+  /// No description provided for @redactionPdfOnly.
+  ///
+  /// In pt, this message translates to:
+  /// **'A redação segura está disponível somente em PDFs.'**
+  String get redactionPdfOnly;
+
+  /// No description provided for @redactionRegionTooSmall.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desenhe uma região de redação maior.'**
+  String get redactionRegionTooSmall;
+
+  /// No description provided for @redactionWarning.
+  ///
+  /// In pt, this message translates to:
+  /// **'O conteúdo da região desta página será removido e uma nova cópia do PDF será exportada. Ocorrências em outras páginas, metadados e anexos não são removidos automaticamente. Revise a cópia antes de compartilhá-la; o livro original não será alterado.'**
+  String get redactionWarning;
+
+  /// No description provided for @redactAndExportCopy.
+  ///
+  /// In pt, this message translates to:
+  /// **'Redigir e exportar cópia'**
+  String get redactAndExportCopy;
+
+  /// No description provided for @drawLineToCalibrate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desenhe uma linha para calibrar a página.'**
+  String get drawLineToCalibrate;
+
+  /// No description provided for @calibratePageScale.
+  ///
+  /// In pt, this message translates to:
+  /// **'Calibrar escala da página'**
+  String get calibratePageScale;
+
+  /// No description provided for @realDistance.
+  ///
+  /// In pt, this message translates to:
+  /// **'Distância real'**
+  String get realDistance;
+
+  /// No description provided for @positiveDistanceRequired.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informe uma distância real positiva.'**
+  String get positiveDistanceRequired;
+
+  /// No description provided for @calibrationSaveError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar a calibração: {error}'**
+  String calibrationSaveError(Object error);
+
+  /// No description provided for @openButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abrir'**
+  String get openButton;
+
+  /// No description provided for @deleteButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir'**
+  String get deleteButton;
+
+  /// No description provided for @openHyperlinkError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível abrir o hiperlink.'**
+  String get openHyperlinkError;
+
+  /// No description provided for @openHyperlinkErrorDetails.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível abrir o hiperlink: {error}'**
+  String openHyperlinkErrorDetails(Object error);
+
+  /// No description provided for @deleteStrokeError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível apagar o traço: {error}'**
+  String deleteStrokeError(Object error);
+
+  /// No description provided for @removeMarkupError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível remover a marcação: {error}'**
+  String removeMarkupError(Object error);
+
+  /// No description provided for @saveMarkupError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar a marcação: {error}'**
+  String saveMarkupError(Object error);
+
+  /// No description provided for @markupProperties.
+  ///
+  /// In pt, this message translates to:
+  /// **'Propriedades da marcação'**
+  String get markupProperties;
+
+  /// No description provided for @contentLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Conteúdo'**
+  String get contentLabel;
+
+  /// No description provided for @saveMarkupPropertiesError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar as propriedades: {error}'**
+  String saveMarkupPropertiesError(Object error);
+
+  /// No description provided for @redactionExportCanceled.
+  ///
+  /// In pt, this message translates to:
+  /// **'Exportação cancelada; o PDF original permanece intacto.'**
+  String get redactionExportCanceled;
+
+  /// No description provided for @redactedCopySaved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cópia redigida salva. Elementos removidos ou modificados: {count}.'**
+  String redactedCopySaved(Object count);
+
+  /// No description provided for @selectRealPdfText.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecione texto real na página do PDF primeiro.'**
+  String get selectRealPdfText;
+
+  /// No description provided for @applyMarkupError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível aplicar a marcação: {error}'**
+  String applyMarkupError(Object error);
+
+  /// No description provided for @noTextMarkupsThisPage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não há marcações de texto nesta página.'**
+  String get noTextMarkupsThisPage;
+
+  /// No description provided for @clearMarkupsError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível limpar as marcações: {error}'**
+  String clearMarkupsError(Object error);
+
+  /// No description provided for @chooseHighlighterColor.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolha a cor do marca-texto'**
+  String get chooseHighlighterColor;
+
+  /// No description provided for @saveHighlighterTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Salvar marca-texto'**
+  String get saveHighlighterTitle;
+
+  /// No description provided for @applyRedactionError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível aplicar a redação segura: {error}'**
+  String applyRedactionError(Object error);
+
+  /// No description provided for @audioNotesPageTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Notas de áudio · página {page}'**
+  String audioNotesPageTitle(Object page);
+
+  /// No description provided for @audioNotesDriveSync.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sincronizadas pelo Google Drive nos seus dispositivos.'**
+  String get audioNotesDriveSync;
+
+  /// No description provided for @noAudioNotesHere.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhuma nota de áudio nesta página.'**
+  String get noAudioNotesHere;
+
+  /// No description provided for @playButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reproduzir'**
+  String get playButton;
+
+  /// No description provided for @deleteAudioNoteTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir nota de áudio'**
+  String get deleteAudioNoteTooltip;
+
+  /// No description provided for @stopAndSaveAudio.
+  ///
+  /// In pt, this message translates to:
+  /// **'Parar e salvar'**
+  String get stopAndSaveAudio;
+
+  /// No description provided for @recordAudioNote.
+  ///
+  /// In pt, this message translates to:
+  /// **'Gravar nota'**
+  String get recordAudioNote;
+
+  /// No description provided for @cancelAudioRecording.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cancelar gravação'**
+  String get cancelAudioRecording;
+
+  /// No description provided for @microphonePermissionDenied.
+  ///
+  /// In pt, this message translates to:
+  /// **'A permissão de microfone não foi concedida.'**
+  String get microphonePermissionDenied;
+
+  /// No description provided for @startAudioRecordingError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível iniciar a gravação: {error}'**
+  String startAudioRecordingError(Object error);
+
+  /// No description provided for @audioRecordingNoFile.
+  ///
+  /// In pt, this message translates to:
+  /// **'A gravação não produziu um arquivo de áudio.'**
+  String get audioRecordingNoFile;
+
+  /// No description provided for @audioRecordingSizeLimit.
+  ///
+  /// In pt, this message translates to:
+  /// **'A gravação está vazia ou excede o limite de 6 MB.'**
+  String get audioRecordingSizeLimit;
+
+  /// No description provided for @audioNoteName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nota de áudio {count}'**
+  String audioNoteName(Object count);
+
+  /// No description provided for @audioNoteSaved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nota de áudio salva.'**
+  String get audioNoteSaved;
+
+  /// No description provided for @saveAudioRecordingError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar a gravação: {error}'**
+  String saveAudioRecordingError(Object error);
+
+  /// No description provided for @playAudioError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível reproduzir o áudio: {error}'**
+  String playAudioError(Object error);
+
+  /// No description provided for @deleteAudioNoteError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível excluir a nota de áudio: {error}'**
+  String deleteAudioNoteError(Object error);
+
+  /// No description provided for @snapshotPageNotReady.
+  ///
+  /// In pt, this message translates to:
+  /// **'A página ainda não está pronta para captura.'**
+  String get snapshotPageNotReady;
+
+  /// No description provided for @snapshotImageGenerationError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível gerar a imagem da página.'**
+  String get snapshotImageGenerationError;
+
+  /// No description provided for @snapshotSaved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Captura da página salva.'**
+  String get snapshotSaved;
+
+  /// No description provided for @snapshotError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível capturar a página: {error}'**
+  String snapshotError(Object error);
+
+  /// No description provided for @renderHandwritingError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falha ao renderizar a escrita.'**
+  String get renderHandwritingError;
+
+  /// No description provided for @renderInsertedTextError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falha ao renderizar o texto inserido.'**
+  String get renderInsertedTextError;
+
+  /// No description provided for @renderMarkupError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falha ao renderizar as marcações.'**
+  String get renderMarkupError;
+
+  /// No description provided for @renderHighlightError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falha ao renderizar o destaque.'**
+  String get renderHighlightError;
+
+  /// No description provided for @openImageError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível abrir a imagem: {error}'**
+  String openImageError(Object error);
+
+  /// No description provided for @insertImagePageTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inserir imagem · página {page}'**
+  String insertImagePageTitle(Object page);
+
+  /// No description provided for @imageCenteringHelp.
+  ///
+  /// In pt, this message translates to:
+  /// **'A imagem será centralizada na página. Informe a largura em pontos; a proporção original será mantida.'**
+  String get imageCenteringHelp;
+
+  /// No description provided for @validImageWidth.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informe uma largura válida, menor ou igual à largura da página.'**
+  String get validImageWidth;
+
+  /// No description provided for @imageTooLarge.
+  ///
+  /// In pt, this message translates to:
+  /// **'A imagem é maior que a página. Reduza a largura.'**
+  String get imageTooLarge;
+
+  /// No description provided for @insertImageError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível inserir a imagem: {error}'**
+  String insertImageError(Object error);
+
+  /// No description provided for @flashcardsTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Flashcards · {book}'**
+  String flashcardsTitle(Object book);
+
+  /// No description provided for @firstFlashcardHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecione um trecho no leitor e crie seu primeiro flashcard.'**
+  String get firstFlashcardHint;
+
+  /// No description provided for @answerLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Resposta'**
+  String get answerLabel;
+
+  /// No description provided for @tapToRevealAnswer.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque no cartão para ver a resposta'**
+  String get tapToRevealAnswer;
+
+  /// No description provided for @deleteFlashcardTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir cartão'**
+  String get deleteFlashcardTooltip;
+
+  /// No description provided for @nextFlashcard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Próximo'**
+  String get nextFlashcard;
+
+  /// No description provided for @signInWithGoogle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Entrar com Google'**
+  String get signInWithGoogle;
+
+  /// No description provided for @googleSignInError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Falha na autenticação Google: {error}'**
+  String googleSignInError(Object error);
+
+  /// No description provided for @toolPen.
+  ///
+  /// In pt, this message translates to:
+  /// **'Caneta'**
+  String get toolPen;
+
+  /// No description provided for @toolFreeHighlighter.
+  ///
+  /// In pt, this message translates to:
+  /// **'Marca-texto livre'**
+  String get toolFreeHighlighter;
+
+  /// No description provided for @toolEraser.
+  ///
+  /// In pt, this message translates to:
+  /// **'Borracha'**
+  String get toolEraser;
+
+  /// No description provided for @toolLassoSelection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Laço de seleção'**
+  String get toolLassoSelection;
+
+  /// No description provided for @toolSelectText.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecionar texto'**
+  String get toolSelectText;
+
+  /// No description provided for @toolEraseSelection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Apagar seleção'**
+  String get toolEraseSelection;
+
+  /// No description provided for @toolSelectMarkup.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecionar marcação'**
+  String get toolSelectMarkup;
+
+  /// No description provided for @toolMovePage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mover página'**
+  String get toolMovePage;
+
+  /// No description provided for @toolLine.
+  ///
+  /// In pt, this message translates to:
+  /// **'Linha'**
+  String get toolLine;
+
+  /// No description provided for @toolArrow.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seta'**
+  String get toolArrow;
+
+  /// No description provided for @toolPolyline.
+  ///
+  /// In pt, this message translates to:
+  /// **'Polilinha'**
+  String get toolPolyline;
+
+  /// No description provided for @toolRectangle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Retângulo'**
+  String get toolRectangle;
+
+  /// No description provided for @toolEllipse.
+  ///
+  /// In pt, this message translates to:
+  /// **'Elipse'**
+  String get toolEllipse;
+
+  /// No description provided for @toolPolygon.
+  ///
+  /// In pt, this message translates to:
+  /// **'Polígono'**
+  String get toolPolygon;
+
+  /// No description provided for @toolCloud.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nuvem'**
+  String get toolCloud;
+
+  /// No description provided for @toolLinearMeasure.
+  ///
+  /// In pt, this message translates to:
+  /// **'Medida linear'**
+  String get toolLinearMeasure;
+
+  /// No description provided for @toolLaserPointer.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ponteiro laser'**
+  String get toolLaserPointer;
+
+  /// No description provided for @toolInsertText.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inserir texto'**
+  String get toolInsertText;
+
+  /// No description provided for @toolCallout.
+  ///
+  /// In pt, this message translates to:
+  /// **'Balão de texto'**
+  String get toolCallout;
+
+  /// No description provided for @toolHighlightText.
+  ///
+  /// In pt, this message translates to:
+  /// **'Realçar texto'**
+  String get toolHighlightText;
+
+  /// No description provided for @toolUnderlineText.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sublinhar texto'**
+  String get toolUnderlineText;
+
+  /// No description provided for @toolWavyUnderline.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sublinhado ondulado'**
+  String get toolWavyUnderline;
+
+  /// No description provided for @toolStrikethroughText.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tachar texto'**
+  String get toolStrikethroughText;
+
+  /// No description provided for @toolClearTextMarkups.
+  ///
+  /// In pt, this message translates to:
+  /// **'Limpar marcações'**
+  String get toolClearTextMarkups;
+
+  /// No description provided for @toolNote.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nota'**
+  String get toolNote;
+
+  /// No description provided for @toolPin.
+  ///
+  /// In pt, this message translates to:
+  /// **'Alfinete'**
+  String get toolPin;
+
+  /// No description provided for @toolMarkupLibrary.
+  ///
+  /// In pt, this message translates to:
+  /// **'Biblioteca de marcações'**
+  String get toolMarkupLibrary;
+
+  /// No description provided for @toolInsertImage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inserir imagem'**
+  String get toolInsertImage;
+
+  /// No description provided for @toolHyperlink.
+  ///
+  /// In pt, this message translates to:
+  /// **'Hiperlink'**
+  String get toolHyperlink;
+
+  /// No description provided for @toolAudioNote.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nota de áudio'**
+  String get toolAudioNote;
+
+  /// No description provided for @toolCapturePage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Capturar página'**
+  String get toolCapturePage;
+
+  /// No description provided for @toolBookmark.
+  ///
+  /// In pt, this message translates to:
+  /// **'Adicionar/remover marcador'**
+  String get toolBookmark;
+
+  /// No description provided for @toolSignature.
+  ///
+  /// In pt, this message translates to:
+  /// **'Assinatura'**
+  String get toolSignature;
+
+  /// No description provided for @toolStamp.
+  ///
+  /// In pt, this message translates to:
+  /// **'Carimbo'**
+  String get toolStamp;
+
+  /// No description provided for @toolCalibrateMeasurement.
+  ///
+  /// In pt, this message translates to:
+  /// **'Calibrar medida'**
+  String get toolCalibrateMeasurement;
+
+  /// No description provided for @toolMeasureLength.
+  ///
+  /// In pt, this message translates to:
+  /// **'Medir comprimento'**
+  String get toolMeasureLength;
+
+  /// No description provided for @toolMeasurePerimeter.
+  ///
+  /// In pt, this message translates to:
+  /// **'Medir perímetro'**
+  String get toolMeasurePerimeter;
+
+  /// No description provided for @toolMeasurePolyline.
+  ///
+  /// In pt, this message translates to:
+  /// **'Medir polilinha'**
+  String get toolMeasurePolyline;
+
+  /// No description provided for @toolMeasureArea.
+  ///
+  /// In pt, this message translates to:
+  /// **'Medir área'**
+  String get toolMeasureArea;
+
+  /// No description provided for @toolMeasureVolume.
+  ///
+  /// In pt, this message translates to:
+  /// **'Medir volume'**
+  String get toolMeasureVolume;
+
+  /// No description provided for @toolMeasureRectangleArea.
+  ///
+  /// In pt, this message translates to:
+  /// **'Medir área do retângulo'**
+  String get toolMeasureRectangleArea;
+
+  /// No description provided for @toolRedactSafely.
+  ///
+  /// In pt, this message translates to:
+  /// **'Redigir com segurança'**
+  String get toolRedactSafely;
+
+  /// No description provided for @pronunciation.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pronúncia'**
+  String get pronunciation;
+
+  /// No description provided for @insertTextError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível inserir o texto: {error}'**
+  String insertTextError(Object error);
+
+  /// No description provided for @deleteMarkupError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível excluir a marcação: {error}'**
+  String deleteMarkupError(Object error);
+
+  /// No description provided for @deleteHandwritingError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível excluir a escrita: {error}'**
+  String deleteHandwritingError(Object error);
+
+  /// No description provided for @deleteInsertedTextError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível excluir o texto: {error}'**
+  String deleteInsertedTextError(Object error);
+
+  /// No description provided for @dictionaryResponseError.
+  ///
+  /// In pt, this message translates to:
+  /// **'O dicionário respondeu com HTTP {status}.'**
+  String dictionaryResponseError(Object status);
+
+  /// No description provided for @notificationsPermissionHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Permita notificações do ReadCon nas configurações do dispositivo.'**
+  String get notificationsPermissionHint;
+
+  /// No description provided for @reminderNotificationBody.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reserve alguns minutos para continuar sua leitura.'**
+  String get reminderNotificationBody;
+
+  /// No description provided for @reminderChannelName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Lembretes de leitura'**
+  String get reminderChannelName;
+
+  /// No description provided for @reminderChannelDescription.
+  ///
+  /// In pt, this message translates to:
+  /// **'Lembrete diário da sua meta de leitura'**
+  String get reminderChannelDescription;
+
+  /// No description provided for @reminderSetConfirmation.
+  ///
+  /// In pt, this message translates to:
+  /// **'Lembrete diário definido para {time}.'**
+  String reminderSetConfirmation(Object time);
+
+  /// No description provided for @reminderSetError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível definir o lembrete: {error}'**
+  String reminderSetError(Object error);
+
+  /// No description provided for @bookmarkRemoved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Marcador removido.'**
+  String get bookmarkRemoved;
+
+  /// No description provided for @redactPermanently.
+  ///
+  /// In pt, this message translates to:
+  /// **'Redigir permanentemente'**
+  String get redactPermanently;
+
+  /// No description provided for @calibrate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Calibrar'**
+  String get calibrate;
+
+  /// No description provided for @positiveDepthRequired.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informe uma profundidade positiva.'**
+  String get positiveDepthRequired;
+
+  /// No description provided for @applySecureRedactionError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível aplicar a redação segura: {error}'**
+  String applySecureRedactionError(Object error);
+
+  /// No description provided for @saveMarkupPdfError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível gravar a marcação no PDF: {error}'**
+  String saveMarkupPdfError(Object error);
+
+  /// No description provided for @imageWidthPoints.
+  ///
+  /// In pt, this message translates to:
+  /// **'Largura (pt)'**
+  String get imageWidthPoints;
+
+  /// No description provided for @imageInsertedSavedPdf.
+  ///
+  /// In pt, this message translates to:
+  /// **'Imagem inserida e salva no PDF.'**
+  String get imageInsertedSavedPdf;
+
+  /// No description provided for @invalidArticleUrl.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informe uma URL HTTP ou HTTPS.'**
+  String get invalidArticleUrl;
+
+  /// No description provided for @createFlashcardFromSelection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criar flashcard com o trecho'**
+  String get createFlashcardFromSelection;
+
+  /// No description provided for @normalSpeechSpeed.
+  ///
+  /// In pt, this message translates to:
+  /// **'{percent}% da velocidade normal'**
+  String normalSpeechSpeed(Object percent);
+
+  /// No description provided for @volumeDepthTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Profundidade do volume'**
+  String get volumeDepthTitle;
+
+  /// No description provided for @optionalNoteLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nota opcional'**
+  String get optionalNoteLabel;
+
+  /// No description provided for @httpStatusError.
+  ///
+  /// In pt, this message translates to:
+  /// **'O servidor respondeu com HTTP {status}.'**
+  String httpStatusError(Object status);
+
+  /// No description provided for @minutesSuffix.
+  ///
+  /// In pt, this message translates to:
+  /// **'minutos'**
+  String get minutesSuffix;
+
+  /// No description provided for @readingTimeRecorded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tempo registrado: {minutes} minutos'**
+  String readingTimeRecorded(Object minutes);
+
+  /// No description provided for @highlightsCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Marca-textos: {count}'**
+  String highlightsCount(Object count);
+
+  /// No description provided for @flashcardsCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Flashcards: {count}'**
+  String flashcardsCount(Object count);
+
+  /// No description provided for @studyFlashcardsCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Estudar flashcards ({count})'**
+  String studyFlashcardsCount(Object count);
+
+  /// No description provided for @minutesValue.
+  ///
+  /// In pt, this message translates to:
+  /// **'{minutes} minutos'**
+  String minutesValue(Object minutes);
+
+  /// No description provided for @scaleSaved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escala salva: {value} unidades.'**
+  String scaleSaved(Object value);
+
+  /// No description provided for @measurementDepthUnits.
+  ///
+  /// In pt, this message translates to:
+  /// **'Profundidade (unidades)'**
+  String get measurementDepthUnits;
+
+  /// No description provided for @optionalAnswerLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Resposta (opcional)'**
+  String get optionalAnswerLabel;
+
+  /// No description provided for @repliesCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count} respostas'**
+  String repliesCount(Object count);
+
+  /// No description provided for @hyperlinkPrefix.
+  ///
+  /// In pt, this message translates to:
+  /// **'Hiperlink: {url}'**
+  String hyperlinkPrefix(Object url);
+
+  /// No description provided for @selectedMarkup.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecionado: {kind}'**
+  String selectedMarkup(Object kind);
+
+  /// No description provided for @authorLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Autor'**
+  String get authorLabel;
+
+  /// No description provided for @colorLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cor'**
+  String get colorLabel;
+
+  /// No description provided for @selectColorTooltip.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecionar cor'**
+  String get selectColorTooltip;
+
+  /// No description provided for @opacityLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Opacidade'**
+  String get opacityLabel;
+
+  /// No description provided for @newFlashcardTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Novo flashcard'**
+  String get newFlashcardTitle;
+
+  /// No description provided for @fileSizeLimit.
+  ///
+  /// In pt, this message translates to:
+  /// **'{name}: limite local de 8 MB'**
+  String fileSizeLimit(Object name);
+
+  /// No description provided for @authorizeGoogleDrive.
+  ///
+  /// In pt, this message translates to:
+  /// **'Autorizar Google Drive'**
+  String get authorizeGoogleDrive;
+
+  /// No description provided for @authorizeAccess.
+  ///
+  /// In pt, this message translates to:
+  /// **'Autorizar acesso'**
+  String get authorizeAccess;
+
+  /// No description provided for @useGoogleDrive.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar Google Drive'**
+  String get useGoogleDrive;
+
+  /// No description provided for @reminderDisabled.
+  ///
+  /// In pt, this message translates to:
+  /// **'Lembrete desativado.'**
+  String get reminderDisabled;
+
+  /// No description provided for @readingReminderTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Hora de ler'**
+  String get readingReminderTitle;
+
+  /// No description provided for @disableTimer.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desativar temporizador'**
+  String get disableTimer;
+
+  /// No description provided for @timerDisabled.
+  ///
+  /// In pt, this message translates to:
+  /// **'Temporizador desativado.'**
+  String get timerDisabled;
+
+  /// No description provided for @questionLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pergunta'**
+  String get questionLabel;
+
+  /// No description provided for @calculateButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Calcular'**
+  String get calculateButton;
+
+  /// No description provided for @decimalExample.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ex.: 2.5'**
+  String get decimalExample;
+
+  /// No description provided for @progressCounter.
+  ///
+  /// In pt, this message translates to:
+  /// **'{current} de {total}'**
+  String progressCounter(Object current, Object total);
+
+  /// No description provided for @languageKorean.
+  ///
+  /// In pt, this message translates to:
+  /// **'Coreano'**
+  String get languageKorean;
+
+  /// No description provided for @playReading.
+  ///
+  /// In pt, this message translates to:
+  /// **'Iniciar leitura'**
+  String get playReading;
+
+  /// No description provided for @pauseReading.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pausar leitura'**
+  String get pauseReading;
+
+  /// No description provided for @resumeReading.
+  ///
+  /// In pt, this message translates to:
+  /// **'Retomar leitura'**
+  String get resumeReading;
+
+  /// No description provided for @stylusModeLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Modo S Pen/Stylus'**
+  String get stylusModeLabel;
+
+  /// No description provided for @selectTextToHighlight.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecione um trecho de texto para aplicar o marca-texto.'**
+  String get selectTextToHighlight;
+
+  /// No description provided for @saveHighlightError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar o marca-texto: {error}'**
+  String saveHighlightError(Object error);
+
+  /// No description provided for @insertedTextKind.
+  ///
+  /// In pt, this message translates to:
+  /// **'Texto inserido'**
+  String get insertedTextKind;
+
+  /// No description provided for @driveContactSupport.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível conectar ao Google Drive. Tente novamente. Se o problema continuar, envie um feedback pelo ReadCon.'**
+  String get driveContactSupport;
+
+  /// No description provided for @checkForUpdates.
+  ///
+  /// In pt, this message translates to:
+  /// **'Verificar atualizações'**
+  String get checkForUpdates;
+
+  /// No description provided for @updateAvailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'Há uma atualização pronta. Use o aviso na tela para atualizar o ReadCon.'**
+  String get updateAvailable;
+
+  /// No description provided for @updateDownloading.
+  ///
+  /// In pt, this message translates to:
+  /// **'Uma atualização foi encontrada e está sendo baixada. O aviso aparecerá quando estiver pronta.'**
+  String get updateDownloading;
+
+  /// No description provided for @alreadyUpToDate.
+  ///
+  /// In pt, this message translates to:
+  /// **'O ReadCon já está atualizado.'**
+  String get alreadyUpToDate;
+
+  /// No description provided for @updateCheckFailed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível verificar atualizações agora. Tente novamente.'**
+  String get updateCheckFailed;
+
+  /// No description provided for @sendFeedback.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar feedback'**
+  String get sendFeedback;
+
+  /// No description provided for @feedbackTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar feedback'**
+  String get feedbackTitle;
+
+  /// No description provided for @feedbackCategory.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tipo de mensagem'**
+  String get feedbackCategory;
+
+  /// No description provided for @feedbackBug.
+  ///
+  /// In pt, this message translates to:
+  /// **'Relatar um problema'**
+  String get feedbackBug;
+
+  /// No description provided for @feedbackFeature.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sugerir uma funcionalidade'**
+  String get feedbackFeature;
+
+  /// No description provided for @feedbackOther.
+  ///
+  /// In pt, this message translates to:
+  /// **'Outro assunto'**
+  String get feedbackOther;
+
+  /// No description provided for @feedbackDescription.
+  ///
+  /// In pt, this message translates to:
+  /// **'Comentário'**
+  String get feedbackDescription;
+
+  /// No description provided for @feedbackDescriptionHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Conte o que aconteceu ou o que gostaria de ver no ReadCon.'**
+  String get feedbackDescriptionHint;
+
+  /// No description provided for @feedbackAddScreenshot.
+  ///
+  /// In pt, this message translates to:
+  /// **'Adicionar captura de tela (opcional)'**
+  String get feedbackAddScreenshot;
+
+  /// No description provided for @feedbackRemoveScreenshot.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover imagem'**
+  String get feedbackRemoveScreenshot;
+
+  /// No description provided for @feedbackPrivacyNotice.
+  ///
+  /// In pt, this message translates to:
+  /// **'O relato, a imagem e informações técnicas do navegador/plataforma poderão ficar visíveis publicamente para acompanhamento do projeto. Não envie senhas, documentos ou informações pessoais.'**
+  String get feedbackPrivacyNotice;
+
+  /// No description provided for @feedbackSend.
+  ///
+  /// In pt, this message translates to:
+  /// **'Enviar'**
+  String get feedbackSend;
+
+  /// No description provided for @feedbackSent.
+  ///
+  /// In pt, this message translates to:
+  /// **'Feedback enviado. Obrigado por ajudar a melhorar o ReadCon!'**
+  String get feedbackSent;
+
+  /// No description provided for @feedbackUnavailable.
+  ///
+  /// In pt, this message translates to:
+  /// **'O envio de feedback não está disponível no momento. Tente novamente mais tarde.'**
+  String get feedbackUnavailable;
+
+  /// No description provided for @feedbackSendFailed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível enviar o feedback. Verifique sua conexão e tente novamente.'**
+  String get feedbackSendFailed;
+
+  /// No description provided for @feedbackDescriptionRequired.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escreva um comentário com pelo menos 10 caracteres.'**
+  String get feedbackDescriptionRequired;
+
+  /// No description provided for @feedbackScreenshotTooLarge.
+  ///
+  /// In pt, this message translates to:
+  /// **'A imagem deve ter no máximo 5 MB.'**
+  String get feedbackScreenshotTooLarge;
+
+  /// No description provided for @feedbackScreenshotUnsupported.
+  ///
+  /// In pt, this message translates to:
+  /// **'Use uma imagem PNG, JPG ou WebP.'**
+  String get feedbackScreenshotUnsupported;
 }
 
 class _AppLocalizationsDelegate
