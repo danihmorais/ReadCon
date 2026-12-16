@@ -764,5 +764,18 @@
       "total": {}
     }
   },
-  "languageKorean": "Coreano"
+  "languageKorean": "Coreano",
+  "playReading": "Iniciar leitura",
+  "pauseReading": "Pausar leitura",
+  "resumeReading": "Retomar leitura",
+  "stylusModeLabel": "Modo S Pen/Stylus",
+  "selectTextToHighlight": "Selecione um trecho de texto para aplicar o marca-texto.",
+  "saveHighlightError": "Não foi possível salvar o marca-texto: {error}",
+  "insertedTextKind": "Texto inserido",
+  "driveInvalidClient": "O Google rejeitou o cliente OAuth (invalid_client). Em Configurações do repositório, defina GOOGLE_OAUTH_WEB_CLIENT_ID com o ID de um cliente OAuth do tipo Aplicativo da Web e inclua https://danihmorais.github.io em Origens JavaScript autorizadas. Não use o ID Android ou Desktop.",
+  "@saveHighlightError": {
+    "placeholders": {
+      "error": {}
+    }
+  }
 }
