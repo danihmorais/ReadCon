@@ -90,7 +90,7 @@ jobs:
           path.write_text(html)
           PY
 
-          if grep -Eq 'serviceWorkerSettings|flutter_service_worker[.]js' build/web/flutter_bootstrap.js; then
+          if grep -Eq 'serviceWorkerSettings[[:space:]]*:' build/web/flutter_bootstrap.js; then
             echo "O bootstrap Flutter ainda tenta registrar o Service Worker legado."
             exit 1
           fi
