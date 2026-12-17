@@ -490,6 +490,11 @@ void main() {
 
     expect(find.text(strings.inkAndSelection), findsOneWidget);
     expect(find.text(ReaderTool.ink.localizedLabel(strings)), findsOneWidget);
+    expect(find.text(ReaderTool.eraser.localizedLabel(strings)), findsNothing);
+    expect(
+      find.text(ReaderTool.eraserSelect.localizedLabel(strings)),
+      findsOneWidget,
+    );
     await tester.scrollUntilVisible(
       find.text(strings.drawingAndShapes),
       300,
@@ -532,7 +537,9 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(
           book: book,
-          preferences: const AppPreferences(favoriteReaderTools: ['eraser']),
+          preferences: const AppPreferences(
+            favoriteReaderTools: ['eraserSelect'],
+          ),
           onSave: () async {},
           onMinute: () {},
         ),
@@ -543,7 +550,7 @@ void main() {
     final eraser = find.byWidgetPredicate(
       (widget) =>
           widget is IconButton &&
-          widget.tooltip == ReaderTool.eraser.localizedLabel(strings),
+          widget.tooltip == ReaderTool.eraserSelect.localizedLabel(strings),
     );
     await tester.tap(eraser);
     await tester.pumpAndSettle();
@@ -800,6 +807,10 @@ void main() {
     expect(book.highlights, hasLength(1));
     expect(book.highlights.single.quote, isNotEmpty);
     expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      (tester.state(find.byType(ReaderPage)) as dynamic).selectedText,
+      isEmpty,
+    );
   });
 
   testWidgets('text balloon is the only text insertion tool', (tester) async {
@@ -892,9 +903,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final calloutTarget = find.byKey(
-      ValueKey('callout-markup-${callout.id}'),
-    );
+    final calloutTarget = find.byKey(ValueKey('callout-markup-${callout.id}'));
     await tester.tap(calloutTarget);
     await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isFalse);
@@ -906,6 +915,8 @@ void main() {
 
     final content = find.byType(TextFormField).first;
     await tester.enterText(content, 'Balão alterado');
+    await tester.pump();
+    expect(book.markups.single.text, 'Balão alterado');
     final sliders = find.byType(Slider);
     await tester.drag(sliders.at(0), const Offset(50, 0));
     await tester.drag(sliders.at(1), const Offset(45, 0));
@@ -915,6 +926,49 @@ void main() {
     expect(book.markups.single.text, 'Balão alterado');
     expect(book.markups.single.fontSize, greaterThan(13));
     expect(book.markups.single.rotation, isNot(0));
+  });
+
+  testWidgets('callout preview restores original content when canceled', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final callout = BookMarkup(
+      page: 0,
+      kind: ReaderTool.callout.name,
+      points: const [Offset(.1, .1)],
+      text: 'Balão original',
+    );
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(utf8.encode('Texto para cancelar a edição.')),
+      markups: [callout],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('callout-markup-${callout.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('edit-callout-${callout.id}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Prévia temporária',
+    );
+    await tester.pump();
+
+    expect(book.markups.single.text, 'Prévia temporária');
+    await tester.tap(find.text(strings.cancel));
+    await tester.pumpAndSettle();
+    expect(book.markups.single.text, 'Balão original');
   });
 
   testWidgets('inserted text can be edited and its field fits the text', (
@@ -1111,9 +1165,7 @@ void main() {
     expect(book.markups.single.points.length, greaterThanOrEqualTo(3));
   });
 
-  testWidgets('eraser removes ink when a drag crosses the stroke', (
-    tester,
-  ) async {
+  testWidgets('eraser removes all objects crossed by its drag', (tester) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});
     final book = Book(
@@ -1122,6 +1174,13 @@ void main() {
       data: base64Encode(utf8.encode('Texto para apagar uma marcação.')),
       inkStrokes: [
         InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
+      ],
+      markups: [
+        BookMarkup(
+          page: 0,
+          kind: 'line',
+          points: const [Offset(.5, .4), Offset(.5, .6)],
+        ),
       ],
     );
     await tester.pumpWidget(
@@ -1132,22 +1191,64 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(strings.annotationTools));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(ReaderTool.eraser.localizedLabel(strings)));
+    await tester.tap(
+      find.text(ReaderTool.eraserSelect.localizedLabel(strings)),
+    );
     await tester.pumpAndSettle();
 
     final readerArea = tester.getRect(find.byType(ListView).first);
-    final start = Offset(
-      readerArea.left + readerArea.width * .45,
-      readerArea.top + readerArea.height * .5,
+    final center = Offset(readerArea.width / 2, readerArea.height / 2);
+    book.images.add(
+      BookImage(
+        name: 'image.png',
+        page: 0,
+        x: center.dx - 20,
+        y: readerArea.height - center.dy - 20,
+        width: 40,
+        height: 40,
+        data: base64Encode([1]),
+      ),
     );
-    final end = Offset(
-      readerArea.left + readerArea.width * .55,
-      readerArea.top + readerArea.height * .5,
+    book.textAnnotations.add(
+      BookTextAnnotation(
+        page: 0,
+        pageWidth: readerArea.width,
+        pageHeight: readerArea.height,
+        x: center.dx - 30,
+        y: center.dy - 12,
+        width: 100,
+        fontSize: 24,
+        text: 'texto',
+      ),
     );
+    book.highlights.add(
+      BookHighlight(
+        start: 0,
+        end: 5,
+        quote: 'texto',
+        pdfBoxes: [
+          PdfHighlightBox(
+            page: 0,
+            pageWidth: readerArea.width,
+            pageHeight: readerArea.height,
+            left: center.dx - 20,
+            bottom: readerArea.height - center.dy - 10,
+            right: center.dx + 20,
+            top: readerArea.height - center.dy + 10,
+          ),
+        ],
+      ),
+    );
+    final start = readerArea.topLeft + center + const Offset(0, -30);
+    final end = readerArea.topLeft + center + const Offset(0, 30);
     await tester.dragFrom(start, end - start);
     await tester.pumpAndSettle();
 
     expect(book.inkStrokes, isEmpty);
+    expect(book.markups, isEmpty);
+    expect(book.images, isEmpty);
+    expect(book.textAnnotations, isEmpty);
+    expect(book.highlights, isEmpty);
   });
 
   testWidgets('reader saves a drawn shape markup', (tester) async {

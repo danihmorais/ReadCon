@@ -71,7 +71,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         tool == ReaderTool.eraserSelect ||
         tool == ReaderTool.select ||
         tool == ReaderTool.lassoSelect) {
-      await _selectOrEraseMarkup(tool, page, points);
+      await _selectOrEraseMarkup(tool, page, points, pageArea);
       return;
     }
 
@@ -514,10 +514,57 @@ extension _ReaderMarkupTools on _ReaderPageState {
     ReaderTool tool,
     int page,
     List<Offset> selectionPoints,
+    Size pageArea,
   ) async {
     final point = selectionPoints.last;
     if (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) {
       const tolerance = .025;
+      final pageSize = _markupPageSize(page, pageArea);
+      bool touchesRect(Rect rect) {
+        if (rect.isEmpty) return false;
+        final expanded = rect.inflate(tolerance);
+        final perimeter = [
+          rect.topLeft,
+          rect.topRight,
+          rect.bottomRight,
+          rect.bottomLeft,
+          rect.topLeft,
+        ];
+        return selectionPoints.any(expanded.contains) ||
+            _pathsAreNear(selectionPoints, perimeter, tolerance);
+      }
+
+      Rect rotatedRect(Rect rect, double rotation) {
+        if (rotation == 0) return rect;
+        final center = rect.center;
+        final cosine = math.cos(rotation);
+        final sine = math.sin(rotation);
+        final corners =
+            [
+              rect.topLeft,
+              rect.topRight,
+              rect.bottomRight,
+              rect.bottomLeft,
+            ].map((corner) {
+              final delta = corner - center;
+              return center +
+                  Offset(
+                    delta.dx * cosine - delta.dy * sine,
+                    delta.dx * sine + delta.dy * cosine,
+                  );
+            }).toList();
+        double minimum(Iterable<double> values) =>
+            values.reduce((first, second) => first < second ? first : second);
+        double maximum(Iterable<double> values) =>
+            values.reduce((first, second) => first > second ? first : second);
+        return Rect.fromLTRB(
+          minimum(corners.map((corner) => corner.dx)),
+          minimum(corners.map((corner) => corner.dy)),
+          maximum(corners.map((corner) => corner.dx)),
+          maximum(corners.map((corner) => corner.dy)),
+        );
+      }
+
       final removedStrokes = <(int, InkStroke)>[];
       for (var index = widget.book.inkStrokes.length - 1; index >= 0; index--) {
         final stroke = widget.book.inkStrokes[index];
@@ -530,27 +577,150 @@ extension _ReaderMarkupTools on _ReaderPageState {
       for (var index = widget.book.markups.length - 1; index >= 0; index--) {
         final markup = widget.book.markups[index];
         if (markup.page != page) continue;
-        final bounds = markup.bounds?.inflate(tolerance);
-        final crossesBounds =
-            bounds != null &&
-            (selectionPoints.any(bounds.contains) ||
-                selectionPoints.asMap().entries.any((entry) {
-                  if (entry.key == 0) return false;
-                  final previous = selectionPoints[entry.key - 1];
-                  final current = entry.value;
-                  return Rect.fromPoints(previous, current).overlaps(bounds);
-                }));
+        var bounds = markup.bounds;
+        if ({
+              ReaderTool.callout.name,
+              ReaderTool.note.name,
+            }.contains(markup.kind) &&
+            markup.points.isNotEmpty &&
+            pageArea.width > 0 &&
+            pageArea.height > 0) {
+          final anchor = markup.points.first;
+          final maxWidth = (pageArea.width * (1 - anchor.dx))
+              .clamp(1.0, 320.0)
+              .toDouble();
+          final textPainter = TextPainter(
+            text: TextSpan(
+              text: markup.text,
+              style: TextStyle(fontSize: markup.fontSize),
+            ),
+            textDirection: Directionality.of(context),
+          )..layout(maxWidth: maxWidth);
+          bounds = rotatedRect(
+            Rect.fromLTWH(
+              anchor.dx,
+              anchor.dy,
+              (textPainter.width + 12) / pageArea.width,
+              (textPainter.height + 8) / pageArea.height,
+            ),
+            markup.rotation,
+          );
+        }
+        final crossesBounds = bounds != null && touchesRect(bounds);
         if (crossesBounds ||
             _pathsAreNear(selectionPoints, markup.points, tolerance)) {
           removedMarkups.add((index, markup));
         }
       }
-      if (removedStrokes.isEmpty && removedMarkups.isEmpty) return;
+
+      final removedImages = <(int, BookImage)>[];
+      if (pageSize.width > 0 && pageSize.height > 0) {
+        for (var index = widget.book.images.length - 1; index >= 0; index--) {
+          final image = widget.book.images[index];
+          if (image.page != page) continue;
+          final center = Offset(
+            image.x + image.width / 2,
+            pageSize.height - image.y - image.height / 2,
+          );
+          final imageRect = rotatedRect(
+            Rect.fromCenter(
+              center: center,
+              width: image.width,
+              height: image.height,
+            ),
+            image.rotation,
+          );
+          final imageBounds = Rect.fromLTRB(
+            imageRect.left / pageSize.width,
+            imageRect.top / pageSize.height,
+            imageRect.right / pageSize.width,
+            imageRect.bottom / pageSize.height,
+          );
+          if (touchesRect(imageBounds)) removedImages.add((index, image));
+        }
+      }
+
+      final removedTextAnnotations = <(int, BookTextAnnotation)>[];
+      for (
+        var index = widget.book.textAnnotations.length - 1;
+        index >= 0;
+        index--
+      ) {
+        final annotation = widget.book.textAnnotations[index];
+        if (annotation.page != page ||
+            annotation.pageWidth <= 0 ||
+            annotation.pageHeight <= 0 ||
+            annotation.width <= 0) {
+          continue;
+        }
+        final textPainter = TextPainter(
+          text: TextSpan(
+            text: annotation.text,
+            style: TextStyle(fontSize: annotation.fontSize),
+          ),
+          textDirection: Directionality.of(context),
+        )..layout(maxWidth: annotation.width);
+        final bounds = rotatedRect(
+          Rect.fromLTWH(
+            annotation.x,
+            annotation.y,
+            textPainter.width + 12,
+            textPainter.height + 8,
+          ),
+          annotation.rotation,
+        );
+        final normalizedBounds = Rect.fromLTRB(
+          bounds.left / annotation.pageWidth,
+          bounds.top / annotation.pageHeight,
+          bounds.right / annotation.pageWidth,
+          bounds.bottom / annotation.pageHeight,
+        );
+        if (touchesRect(normalizedBounds)) {
+          removedTextAnnotations.add((index, annotation));
+        }
+      }
+
+      final removedHighlights = <(int, BookHighlight)>[];
+      for (var index = widget.book.highlights.length - 1; index >= 0; index--) {
+        final highlight = widget.book.highlights[index];
+        if (highlight.pdfBoxes.any((box) {
+          if (box.page != page || box.pageWidth <= 0 || box.pageHeight <= 0) {
+            return false;
+          }
+          return touchesRect(
+            Rect.fromLTRB(
+              box.left / box.pageWidth,
+              (box.pageHeight - box.top) / box.pageHeight,
+              box.right / box.pageWidth,
+              (box.pageHeight - box.bottom) / box.pageHeight,
+            ),
+          );
+        })) {
+          removedHighlights.add((index, highlight));
+        }
+      }
+
+      if (removedStrokes.isEmpty &&
+          removedMarkups.isEmpty &&
+          removedImages.isEmpty &&
+          removedTextAnnotations.isEmpty &&
+          removedHighlights.isEmpty) {
+        return;
+      }
       for (final (index, _) in removedStrokes) {
         widget.book.inkStrokes.removeAt(index);
       }
       for (final (index, _) in removedMarkups) {
         widget.book.markups.removeAt(index);
+      }
+      for (final (index, _) in removedImages) {
+        widget.book.images.removeAt(index);
+      }
+      for (final (index, _) in removedTextAnnotations) {
+        widget.book.textAnnotations.removeAt(index);
+      }
+      for (final (index, _) in removedHighlights) {
+        widget.book.highlights.removeAt(index);
       }
       try {
         await _persistReaderChanges();
@@ -561,6 +731,15 @@ extension _ReaderMarkupTools on _ReaderPageState {
         }
         for (final (index, markup) in removedMarkups.reversed) {
           widget.book.markups.insert(index, markup);
+        }
+        for (final (index, image) in removedImages.reversed) {
+          widget.book.images.insert(index, image);
+        }
+        for (final (index, annotation) in removedTextAnnotations.reversed) {
+          widget.book.textAnnotations.insert(index, annotation);
+        }
+        for (final (index, highlight) in removedHighlights.reversed) {
+          widget.book.highlights.insert(index, highlight);
         }
         if (mounted) {
           _setReaderState(() {});
@@ -732,6 +911,22 @@ extension _ReaderMarkupTools on _ReaderPageState {
     var opacity = markup.opacity;
     var fontSize = markup.fontSize.clamp(8.0, 72.0).toDouble();
     var rotation = markup.rotation;
+    void updatePreview() {
+      final index = widget.book.markups.indexWhere(
+        (item) => item.id == markup.id,
+      );
+      if (index < 0) return;
+      widget.book.markups[index] = widget.book.markups[index].copyWith(
+        text: contents,
+        author: author,
+        color: strokeColor,
+        opacity: opacity,
+        fontSize: fontSize,
+        rotation: rotation,
+      );
+      if (mounted) _setReaderState(() {});
+    }
+
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -745,7 +940,10 @@ extension _ReaderMarkupTools on _ReaderPageState {
                 TextFormField(
                   initialValue: markup.text,
                   maxLines: 3,
-                  onChanged: (value) => contents = value,
+                  onChanged: (value) {
+                    contents = value;
+                    updatePreview();
+                  },
                   decoration: InputDecoration(
                     labelText: AppLocalizations.of(context)!.contentLabel,
                   ),
@@ -761,8 +959,10 @@ extension _ReaderMarkupTools on _ReaderPageState {
                     min: 8,
                     max: 72,
                     divisions: 64,
-                    onChanged: (value) =>
-                        setDialogState(() => fontSize = value),
+                    onChanged: (value) {
+                      setDialogState(() => fontSize = value);
+                      updatePreview();
+                    },
                   ),
                   Text(
                     '${AppLocalizations.of(context)!.rotation}: '
@@ -773,13 +973,18 @@ extension _ReaderMarkupTools on _ReaderPageState {
                     min: -math.pi,
                     max: math.pi,
                     divisions: 72,
-                    onChanged: (value) =>
-                        setDialogState(() => rotation = value),
+                    onChanged: (value) {
+                      setDialogState(() => rotation = value);
+                      updatePreview();
+                    },
                   ),
                 ],
                 TextFormField(
                   initialValue: markup.author,
-                  onChanged: (value) => author = value,
+                  onChanged: (value) {
+                    author = value;
+                    updatePreview();
+                  },
                   decoration: InputDecoration(
                     labelText: AppLocalizations.of(context)!.authorLabel,
                   ),
@@ -800,8 +1005,10 @@ extension _ReaderMarkupTools on _ReaderPageState {
                             (color) => IconButton(
                               tooltip: AppLocalizations.of(context)!
                                   .selectColorTooltip,
-                              onPressed: () =>
-                                  setDialogState(() => strokeColor = color),
+                              onPressed: () {
+                                setDialogState(() => strokeColor = color);
+                                updatePreview();
+                              },
                               icon: Icon(
                                 strokeColor == color
                                     ? Icons.check_circle
@@ -815,7 +1022,10 @@ extension _ReaderMarkupTools on _ReaderPageState {
                 Text(AppLocalizations.of(context)!.opacityLabel),
                 Slider(
                   value: opacity,
-                  onChanged: (value) => setDialogState(() => opacity = value),
+                  onChanged: (value) {
+                    setDialogState(() => opacity = value);
+                    updatePreview();
+                  },
                 ),
                 TextFormField(
                   maxLines: 2,
@@ -844,12 +1054,17 @@ extension _ReaderMarkupTools on _ReaderPageState {
     contents = contents.trim();
     author = author.trim();
     reply = reply.trim();
-    if (accepted != true || !mounted) return;
+    if (!mounted) return;
     final index = widget.book.markups.indexWhere(
       (item) => item.id == markup.id,
     );
     if (index < 0) return;
-    final previous = widget.book.markups[index];
+    if (accepted != true) {
+      widget.book.markups[index] = markup;
+      _setReaderState(() {});
+      return;
+    }
+    final previous = markup;
     final operations = PdfMarkupOperations(widget.book.markups);
     operations.setContents(markup.id, contents);
     operations.setAuthor(markup.id, author);

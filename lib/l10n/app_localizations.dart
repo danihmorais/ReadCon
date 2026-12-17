@@ -2492,8 +2492,20 @@ abstract class AppLocalizations {
   /// No description provided for @updateAvailable.
   ///
   /// In pt, this message translates to:
-  /// **'Há uma atualização pronta. Use o aviso na tela para atualizar o ReadCon.'**
+  /// **'Há uma atualização pronta. Use o botão Atualizar agora acima de Importar.'**
   String get updateAvailable;
+
+  /// No description provided for @updateReady.
+  ///
+  /// In pt, this message translates to:
+  /// **'Uma atualização do ReadCon está pronta.'**
+  String get updateReady;
+
+  /// No description provided for @updateNow.
+  ///
+  /// In pt, this message translates to:
+  /// **'Atualizar agora'**
+  String get updateNow;
 
   /// No description provided for @updateDownloading.
   ///

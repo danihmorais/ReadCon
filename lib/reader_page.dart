@@ -53,6 +53,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool stopReadingRequested = false;
   Timer? readingTimer;
   int? selectionStart, selectionEnd;
+  int _textSelectionRevision = 0;
   int comicPageIndex = 0;
   bool _isRestoringTextPage = false;
   bool _textPageRestorationScheduled = false;
@@ -649,6 +650,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _clearTextSelection() {
+    _textSelectionRevision++;
     selectedText = '';
     selectionStart = null;
     selectionEnd = null;
@@ -1038,7 +1040,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _usesMarkupGestures(ReaderTool tool) => {
     ReaderTool.ink,
     ReaderTool.highlighter,
-    ReaderTool.eraser,
     ReaderTool.lassoSelect,
     ReaderTool.eraserSelect,
     ReaderTool.select,
@@ -1209,7 +1210,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       note: '',
     );
     widget.book.highlights.add(highlight);
-    setState(() {});
+    setState(_clearTextSelection);
     try {
       await widget.onSave();
     } catch (error) {
@@ -1253,6 +1254,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     widget.book.markups.addAll(additions);
     setState(() {});
     try {
+      _pdfSelectionRequestId++;
+      await pdfController.textSelectionDelegate.clearTextSelection();
+      if (mounted) setState(_clearTextSelection);
       await _persistReaderChanges();
       _lastSavedPdfTextHighlightKey = key;
       if (mounted) setState(() {});
@@ -1429,7 +1433,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   [
                     ReaderTool.ink,
                     ReaderTool.highlighter,
-                    ReaderTool.eraser,
                     ReaderTool.lassoSelect,
                     ReaderTool.textSelect,
                     ReaderTool.eraserSelect,
@@ -1944,7 +1947,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ...pageMarkups
                                     .where(
                                       (markup) =>
-                                          markup.kind == ReaderTool.callout.name,
+                                          markup.kind ==
+                                          ReaderTool.callout.name,
                                     )
                                     .map(
                                       (markup) => _positionCalloutInteraction(
@@ -2220,7 +2224,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               : horizontalTextFlow
               ? PageView.builder(
                   controller: comicController,
-                  physics: _capturesMarkupPointers ||
+                  physics:
+                      _capturesMarkupPointers ||
                           selectedTextAnnotationIndex != null
                       ? const NeverScrollableScrollPhysics()
                       : null,
@@ -2613,6 +2618,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ),
                     for (final tool in ReaderTool.values)
                       if (tool != ReaderTool.text &&
+                          tool != ReaderTool.eraser &&
                           tool != ReaderTool.signature &&
                           widget.preferences.favoriteReaderTools.contains(
                             tool.name,
@@ -2708,6 +2714,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Widget _selectableTextRange(TextRange range) => SelectableText.rich(
+    key: ValueKey(
+      'reader-selectable-${range.start}-${range.end}-$_textSelectionRevision',
+    ),
     TextSpan(
       style: TextStyle(
         fontSize: widget.preferences.readerFontSize,

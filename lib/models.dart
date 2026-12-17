@@ -315,6 +315,7 @@ enum ReaderTool {
 
 ReaderTool? readerToolFromName(String? name) {
   if (name == null) return null;
+  if (name == ReaderTool.eraser.name) return ReaderTool.eraserSelect;
   for (final tool in ReaderTool.values) {
     if (tool.name == name) return tool;
   }

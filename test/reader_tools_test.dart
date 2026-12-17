@@ -72,9 +72,9 @@ void main() {
     expect(Book.fromJson(legacyJson).currentPage, isNull);
   });
 
-  test('markup preferences round-trip and S Pen defaults to eraser', () {
+  test('markup preferences migrate legacy eraser settings', () {
     const defaults = AppPreferences();
-    expect(defaults.stylusButtonTool, 'eraser');
+    expect(defaults.stylusButtonTool, 'eraserSelect');
     final restored = AppPreferences.fromJson(
       const AppPreferences(
         readerMarkupColor: 0xffc62828,
@@ -85,6 +85,12 @@ void main() {
     expect(restored.readerMarkupColor, 0xffc62828);
     expect(restored.readerMarkupWidth, 9);
     expect(restored.stylusButtonTool, 'highlighter');
+    final migratedEraser = AppPreferences.fromJson({
+      'stylusButtonTool': 'eraser',
+      'favoriteReaderTools': ['eraser', 'highlighter'],
+    });
+    expect(migratedEraser.stylusButtonTool, 'eraserSelect');
+    expect(migratedEraser.favoriteReaderTools, ['eraserSelect', 'highlighter']);
     final migratedFavorites = AppPreferences.fromJson({
       'favoriteReaderTools': ['text'],
     });
@@ -92,7 +98,7 @@ void main() {
   });
 
   test('readerToolFromName resolves tools and rejects unknown names', () {
-    expect(readerToolFromName('eraser'), ReaderTool.eraser);
+    expect(readerToolFromName('eraser'), ReaderTool.eraserSelect);
     expect(readerToolFromName('highlighter'), ReaderTool.highlighter);
     expect(readerToolFromName('unknown'), isNull);
   });

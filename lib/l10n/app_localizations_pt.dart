@@ -1423,7 +1423,13 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get updateAvailable =>
-      'Há uma atualização pronta. Use o aviso na tela para atualizar o ReadCon.';
+      'Há uma atualização pronta. Use o botão Atualizar agora acima de Importar.';
+
+  @override
+  String get updateReady => 'Uma atualização do ReadCon está pronta.';
+
+  @override
+  String get updateNow => 'Atualizar agora';
 
   @override
   String get updateDownloading =>

@@ -103,7 +103,10 @@ class _LibraryPageState extends State<LibraryPage> {
   GoogleSignInAccount? cachedGoogleAccount;
   bool loading = true;
   bool syncingGoogleDrive = false;
+  bool updateAvailable = false;
   Timer? googleDriveDebounce;
+  Timer? pwaUpdatePollingTimer;
+  bool pwaUpdateCheckInProgress = false;
   int tab = 0;
   int dailyGoal = 20;
   int minutes = 0;
@@ -112,11 +115,21 @@ class _LibraryPageState extends State<LibraryPage> {
   void initState() {
     super.initState();
     _load();
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_refreshPwaUpdateAvailability());
+      });
+      pwaUpdatePollingTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => unawaited(_pollPwaUpdateAvailability()),
+      );
+    }
   }
 
   @override
   void dispose() {
     googleDriveDebounce?.cancel();
+    pwaUpdatePollingTimer?.cancel();
     super.dispose();
   }
 
@@ -238,7 +251,11 @@ class _LibraryPageState extends State<LibraryPage> {
       if (bytes.length > 8 * 1024 * 1024) {
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(AppLocalizations.of(context)!.fileSizeLimit(f.name))),
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context)!.fileSizeLimit(f.name),
+              ),
+            ),
           );
         continue;
       }
@@ -266,7 +283,9 @@ class _LibraryPageState extends State<LibraryPage> {
           if (mounted)
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(AppLocalizations.of(context)!.conversionError(f.name, e)),
+                content: Text(
+                  AppLocalizations.of(context)!.conversionError(f.name, e),
+                ),
               ),
             );
           continue;
@@ -459,14 +478,16 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
             PopupMenuDivider(),
-            if (!kIsWeb) PopupMenuItem(
-              value: 'remind',
-              child: Text(_appStrings(context).setDailyReminder),
-            ),
-            if (!kIsWeb) PopupMenuItem(
-              value: 'cancelReminder',
-              child: Text(_appStrings(context).disableDailyReminder),
-            ),
+            if (!kIsWeb)
+              PopupMenuItem(
+                value: 'remind',
+                child: Text(_appStrings(context).setDailyReminder),
+              ),
+            if (!kIsWeb)
+              PopupMenuItem(
+                value: 'cancelReminder',
+                child: Text(_appStrings(context).disableDailyReminder),
+              ),
           ],
         ),
         PopupMenuButton<ThemeMode>(
@@ -521,10 +542,44 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
       ],
     ),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: _import,
-      icon: const Icon(Icons.add),
-      label: Text(_appStrings(context).import),
+    floatingActionButton: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (tab == 0 && updateAvailable) ...[
+          _updateAvailableCard(),
+          const SizedBox(height: 12),
+        ],
+        FloatingActionButton.extended(
+          onPressed: _import,
+          icon: const Icon(Icons.add),
+          label: Text(_appStrings(context).import),
+        ),
+      ],
+    ),
+  );
+
+  Widget _updateAvailableCard() => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxWidth: MediaQuery.sizeOf(context).width - 32,
+    ),
+    child: Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.system_update_alt),
+            const SizedBox(width: 8),
+            Flexible(child: Text(_appStrings(context).updateReady)),
+            TextButton(
+              onPressed: _activatePwaUpdate,
+              child: Text(_appStrings(context).updateNow),
+            ),
+          ],
+        ),
+      ),
     ),
   );
   Widget _library() => ListView(
@@ -660,9 +715,7 @@ class _LibraryPageState extends State<LibraryPage> {
         child: ListTile(
           leading: Icon(Icons.language),
           title: Text(AppLocalizations.of(context)!.webReaderTitle),
-          subtitle: Text(
-            AppLocalizations.of(context)!.webReaderDescription,
-          ),
+          subtitle: Text(AppLocalizations.of(context)!.webReaderDescription),
         ),
       ),
       FilledButton.icon(
@@ -671,7 +724,10 @@ class _LibraryPageState extends State<LibraryPage> {
         label: Text(AppLocalizations.of(context)!.saveArticleByUrl),
       ),
       const SizedBox(height: 18),
-      Text(AppLocalizations.of(context)!.opdsCatalogs, style: Theme.of(context).textTheme.titleLarge),
+      Text(
+        AppLocalizations.of(context)!.opdsCatalogs,
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
       const SizedBox(height: 8),
       FilledButton.tonalIcon(
         onPressed: _addCatalog,
@@ -723,11 +779,11 @@ class _LibraryPageState extends State<LibraryPage> {
       final uri = Uri.parse(c.text.trim());
       if (!['https', 'http'].contains(uri.scheme) || uri.host.isEmpty)
         throw FormatException(AppLocalizations.of(context)!.invalidArticleUrl);
-      final response = await http
-          .get(uri)
-          .timeout(const Duration(seconds: 20));
+      final response = await http.get(uri).timeout(const Duration(seconds: 20));
       if (response.statusCode < 200 || response.statusCode >= 400) {
-        throw Exception(AppLocalizations.of(context)!.httpStatusError(response.statusCode));
+        throw Exception(
+          AppLocalizations.of(context)!.httpStatusError(response.statusCode),
+        );
       }
       final html = utf8.decode(response.bodyBytes);
       final title =
@@ -749,12 +805,16 @@ class _LibraryPageState extends State<LibraryPage> {
       await _save();
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.articleSavedOffline)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.articleSavedOffline),
+          ),
         );
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.articleSaveError(e))),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.articleSaveError(e)),
+          ),
         );
     }
   }
@@ -796,11 +856,11 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _openCatalog(String raw) async {
     try {
       final uri = Uri.parse(raw);
-      final response = await http
-          .get(uri)
-          .timeout(const Duration(seconds: 20));
+      final response = await http.get(uri).timeout(const Duration(seconds: 20));
       if (response.statusCode < 200 || response.statusCode >= 400) {
-        throw Exception(AppLocalizations.of(context)!.httpStatusError(response.statusCode));
+        throw Exception(
+          AppLocalizations.of(context)!.httpStatusError(response.statusCode),
+        );
       }
       final xml = XmlDocument.parse(utf8.decode(response.bodyBytes));
       final entries = xml
@@ -858,18 +918,20 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.catalogOpenError(e))),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.catalogOpenError(e)),
+          ),
         );
     }
   }
 
   Future<void> _downloadCatalogBook(Uri uri, String title) async {
     try {
-      final response = await http
-          .get(uri)
-          .timeout(const Duration(seconds: 30));
+      final response = await http.get(uri).timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 400) {
-        throw Exception(AppLocalizations.of(context)!.httpStatusError(response.statusCode));
+        throw Exception(
+          AppLocalizations.of(context)!.httpStatusError(response.statusCode),
+        );
       }
       if (response.bodyBytes.length > 8 * 1024 * 1024) {
         throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
@@ -884,7 +946,9 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.downloadBookError(e))),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.downloadBookError(e)),
+          ),
         );
     }
   }
@@ -918,7 +982,9 @@ class _LibraryPageState extends State<LibraryPage> {
         utf8.decode(await files.first.readAsBytes()),
       ) as Map<String, dynamic>;
       if (data['schema'] != 1 || data['books'] is! List)
-        throw FormatException(AppLocalizations.of(context)!.incompatibleBackupFile);
+        throw FormatException(
+          AppLocalizations.of(context)!.incompatibleBackupFile,
+        );
       final restored = (data['books'] as List)
           .map((v) => Book.fromJson(Map<String, dynamic>.from(v)))
           .toList();
@@ -928,7 +994,8 @@ class _LibraryPageState extends State<LibraryPage> {
         builder: (d) => AlertDialog(
           title: Text(AppLocalizations.of(context)!.restoreLibraryTitle),
           content: Text(
-            AppLocalizations.of(context)!.restoreLibraryDescription(restored.length),
+            AppLocalizations.of(context)!
+                .restoreLibraryDescription(restored.length),
           ),
           actions: [
             TextButton(
@@ -969,7 +1036,9 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.restoreError(e))),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.restoreError(e)),
+          ),
         );
     }
   }
@@ -983,7 +1052,9 @@ class _LibraryPageState extends State<LibraryPage> {
         content: TextField(
           controller: c,
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(suffixText: AppLocalizations.of(context)!.minutesSuffix),
+          decoration: InputDecoration(
+            suffixText: AppLocalizations.of(context)!.minutesSuffix,
+          ),
         ),
         actions: [
           TextButton(
@@ -1023,8 +1094,15 @@ class _LibraryPageState extends State<LibraryPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(AppLocalizations.of(context)!.readingTimeRecorded(minutes)),
-            Text(streak == 1 ? AppLocalizations.of(context)!.currentStreakSingle(streak) : AppLocalizations.of(context)!.currentStreakPlural(streak)),
-            Text(AppLocalizations.of(context)!.readingDaysCount(readingDays.length)),
+            Text(
+              streak == 1
+                  ? AppLocalizations.of(context)!.currentStreakSingle(streak)
+                  : AppLocalizations.of(context)!.currentStreakPlural(streak),
+            ),
+            Text(
+              AppLocalizations.of(context)!
+                  .readingDaysCount(readingDays.length),
+            ),
             Text(AppLocalizations.of(context)!.libraryBooksCount(books.length)),
             Text(AppLocalizations.of(context)!.highlightsCount(highlights)),
             Text(AppLocalizations.of(context)!.flashcardsCount(cards)),
@@ -1075,17 +1153,18 @@ class _LibraryPageState extends State<LibraryPage> {
                   ));
               }
               for (final markup in book.markups) {
-                final matchingContent = [
-                  markup.text,
-                  markup.author,
-                  ...markup.replies.map((reply) => reply.contents),
-                ]
-                    .where(
-                      (value) =>
-                          value.trim().isNotEmpty &&
-                          value.toLowerCase().contains(query),
-                    )
-                    .toList();
+                final matchingContent =
+                    [
+                          markup.text,
+                          markup.author,
+                          ...markup.replies.map((reply) => reply.contents),
+                        ]
+                        .where(
+                          (value) =>
+                              value.trim().isNotEmpty &&
+                              value.toLowerCase().contains(query),
+                        )
+                        .toList();
                 if (matchingContent.isNotEmpty) {
                   results.add((
                     book: book,
@@ -1132,7 +1211,9 @@ class _LibraryPageState extends State<LibraryPage> {
                           )
                         : results.isEmpty
                         ? Center(
-                            child: Text(AppLocalizations.of(context)!.noMarkupResults),
+                            child: Text(
+                              AppLocalizations.of(context)!.noMarkupResults,
+                            ),
                           )
                         : ListView.separated(
                             itemCount: results.length,
@@ -1203,14 +1284,10 @@ class _LibraryPageState extends State<LibraryPage> {
     final normalizedClientId = clientId.trim();
     if (initializedGoogleClientId != null &&
         initializedGoogleClientId != normalizedClientId) {
-      throw StateError(
-        AppLocalizations.of(context)!.driveSettingsChanged,
-      );
+      throw StateError(AppLocalizations.of(context)!.driveSettingsChanged);
     }
     if (kIsWeb && normalizedClientId.isEmpty) {
-      throw StateError(
-        AppLocalizations.of(context)!.driveWebClientMissing,
-      );
+      throw StateError(AppLocalizations.of(context)!.driveWebClientMissing);
     }
     if (initializedGoogleClientId == null) {
       await googleSignIn.initialize(
@@ -1239,9 +1316,7 @@ class _LibraryPageState extends State<LibraryPage> {
       cachedGoogleAccount = account;
     }
     if (account == null) {
-      throw Exception(
-        AppLocalizations.of(context)!.driveTapToAuthorize,
-      );
+      throw Exception(AppLocalizations.of(context)!.driveTapToAuthorize);
     }
 
     const scopes = ['https://www.googleapis.com/auth/drive.appdata'];
@@ -1257,7 +1332,9 @@ class _LibraryPageState extends State<LibraryPage> {
           ? await _authorizeGoogleDriveOnWeb(account, scopes)
           : await account.authorizationClient.authorizeScopes(scopes);
       if (authorization == null) {
-        throw Exception(AppLocalizations.of(context)!.driveAuthorizationCanceled);
+        throw Exception(
+          AppLocalizations.of(context)!.driveAuthorizationCanceled,
+        );
       }
     }
     return authorization.accessToken;
@@ -1272,9 +1349,7 @@ class _LibraryPageState extends State<LibraryPage> {
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.authorizeGoogleDrive),
-        content: Text(
-          AppLocalizations.of(context)!.driveBackupPermission,
-        ),
+        content: Text(AppLocalizations.of(context)!.driveBackupPermission),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
@@ -1283,8 +1358,8 @@ class _LibraryPageState extends State<LibraryPage> {
           FilledButton(
             onPressed: () async {
               try {
-                final authorization =
-                    await account.authorizationClient.authorizeScopes(scopes);
+                final authorization = await account.authorizationClient
+                    .authorizeScopes(scopes);
                 if (dialogContext.mounted) {
                   Navigator.pop(dialogContext, authorization);
                 }
@@ -1292,7 +1367,10 @@ class _LibraryPageState extends State<LibraryPage> {
                 if (dialogContext.mounted) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
-                      content: Text(AppLocalizations.of(context)!.driveAuthorizationError(error)),
+                      content: Text(
+                        AppLocalizations.of(context)!
+                            .driveAuthorizationError(error),
+                      ),
                     ),
                   );
                 }
@@ -1410,9 +1488,7 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     final uploadLocation = init.location;
     if (uploadLocation == null || uploadLocation.isEmpty)
-      throw Exception(
-        AppLocalizations.of(context)!.driveTransferUrlMissing,
-      );
+      throw Exception(AppLocalizations.of(context)!.driveTransferUrlMissing);
     return _googleDriveJson(
       'PUT',
       Uri.parse(uploadLocation),
@@ -1427,9 +1503,7 @@ class _LibraryPageState extends State<LibraryPage> {
     context: context,
     builder: (d) => AlertDialog(
       title: Text(AppLocalizations.of(context)!.syncConflictTitle),
-      content: Text(
-        AppLocalizations.of(context)!.syncConflictDescription,
-      ),
+      content: Text(AppLocalizations.of(context)!.syncConflictDescription),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(d, 'cancel'),
@@ -1452,6 +1526,9 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final result = await checkForPwaUpdate();
       if (!mounted) return;
+      if (result == 'available' && !updateAvailable) {
+        setState(() => updateAvailable = true);
+      }
       final message = switch (result) {
         'available' => AppLocalizations.of(context)!.updateAvailable,
         'downloading' => AppLocalizations.of(context)!.updateDownloading,
@@ -1464,10 +1541,60 @@ class _LibraryPageState extends State<LibraryPage> {
       if (mounted) {
         messenger.showSnackBar(
           SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.updateCheckFailed,
-            ),
+            content: Text(AppLocalizations.of(context)!.updateCheckFailed),
           ),
+        );
+      }
+    }
+  }
+
+  Future<void> _refreshPwaUpdateAvailability() async {
+    if (pwaUpdateCheckInProgress) return;
+    pwaUpdateCheckInProgress = true;
+    try {
+      final result = await checkForPwaUpdate();
+      if (mounted && result == 'available' && !updateAvailable) {
+        setState(() => updateAvailable = true);
+      }
+    } catch (error) {
+      debugPrint('ReadCon update check failed: $error');
+    } finally {
+      pwaUpdateCheckInProgress = false;
+    }
+  }
+
+  Future<void> _pollPwaUpdateAvailability() async {
+    if (updateAvailable) {
+      pwaUpdatePollingTimer?.cancel();
+      return;
+    }
+    if (pwaUpdateCheckInProgress) return;
+    pwaUpdateCheckInProgress = true;
+    try {
+      if (await isPwaUpdateAvailable() && mounted) {
+        setState(() => updateAvailable = true);
+        pwaUpdatePollingTimer?.cancel();
+      }
+    } catch (error) {
+      debugPrint('ReadCon update status check failed: $error');
+    } finally {
+      pwaUpdateCheckInProgress = false;
+    }
+  }
+
+  Future<void> _activatePwaUpdate() async {
+    try {
+      final activated = await activatePwaUpdate();
+      if (!activated && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_appStrings(context).updateCheckFailed)),
+        );
+      }
+    } catch (error) {
+      debugPrint('ReadCon update activation failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_appStrings(context).updateCheckFailed)),
         );
       }
     }
@@ -1505,11 +1632,15 @@ class _LibraryPageState extends State<LibraryPage> {
                       ),
                       DropdownMenuItem(
                         value: 'feature',
-                        child: Text(AppLocalizations.of(context)!.feedbackFeature),
+                        child: Text(
+                          AppLocalizations.of(context)!.feedbackFeature,
+                        ),
                       ),
                       DropdownMenuItem(
                         value: 'other',
-                        child: Text(AppLocalizations.of(context)!.feedbackOther),
+                        child: Text(
+                          AppLocalizations.of(context)!.feedbackOther,
+                        ),
                       ),
                     ],
                     onChanged: sending
@@ -1528,8 +1659,10 @@ class _LibraryPageState extends State<LibraryPage> {
                     maxLines: 7,
                     maxLength: 4000,
                     decoration: InputDecoration(
-                      labelText: AppLocalizations.of(context)!.feedbackDescription,
-                      hintText: AppLocalizations.of(context)!.feedbackDescriptionHint,
+                      labelText: AppLocalizations.of(context)!
+                          .feedbackDescription,
+                      hintText: AppLocalizations.of(context)!
+                          .feedbackDescriptionHint,
                       alignLabelWithHint: true,
                       border: const OutlineInputBorder(),
                     ),
@@ -1543,10 +1676,19 @@ class _LibraryPageState extends State<LibraryPage> {
                               type: FileType.custom,
                               allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
                             );
-                            if (files.isEmpty || !dialogContext.mounted || !mounted) return;
+                            if (files.isEmpty ||
+                                !dialogContext.mounted ||
+                                !mounted)
+                              return;
                             final file = files.first;
-                            final extension = (file.extension ?? '').toLowerCase();
-                            if (!['png', 'jpg', 'jpeg', 'webp'].contains(extension)) {
+                            final extension = (file.extension ?? '')
+                                .toLowerCase();
+                            if (![
+                              'png',
+                              'jpg',
+                              'jpeg',
+                              'webp',
+                            ].contains(extension)) {
                               setDialogState(() {
                                 formError = AppLocalizations.of(context)!
                                     .feedbackScreenshotUnsupported;
@@ -1585,7 +1727,8 @@ class _LibraryPageState extends State<LibraryPage> {
                           ),
                         ),
                         IconButton(
-                          tooltip: AppLocalizations.of(context)!.feedbackRemoveScreenshot,
+                          tooltip: AppLocalizations.of(context)!
+                              .feedbackRemoveScreenshot,
                           onPressed: sending
                               ? null
                               : () => setDialogState(() {
@@ -1646,16 +1789,18 @@ class _LibraryPageState extends State<LibraryPage> {
                       });
                       int? failureStatusCode;
                       try {
-                        final request = http.MultipartRequest(
-                          'POST',
-                          Uri.parse(readConFeedbackEndpoint.trim()),
-                        )
-                          ..fields['category'] = category
-                          ..fields['description'] = description
-                          ..fields['platform'] =
-                              kIsWeb ? 'Web/PWA' : defaultTargetPlatform.name
-                          ..fields['appVersion'] = '1.0.0'
-                          ..fields['website'] = '';
+                        final request =
+                            http.MultipartRequest(
+                                'POST',
+                                Uri.parse(readConFeedbackEndpoint.trim()),
+                              )
+                              ..fields['category'] = category
+                              ..fields['description'] = description
+                              ..fields['platform'] = kIsWeb
+                                  ? 'Web/PWA'
+                                  : defaultTargetPlatform.name
+                              ..fields['appVersion'] = '1.0.0'
+                              ..fields['website'] = '';
 
                         final selectedAttachment = attachment;
                         final selectedAttachmentBytes = attachmentBytes;
@@ -1670,11 +1815,11 @@ class _LibraryPageState extends State<LibraryPage> {
                           );
                         }
 
-                        final response = await request
-                            .send()
-                            .timeout(const Duration(seconds: 45));
-                        final responseBody =
-                            await response.stream.bytesToString();
+                        final response = await request.send().timeout(
+                          const Duration(seconds: 45),
+                        );
+                        final responseBody = await response.stream
+                            .bytesToString();
                         if (response.statusCode < 200 ||
                             response.statusCode >= 300) {
                           failureStatusCode = response.statusCode;
@@ -1684,7 +1829,9 @@ class _LibraryPageState extends State<LibraryPage> {
                                 ': ' +
                                 responseBody,
                           );
-                          throw StateError('Feedback endpoint rejected the request.');
+                          throw StateError(
+                            'Feedback endpoint rejected the request.',
+                          );
                         }
 
                         if (!mounted || !dialogContext.mounted) return;
@@ -1778,9 +1925,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                AppLocalizations.of(context)!.driveAlreadySynced,
-              ),
+              content: Text(AppLocalizations.of(context)!.driveAlreadySynced),
             ),
           );
         return;
@@ -1889,9 +2034,8 @@ class _LibraryPageState extends State<LibraryPage> {
                 details.contains('invalid client')
             ? AppLocalizations.of(context)!.driveContactSupport
             : AppLocalizations.of(context)!.driveSyncError(e);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => syncingGoogleDrive = false);
@@ -1949,7 +2093,8 @@ class _LibraryPageState extends State<LibraryPage> {
           android: AndroidNotificationDetails(
             'readcon_reading',
             AppLocalizations.of(context)!.reminderChannelName,
-            channelDescription: AppLocalizations.of(context)!.reminderChannelDescription,
+            channelDescription: AppLocalizations.of(context)!
+                .reminderChannelDescription,
             importance: Importance.defaultImportance,
           ),
           iOS: DarwinNotificationDetails(),
@@ -1966,14 +2111,17 @@ class _LibraryPageState extends State<LibraryPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.reminderSetConfirmation(time.format(context)),
+              AppLocalizations.of(context)!
+                  .reminderSetConfirmation(time.format(context)),
             ),
           ),
         );
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.reminderSetError(e))),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.reminderSetError(e)),
+          ),
         );
     }
   }
@@ -1984,8 +2132,9 @@ class _LibraryPageState extends State<LibraryPage> {
     final p = await PreferencesStore.getInstance();
     await p.remove('readcon_reminder');
     if (mounted)
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(AppLocalizations.of(context)!.reminderDisabled)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context)!.reminderDisabled)),
+      );
   }
 
   void _bookMenu(Book b) => showModalBottomSheet(
@@ -2003,7 +2152,10 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
           ListTile(
             leading: const Icon(Icons.style_outlined),
-            title: Text(AppLocalizations.of(context)!.studyFlashcardsCount(b.flashcards.length)),
+            title: Text(
+              AppLocalizations.of(context)!
+                  .studyFlashcardsCount(b.flashcards.length),
+            ),
             onTap: () {
               Navigator.pop(c);
               Navigator.push(

@@ -1419,7 +1419,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateAvailable =>
-      'An update is ready. Use the on-screen notice to update ReadCon.';
+      'An update is ready. Use the Update now button above Import.';
+
+  @override
+  String get updateReady => 'A ReadCon update is ready.';
+
+  @override
+  String get updateNow => 'Update now';
 
   @override
   String get updateDownloading =>

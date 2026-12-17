@@ -50,6 +50,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
         .where(
           (tool) =>
               tool != ReaderTool.text &&
+              tool != ReaderTool.eraser &&
               tool != ReaderTool.imgFromCamera &&
               tool != ReaderTool.signature,
         )
@@ -436,6 +437,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                             .firstOrNull;
                         if (tool == null ||
                             tool == ReaderTool.text ||
+                            tool == ReaderTool.eraser ||
                             tool == ReaderTool.signature) {
                           return const SizedBox.shrink();
                         }
