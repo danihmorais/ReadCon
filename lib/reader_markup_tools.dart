@@ -1237,9 +1237,12 @@ extension _ReaderMarkupTools on _ReaderPageState {
       operations.addAnnotation(item);
     }
     try {
+      _pdfSelectionRequestId++;
+      await pdfController.textSelectionDelegate.clearTextSelection();
+      if (mounted) _setReaderState(_clearTextSelection);
       await _persistReaderChanges();
       _lastSavedPdfTextMarkupKey = key;
-      if (mounted) _setReaderState(_clearTextSelection);
+      if (mounted) setState(() {});
     } catch (error) {
       widget.book.markups.removeWhere(added.contains);
       if (mounted) {
