@@ -983,7 +983,7 @@
   "feedbackScreenshotUnsupported": "Use a PNG, JPG, or WebP image.",
   "oneDriveSync": "Sync OneDrive",
   "oneDriveClientMissing": "Web sync requires MICROSOFT_OAUTH_WEB_CLIENT_ID in the repository variables.",
-  "oneDriveLoginRequired": "Sign in with your personal Microsoft account to sync OneDrive.",
+  "oneDriveLoginRequired": "Sign in with your Microsoft account to sync OneDrive.",
   "oneDriveAuthorizationExpired": "OneDrive authorization must be renewed. Select “Sync OneDrive” again.",
   "oneDriveAlreadySynced": "OneDrive and the library are already in sync.",
   "oneDriveBackupIncompatible": "The OneDrive backup is not compatible with this version of ReadCon.",
