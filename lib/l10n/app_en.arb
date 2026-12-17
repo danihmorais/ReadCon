@@ -102,7 +102,7 @@
   "tools": "Tools",
   "toolPickerTitle": "Reading and markup tools",
   "toolPickerHint": "Tap a tool to activate it.",
-  "browserPopupBlockedHint": "Your browser blocked the search window. Tap Open to try again.",
+  "browserPopupBlockedHint": "If the search window does not open automatically, tap Open to try again.",
   "cancel": "Cancel",
   "close": "Close",
   "lookupTerm": "Look up a term",
