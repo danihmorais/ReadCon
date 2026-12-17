@@ -786,6 +786,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ? FlashcardsPage(decks: flashcardDecks, onSave: _save)
         : _discover(),
     bottomNavigationBar: NavigationBar(
+      height: 64,
       selectedIndex: tab,
       onDestinationSelected: (i) => setState(() => tab = i),
       destinations: [
