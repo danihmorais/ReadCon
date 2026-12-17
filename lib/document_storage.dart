@@ -18,6 +18,7 @@ class DocumentStorage {
   static const chunkSize = 1024 * 1024;
 
   static Future<Database>? _databaseFuture;
+  static IdbFactory? _factoryOverrideForTesting;
   static final math.Random _random = math.Random.secure();
 
   static String createId() =>
@@ -26,8 +27,14 @@ class DocumentStorage {
   static Future<Database> get _database =>
       _databaseFuture ??= _openDatabase();
 
+  static void useFactoryForTesting(IdbFactory idbFactory) {
+    _factoryOverrideForTesting = idbFactory;
+    _databaseFuture = null;
+  }
+
   static Future<Database> _openDatabase() async {
-    final idbFactory = await factory.createDocumentStorageFactory();
+    final idbFactory =
+        _factoryOverrideForTesting ?? await factory.createDocumentStorageFactory();
     final database = await idbFactory.open(
       _databaseName,
       version: _databaseVersion,
@@ -101,10 +108,15 @@ class DocumentStorage {
         while (offset < incoming.length) {
           final available = chunkSize - builder.length;
           final count = math.min(available, incoming.length - offset);
-          if (maxBytes != null && totalLength + builder.length + count > maxBytes) {
-            throw FormatException('O arquivo excede o limite de tamanho permitido.');
+          if (maxBytes != null &&
+              totalLength + builder.length + count > maxBytes) {
+            throw FormatException(
+              'O arquivo excede o limite de tamanho permitido.',
+            );
           }
-          builder.add(Uint8List.fromList(incoming.sublist(offset, offset + count)));
+          builder.add(
+            Uint8List.fromList(incoming.sublist(offset, offset + count)),
+          );
           offset += count;
           if (builder.length == chunkSize) await persistChunk();
         }
