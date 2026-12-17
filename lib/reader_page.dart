@@ -939,6 +939,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _pointerMove(PointerMoveEvent event, Size area) {
+    if (_activeMarkupPointerId == null &&
+        _beginStylusButtonMarkup(event, area)) {
+      return;
+    }
     if (event.pointer == _activeMarkupPointerId &&
         _activeMarkupPointerTool != null &&
         activeMarkupPoints != null) {
