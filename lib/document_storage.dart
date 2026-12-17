@@ -6,7 +6,7 @@ import 'package:idb_shim/idb_shim.dart';
 
 import 'document_storage_factory_stub.dart'
     if (dart.library.js_interop) 'document_storage_factory_web.dart'
-    if (dart.library.io) 'document_storage_factory_native.dart' as factory;
+    if (dart.library.io) 'document_storage_factory_native.dart' as storage_factory;
 
 class DocumentStorage {
   DocumentStorage._();
@@ -34,7 +34,7 @@ class DocumentStorage {
 
   static Future<Database> _openDatabase() async {
     final idbFactory =
-        _factoryOverrideForTesting ?? await factory.createDocumentStorageFactory();
+        _factoryOverrideForTesting ?? await storage_factory.createDocumentStorageFactory();
     final database = await idbFactory.open(
       _databaseName,
       version: _databaseVersion,
