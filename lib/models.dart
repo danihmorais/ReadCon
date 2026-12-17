@@ -203,6 +203,10 @@ class BookFlashcard {
   BookFlashcard({
     required this.front,
     required this.back,
+    this.fields,
+    this.templateId,
+    this.fsrsState,
+    this.updatedAt,
     String? id,
     this.type = 'basic',
     List<String>? tags,
@@ -221,6 +225,10 @@ class BookFlashcard {
        media = media ?? [],
        reviews = reviews ?? [],
        createdAt = createdAt ?? DateTime.now();
+  Map<String, String>? fields;
+  String? templateId;
+  Map<String, Object?>? fsrsState;
+  DateTime? updatedAt;
   final String id;
   String front, back;
   String type;
@@ -308,6 +316,10 @@ class BookFlashcard {
   }
 
   Map<String, dynamic> toJson() => {
+    'fields': fields,
+    'templateId': templateId,
+    'fsrsState': fsrsState,
+    'updatedAt': updatedAt?.millisecondsSinceEpoch,
     'id': id,
     'front': front,
     'back': back,
@@ -326,6 +338,10 @@ class BookFlashcard {
   };
 
   factory BookFlashcard.fromJson(Map<String, dynamic> json) => BookFlashcard(
+    fields: json['fields'] == null ? null : Map<String, String>.from(json['fields'] as Map),
+    templateId: json['templateId']?.toString(),
+    fsrsState: json['fsrsState'] == null ? null : Map<String, Object?>.from(json['fsrsState'] as Map),
+    updatedAt: _dateFromJson(json['updatedAt']),
     id: json['id']?.toString(),
     front: json['front']?.toString() ?? '',
     back: json['back']?.toString() ?? '',

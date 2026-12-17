@@ -45,4 +45,18 @@ void main() {
       );
     }
   });
+  test('legacy cards preserve their defaults and accept typed fields', () {
+    final card = BookFlashcard.fromJson({'front': 'A', 'back': 'B'});
+    expect([
+      card.fields,
+      card.templateId,
+      card.fsrsState,
+      card.updatedAt,
+    ], everyElement(isNull));
+    card.fields = {'example': 'C'};
+    card.templateId = 'example';
+    card.fsrsState = {'stability': 2.5};
+    card.updatedAt = DateTime(2026);
+    expect(BookFlashcard.fromJson(card.toJson()).toJson(), card.toJson());
+  });
 }

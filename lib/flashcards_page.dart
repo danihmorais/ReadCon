@@ -759,6 +759,10 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       if (accepted != true || front.text.trim().isEmpty) return;
       final next = BookFlashcard(
         id: card?.id,
+        fields: card?.fields,
+        templateId: card?.templateId,
+        fsrsState: card?.fsrsState,
+        updatedAt: DateTime.now(),
         front: front.text.trim(),
         back: back.text.trim(),
         type: type,
@@ -822,12 +826,15 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
 
   Future<void> _toggleSuspended(BookFlashcard card) async {
     final original = card.suspended;
+    final previousUpdate = card.updatedAt;
+    card.updatedAt = DateTime.now();
     card.suspended = !original;
     try {
       await widget.onSave();
       if (mounted) setState(() {});
     } catch (error) {
       card.suspended = original;
+      card.updatedAt = previousUpdate;
       if (mounted) {
         setState(() {});
         _showError(error);
