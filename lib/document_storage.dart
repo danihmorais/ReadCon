@@ -1,0 +1,234 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:idb_shim/idb_shim.dart';
+
+import 'document_storage_factory_stub.dart'
+    if (dart.library.js_interop) 'document_storage_factory_web.dart'
+    if (dart.library.io) 'document_storage_factory_native.dart' as factory;
+
+class DocumentStorage {
+  DocumentStorage._();
+
+  static const _databaseName = 'readcon-document-files';
+  static const _databaseVersion = 1;
+  static const _metadataStoreName = 'documents';
+  static const _chunksStoreName = 'document_chunks';
+  static const chunkSize = 1024 * 1024;
+
+  static Future<Database>? _databaseFuture;
+  static final math.Random _random = math.Random.secure();
+
+  static String createId() =>
+      'doc-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
+
+  static Future<Database> get _database =>
+      _databaseFuture ??= _openDatabase();
+
+  static Future<Database> _openDatabase() async {
+    final idbFactory = await factory.createDocumentStorageFactory();
+    final database = await idbFactory.open(
+      _databaseName,
+      version: _databaseVersion,
+      onUpgradeNeeded: (event) {
+        if (event.oldVersion < 1) {
+          event.database.createObjectStore(_metadataStoreName);
+          event.database.createObjectStore(_chunksStoreName);
+        }
+      },
+    );
+    database.onVersionChange.listen((_) => database.close());
+    return database;
+  }
+
+  static String _chunkKey(String id, int index) => '$id:$index';
+
+  static Uint8List _asBytes(Object? value) {
+    if (value is Uint8List) return value;
+    if (value is List) return Uint8List.fromList(value.cast<int>());
+    throw StateError('O bloco do documento está ausente ou é inválido.');
+  }
+
+  static Future<int> length(String id) async {
+    final database = await _database;
+    final transaction = database.transaction(
+      _metadataStoreName,
+      idbModeReadOnly,
+    );
+    final metadata = await transaction
+        .objectStore(_metadataStoreName)
+        .getObject(id);
+    await transaction.completed;
+    if (metadata is! Map) {
+      throw StateError('O documento não foi encontrado na biblioteca.');
+    }
+    return (metadata['length'] as num).toInt();
+  }
+
+  static Future<void> writeBytes(String id, Uint8List bytes) =>
+      writeStream(id, Stream<Uint8List>.value(bytes));
+
+  static Future<void> writeStream(
+    String id,
+    Stream<Uint8List> stream,
+  ) async {
+    await delete(id);
+    final builder = BytesBuilder(copy: false);
+    var totalLength = 0;
+    var chunkIndex = 0;
+
+    Future<void> persistChunk() async {
+      final chunk = builder.takeBytes();
+      if (chunk.isEmpty) return;
+      final database = await _database;
+      final transaction = database.transaction(
+        _chunksStoreName,
+        idbModeReadWrite,
+      );
+      await transaction
+          .objectStore(_chunksStoreName)
+          .put(chunk, _chunkKey(id, chunkIndex));
+      await transaction.completed;
+      totalLength += chunk.length;
+      chunkIndex++;
+    }
+
+    try {
+      await for (final incoming in stream) {
+        var offset = 0;
+        while (offset < incoming.length) {
+          final available = chunkSize - builder.length;
+          final count = math.min(available, incoming.length - offset);
+          builder.add(Uint8List.sublistView(incoming, offset, offset + count));
+          offset += count;
+          if (builder.length == chunkSize) await persistChunk();
+        }
+      }
+      if (builder.length > 0) await persistChunk();
+
+      final database = await _database;
+      final transaction = database.transaction(
+        _metadataStoreName,
+        idbModeReadWrite,
+      );
+      await transaction.objectStore(_metadataStoreName).put({
+        'length': totalLength,
+        'chunkCount': chunkIndex,
+      }, id);
+      await transaction.completed;
+    } catch (_) {
+      await _deleteChunks(id, chunkIndex);
+      rethrow;
+    }
+  }
+
+  static Future<int> readRange(
+    String id,
+    Uint8List target,
+    int position,
+    int requestedSize,
+  ) async {
+    if (position < 0 || requestedSize < 0) {
+      throw RangeError('A posição e o tamanho da leitura devem ser positivos.');
+    }
+    if (requestedSize == 0 || position >= await length(id)) return 0;
+
+    final database = await _database;
+    final transaction = database.transactionList(
+      [_metadataStoreName, _chunksStoreName],
+      idbModeReadOnly,
+    );
+    final metadataStore = transaction.objectStore(_metadataStoreName);
+    final chunksStore = transaction.objectStore(_chunksStoreName);
+    final metadata = await metadataStore.getObject(id);
+    if (metadata is! Map) {
+      await transaction.completed;
+      throw StateError('O documento não foi encontrado na biblioteca.');
+    }
+
+    final totalLength = (metadata['length'] as num).toInt();
+    final remaining = totalLength - position;
+    final bytesToRead = math.min(
+      math.min(requestedSize, target.length),
+      remaining,
+    );
+    var copied = 0;
+    while (copied < bytesToRead) {
+      final absolutePosition = position + copied;
+      final chunkIndex = absolutePosition ~/ chunkSize;
+      final offsetInChunk = absolutePosition % chunkSize;
+      final chunk = _asBytes(
+        await chunksStore.getObject(_chunkKey(id, chunkIndex)),
+      );
+      final count = math.min(bytesToRead - copied, chunk.length - offsetInChunk);
+      if (count <= 0) {
+        await transaction.completed;
+        throw StateError('O armazenamento do documento está incompleto.');
+      }
+      target.setRange(
+        copied,
+        copied + count,
+        chunk,
+        offsetInChunk,
+      );
+      copied += count;
+    }
+    await transaction.completed;
+    return copied;
+  }
+
+  static Future<Uint8List> readAll(String id) async {
+    final totalLength = await length(id);
+    final result = Uint8List(totalLength);
+    var position = 0;
+    while (position < totalLength) {
+      final count = await readRange(
+        id,
+        Uint8List.sublistView(result, position),
+        position,
+        math.min(chunkSize, totalLength - position),
+      );
+      if (count <= 0) {
+        throw StateError('Não foi possível ler o documento completo.');
+      }
+      position += count;
+    }
+    return result;
+  }
+
+  static Future<void> delete(String id) async {
+    final database = await _database;
+    final transaction = database.transaction(
+      _metadataStoreName,
+      idbModeReadOnly,
+    );
+    final metadata = await transaction
+        .objectStore(_metadataStoreName)
+        .getObject(id);
+    await transaction.completed;
+    if (metadata is! Map) return;
+    final chunkCount = (metadata['chunkCount'] as num).toInt();
+    await _deleteChunks(id, chunkCount);
+    final deleteTransaction = database.transaction(
+      _metadataStoreName,
+      idbModeReadWrite,
+    );
+    await deleteTransaction.objectStore(_metadataStoreName).delete(id);
+    await deleteTransaction.completed;
+  }
+
+  static Future<void> _deleteChunks(String id, int chunkCount) async {
+    if (chunkCount <= 0) return;
+    final database = await _database;
+    final transaction = database.transaction(
+      _chunksStoreName,
+      idbModeReadWrite,
+    );
+    final store = transaction.objectStore(_chunksStoreName);
+    for (var index = 0; index < chunkCount; index++) {
+      await store.delete(_chunkKey(id, index));
+    }
+    await transaction.completed;
+  }
+}
