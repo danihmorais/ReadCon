@@ -38,17 +38,10 @@ jobs:
         run: node --input-type=module --check < cloudflare/feedback-worker/src/index.js
       - name: Testar importação das chaves do GitHub App
         run: node --test cloudflare/feedback-worker/test/crypto.test.js
-      - name: Testar armazenamento em blocos
-        run: flutter test --no-pub --reporter expanded test/document_storage_test.dart
-        timeout-minutes: 3
+      - name: Executar todos os testes do ReadCon
+        run: flutter test --no-pub --reporter expanded
+        timeout-minutes: 12
 
-      - name: Testar ferramentas do leitor
-        run: flutter test --no-pub --reporter expanded test/reader_tools_test.dart
-        timeout-minutes: 3
-
-      - name: Testar interface e widgets
-        run: flutter test --no-pub --reporter expanded test/widget_test.dart
-        timeout-minutes: 5
       - run: flutter pub run pdf_manipulator:setup web
 
       - name: Gerar ícones com a logo oficial

@@ -1,5 +1,5 @@
-import "package:shared_preferences/shared_preferences.dart";
-import "package:readcon/preferences_store.dart";
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:readcon/preferences_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
@@ -74,10 +74,9 @@ void main() {
   test(
     'repository preserves unreadable entries and rolls back failed inserts',
     () async {
-      SharedPreferences.setMockInitialValues({
-        'flashcard_decks': ['bad', '{"name":"A"}'],
-      });
+      SharedPreferences.setMockInitialValues({});
       final prefs = await PreferencesStore.getInstance();
+      await prefs.setStringList('flashcard_decks', ['bad', '{"name":"A"}']);
       final repo = FlashcardRepository();
       repo.decks.addAll(repo.load(prefs, repo.unreadable));
       expect(repo.decks.single.name, 'A');

@@ -19,3 +19,17 @@ Em `library_page.dart`, a gravação incrementa `readcon_local_revision` e agend
 `flashcards_page.dart` abre `StudyPage` com um baralho e um callback de persistência. Em `study_page.dart`, a fila usa IDs dos vencidos seguidos de até vinte novos, excluindo suspensos. Revelar a resposta não conta como revisão. Uma nota chama `scheduleReview`, que atualiza o vencimento, intervalo, facilidade e contadores. A fila avança depois da gravação. Em caso de erro, a tela recupera o cartão anterior.
 
 Para conferir o fluxo na PWA, crie um cartão pelo leitor, revise, recarregue e exporte uma cópia. Restaure em outro perfil e compare o livro, a mídia, os cartões e os vencimentos.
+
+## Verificação da fase 0
+
+| Item | Implementação | Como verificar |
+| --- | --- | --- |
+| 0.1 | Mapa neste documento | Conferir o fluxo acima com o mantenedor. |
+| 0.2 | `study_schema.dart` e `library_page.dart` aplicam a migração antes da leitura local e das três restaurações. | Restaurar um backup com `schema: 2` anterior à chave `schemaVersion`. Uma versão de estudo futura deve falhar. |
+| 0.3 | `models.dart` e `flashcards_page.dart` preservam campos, template, estado FSRS e datas. | Editar um cartão antigo, salvar e conferir frente, verso e datas no JSON. |
+| 0.4 | `FlashcardDeck` inclui pasta, tipo e configurações. | Conferir que um baralho antigo tem `parentId` nulo e configurações vazias. |
+| 0.5 | `flashcard_repository.dart` centraliza leitura e gravação dos baralhos com seus cartões e revisões. As telas continuam editando os objetos em memória. | Carregar uma entrada corrompida junto de outra válida, salvar e conferir que ambas continuam armazenadas. |
+| 0.6 | `models.dart` e `study_page.dart` registram duração em milissegundos e estados do agendamento. `FlashcardReview` é um alias de `ReviewLog`. | Responder uma vez, exportar o JSON e comparar os contadores em `before` e `after`. Revisões antigas podem não ter esses campos. |
+| 0.7 | `.github/workflows/ci.yml` executa a suíte inteira, incluindo `test/study_test.dart`. | Rodar `flutter analyze --no-fatal-infos` e `flutter test`. Conferir o resultado do Actions no PR. |
+
+A revisão do mantenedor e o resultado do CI remoto são condições para avançar. As fases 1 a 5 continuam pendentes.

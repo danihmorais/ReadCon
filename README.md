@@ -26,6 +26,12 @@ Não é necessário criar uma conta para utilizar a biblioteca. A sincronizaçã
 - Sincronização opcional com Google Drive e OneDrive. O OneDrive usa autenticação Microsoft Entra com MSAL e OAuth 2.0 Authorization Code + PKCE; o backup é gravado na pasta `ReadCon` na raiz do OneDrive. A permissão delegada `Files.ReadWrite` permite ler e gravar os arquivos do próprio usuário, mas o código de sincronização opera apenas nessa pasta.
 
 
+### Flashcards e compatibilidade
+
+A [arquitetura de estudo](docs/ARQUITETURA.md) descreve como o leitor, os baralhos e a fila de revisão se comunicam. A partir da versão 2 dos dados de estudo, cada nova resposta registra o tempo até a nota e o agendamento anterior e posterior. O histórico acompanha o cartão no backup JSON e pode crescer além de 200 revisões. O aplicativo não reconstrói medições ausentes em revisões antigas.
+
+Backups com `schema: 2` sem `schemaVersion` continuam aceitos. A migração preserva a frente, o verso e os baralhos na raiz. A lista permanece plana e o algoritmo de revisão continua o mesmo. Os novos campos de dados ainda não habilitam pastas, edição de campos personalizados ou FSRS na interface.
+
 ### Configurar a sincronização com OneDrive
 
 A integração oferece suporte a **contas Microsoft pessoais e corporativas/escolares**. Na primeira sincronização, ela cria a pasta `ReadCon` na raiz do OneDrive do usuário e armazena nela o arquivo `ReadCon-backup.json`. A permissão delegada `Files.ReadWrite` permite ao aplicativo ler, criar, atualizar e excluir arquivos do próprio usuário no OneDrive; ela não fica restrita à pasta `ReadCon`. Apesar disso, o código de sincronização consulta e modifica somente `ReadCon/ReadCon-backup.json`, sem listar ou alterar os demais arquivos. Essa permissão é compatível com contas pessoais e corporativas/escolares.
