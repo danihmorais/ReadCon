@@ -38,7 +38,7 @@ import 'package:typed_data/typed_buffers.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:unseal/unseal.dart' as unseal;
-import 'package:xml/xml.dart';
+import 'opds_catalog.dart';
 
 import 'l10n/app_localizations.dart';
 import 'preferences_store.dart';

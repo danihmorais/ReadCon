@@ -1117,35 +1117,12 @@ class _LibraryPageState extends State<LibraryPage> {
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
         );
       }
-      final xml = XmlDocument.parse(utf8.decode(response.bodyBytes));
-      final entries =
-          <({String title, Uri uri, String type, bool isCatalog})>[];
-      for (final entry in xml.findAllElements('entry')) {
-        final titles = entry.findElements('title');
-        final title = titles.isEmpty
-            ? AppLocalizations.of(context)!.bookSingular
-            : titles.first.innerText.trim();
-        final links = entry.findElements('link').toList();
-        final acquisitionLink = links
-            .where(
-              (link) =>
-                  (link.getAttribute('rel') ?? '').toLowerCase().contains(
-                    'acquisition',
-                  ) &&
-                  !_isOpdsCatalogLink(link),
-            )
-            .firstOrNull;
-        final catalogLink = links.where(_isOpdsCatalogLink).firstOrNull;
-        final selectedLink = acquisitionLink ?? catalogLink;
-        final href = selectedLink?.getAttribute('href');
-        if (selectedLink == null || href == null || href.isEmpty) continue;
-        entries.add((
-          title: title,
-          uri: uri.resolve(href),
-          type: selectedLink.getAttribute('type') ?? '',
-          isCatalog: acquisitionLink == null,
-        ));
-      }
+      final entries = OpdsCatalogParser.parse(
+        baseUri: uri,
+        bodyBytes: response.bodyBytes,
+        contentType: response.headers['content-type'] ?? '',
+        fallbackBookTitle: AppLocalizations.of(context)!.bookSingular,
+      );
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
@@ -1173,6 +1150,8 @@ class _LibraryPageState extends State<LibraryPage> {
                       Navigator.pop(d);
                       if (e.isCatalog) {
                         _openCatalog(e.uri.toString());
+                      } else if (e.isExternal) {
+                        _openCatalogExternal(e.uri);
                       } else {
                         _downloadCatalogBook(e.uri, e.title, e.type);
                       }
@@ -1194,12 +1173,30 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  bool _isOpdsCatalogLink(XmlElement link) {
-    final relation = (link.getAttribute('rel') ?? '').toLowerCase();
-    final type = (link.getAttribute('type') ?? '').toLowerCase();
-    return relation.contains('subsection') ||
-        type.contains('application/atom+xml') ||
-        type.contains('application/opds+json');
+  Future<void> _openCatalogExternal(Uri uri) async {
+    try {
+      final opened = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.catalogOpenError('Unable to open link'),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.catalogOpenError(e)),
+          ),
+        );
+      }
+    }
   }
 
   String _opdsBookExtension(Uri uri, String mediaType) {
