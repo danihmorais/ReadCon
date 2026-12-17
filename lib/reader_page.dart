@@ -41,9 +41,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Timer? _pdfProgressSaveTimer;
   bool _restoringPdfPage = false;
   final tts = ReadConTts();
-  late Uint8List bytes;
   late String text;
   late List<ArchiveFile> comicPages;
+  bool _documentLoading = true;
+  Object? _documentLoadError;
+  int _pdfFileSize = 0;
   final scroll = ScrollController();
   late final PageController comicController;
   late PdfViewerController pdfController;
@@ -118,17 +120,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         widget.book.ext == 'pdf' &&
         (widget.book.currentPage != null || widget.book.progress > 0);
     WidgetsBinding.instance.addObserver(this);
-    bytes = base64Decode(
-      widget.book.ext == 'pdf'
-          ? widget.book.pdfOriginalData ?? widget.book.data
-          : widget.book.data,
-    );
+    text = '';
+    comicPages = [];
+    comicController = PageController();
     PreferencesStore.getInstance().then((prefs) {
-      if (mounted)
+      if (mounted) {
         setState(
           () =>
               stylusMode = prefs.getBool('readcon_stylus_highlighter') ?? false,
         );
+      }
     });
     pdfController = PdfViewerController();
     pdfTextSearcher = PdfTextSearcher(pdfController)
@@ -137,69 +138,127 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       const Duration(minutes: 1),
       (_) => widget.onMinute(),
     );
-    text = utf8.decode(bytes, allowMalformed: true);
-    comicPages = [];
-    if (widget.book.ext == 'epub' || widget.book.ext == 'cbz') {
-      try {
-        final archive = ZipDecoder().decodeBytes(bytes);
+    unawaited(_loadDocument());
+  }
+
+  Future<void> _loadDocument() async {
+    try {
+      final isPdf = widget.book.ext == 'pdf';
+      final loadedBytes = isPdf
+          ? Uint8List(0)
+          : await DocumentStorage.readAll(widget.book.storageId);
+      final pdfStorageId =
+          widget.book.pdfOutputStorageId ?? widget.book.storageId;
+      final loadedPdfFileSize = isPdf
+          ? await DocumentStorage.length(pdfStorageId)
+          : 0;
+      var loadedText = isPdf
+          ? ''
+          : utf8.decode(loadedBytes, allowMalformed: true);
+      var loadedComicPages = <ArchiveFile>[];
+
+      if (widget.book.ext == 'epub' || widget.book.ext == 'cbz') {
+        final archive = ZipDecoder().decodeBytes(loadedBytes);
         if (widget.book.ext == 'cbz') {
-          comicPages =
+          loadedComicPages =
               archive.files
                   .where(
-                    (f) =>
-                        f.isFile &&
+                    (file) =>
+                        file.isFile &&
                         RegExp(
                           r'\.(png|jpe?g|webp|gif)$',
                           caseSensitive: false,
-                        ).hasMatch(f.name),
+                        ).hasMatch(file.name),
                   )
                   .toList()
                 ..sort((a, b) => a.name.compareTo(b.name));
         } else {
-          text = archive.files
+          loadedText = archive.files
               .where(
-                (f) =>
-                    f.isFile &&
-                    (f.name.endsWith('.xhtml') || f.name.endsWith('.html')),
+                (file) =>
+                    file.isFile &&
+                    (file.name.endsWith('.xhtml') ||
+                        file.name.endsWith('.html')),
               )
               .map(
-                (f) =>
-                    utf8.decode(f.content as List<int>, allowMalformed: true),
+                (file) => utf8.decode(
+                  file.content as List<int>,
+                  allowMalformed: true,
+                ),
               )
               .join('\n');
         }
-      } catch (_) {}
-    }
-    if (widget.book.ext == 'cbz' && comicPages.isNotEmpty) {
-      final savedPage =
-          widget.book.currentPage ??
-          (widget.book.progress > 0
-              ? (widget.book.progress * comicPages.length).ceil()
-              : 1);
-      comicPageIndex = (savedPage - 1).clamp(0, comicPages.length - 1);
-    }
-    comicController = PageController(initialPage: comicPageIndex);
-    text = text
-        .replaceAll(
-          RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false),
-          ' ',
-        )
-        .replaceAll(RegExp(r'<[^>]+>'), ' ')
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll('&amp;', '&')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.book.ext == 'pdf' || widget.book.ext == 'cbz') return;
-      if (_usesHorizontalTextFlow) return;
-      final position = _readerScrollPosition;
-      if (position != null) {
-        final target = widget.book.currentPage == null
-            ? position.maxScrollExtent * widget.book.progress
-            : (widget.book.currentPage! - 1) * position.viewportDimension;
-        scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
       }
-    });
+
+      var loadedComicPageIndex = 0;
+      if (widget.book.ext == 'cbz' && loadedComicPages.isNotEmpty) {
+        final savedPage =
+            widget.book.currentPage ??
+            (widget.book.progress > 0
+                ? (widget.book.progress * loadedComicPages.length).ceil()
+                : 1);
+        loadedComicPageIndex = (savedPage - 1).clamp(
+          0,
+          loadedComicPages.length - 1,
+        );
+      }
+
+      loadedText = loadedText
+          .replaceAll(
+            RegExp(
+              r'<(script|style)[^>]*>[\s\S]*?</\1>',
+              caseSensitive: false,
+            ),
+            ' ',
+          )
+          .replaceAll(RegExp(r'<[^>]+>'), ' ')
+          .replaceAll('&nbsp;', ' ')
+          .replaceAll('&amp;', '&')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+
+      if (!mounted) return;
+      setState(() {
+        text = loadedText;
+        comicPages = loadedComicPages;
+        comicPageIndex = loadedComicPageIndex;
+        _pdfFileSize = loadedPdfFileSize;
+        _documentLoading = false;
+      });
+
+      if (loadedComicPageIndex > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && comicController.hasClients) {
+            comicController.jumpToPage(loadedComicPageIndex);
+          }
+        });
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            widget.book.ext == 'pdf' ||
+            widget.book.ext == 'cbz' ||
+            _usesHorizontalTextFlow) {
+          return;
+        }
+        final position = _readerScrollPosition;
+        if (position != null) {
+          final target = widget.book.currentPage == null
+              ? position.maxScrollExtent * widget.book.progress
+              : (widget.book.currentPage! - 1) *
+                  position.viewportDimension;
+          scroll.jumpTo(
+            target.clamp(0.0, position.maxScrollExtent).toDouble(),
+          );
+        }
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _documentLoadError = error;
+          _documentLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -1803,7 +1862,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ),
         ],
       ),
-      body: LayoutBuilder(
+      body: _documentLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _documentLoadError != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Não foi possível abrir este documento: $_documentLoadError',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : LayoutBuilder(
         builder: (context, constraints) {
           final horizontalTextFlow = _usesHorizontalTextFlow;
           final textPageRanges = horizontalTextFlow
@@ -1840,12 +1911,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             }
           }
           final reader = isPdf
-              ? PdfViewer.data(
-                  bytes,
+              ? PdfViewer.custom(
+                  fileSize: _pdfFileSize,
+                  read: (buffer, position, size) => DocumentStorage.readRange(
+                    widget.book.pdfOutputStorageId ?? widget.book.storageId,
+                    buffer,
+                    position,
+                    size,
+                  ),
                   key: ValueKey<int>(pdfRevision),
-                  sourceName: widget.book.name,
+                  sourceName: '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-$pdfRevision',
                   controller: pdfController,
                   params: PdfViewerParams(
+                    limitRenderingCache: true,
+                    maxImageBytesCachedOnMemory: 64 * 1024 * 1024,
                     backgroundColor: widget.preferences.readerBackground.color,
                     layoutStrategy: _usesHorizontalPageFlow
                         ? const SequentialPagesLayout(

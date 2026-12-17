@@ -116,7 +116,7 @@ void main() {
     expect(isTransientMeasurementTool(ReaderTool.line), isFalse);
   });
 
-  test('text markup style is persisted and legacy highlights stay highlights', () {
+  test('text markup style is persisted', () {
     final markup = BookHighlight(
       start: 2,
       end: 8,
@@ -126,12 +126,6 @@ void main() {
     );
     final restored = BookHighlight.fromJson(markup.toJson());
     expect(restored.style, ReaderTool.textSquiggly.name);
-    final legacy = BookHighlight.fromJson({
-      'start': 0,
-      'end': 4,
-      'quote': 'texto',
-    });
-    expect(legacy.style, ReaderTool.textHighlight.name);
   });
 
   test('every reader tool uses a distinct icon', () {
@@ -194,17 +188,15 @@ void main() {
     );
   });
 
-  test('Book persists its current reading page and accepts old data', () {
+  test('Book persists its current reading page', () {
     final book = Book(
       name: 'sample.txt',
       ext: 'txt',
-      data: 'c2FtcGxl',
+      storageId: 'test-book',
       progress: .5,
       currentPage: 4,
     );
     expect(Book.fromJson(book.toJson()).currentPage, 4);
-    final legacyJson = book.toJson()..remove('currentPage');
-    expect(Book.fromJson(legacyJson).currentPage, isNull);
   });
 
   test(
@@ -381,7 +373,7 @@ void main() {
     );
   });
 
-  test('markup preferences migrate legacy eraser settings', () {
+  test('markup preferences persist current settings', () {
     const defaults = AppPreferences();
     expect(defaults.stylusButtonTool, 'eraserSelect');
     final restored = AppPreferences.fromJson(
@@ -394,20 +386,10 @@ void main() {
     expect(restored.readerMarkupColor, 0xffc62828);
     expect(restored.readerMarkupWidth, 9);
     expect(restored.stylusButtonTool, 'highlighter');
-    final migratedEraser = AppPreferences.fromJson({
-      'stylusButtonTool': 'eraser',
-      'favoriteReaderTools': ['eraser', 'highlighter'],
-    });
-    expect(migratedEraser.stylusButtonTool, 'eraserSelect');
-    expect(migratedEraser.favoriteReaderTools, ['eraserSelect', 'highlighter']);
-    final migratedFavorites = AppPreferences.fromJson({
-      'favoriteReaderTools': ['text'],
-    });
-    expect(migratedFavorites.favoriteReaderTools, ['callout']);
   });
 
   test('readerToolFromName resolves tools and rejects unknown names', () {
-    expect(readerToolFromName('eraser'), ReaderTool.eraserSelect);
+    expect(readerToolFromName('eraser'), ReaderTool.eraser);
     expect(readerToolFromName('highlighter'), ReaderTool.highlighter);
     expect(readerToolFromName('unknown'), isNull);
   });

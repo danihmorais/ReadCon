@@ -273,8 +273,8 @@ extension _ReaderPdfTools on _ReaderPageState {
 
   Future<void> _rebuildPdfOnce() async {
     if (!mounted) return;
-    final source = base64Decode(
-      widget.book.pdfOriginalData ?? widget.book.data,
+    final source = await DocumentStorage.readAll(
+      widget.book.pdfOutputStorageId ?? widget.book.storageId,
     );
     final pdf = pdfm.Pdf();
     final output = pdfm.MemorySink();
@@ -410,7 +410,11 @@ extension _ReaderPdfTools on _ReaderPageState {
           }
         }
       });
-      widget.book.data = base64Encode(output.takeBytes());
+      final outputBytes = output.takeBytes();
+      final outputStorageId =
+          widget.book.pdfOutputStorageId ?? DocumentStorage.createId();
+      await DocumentStorage.writeBytes(outputStorageId, outputBytes);
+      widget.book.pdfOutputStorageId = outputStorageId;
       await widget.onSave();
       if (!mounted) return;
 
@@ -431,9 +435,6 @@ extension _ReaderPdfTools on _ReaderPageState {
       final nextSearcher = PdfTextSearcher(nextController)
         ..addListener(_onPdfSearchChanged);
       _setReaderState(() {
-        bytes = base64Decode(
-          widget.book.pdfOriginalData ?? widget.book.data,
-        );
         pdfRevision++;
         pdfController = nextController;
         pdfTextSearcher = nextSearcher;

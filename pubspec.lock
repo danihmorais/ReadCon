@@ -495,7 +495,7 @@ packages:
     source: hosted
     version: "4.1.3"
   idb_shim:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: idb_shim
       sha256: "8dc5d730e6130dbb345e63c4f69031052e2ab5a071be107daacc87a04da75a84"

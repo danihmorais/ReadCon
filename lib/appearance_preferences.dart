@@ -137,20 +137,11 @@ class AppPreferences {
     const fontFamilies = {'system', 'serif', 'sans-serif', 'monospace'};
     final requestedFont = json['readerFontFamily']?.toString() ?? 'system';
     final requestedLanguage = json['languageCode']?.toString() ?? 'pt';
-    final storedStylusTool = json['stylusButtonTool']?.toString() ?? 'eraser';
-    final requestedStylusTool = storedStylusTool == ReaderTool.eraser.name
-        ? ReaderTool.eraserSelect.name
-        : storedStylusTool;
+    final requestedStylusTool =
+        json['stylusButtonTool']?.toString() ?? ReaderTool.eraserSelect.name;
     final hasFavoriteTools = json['favoriteReaderTools'] is List;
     final favoriteTools = (json['favoriteReaderTools'] as List? ?? [])
         .map((tool) => tool.toString())
-        .map((name) {
-          if (name == ReaderTool.text.name) return ReaderTool.callout.name;
-          if (name == ReaderTool.eraser.name) {
-            return ReaderTool.eraserSelect.name;
-          }
-          return name;
-        })
         .where((name) => name != ReaderTool.eraser.name)
         .where((name) => name != ReaderTool.signature.name)
         .where((name) => name != ReaderTool.textCleaner.name)

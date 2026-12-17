@@ -113,7 +113,6 @@ class _LibraryPageState extends State<LibraryPage> {
   int dailyGoal = 20;
   int minutes = 0;
   final Map<String, int> readingMinutesByDay = {};
-  final List<String> _unreadableBookEntries = [];
   final List<String> _unreadableDeckEntries = [];
   bool _libraryLoadFailed = false;
   String? _loadWarning;
@@ -223,11 +222,9 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _load() async {
     final loadedBooks = <Book>[];
     var loadedFlashcardDecks = <FlashcardDeck>[];
-    var shouldPersistMigratedFlashcards = false;
     final loadedCatalogs = <String>[];
     final loadedReadingDays = <String>{};
     final loadedMinutesByDay = <String, int>{};
-    final unreadableBooks = <String>[];
     final unreadableDecks = <String>[];
     var loadedMinutes = 0;
     var loadedGoal = 20;
@@ -235,6 +232,10 @@ class _LibraryPageState extends State<LibraryPage> {
     var hasUnreadableRecords = false;
     try {
       final prefs = await PreferencesStore.getInstance();
+      if (prefs.getInt('readcon_document_storage_version') != 2) {
+        await prefs.remove('books');
+        await prefs.setInt('readcon_document_storage_version', 2);
+      }
       final savedBooks = prefs.getStringList('books') ?? [];
       for (final item in savedBooks) {
         try {
@@ -244,9 +245,7 @@ class _LibraryPageState extends State<LibraryPage> {
           }
           loadedBooks.add(Book.fromJson(Map<String, dynamic>.from(decoded)));
         } catch (error) {
-          unreadableBooks.add(item);
-          hasUnreadableRecords = true;
-          debugPrint('Preserving an unreadable book record: $error');
+          debugPrint('Skipping an invalid book record: $error');
         }
       }
       final savedDecks = prefs.getStringList('flashcard_decks');
@@ -255,13 +254,6 @@ class _LibraryPageState extends State<LibraryPage> {
         unreadableEntries: unreadableDecks,
       );
       hasUnreadableRecords = hasUnreadableRecords || unreadableDecks.isNotEmpty;
-      loadedFlashcardDecks = _migrateBookFlashcards(
-        loadedFlashcardDecks,
-        loadedBooks,
-      );
-      shouldPersistMigratedFlashcards =
-          savedDecks == null ||
-          loadedBooks.any((book) => book.flashcards.isNotEmpty);
       loadedCatalogs.addAll(prefs.getStringList('catalogs') ?? []);
       loadedReadingDays.addAll(prefs.getStringList('readingDays') ?? []);
       loadedMinutes = prefs.getInt('minutes') ?? 0;
@@ -288,9 +280,6 @@ class _LibraryPageState extends State<LibraryPage> {
       catalogs.addAll(loadedCatalogs);
       readingDays.addAll(loadedReadingDays);
       readingMinutesByDay.addAll(loadedMinutesByDay);
-      _unreadableBookEntries
-        ..clear()
-        ..addAll(unreadableBooks);
       _unreadableDeckEntries
         ..clear()
         ..addAll(unreadableDecks);
@@ -308,9 +297,6 @@ class _LibraryPageState extends State<LibraryPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_loadWarning!)),
       );
-    }
-    if (shouldPersistMigratedFlashcards && !loadFailed) {
-      unawaited(_save());
     }
   }
 
@@ -331,7 +317,6 @@ class _LibraryPageState extends State<LibraryPage> {
     final p = await PreferencesStore.getInstance();
     await p.setStringList('books', [
       ...books.map((book) => jsonEncode(book.toJson())),
-      ..._unreadableBookEntries,
     ]);
     await p.setStringList('flashcard_decks', [
       ...flashcardDecks.map((deck) => jsonEncode(deck.toJson())),
@@ -350,39 +335,8 @@ class _LibraryPageState extends State<LibraryPage> {
     if (scheduleSync) _scheduleGoogleDriveSync(p);
   }
 
-  List<FlashcardDeck> _migrateBookFlashcards(
-    List<FlashcardDeck> decks,
-    Iterable<Book> sourceBooks,
-  ) {
-    for (final book in sourceBooks) {
-      if (book.flashcards.isEmpty) continue;
-      final deckName = book.name.replaceFirst(RegExp(r'\.[^.]+$'), '');
-      final deck = decks.firstWhere(
-        (candidate) => candidate.name == deckName,
-        orElse: () {
-          final created = FlashcardDeck(name: deckName);
-          decks.add(created);
-          return created;
-        },
-      );
-      for (final card in book.flashcards) {
-        if (!deck.cards.any(
-          (existing) =>
-              existing.id == card.id ||
-              (existing.front == card.front && existing.back == card.back),
-        )) {
-          deck.cards.add(card);
-        }
-      }
-      book.flashcards.clear();
-    }
-    if (decks.isEmpty) decks.add(FlashcardDeck(name: 'Default'));
-    return decks;
-  }
-
   List<FlashcardDeck> _decodeFlashcardDecks(
     List<dynamic>? values, {
-    Iterable<Book>? legacyBooks,
     List<String>? unreadableEntries,
   }) {
     final decks = <FlashcardDeck>[];
@@ -397,10 +351,11 @@ class _LibraryPageState extends State<LibraryPage> {
         unreadableEntries?.add(
           value is String ? value : jsonEncode(value),
         );
-        debugPrint('Preserving an unreadable flashcard deck: $error');
+        debugPrint('Skipping an invalid flashcard deck: $error');
       }
     }
-    return _migrateBookFlashcards(decks, legacyBooks ?? const []);
+    if (decks.isEmpty) decks.add(FlashcardDeck(name: 'Default'));
+    return decks;
   }
 
   Future<void> _addFlashcard(String deckId, BookFlashcard card) async {
@@ -438,8 +393,8 @@ class _LibraryPageState extends State<LibraryPage> {
         'rtf',
       ],
     );
-    for (final f in files) {
-      final ext = (f.extension ?? '').toLowerCase();
+    for (final file in files) {
+      final ext = (file.extension ?? '').toLowerCase();
       if (![
         'txt',
         'md',
@@ -455,96 +410,113 @@ class _LibraryPageState extends State<LibraryPage> {
         'docx',
         'odt',
         'rtf',
-      ].contains(ext))
-        continue;
-      final bytes = await f.readAsBytes();
-      if (ext != 'pdf' && bytes.length > 8 * 1024 * 1024) {
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                AppLocalizations.of(context)!.fileSizeLimit(f.name),
-              ),
-            ),
-          );
+      ].contains(ext)) {
         continue;
       }
-      var outputExt = ext;
-      var outputBytes = bytes;
-      var outputName = f.name;
-      if (['mobi', 'azw', 'azw3', 'fb2', 'docx', 'odt', 'rtf'].contains(ext)) {
-        try {
-          final parsed = await unseal.Unseal.read(bytes);
-          final extracted = parsed.files.html
-              .map((file) => file.plainText)
-              .where((value) => value.trim().isNotEmpty)
-              .join('\n\n');
-          if (extracted.isEmpty)
-            throw FormatException(
-              AppLocalizations.of(context)!.conversionNoText,
-            );
-          outputBytes = _makeEpub(
-            f.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-            extracted,
-          );
-          outputExt = 'epub';
-          outputName = f.name.replaceFirst(RegExp(r'\.[^.]+$'), '.epub');
-        } catch (e) {
-          if (mounted)
+
+      try {
+        final supportsLargeFiles = ['pdf', 'epub', 'cbz'].contains(ext);
+        const maximumOtherFormatBytes = 8 * 1024 * 1024;
+        if (!supportsLargeFiles &&
+            (await file.length() ?? 0) > maximumOtherFormatBytes) {
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  AppLocalizations.of(context)!.conversionError(f.name, e),
+                  AppLocalizations.of(context)!.fileSizeLimit(file.name),
                 ),
               ),
             );
+          }
           continue;
         }
+  
+        final storageId = DocumentStorage.createId();
+        var outputExt = ext;
+        var outputName = file.name;
+  
+        if (supportsLargeFiles) {
+          await DocumentStorage.writeStream(
+            storageId,
+            file.readAsByteStream(),
+          );
+        } else {
+          final bytes = await file.readAsBytes();
+          if (bytes.length > maximumOtherFormatBytes) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    AppLocalizations.of(context)!.fileSizeLimit(file.name),
+                  ),
+                ),
+              );
+            }
+            continue;
+          }
+          var outputBytes = bytes;
+  
+          if (['mobi', 'azw', 'azw3', 'fb2', 'docx', 'odt', 'rtf']
+              .contains(ext)) {
+            try {
+              final parsed = await unseal.Unseal.read(bytes);
+              final extracted = parsed.files.html
+                  .map((entry) => entry.plainText)
+                  .where((value) => value.trim().isNotEmpty)
+                  .join('\n\n');
+              if (extracted.isEmpty) {
+                throw FormatException(
+                  AppLocalizations.of(context)!.conversionNoText,
+                );
+              }
+              outputBytes = _makeEpub(
+                file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+                extracted,
+              );
+              outputExt = 'epub';
+              outputName = file.name.replaceFirst(
+                RegExp(r'\.[^.]+$'),
+                '.epub',
+              );
+            } catch (error) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppLocalizations.of(context)!.conversionError(
+                        file.name,
+                        error,
+                      ),
+                    ),
+                  ),
+                );
+              }
+              continue;
+            }
+          }
+  
+          await DocumentStorage.writeBytes(storageId, outputBytes);
+        }
+  
+        if (!mounted) return;
+        setState(() {
+          books.add(
+            Book(
+              name: outputName,
+              ext: outputExt,
+              storageId: storageId,
+            ),
+          );
+        });
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Não foi possível importar ${file.name}: $error'),
+            ),
+          );
+        }
       }
-      var text = '';
-      if (['txt', 'md', 'html', 'htm'].contains(outputExt))
-        text = utf8.decode(outputBytes, allowMalformed: true);
-      if (outputExt == 'epub') {
-        try {
-          final zip = ZipDecoder().decodeBytes(outputBytes);
-          final html = zip.files
-              .where(
-                (e) =>
-                    e.isFile &&
-                    (e.name.endsWith('.xhtml') || e.name.endsWith('.html')),
-              )
-              .toList();
-          text = html
-              .map(
-                (e) =>
-                    utf8.decode(e.content as List<int>, allowMalformed: true),
-              )
-              .join('\n');
-        } catch (_) {}
-      }
-      if (['html', 'htm', 'epub'].contains(outputExt))
-        text = text
-            .replaceAll(
-              RegExp(
-                r'<(script|style)[^>]*>[\s\S]*?</\1>',
-                caseSensitive: false,
-              ),
-              ' ',
-            )
-            .replaceAll(RegExp(r'<[^>]+>'), ' ')
-            .replaceAll('&nbsp;', ' ')
-            .replaceAll('&amp;', '&')
-            .replaceAll(RegExp(r'\s+'), ' ')
-            .trim();
-      setState(
-        () => books.add(
-          Book(
-            name: outputName,
-            ext: outputExt,
-            data: base64Encode(outputBytes),
-          ),
-        ),
-      );
     }
     await _save();
   }
@@ -1097,12 +1069,17 @@ class _LibraryPageState extends State<LibraryPage> {
               ?.replaceAll(RegExp(r'<[^>]+>'), ' ')
               .trim() ??
           uri.host;
+      final storageId = DocumentStorage.createId();
+      await DocumentStorage.writeBytes(
+        storageId,
+        Uint8List.fromList(utf8.encode(html)),
+      );
       setState(
         () => books.add(
           Book(
             name: title.isEmpty ? uri.host : title,
             ext: 'html',
-            data: base64Encode(utf8.encode(html)),
+            storageId: storageId,
           ),
         ),
       );
@@ -1301,52 +1278,130 @@ class _LibraryPageState extends State<LibraryPage> {
     String title,
     String mediaType,
   ) async {
+    final client = http.Client();
     try {
       final extension = _opdsBookExtension(uri, mediaType);
-      final response = await http.get(uri).timeout(const Duration(seconds: 30));
-      if (extension != 'pdf' && response.bodyBytes.length > 8 * 1024 * 1024) {
-        throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
-      }
+      final request = http.Request('GET', uri);
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
         );
       }
 
-      final bytes = response.bodyBytes;
-      setState(
-        () => books.add(
+      const maximumOtherFormatBytes = 8 * 1024 * 1024;
+      final supportsLargeFiles = ['pdf', 'epub', 'cbz'].contains(extension);
+      if (!supportsLargeFiles &&
+          response.contentLength != null &&
+          response.contentLength! > maximumOtherFormatBytes) {
+        throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
+      }
+
+      final storageId = DocumentStorage.createId();
+      await DocumentStorage.writeStream(
+        storageId,
+        response.stream,
+        maxBytes: supportsLargeFiles ? null : maximumOtherFormatBytes,
+      );
+      if (!mounted) {
+        await DocumentStorage.delete(storageId);
+        return;
+      }
+      setState(() {
+        books.add(
           Book(
             name: '$title.$extension',
             ext: extension,
-            data: base64Encode(bytes),
-          ),
-        ),
-      );
-      await _save();
-    } catch (e) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.downloadBookError(e)),
+            storageId: storageId,
           ),
         );
+      });
+      await _save();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.downloadBookError(error)),
+          ),
+        );
+      }
+    } finally {
+      client.close();
     }
   }
 
-  Map<String, dynamic> _backupPayload() => {
-    'schema': 1,
-    'books': books.map((book) => book.toJson()).toList(),
-    'flashcardDecks': flashcardDecks.map((deck) => deck.toJson()).toList(),
-    'preferences': widget.preferences.toJson(),
-    'minutes': minutes,
-    'goal': dailyGoal,
-    'readingDays': readingDays.toList(),
-    'readingMinutesByDay': readingMinutesByDay,
-    'catalogs': catalogs,
-    'unreadableBookEntries': _unreadableBookEntries,
-    'unreadableDeckEntries': _unreadableDeckEntries,
-  };
+  Future<Map<String, dynamic>> _backupPayload() async {
+    final bookPayloads = <Map<String, dynamic>>[];
+    for (final book in books) {
+      final payload = book.toJson();
+      payload['documentBytes'] = base64Encode(
+        await DocumentStorage.readAll(book.storageId),
+      );
+      if (book.pdfOutputStorageId != null) {
+        payload['pdfOutputBytes'] = base64Encode(
+          await DocumentStorage.readAll(book.pdfOutputStorageId!),
+        );
+      }
+      bookPayloads.add(payload);
+    }
+    return {
+      'schema': 2,
+      'books': bookPayloads,
+      'flashcardDecks': flashcardDecks.map((deck) => deck.toJson()).toList(),
+      'preferences': widget.preferences.toJson(),
+      'minutes': minutes,
+      'goal': dailyGoal,
+      'readingDays': readingDays.toList(),
+      'readingMinutesByDay': readingMinutesByDay,
+      'catalogs': catalogs,
+      'unreadableDeckEntries': _unreadableDeckEntries,
+    };
+  }
+
+  Future<List<Book>> _restoreBooksFromPayload(List<dynamic> payloads) async {
+    final restored = <Book>[];
+    final storedDocumentIds = <String>[];
+    try {
+      for (final value in payloads) {
+        final payload = Map<String, dynamic>.from(value as Map);
+        final encodedDocument = payload.remove('documentBytes');
+        if (encodedDocument is! String || encodedDocument.isEmpty) {
+          throw const FormatException('O backup não contém os arquivos dos livros.');
+        }
+
+        final storageId = DocumentStorage.createId();
+        storedDocumentIds.add(storageId);
+        await DocumentStorage.writeBytes(
+          storageId,
+          base64Decode(encodedDocument),
+        );
+
+        final encodedPdfOutput = payload.remove('pdfOutputBytes');
+        String? pdfOutputStorageId;
+        if (encodedPdfOutput is String && encodedPdfOutput.isNotEmpty) {
+          pdfOutputStorageId = DocumentStorage.createId();
+          storedDocumentIds.add(pdfOutputStorageId);
+          await DocumentStorage.writeBytes(
+            pdfOutputStorageId,
+            base64Decode(encodedPdfOutput),
+          );
+        }
+
+        payload['storageId'] = storageId;
+        payload['pdfOutputStorageId'] = pdfOutputStorageId;
+        restored.add(Book.fromJson(payload));
+      }
+      return restored;
+    } catch (_) {
+      for (final id in storedDocumentIds) {
+        await DocumentStorage.delete(id);
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _backup() async {
     if (_libraryLoadFailed) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1358,7 +1413,7 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       return;
     }
-    final payload = jsonEncode(_backupPayload());
+    final payload = jsonEncode(await _backupPayload());
     await FilePicker.saveFile(
       fileName: 'readcon-backup.json',
       mimeType: 'application/json',
@@ -1372,103 +1427,108 @@ class _LibraryPageState extends State<LibraryPage> {
       allowedExtensions: ['json'],
     );
     if (files.isEmpty) return;
+
     try {
       final data = jsonDecode(
         utf8.decode(await files.first.readAsBytes()),
       ) as Map<String, dynamic>;
-      if (data['schema'] != 1 || data['books'] is! List)
+      if (data['schema'] != 2 || data['books'] is! List) {
         throw FormatException(
           AppLocalizations.of(context)!.incompatibleBackupFile,
         );
-      final restored = (data['books'] as List)
-          .map((v) => Book.fromJson(Map<String, dynamic>.from(v)))
+      }
+
+      final bookPayloads = (data['books'] as List)
+          .map((value) => Map<String, dynamic>.from(value as Map))
           .toList();
-      final restoredUnreadableBooks =
-          (data['unreadableBookEntries'] as List? ?? [])
-              .map((value) => value.toString())
-              .toList();
       final restoredUnreadableDecks =
           (data['unreadableDeckEntries'] as List? ?? [])
               .map((value) => value.toString())
               .toList();
-      final restoredDecks = _decodeFlashcardDecks(
-        data['flashcardDecks'] as List?,
-        legacyBooks: restored,
-        unreadableEntries: restoredUnreadableDecks,
-      );
       final restoredDailyMinutes = _decodeReadingMinutesByDay(
         data['readingMinutesByDay'],
       );
       final restoredGoal = (data['goal'] as num?)?.toInt() ?? 20;
+
       if (!mounted) return;
       final yes = await showDialog<bool>(
         context: context,
-        builder: (d) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: Text(AppLocalizations.of(context)!.restoreLibraryTitle),
           content: Text(
             AppLocalizations.of(context)!
-                .restoreLibraryDescription(restored.length),
+                .restoreLibraryDescription(bookPayloads.length),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(d, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(d, true),
+              onPressed: () => Navigator.pop(dialogContext, true),
               child: Text(AppLocalizations.of(context)!.restoreButton),
             ),
           ],
         ),
       );
-      if (!mounted) return;
-      if (yes == true) {
-        setState(() {
-          books
-            ..clear()
-            ..addAll(restored);
-          flashcardDecks
-            ..clear()
-            ..addAll(restoredDecks);
-          _unreadableBookEntries
-            ..clear()
-            ..addAll(restoredUnreadableBooks);
-          _unreadableDeckEntries
-            ..clear()
-            ..addAll(restoredUnreadableDecks);
-          _libraryLoadFailed = false;
-          _loadWarning = restoredUnreadableBooks.isNotEmpty ||
-                  restoredUnreadableDecks.isNotEmpty
-              ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
-              : null;
-          minutes = (data['minutes'] as num?)?.toInt() ?? 0;
-          dailyGoal = restoredGoal > 0 ? restoredGoal : 20;
-          readingMinutesByDay
-            ..clear()
-            ..addAll(restoredDailyMinutes);
-          readingDays
-            ..clear()
-            ..addAll((data['readingDays'] as List? ?? []).cast<String>());
-          catalogs
-            ..clear()
-            ..addAll((data['catalogs'] as List? ?? []).cast<String>());
-        });
-        if (data['preferences'] is Map) {
-          await widget.onPreferencesChanged(
-            AppPreferences.fromJson(
-              Map<String, dynamic>.from(data['preferences'] as Map),
-            ),
-          );
-        }
-        await _save();
-      }
-    } catch (e) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.restoreError(e)),
+      if (!mounted || yes != true) return;
+
+      final restored = await _restoreBooksFromPayload(bookPayloads);
+      final restoredDecks = _decodeFlashcardDecks(
+        data['flashcardDecks'] as List?,
+        unreadableEntries: restoredUnreadableDecks,
+      );
+      final previousDocumentIds = <String>{
+        for (final book in books) book.storageId,
+        for (final book in books)
+          if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
+      };
+
+      setState(() {
+        books
+          ..clear()
+          ..addAll(restored);
+        flashcardDecks
+          ..clear()
+          ..addAll(restoredDecks);
+        _unreadableDeckEntries
+          ..clear()
+          ..addAll(restoredUnreadableDecks);
+        _libraryLoadFailed = false;
+        _loadWarning = restoredUnreadableDecks.isNotEmpty
+            ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
+            : null;
+        minutes = (data['minutes'] as num?)?.toInt() ?? 0;
+        dailyGoal = restoredGoal > 0 ? restoredGoal : 20;
+        readingMinutesByDay
+          ..clear()
+          ..addAll(restoredDailyMinutes);
+        readingDays
+          ..clear()
+          ..addAll((data['readingDays'] as List? ?? []).cast<String>());
+        catalogs
+          ..clear()
+          ..addAll((data['catalogs'] as List? ?? []).cast<String>());
+      });
+      if (data['preferences'] is Map) {
+        await widget.onPreferencesChanged(
+          AppPreferences.fromJson(
+            Map<String, dynamic>.from(data['preferences'] as Map),
           ),
         );
+      }
+      await _save();
+      for (final id in previousDocumentIds) {
+        await DocumentStorage.delete(id);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.restoreError(error)),
+          ),
+        );
+      }
     }
   }
 
@@ -2323,6 +2383,23 @@ class _LibraryPageState extends State<LibraryPage> {
     descriptionController.dispose();
   }
 
+  Future<void> _ensureDriveBackupSupportsCurrentDocuments() async {
+    const maximumDriveBackupBytes = 8 * 1024 * 1024;
+    var totalBytes = 0;
+    for (final book in books) {
+      totalBytes += await DocumentStorage.length(book.storageId);
+      final outputId = book.pdfOutputStorageId;
+      if (outputId != null) {
+        totalBytes += await DocumentStorage.length(outputId);
+      }
+      if (totalBytes > maximumDriveBackupBytes) {
+        throw StateError(
+          'A sincronização com o Google Drive está limitada a 8 MiB de documentos por envio. Os arquivos permanecem salvos localmente; use a exportação de backup para incluí-los.',
+        );
+      }
+    }
+  }
+
   Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
     if (syncingGoogleDrive) return;
     setState(() => syncingGoogleDrive = true);
@@ -2357,7 +2434,6 @@ class _LibraryPageState extends State<LibraryPage> {
                 minutes > 0 ||
                 readingDays.isNotEmpty ||
                 readingMinutesByDay.isNotEmpty ||
-                _unreadableBookEntries.isNotEmpty ||
                 _unreadableDeckEntries.isNotEmpty
           : localRevision != lastRevision;
       final remoteChanged =
@@ -2410,36 +2486,31 @@ class _LibraryPageState extends State<LibraryPage> {
             AppLocalizations.of(context)!.driveDownloadError(response.text),
           );
         final data = jsonDecode(response.text) as Map<String, dynamic>;
-        if (data['schema'] != 1 || data['books'] is! List)
+        if (data['schema'] != 2 || data['books'] is! List)
           throw FormatException(
             AppLocalizations.of(context)!.driveBackupIncompatible,
           );
         final bookPayloads = (data['books'] as List)
             .map((value) => Map<String, dynamic>.from(value as Map))
             .toList();
-        final restored = bookPayloads.map(Book.fromJson).toList();
-        final restoredUnreadableBooks =
-            (data['unreadableBookEntries'] as List? ?? [])
-                .map((value) => value.toString())
-                .toList();
+        final previousDocumentIds = <String>{
+          for (final book in books) book.storageId,
+          for (final book in books)
+            if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
+        };
+        final restored = await _restoreBooksFromPayload(bookPayloads);
         final restoredUnreadableDecks =
             (data['unreadableDeckEntries'] as List? ?? [])
                 .map((value) => value.toString())
                 .toList();
         final restoredDecks = _decodeFlashcardDecks(
           data['flashcardDecks'] as List?,
-          legacyBooks: restored,
           unreadableEntries: restoredUnreadableDecks,
         );
         final restoredDailyMinutes = _decodeReadingMinutesByDay(
           data['readingMinutesByDay'],
         );
         if (!mounted) return;
-        restoreAudioNotesFromLegacyBackup(
-          restoredBooks: restored,
-          restoredBookPayloads: bookPayloads,
-          localBooks: books,
-        );
         setState(() {
           books
             ..clear()
@@ -2447,15 +2518,11 @@ class _LibraryPageState extends State<LibraryPage> {
           flashcardDecks
             ..clear()
             ..addAll(restoredDecks);
-          _unreadableBookEntries
-            ..clear()
-            ..addAll(restoredUnreadableBooks);
           _unreadableDeckEntries
             ..clear()
             ..addAll(restoredUnreadableDecks);
           _libraryLoadFailed = false;
-          _loadWarning = restoredUnreadableBooks.isNotEmpty ||
-                  restoredUnreadableDecks.isNotEmpty
+          _loadWarning = restoredUnreadableDecks.isNotEmpty
               ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
               : null;
           minutes = (data['minutes'] as num?)?.toInt() ?? 0;
@@ -2483,8 +2550,12 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         }
         await _save(scheduleSync: false);
+        for (final id in previousDocumentIds) {
+          await DocumentStorage.delete(id);
+        }
       } else {
-        final payload = jsonEncode(_backupPayload());
+        await _ensureDriveBackupSupportsCurrentDocuments();
+        final payload = jsonEncode(await _backupPayload());
         final uploaded = await _uploadGoogleDriveBackup(
           token,
           payload,
@@ -2554,10 +2625,14 @@ class _LibraryPageState extends State<LibraryPage> {
           ListTile(
             leading: const Icon(Icons.delete_outline),
             title: Text(AppLocalizations.of(context)!.removeFromLibraryTitle),
-            onTap: () {
+            onTap: () async {
               setState(() => books.remove(b));
-              _save();
-              Navigator.pop(c);
+              await _save();
+              await DocumentStorage.delete(b.storageId);
+              if (b.pdfOutputStorageId != null) {
+                await DocumentStorage.delete(b.pdfOutputStorageId!);
+              }
+              if (c.mounted) Navigator.pop(c);
             },
           ),
         ],

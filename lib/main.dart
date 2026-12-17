@@ -42,6 +42,7 @@ import 'opds_catalog.dart';
 
 import 'l10n/app_localizations.dart';
 import 'preferences_store.dart';
+import 'document_storage.dart';
 import 'comic_ocr.dart';
 import 'audio_recording.dart';
 import 'google_sign_in_flow.dart';
@@ -53,7 +54,6 @@ import 'pdf_markup_operations.dart';
 part 'models.dart';
 part 'appearance_preferences.dart';
 part 'appearance_settings.dart';
-part 'backup_sync.dart';
 part 'library_page.dart';
 part 'reader_utils.dart';
 part 'reader_page.dart';
