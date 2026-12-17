@@ -980,5 +980,16 @@
   },
   "feedbackDescriptionRequired": "Enter a comment with at least 10 characters.",
   "feedbackScreenshotTooLarge": "The image must be 5 MB or smaller.",
-  "feedbackScreenshotUnsupported": "Use a PNG, JPG, or WebP image."
+  "feedbackScreenshotUnsupported": "Use a PNG, JPG, or WebP image.",
+  "oneDriveSync": "Sync OneDrive",
+  "oneDriveClientMissing": "Web sync requires MICROSOFT_OAUTH_WEB_CLIENT_ID in the repository variables.",
+  "oneDriveLoginRequired": "Sign in with your personal Microsoft account to sync OneDrive.",
+  "oneDriveAuthorizationExpired": "OneDrive authorization must be renewed. Select “Sync OneDrive” again.",
+  "oneDriveAlreadySynced": "OneDrive and the library are already in sync.",
+  "oneDriveBackupIncompatible": "The OneDrive backup is not compatible with this version of ReadCon.",
+  "oneDriveLibraryDownloaded": "Library downloaded from OneDrive.",
+  "oneDriveLibraryUploaded": "Library uploaded to OneDrive.",
+  "oneDriveSyncError": "Could not sync with OneDrive. Check your connection and authorization, then try again.",
+  "oneDriveConcurrentChange": "The OneDrive backup changed during synchronization. Please try again.",
+  "useOneDrive": "Use OneDrive"
 }
