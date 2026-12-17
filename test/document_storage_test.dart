@@ -42,7 +42,7 @@ void main() {
     expect(await DocumentStorage.readAll(id), source);
 
     await DocumentStorage.delete(id);
-    expect(() => DocumentStorage.length(id), throwsA(isA<StateError>()));
+    await expectLater(DocumentStorage.length(id), throwsA(isA<StateError>()));
   });
 
   test('aborts a streamed write when the configured limit is exceeded', () async {
