@@ -14,6 +14,8 @@ class StudyPage extends StatefulWidget {
 class _StudyPageState extends State<StudyPage> {
   static const _newCardsPerSession = 20;
   List<String> _queue = [];
+  final _timer = Stopwatch();
+  bool _saving = false;
   int _index = 0;
   bool _revealed = false;
   int _reviewedThisSession = 0;
@@ -26,6 +28,9 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   void _refreshQueue() {
+    _timer
+      ..reset()
+      ..start();
     final now = DateTime.now();
     final due = widget.deck.cards
         .where((card) => !card.isNew && card.isDue(now))
@@ -72,14 +77,20 @@ class _StudyPageState extends State<StudyPage> {
 
   Future<void> _rate(FlashcardRating rating) async {
     final card = _currentCard;
-    if (card == null) return;
+    if (card == null || _saving) return;
     final cardIndex = widget.deck.cards.indexOf(card);
     final before = BookFlashcard.fromJson(card.toJson());
-    card.scheduleReview(rating, DateTime.now());
+    setState(() => _saving = true);
+    _timer.stop();
+    card.scheduleReview(rating, DateTime.now(), duration: _timer.elapsed);
     try {
       await widget.onSave();
       if (!mounted) return;
       setState(() {
+        _saving = false;
+        _timer
+          ..reset()
+          ..start();
         _index++;
         _revealed = false;
         _reviewedThisSession++;
@@ -87,7 +98,8 @@ class _StudyPageState extends State<StudyPage> {
     } catch (error) {
       widget.deck.cards[cardIndex] = before;
       if (mounted) {
-        setState(() {});
+        _timer.start();
+        setState(() => _saving = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -148,7 +160,7 @@ class _StudyPageState extends State<StudyPage> {
       Expanded(
         child: FilledButton(
           style: FilledButton.styleFrom(backgroundColor: color),
-          onPressed: () => unawaited(_rate(rating)),
+          onPressed: _saving ? null : () => unawaited(_rate(rating)),
           child: Text(label),
         ),
       );

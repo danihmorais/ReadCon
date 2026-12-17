@@ -8,7 +8,7 @@ void main() {
     for (final version in [null, 1]) {
       final source = {
         'schema': 2,
-        if (version != null) 'schemaVersion': version,
+        'schemaVersion': ?version,
         'books': [
           {'storageId': 'book'},
         ],
@@ -91,6 +91,32 @@ void main() {
       expect(prefs.getInt('schemaVersion'), 2);
       expect(prefs.getStringList('flashcard_decks')!.last, 'bad');
       expect(repo.load(prefs, []).single.cards.single.id, card.id);
+    },
+  );
+  test(
+    'reviews retain timing and independent snapshots beyond 200 answers',
+    () {
+      final card = BookFlashcard(front: 'x', back: 'y');
+      final now = DateTime(2026);
+      for (var i = 0; i < 201; i++) {
+        card.scheduleReview(
+          FlashcardRating.again,
+          now.add(Duration(minutes: i)),
+          duration: const Duration(milliseconds: 710),
+        );
+      }
+      final history = BookFlashcard.fromJson(card.toJson()).reviews;
+      expect(history.length, 201);
+      expect(history.first.cardId, card.id);
+      expect(history.first.durationMs, 710);
+      expect(history.first.before!['reviewCount'], 0);
+      expect(history.first.after!['reviewCount'], 1);
+      expect(history.first.after, history[1].before);
+      expect(history.last.after!['reviewCount'], 201);
+      expect(
+        ReviewLog.fromJson({'rating': 'hard', 'reviewedAt': 0}).durationMs,
+        isNull,
+      );
     },
   );
 }
