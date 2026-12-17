@@ -84,6 +84,8 @@ Requisitos: Flutter stable, Node.js 22 e npm.
 flutter pub get
 flutter gen-l10n
 npm install
+mkdir -p web/msal
+cp node_modules/@azure/msal-browser/lib/msal-browser.min.js web/msal/
 flutter pub run pdf_manipulator:setup web
 mkdir -p web/tesseract
 cp node_modules/tesseract.js/dist/tesseract.min.js web/tesseract/
