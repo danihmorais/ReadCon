@@ -278,7 +278,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get syncGoogleDrive => 'Sincronizar Google Drive';
   String get oneDriveSync => "Sincronizar OneDrive";
   String get oneDriveClientMissing => "A sincronização Web requer MICROSOFT_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.";
-  String get oneDriveLoginRequired => "Entre com sua conta Microsoft pessoal para sincronizar o OneDrive.";
+  String get oneDriveLoginRequired => "Entre com sua conta Microsoft para sincronizar o OneDrive.";
   String get oneDriveAuthorizationExpired => "A autorização do OneDrive precisa ser renovada. Toque em “Sincronizar OneDrive”.";
   String get oneDriveAlreadySynced => "OneDrive e biblioteca já estão sincronizados.";
   String get oneDriveBackupIncompatible => "A cópia do OneDrive não é compatível com esta versão do ReadCon.";
