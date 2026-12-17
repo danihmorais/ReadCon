@@ -195,6 +195,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get textAndReview => 'Text and review';
 
   @override
+  String get externalSearch => 'External search';
+
+  @override
+  String get toolSearchWithGoogle => 'Search with Google';
+
+  @override
+  String get toolSearchWithChatGpt => 'Search with ChatGPT';
+
+  @override
   String get insert => 'Insert';
 
   @override
@@ -208,6 +217,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toolPickerHint => 'Tap a tool to activate it.';
+
+  @override
+  String get browserPopupBlockedHint =>
+      'Your browser blocked the search window. Tap Open to try again.';
 
   @override
   String get cancel => 'Cancel';
