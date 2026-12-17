@@ -107,7 +107,7 @@ void main() {
     expect(legacy.style, ReaderTool.textHighlight.name);
   });
 
-  test('every reader tool uses a distinct icon', {
+  test('every reader tool uses a distinct icon', () {
     final icons = ReaderTool.values.map((tool) => tool.icon).toList();
     expect(icons.toSet(), hasLength(icons.length));
   });
