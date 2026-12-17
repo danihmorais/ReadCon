@@ -48,6 +48,7 @@ dependencies:
   sqlite3: ^3.9.3
   typed_data: ^1.4.0
 
+  intl: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -2096,7 +2096,7 @@ class _LibraryPageState extends State<LibraryPage> {
       };
       messenger.showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
-      debugPrint('ReadCon update check failed: ' + error.toString());
+      debugPrint('ReadCon update check failed: $error');
       if (mounted) {
         messenger.showSnackBar(
           SnackBar(
@@ -2381,10 +2381,7 @@ class _LibraryPageState extends State<LibraryPage> {
                             response.statusCode >= 300) {
                           failureStatusCode = response.statusCode;
                           debugPrint(
-                            'Feedback endpoint returned ' +
-                                response.statusCode.toString() +
-                                ': ' +
-                                responseBody,
+                            'Feedback endpoint returned ${response.statusCode}: $responseBody',
                           );
                           throw StateError(
                             'Feedback endpoint rejected the request.',
@@ -2402,8 +2399,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         );
                       } catch (error) {
                         debugPrint(
-                          'ReadCon feedback submission failed: ' +
-                              error.toString(),
+                          'ReadCon feedback submission failed: $error',
                         );
                         if (!mounted || !dialogContext.mounted) return;
                         final statusCode = failureStatusCode;
@@ -2643,7 +2639,7 @@ class _LibraryPageState extends State<LibraryPage> {
         );
     } catch (e) {
       if (mounted) {
-        debugPrint('Google Drive synchronization failed: ' + e.toString());
+        debugPrint('Google Drive synchronization failed: $e');
         final details = e.toString().toLowerCase();
         final message =
             details.contains('invalid_client') ||
@@ -2886,9 +2882,7 @@ class _LibraryPageState extends State<LibraryPage> {
         }
         final fileUri = Uri.https(
           'graph.microsoft.com',
-          '/v1.0/me/drive/items/' +
-              Uri.encodeComponent(fileId) +
-              '/content',
+          '/v1.0/me/drive/items/${Uri.encodeComponent(fileId)}/content',
         );
         final response = await _oneDriveRequest(
           'GET',

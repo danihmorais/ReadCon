@@ -316,7 +316,7 @@ Map<String, dynamic> _ankiModelJson(
       : backTemplate;
   return {
     'id': id,
-    'name': 'ReadCon - $name' + (isCloze ? ' (Cloze)' : ''),
+    'name': 'ReadCon - $name${isCloze ? ' (Cloze)' : ''}',
     'type': isCloze ? 1 : 0,
     'mod': now.millisecondsSinceEpoch ~/ 1000,
     'usn': -1,
