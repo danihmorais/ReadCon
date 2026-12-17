@@ -433,7 +433,6 @@ extension _ReaderPdfTools on _ReaderPageState {
       final nextSearcher = PdfTextSearcher(nextController)
         ..addListener(_onPdfSearchChanged);
       _setReaderState(() {
-        bytes = Uint8List(0);
         pdfRevision++;
         pdfController = nextController;
         pdfTextSearcher = nextSearcher;
