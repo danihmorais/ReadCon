@@ -443,6 +443,24 @@ abstract class AppLocalizations {
   /// **'Texto e revisão'**
   String get textAndReview;
 
+  /// No description provided for @externalSearch.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pesquisa externa'**
+  String get externalSearch;
+
+  /// No description provided for @toolSearchWithGoogle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pesquisar com o Google'**
+  String get toolSearchWithGoogle;
+
+  /// No description provided for @toolSearchWithChatGpt.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pesquisar com o ChatGPT'**
+  String get toolSearchWithChatGpt;
+
   /// No description provided for @insert.
   ///
   /// In pt, this message translates to:
@@ -472,6 +490,12 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Toque em uma ferramenta para ativá-la.'**
   String get toolPickerHint;
+
+  /// No description provided for @browserPopupBlockedHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'O navegador bloqueou a janela. Toque em Abrir para tentar novamente.'**
+  String get browserPopupBlockedHint;
 
   /// No description provided for @cancel.
   ///

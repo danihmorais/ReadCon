@@ -30,6 +30,40 @@ bool isTransientMeasurementTool(ReaderTool tool) => {
   ReaderTool.rectangleArea,
 }.contains(tool);
 
+bool isExternalSearchTool(ReaderTool? tool) => {
+  ReaderTool.searchGoogle,
+  ReaderTool.searchChatGpt,
+}.contains(tool);
+
+bool isNativeTextSelectionTool(ReaderTool? tool) =>
+    tool == ReaderTool.textSelect ||
+    isTextMarkupTool(tool) ||
+    isExternalSearchTool(tool);
+
+Uri externalSearchUri(ReaderTool tool, String selectedText) {
+  final query = selectedText.trim();
+  if (query.isEmpty) {
+    throw ArgumentError.value(selectedText, 'selectedText', 'Must not be empty.');
+  }
+  return switch (tool) {
+    ReaderTool.searchGoogle => Uri.https(
+      'www.google.com',
+      '/search',
+      {'q': query},
+    ),
+    ReaderTool.searchChatGpt => Uri.https(
+      'chatgpt.com',
+      '/',
+      {'q': query},
+    ),
+    _ => throw ArgumentError.value(
+      tool,
+      'tool',
+      'Tool does not search external services.',
+    ),
+  };
+}
+
 int compareSemanticVersions(String left, String right) {
   final pattern = RegExp(
     r'^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$',
