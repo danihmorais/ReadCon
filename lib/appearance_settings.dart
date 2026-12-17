@@ -52,7 +52,8 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
               tool != ReaderTool.text &&
               tool != ReaderTool.eraser &&
               tool != ReaderTool.imgFromCamera &&
-              tool != ReaderTool.signature,
+              tool != ReaderTool.signature &&
+              tool != ReaderTool.textCleaner,
         )
         .where((tool) => !preferences.favoriteReaderTools.contains(tool.name))
         .toList();

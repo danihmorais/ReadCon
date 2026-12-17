@@ -30,8 +30,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool isSpeaking = false;
   bool isSpeechPaused = false;
   String? currentSpeechChunk;
+  late double _readerFontSize;
   ReaderTool? activeTool;
   final GlobalKey _snapshotBoundaryKey = GlobalKey();
+  final GlobalKey _selectedPdfImageKey = GlobalKey();
   int pdfRevision = 0;
   Future<void>? _pdfRebuildInFlight;
   bool _pdfRebuildRequested = false;
@@ -105,6 +107,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _readerFontSize = widget.preferences.readerFontSize;
     _stylusButtonChannel.setMethodCallHandler(_handleNativeStylusButtonCall);
     _restoringPdfPage =
         widget.book.ext == 'pdf' &&
@@ -197,6 +200,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant ReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.preferences.readerFontSize !=
+        widget.preferences.readerFontSize) {
+      _readerFontSize = widget.preferences.readerFontSize;
+    }
     if (oldWidget.preferences.readerPageFlow ==
         widget.preferences.readerPageFlow) {
       return;
@@ -360,10 +367,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       : widget.preferences.readerFontFamily;
 
   Future<void> _updateReaderPreferences(AppPreferences value) async {
+    final previousFontSize = _readerFontSize;
+    if (value.readerFontSize != _readerFontSize && mounted) {
+      setState(() => _readerFontSize = value.readerFontSize);
+    }
     try {
       await widget.onPreferencesChanged(value);
     } catch (error) {
       if (mounted) {
+        if (value.readerFontSize != previousFontSize) {
+          setState(() => _readerFontSize = previousFontSize);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -379,10 +393,48 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     context: context,
     isScrollControlled: true,
     builder: (_) => AppearanceSettingsSheet(
-      preferences: widget.preferences,
-      onChanged: widget.onPreferencesChanged,
+      preferences: widget.preferences.copyWith(readerFontSize: _readerFontSize),
+      onChanged: _updateReaderPreferences,
     ),
   );
+
+  Future<void> _adjustReadingSize(int delta) async {
+    if (widget.book.ext == 'pdf') {
+      try {
+        if (!pdfController.isReady) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  AppLocalizations.of(context)!.pdfNotReady,
+                ),
+              ),
+            );
+          }
+          return;
+        }
+        if (delta > 0) {
+          await pdfController.zoomUp();
+        } else {
+          await pdfController.zoomDown();
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(AppLocalizations.of(context)!.pdfZoomError(error)),
+            ),
+          );
+        }
+      }
+      return;
+    }
+    await _updateReaderPreferences(
+      widget.preferences.copyWith(
+        readerFontSize: (_readerFontSize + delta).clamp(14, 34).toDouble(),
+      ),
+    );
+  }
 
   void _onPdfSearchChanged() {
     if (mounted) setState(() {});
@@ -470,6 +522,51 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (position == null) return;
     await position.animateTo(
       (page * position.viewportDimension)
+          .clamp(0.0, position.maxScrollExtent)
+          .toDouble(),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _handleReaderPointerDown(PointerDownEvent event) {
+    if (selectedImageIndex == null) return;
+    final renderObject = _selectedPdfImageKey.currentContext
+        ?.findRenderObject();
+    if (renderObject is RenderBox &&
+        renderObject.hasSize &&
+        renderObject.size.contains(
+          renderObject.globalToLocal(event.position),
+        )) {
+      return;
+    }
+    setState(() => selectedImageIndex = null);
+  }
+
+  Future<void> _navigateToSavedPage(int storedPage) {
+    return _navigateToPage(
+      widget.book.ext == 'pdf' ? storedPage - 1 : storedPage,
+    );
+  }
+
+  Future<void> _navigateToSavedHighlight(BookHighlight highlight) async {
+    if (widget.book.ext == 'pdf' && highlight.pdfBoxes.isNotEmpty) {
+      await _navigateToSavedPage(highlight.pdfBoxes.first.page);
+      return;
+    }
+    if (widget.book.ext == 'cbz' || text.isEmpty) return;
+    if (_usesHorizontalTextFlow) {
+      final page = _textPageRanges.indexWhere(
+        (range) =>
+            highlight.start >= range.start && highlight.start < range.end,
+      );
+      await _navigateToPage(page < 0 ? 0 : page);
+      return;
+    }
+    final position = _readerScrollPosition;
+    if (position == null || !position.hasContentDimensions) return;
+    await position.animateTo(
+      (position.maxScrollExtent * (highlight.start / text.length))
           .clamp(0.0, position.maxScrollExtent)
           .toDouble(),
       duration: const Duration(milliseconds: 220),
@@ -592,10 +689,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   List<TextRange> _paginateText(Size area) {
     final contentWidth = (area.width - 52).clamp(1.0, double.infinity);
     final contentHeight = (area.height - 56).clamp(1.0, double.infinity);
-    final averageCharacterWidth = widget.preferences.readerFontSize * .52;
-    final lineHeight =
-        widget.preferences.readerFontSize *
-        widget.preferences.readerLineSpacing;
+    final averageCharacterWidth = _readerFontSize * .52;
+    final lineHeight = _readerFontSize * widget.preferences.readerLineSpacing;
     final charactersPerPage = math.max(
       120,
       (contentWidth / averageCharacterWidth * contentHeight / lineHeight)
@@ -1276,6 +1371,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _activateTool(ReaderTool tool) async {
+    if (selectedImageIndex != null) {
+      setState(() => selectedImageIndex = null);
+    }
     if (tool == ReaderTool.textSelect) {
       setState(() {
         activeTool = tool;
@@ -1462,7 +1560,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ReaderTool.textUnderline,
                     ReaderTool.textSquiggly,
                     ReaderTool.textStrike,
-                    ReaderTool.textCleaner,
                     ReaderTool.note,
                     ReaderTool.pin,
                     ReaderTool.markupLibrary,
@@ -1574,7 +1671,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final isPdf = widget.book.ext == 'pdf';
     final strings = _appStrings(context);
-    return Scaffold(
+    return Listener(
+      onPointerDown: _handleReaderPointerDown,
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
       backgroundColor: widget.preferences.readerBackground.color,
       appBar: AppBar(
         title: Text(
@@ -1606,29 +1706,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             icon: const Icon(Icons.search),
           ),
           IconButton(
-            tooltip: _appStrings(context).decreaseText,
-            onPressed: () => unawaited(
-              _updateReaderPreferences(
-                widget.preferences.copyWith(
-                  readerFontSize: (widget.preferences.readerFontSize - 1)
-                      .clamp(14, 34)
-                      .toDouble(),
-                ),
-              ),
-            ),
+            tooltip: isPdf ? strings.zoomOut : strings.decreaseText,
+              onPressed: () => unawaited(_adjustReadingSize(-1)),
             icon: const Icon(Icons.text_decrease),
           ),
           IconButton(
-            tooltip: _appStrings(context).increaseText,
-            onPressed: () => unawaited(
-              _updateReaderPreferences(
-                widget.preferences.copyWith(
-                  readerFontSize: (widget.preferences.readerFontSize + 1)
-                      .clamp(14, 34)
-                      .toDouble(),
-                ),
-              ),
-            ),
+            tooltip: isPdf ? strings.zoomIn : strings.increaseText,
+              onPressed: () => unawaited(_adjustReadingSize(1)),
             icon: const Icon(Icons.text_increase),
           ),
           IconButton(
@@ -1782,7 +1866,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             fitMode: PdfFitMode.fit,
                           )
                         : const SequentialPagesLayout(),
-                    paging: _usesHorizontalPageFlow ? const PdfPaging() : null,
+                      paging: _usesHorizontalPageFlow
+                          ? const PdfPaging()
+                          : null,
                     onPageChanged: _handlePdfPageChanged,
                     onViewerReady: (document, controller) {
                       unawaited(
@@ -1797,7 +1883,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           pdfMarkupsByPage[page.pageNumber] ??
                           const <BookMarkup>[];
                       final pageInk =
-                          pdfInkByPage[page.pageNumber] ?? const <InkStroke>[];
+                            pdfInkByPage[page.pageNumber] ??
+                            const <InkStroke>[];
                       final pageImages =
                           pdfImagesByPage[page.pageNumber] ??
                           const <MapEntry<int, BookImage>>[];
@@ -1987,7 +2074,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           final boxes = <PdfHighlightBox>[];
                           for (final range in ranges) {
                             if (range.pageNumber < 1 ||
-                                range.pageNumber > pdfController.pages.length) {
+                                  range.pageNumber >
+                                      pdfController.pages.length) {
                               continue;
                             }
                             final page =
@@ -2009,7 +2097,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               );
                             }
                           }
-                          if (mounted && requestId == _pdfSelectionRequestId) {
+                            if (mounted &&
+                                requestId == _pdfSelectionRequestId) {
                             setState(() {
                               selectedText = quote;
                               selectedPdfBoxes = boxes;
@@ -2331,8 +2420,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                                 onPointerMove: (event) =>
                                     _pointerMove(event, area),
-                                onPointerUp: (event) =>
-                                    _pointerUp(event, area, pageNumber: index),
+                                  onPointerUp: (event) => _pointerUp(
+                                    event,
+                                    area,
+                                    pageNumber: index,
+                                  ),
                                 onPointerCancel: _pointerCancel,
                                 child: const SizedBox.expand(),
                               ),
@@ -2386,9 +2478,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       Text(
                         widget.book.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
                         style: TextStyle(
-                          fontSize: widget.preferences.readerFontSize + 8,
+                            fontSize: _readerFontSize + 8,
                           fontFamily: _readerFontFamily,
-                          color: widget.preferences.readerBackground.foreground,
+                            color:
+                                widget.preferences.readerBackground.foreground,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -2495,7 +2588,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                               activeMarkupPage == null
                                           ? null
                                           : BookMarkup(
-                                              page: activeMarkupPage ?? inkPage,
+                                                page:
+                                                    activeMarkupPage ?? inkPage,
                                               kind:
                                                   _effectiveActiveMarkupTool
                                                       ?.name ??
@@ -2600,7 +2694,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             _pageNavigationBar(strings),
             if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -2612,7 +2709,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         onPressed: _openToolPicker,
                         icon: Icon(activeTool?.icon ?? Icons.build_outlined),
                         label: Text(
-                          activeTool?.localizedLabel(strings) ?? strings.tools,
+                            activeTool?.localizedLabel(strings) ??
+                                strings.tools,
                         ),
                       ),
                     ),
@@ -2620,6 +2718,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       if (tool != ReaderTool.text &&
                           tool != ReaderTool.eraser &&
                           tool != ReaderTool.signature &&
+                            tool != ReaderTool.textCleaner &&
                           widget.preferences.favoriteReaderTools.contains(
                             tool.name,
                           ))
@@ -2628,7 +2727,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           onPressed: () => _activateTool(tool),
                           style: IconButton.styleFrom(
                             backgroundColor: _isToolActive(tool)
-                                ? Theme.of(context).colorScheme.primaryContainer
+                                  ? Theme.of(context)
+                                        .colorScheme
+                                        .primaryContainer
                                 : Colors.transparent,
                             foregroundColor: _isToolActive(tool)
                                 ? Theme.of(context)
@@ -2666,11 +2767,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         icon: const Icon(Icons.menu_book_outlined),
                       ),
                     if (selectedText.isNotEmpty)
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)!
+                        Tooltip(
+                          message: AppLocalizations.of(context)!
                             .createFlashcardFromSelection,
+                          child: TextButton.icon(
                         onPressed: _addFlashcard,
                         icon: const Icon(Icons.style_outlined),
+                            label: Text(
+                              AppLocalizations.of(context)!
+                                  .flashcardCreateButton,
+                            ),
+                          ),
                       ),
                     TextButton.icon(
                       onPressed: _toggleStylusMode,
@@ -2710,6 +2817,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -2719,7 +2827,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     ),
     TextSpan(
       style: TextStyle(
-        fontSize: widget.preferences.readerFontSize,
+        fontSize: _readerFontSize,
         height: widget.preferences.readerLineSpacing,
         fontFamily: _readerFontFamily,
         color: widget.preferences.readerBackground.foreground,
@@ -3033,6 +3141,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       child: Transform.rotate(
         angle: image.rotation,
         child: GestureDetector(
+          key: selected ? _selectedPdfImageKey : null,
           behavior: HitTestBehavior.opaque,
           onTap: () => setState(() => selectedImageIndex = index),
           onScaleStart: (details) {
@@ -3613,6 +3722,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Text(AppLocalizations.of(context)!.flashcardCreationHint),
+            const SizedBox(height: 12),
             TextField(
               controller: question,
               decoration: InputDecoration(
@@ -3916,7 +4027,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   subtitle: entry.value.note.isEmpty
                       ? null
                       : Text(entry.value.note),
-                  trailing: IconButton(
+                  trailing: Wrap(
+                    spacing: 4,
+                    children: [
+                      IconButton(
+                        tooltip: AppLocalizations.of(context)!.jumpToPage,
+                        icon: const Icon(Icons.arrow_forward),
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          unawaited(_navigateToSavedHighlight(entry.value));
+                        },
+                      ),
+                      IconButton(
                     tooltip: AppLocalizations.of(context)!
                         .deleteSavedMarkupTooltip,
                     icon: const Icon(Icons.delete_outline),
@@ -3950,6 +4072,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       }
                     },
                   ),
+                    ],
+                  ),
                 ),
               ),
               ...widget.book.markups.asMap().entries.map(
@@ -3982,12 +4106,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     '${entry.value.replies.isEmpty ? '' : ' · ${AppLocalizations.of(context)!.repliesCount(entry.value.replies.length)}'}',
                   ),
                   onTap: () => unawaited(_editMarkup(entry.value)),
-                  trailing: IconButton(
+                  trailing: Wrap(
+                    spacing: 4,
+                    children: [
+                      IconButton(
+                        tooltip: AppLocalizations.of(context)!.jumpToPage,
+                        icon: const Icon(Icons.arrow_forward),
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          unawaited(_navigateToSavedPage(entry.value.page));
+                        },
+                      ),
+                      IconButton(
                     tooltip: AppLocalizations.of(context)!
                         .deleteSavedMarkupTooltip,
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () async {
-                      final removed = widget.book.markups.removeAt(entry.key);
+                          final removed = widget.book.markups.removeAt(
+                            entry.key,
+                          );
                       if (mounted) setState(() {});
                       if (sheetContext.mounted) setSheetState(() {});
                       try {
@@ -4010,6 +4147,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       }
                     },
                   ),
+                    ],
+                  ),
                 ),
               ),
               ...widget.book.audioNotes.map(
@@ -4023,10 +4162,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   subtitle: Text(
                     '${AppLocalizations.of(context)!.audioNotePageLabel(note.page + (widget.book.ext == 'pdf' ? 0 : 1))} · ${(note.durationMs / 1000).round()} s',
                   ),
-                  trailing: IconButton(
-                    tooltip: AppLocalizations.of(context)!.playAudioNoteTooltip,
+                  trailing: Wrap(
+                    spacing: 4,
+                    children: [
+                      IconButton(
+                        tooltip: AppLocalizations.of(context)!.jumpToPage,
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          unawaited(_navigateToSavedPage(note.page));
+                        },
+                        icon: const Icon(Icons.arrow_forward),
+                      ),
+                      IconButton(
+                        tooltip: AppLocalizations.of(context)!
+                            .playAudioNoteTooltip,
                     onPressed: () => unawaited(_playAudioNote(note)),
                     icon: const Icon(Icons.play_arrow),
+                  ),
+                    ],
                   ),
                 ),
               ),
@@ -4070,7 +4223,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       entry.value.page + (widget.book.ext == "pdf" ? 0 : 1),
                     ),
                   ),
-                  trailing: IconButton(
+                  trailing: Wrap(
+                    spacing: 4,
+                    children: [
+                      IconButton(
+                        tooltip: AppLocalizations.of(context)!.jumpToPage,
+                        icon: const Icon(Icons.arrow_forward),
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          unawaited(_navigateToSavedPage(entry.value.page));
+                        },
+                      ),
+                      IconButton(
                     tooltip: AppLocalizations.of(context)!
                         .deleteHandwritingTooltip,
                     icon: const Icon(Icons.delete_outline),
@@ -4104,6 +4268,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       }
                     },
                   ),
+                    ],
+                  ),
                 ),
               ),
               ...widget.book.textAnnotations.asMap().entries.map(
@@ -4119,7 +4285,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       entry.value.page + (widget.book.ext == "pdf" ? 0 : 1),
                     ),
                   ),
-                  trailing: IconButton(
+                  trailing: Wrap(
+                    spacing: 4,
+                    children: [
+                      IconButton(
+                        tooltip: AppLocalizations.of(context)!.jumpToPage,
+                        icon: const Icon(Icons.arrow_forward),
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          unawaited(_navigateToSavedPage(entry.value.page));
+                        },
+                      ),
+                      IconButton(
                     tooltip: AppLocalizations.of(context)!
                         .deleteInsertedTextTooltip,
                     icon: const Icon(Icons.delete_outline),
@@ -4137,7 +4314,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         }
                         if (sheetContext.mounted) setSheetState(() {});
                       } catch (error) {
-                        widget.book.textAnnotations.insert(entry.key, removed);
+                            widget.book.textAnnotations.insert(
+                              entry.key,
+                              removed,
+                            );
                         if (mounted) {
                           setState(() {});
                           if (sheetContext.mounted) setSheetState(() {});
@@ -4152,6 +4332,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         }
                       }
                     },
+                  ),
+                    ],
                   ),
                 ),
               ),

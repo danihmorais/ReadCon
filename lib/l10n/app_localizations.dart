@@ -1802,8 +1802,44 @@ abstract class AppLocalizations {
   /// No description provided for @firstFlashcardHint.
   ///
   /// In pt, this message translates to:
-  /// **'Selecione um trecho no leitor e crie seu primeiro flashcard.'**
+  /// **'No leitor, selecione um trecho e toque em “Criar flashcard”. O trecho será a resposta; escreva uma pergunta para a frente do cartão.'**
   String get firstFlashcardHint;
+
+  /// No description provided for @flashcardLibraryTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Flashcards'**
+  String get flashcardLibraryTitle;
+
+  /// No description provided for @flashcardLibraryEmpty.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ainda não há flashcards. No leitor, selecione um trecho e toque em “Criar flashcard”.'**
+  String get flashcardLibraryEmpty;
+
+  /// No description provided for @flashcardCreateButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criar flashcard'**
+  String get flashcardCreateButton;
+
+  /// No description provided for @flashcardCreationHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'A pergunta fica na frente do cartão e a resposta no verso. O trecho selecionado aparece como resposta.'**
+  String get flashcardCreationHint;
+
+  /// No description provided for @pdfZoomError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível ajustar o zoom do PDF: {error}'**
+  String pdfZoomError(Object error);
+
+  /// No description provided for @pdfNotReady.
+  ///
+  /// In pt, this message translates to:
+  /// **'O PDF ainda está carregando. Tente novamente em instantes.'**
+  String get pdfNotReady;
 
   /// No description provided for @answerLabel.
   ///
@@ -2230,6 +2266,18 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Criar flashcard com o trecho'**
   String get createFlashcardFromSelection;
+
+  /// No description provided for @zoomIn.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aumentar zoom'**
+  String get zoomIn;
+
+  /// No description provided for @zoomOut.
+  ///
+  /// In pt, this message translates to:
+  /// **'Diminuir zoom'**
+  String get zoomOut;
 
   /// No description provided for @normalSpeechSpeed.
   ///

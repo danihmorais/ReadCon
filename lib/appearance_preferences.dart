@@ -153,6 +153,7 @@ class AppPreferences {
         })
         .where((name) => name != ReaderTool.eraser.name)
         .where((name) => name != ReaderTool.signature.name)
+        .where((name) => name != ReaderTool.textCleaner.name)
         .where((name) => ReaderTool.values.any((tool) => tool.name == name))
         .toSet()
         .toList();

@@ -3,11 +3,13 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/gestures.dart'
     show kPrimaryStylusButton, kSecondaryButton, kSecondaryStylusButton;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
@@ -15,7 +17,9 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 import 'package:record/record.dart';
-import 'pwa_update_stub.dart' if (dart.library.js_interop) 'pwa_update_web.dart';
+
+import 'pwa_update_stub.dart'
+    if (dart.library.js_interop) 'pwa_update_web.dart';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
@@ -29,7 +33,8 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'l10n/app_localizations.dart';
-import 'desktop_google_auth_stub.dart' if (dart.library.io) 'desktop_google_auth.dart';
+import 'desktop_google_auth_stub.dart'
+    if (dart.library.io) 'desktop_google_auth.dart';
 import 'preferences_store.dart';
 import 'comic_ocr.dart';
 import 'audio_recording.dart';
@@ -52,9 +57,12 @@ part 'reader_audio_tools.dart';
 part 'study_page.dart';
 part 'reader_painters.dart';
 
-bool get isAndroidPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-bool get isIOSPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-bool get isWindowsPlatform => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+bool get isAndroidPlatform =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+bool get isIOSPlatform =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+bool get isWindowsPlatform =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
 const googleDriveWebClientId = String.fromEnvironment(
   'GOOGLE_OAUTH_WEB_CLIENT_ID',
@@ -94,20 +102,27 @@ class ReadConTts {
   Future<void>? _configuration;
   Completer<void>? _speechCompletion;
   Object? _speechError;
+  bool _isPaused = false;
 
   ReadConTts() {
+    _pluginTts.setStartHandler(() => _isPaused = false);
+    _pluginTts.setContinueHandler(() => _isPaused = false);
     _pluginTts.setCompletionHandler(_completeSpeech);
-    _pluginTts.setCancelHandler(_completeSpeech);
+    _pluginTts.setCancelHandler(() {
+      if (!_isPaused) _completeSpeech();
+    });
     _pluginTts.setErrorHandler(_handleSpeechError);
   }
 
   void _completeSpeech() {
+    if (_isPaused) return;
     final completion = _speechCompletion;
     if (completion != null && !completion.isCompleted) completion.complete();
   }
 
   void _handleSpeechError(dynamic message) {
     _speechError = StateError(message.toString());
+    _isPaused = false;
     _completeSpeech();
   }
 
@@ -149,10 +164,7 @@ class ReadConTts {
     await _pluginTts.awaitSpeakCompletion(false);
   }
 
-  Future<void> speak(
-    String text, {
-    bool waitForCompletion = false,
-  }) async {
+  Future<void> speak(String text, {bool waitForCompletion = false}) async {
     await _ensureConfigured();
     if (text.trim().isEmpty) return;
     final completion = Completer<void>();
@@ -175,6 +187,7 @@ class ReadConTts {
 
   Future<void> pause() async {
     await _ensureConfigured();
+    _isPaused = true;
     await _pluginTts.pause();
   }
 
@@ -187,6 +200,7 @@ class ReadConTts {
 
   Future<void> stop() async {
     await _ensureConfigured();
+    _isPaused = false;
     await _pluginTts.stop();
     _completeSpeech();
   }

@@ -395,12 +395,12 @@ void main() {
     final restored = AppPreferences.fromJson({
       'readerFontSize': 100,
       'readerLineSpacing': .2,
-      'favoriteReaderTools': ['invalid-tool'],
+      'favoriteReaderTools': ['invalid-tool', 'textCleaner', 'highlighter'],
     });
 
     expect(restored.readerFontSize, 34);
     expect(restored.readerLineSpacing, 1.2);
-    expect(restored.favoriteReaderTools, isEmpty);
+    expect(restored.favoriteReaderTools, ['highlighter']);
   });
 
   test('English localization covers settings, search and reader tools', () {
@@ -422,6 +422,48 @@ void main() {
     expect(find.text('ReadCon'), findsOneWidget);
     expect(find.text('Minha biblioteca'), findsOneWidget);
     expect(find.byTooltip(strings.searchAnnotations), findsOneWidget);
+    expect(find.byTooltip(strings.flashcardLibraryTitle), findsOneWidget);
+    await tester.tap(find.byTooltip(strings.flashcardLibraryTitle));
+    await tester.pump();
+    expect(find.text(strings.flashcardLibraryEmpty), findsOneWidget);
+  });
+
+  testWidgets('reader text size updates while the reader route is open', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    AppPreferences? changedPreferences;
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      data: base64Encode(
+        utf8.encode('Texto para validar o tamanho da leitura.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(readerFontSize: 18),
+          onPreferencesChanged: (value) async {
+            changedPreferences = value;
+          },
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip(strings.increaseText));
+    await tester.pumpAndSettle();
+
+    expect(changedPreferences?.readerFontSize, 19);
+    final readerText = tester.widget<SelectableText>(
+      find.byType(SelectableText).first,
+    );
+    expect(readerText.textSpan?.style?.fontSize, 19);
   });
 
   testWidgets('English interface and appearance controls load from settings', (
@@ -491,6 +533,10 @@ void main() {
     expect(find.text(strings.inkAndSelection), findsOneWidget);
     expect(find.text(ReaderTool.ink.localizedLabel(strings)), findsOneWidget);
     expect(find.text(ReaderTool.eraser.localizedLabel(strings)), findsNothing);
+    expect(
+      find.text(ReaderTool.textCleaner.localizedLabel(strings)),
+      findsNothing,
+    );
     expect(
       find.text(ReaderTool.eraserSelect.localizedLabel(strings)),
       findsOneWidget,
@@ -1319,5 +1365,40 @@ void main() {
     );
     final speakCall = calls.lastWhere((c) => c.method == 'speak');
     expect(speakCall.arguments, 'Capítulo um');
+  });
+
+  test('ReadConTts keeps a speech chunk pending while it is paused', () async {
+    const channel = MethodChannel('flutter_tts');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => 1);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    Future<void> sendNativeCall(String method) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall(method)),
+        null,
+      );
+    }
+
+    final tts = ReadConTts();
+    var speechCompleted = false;
+    final speech = tts.speak('Capítulo um', waitForCompletion: true)
+      ..then((_) => speechCompleted = true);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await tts.pause();
+    await sendNativeCall('speak.onCancel');
+    await Future<void>.delayed(Duration.zero);
+
+    expect(speechCompleted, isFalse);
+
+    await tts.resume('Capítulo um');
+    await sendNativeCall('speak.onContinue');
+    await sendNativeCall('speak.onComplete');
+    await speech;
+
+    expect(speechCompleted, isTrue);
+    await tts.stop();
   });
 }

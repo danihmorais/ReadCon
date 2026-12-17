@@ -14,3 +14,22 @@ namespace_id = "1001001"
 [ratelimits.simple]
 limit = 5
 period = 60
+
+[observability]
+redact_query_string = true
+
+  [observability.logs]
+  enabled = true
+  head_sampling_rate = 1
+  invocation_logs = true
+  persist = true
+  destinations = [ "logs-destination-name" ]
+
+  [observability.traces]
+  enabled = false
+  head_sampling_rate = 0.1
+  persist = true
+  destinations = [ "tracing-destination-name" ]
+
+  [observability.issues]
+  enabled = true

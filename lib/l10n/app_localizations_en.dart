@@ -1018,7 +1018,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get firstFlashcardHint =>
-      'Select a passage in the reader and create your first flashcard.';
+      'In the reader, select a passage and tap “Create flashcard”. The passage becomes the answer; write a question for the front of the card.';
+
+  @override
+  String get flashcardLibraryTitle => 'Flashcards';
+
+  @override
+  String get flashcardLibraryEmpty =>
+      'There are no flashcards yet. In the reader, select a passage and tap “Create flashcard”.';
+
+  @override
+  String get flashcardCreateButton => 'Create flashcard';
+
+  @override
+  String get flashcardCreationHint =>
+      'The question goes on the front of the card and the answer on the back. The selected passage is inserted as the answer.';
+
+  @override
+  String pdfZoomError(Object error) {
+    return 'Could not adjust PDF zoom: $error';
+  }
+
+  @override
+  String get pdfNotReady => 'The PDF is still loading. Try again in a moment.';
 
   @override
   String get answerLabel => 'Answer';
@@ -1257,6 +1279,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get createFlashcardFromSelection => 'Create flashcard from selection';
+
+  @override
+  String get zoomIn => 'Zoom in';
+
+  @override
+  String get zoomOut => 'Zoom out';
 
   @override
   String normalSpeechSpeed(Object percent) {

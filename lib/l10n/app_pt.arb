@@ -337,7 +337,18 @@
   "imageTooLarge": "A imagem é maior que a página. Reduza a largura.",
   "insertImageError": "Não foi possível inserir a imagem: {error}",
   "flashcardsTitle": "Flashcards · {book}",
-  "firstFlashcardHint": "Selecione um trecho no leitor e crie seu primeiro flashcard.",
+  "firstFlashcardHint": "No leitor, selecione um trecho e toque em “Criar flashcard”. O trecho será a resposta; escreva uma pergunta para a frente do cartão.",
+  "flashcardLibraryTitle": "Flashcards",
+  "flashcardLibraryEmpty": "Ainda não há flashcards. No leitor, selecione um trecho e toque em “Criar flashcard”.",
+  "flashcardCreateButton": "Criar flashcard",
+  "flashcardCreationHint": "A pergunta fica na frente do cartão e a resposta no verso. O trecho selecionado aparece como resposta.",
+  "pdfZoomError": "Não foi possível ajustar o zoom do PDF: {error}",
+  "@pdfZoomError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pdfNotReady": "O PDF ainda está carregando. Tente novamente em instantes.",
   "answerLabel": "Resposta",
   "tapToRevealAnswer": "Toque no cartão para ver a resposta",
   "deleteFlashcardTooltip": "Excluir cartão",
@@ -716,6 +727,8 @@
   "imageInsertedSavedPdf": "Imagem inserida e salva no PDF.",
   "invalidArticleUrl": "Informe uma URL HTTP ou HTTPS.",
   "createFlashcardFromSelection": "Criar flashcard com o trecho",
+  "zoomIn": "Aumentar zoom",
+  "zoomOut": "Diminuir zoom",
   "normalSpeechSpeed": "{percent}% da velocidade normal",
   "@normalSpeechSpeed": {
     "placeholders": {

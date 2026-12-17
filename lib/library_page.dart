@@ -393,6 +393,56 @@ class _LibraryPageState extends State<LibraryPage> {
     ).then((_) => setState(() {}));
   }
 
+  Future<void> _openFlashcardLibrary() async {
+    final booksWithCards = books
+        .where((book) => book.flashcards.isNotEmpty)
+        .toList();
+    if (booksWithCards.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.flashcardLibraryEmpty),
+        ),
+      );
+      return;
+    }
+    final book = await showModalBottomSheet<Book>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .65,
+          child: ListView(
+            children: [
+              ListTile(
+                title: Text(
+                  AppLocalizations.of(context)!.flashcardLibraryTitle,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+              for (final item in booksWithCards)
+                ListTile(
+                  leading: const Icon(Icons.style_outlined),
+                  title: Text(item.name),
+                  subtitle: Text(
+                    AppLocalizations.of(context)!
+                        .studyFlashcardsCount(item.flashcards.length),
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, item),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (book == null || !mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StudyPage(book: book, onSave: _save),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -420,6 +470,11 @@ class _LibraryPageState extends State<LibraryPage> {
         ],
       ),
       actions: [
+        IconButton(
+          tooltip: _appStrings(context).flashcardLibraryTitle,
+          onPressed: _openFlashcardLibrary,
+          icon: const Icon(Icons.style_outlined),
+        ),
         IconButton(
           tooltip: _appStrings(context).searchAnnotations,
           onPressed: _searchAnnotations,

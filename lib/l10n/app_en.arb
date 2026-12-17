@@ -337,7 +337,18 @@
   "imageTooLarge": "The image is larger than the page. Reduce its width.",
   "insertImageError": "Could not insert the image: {error}",
   "flashcardsTitle": "Flashcards · {book}",
-  "firstFlashcardHint": "Select a passage in the reader and create your first flashcard.",
+  "firstFlashcardHint": "In the reader, select a passage and tap “Create flashcard”. The passage becomes the answer; write a question for the front of the card.",
+  "flashcardLibraryTitle": "Flashcards",
+  "flashcardLibraryEmpty": "There are no flashcards yet. In the reader, select a passage and tap “Create flashcard”.",
+  "flashcardCreateButton": "Create flashcard",
+  "flashcardCreationHint": "The question goes on the front of the card and the answer on the back. The selected passage is inserted as the answer.",
+  "pdfZoomError": "Could not adjust PDF zoom: {error}",
+  "@pdfZoomError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pdfNotReady": "The PDF is still loading. Try again in a moment.",
   "answerLabel": "Answer",
   "tapToRevealAnswer": "Tap the card to reveal the answer",
   "deleteFlashcardTooltip": "Delete card",
@@ -716,6 +727,8 @@
   "imageInsertedSavedPdf": "Image inserted and saved to the PDF.",
   "invalidArticleUrl": "Enter an HTTP or HTTPS URL.",
   "createFlashcardFromSelection": "Create flashcard from selection",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
   "normalSpeechSpeed": "{percent}% of normal speed",
   "@normalSpeechSpeed": {
     "placeholders": {
