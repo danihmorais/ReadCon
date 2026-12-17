@@ -42,6 +42,7 @@ import 'opds_catalog.dart';
 
 import 'l10n/app_localizations.dart';
 import 'preferences_store.dart';
+import 'document_storage.dart';
 import 'comic_ocr.dart';
 import 'audio_recording.dart';
 import 'google_sign_in_flow.dart';
