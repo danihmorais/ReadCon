@@ -273,7 +273,9 @@ extension _ReaderPdfTools on _ReaderPageState {
 
   Future<void> _rebuildPdfOnce() async {
     if (!mounted) return;
-    final source = await DocumentStorage.readAll(widget.book.storageId);
+    final source = await DocumentStorage.readAll(
+      widget.book.pdfOutputStorageId ?? widget.book.storageId,
+    );
     final pdf = pdfm.Pdf();
     final output = pdfm.MemorySink();
     final groups = <String, List<PdfHighlightBox>>{};
