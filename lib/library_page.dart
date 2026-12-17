@@ -2498,14 +2498,19 @@ class _LibraryPageState extends State<LibraryPage> {
             AppLocalizations.of(context)!.driveDownloadError(response.text),
           );
         final data = jsonDecode(response.text) as Map<String, dynamic>;
-        if (data['schema'] != 1 || data['books'] is! List)
+        if (data['schema'] != 2 || data['books'] is! List)
           throw FormatException(
             AppLocalizations.of(context)!.driveBackupIncompatible,
           );
         final bookPayloads = (data['books'] as List)
             .map((value) => Map<String, dynamic>.from(value as Map))
             .toList();
-        final restored = bookPayloads.map(Book.fromJson).toList();
+        final previousDocumentIds = <String>{
+          for (final book in books) book.storageId,
+          for (final book in books)
+            if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
+        };
+        final restored = await _restoreBooksFromPayload(bookPayloads);
         final restoredUnreadableBooks =
             (data['unreadableBookEntries'] as List? ?? [])
                 .map((value) => value.toString())
@@ -2523,11 +2528,6 @@ class _LibraryPageState extends State<LibraryPage> {
           data['readingMinutesByDay'],
         );
         if (!mounted) return;
-        restoreAudioNotesFromLegacyBackup(
-          restoredBooks: restored,
-          restoredBookPayloads: bookPayloads,
-          localBooks: books,
-        );
         setState(() {
           books
             ..clear()
@@ -2571,8 +2571,11 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         }
         await _save(scheduleSync: false);
+        for (final id in previousDocumentIds) {
+          await DocumentStorage.delete(id);
+        }
       } else {
-        final payload = jsonEncode(_backupPayload());
+        final payload = jsonEncode(await _backupPayload());
         final uploaded = await _uploadGoogleDriveBackup(
           token,
           payload,
