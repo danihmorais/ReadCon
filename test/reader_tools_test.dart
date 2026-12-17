@@ -165,22 +165,39 @@ void main() {
         ],
       );
 
-      deck.cards.add(
+      deck.cards.addAll([
         BookFlashcard(
           front: 'Planet {{c1::Earth}}',
           back: 'Our home',
           type: 'cloze',
           tags: ['astronomy'],
         ),
-      );
+        BookFlashcard(
+          front: 'Learning card',
+          back: 'Learning answer',
+          dueAt: now.add(const Duration(minutes: 2)),
+          intervalDays: 0,
+          reviewCount: 1,
+        ),
+        BookFlashcard(
+          front: 'Suspended learning card',
+          back: 'Suspended answer',
+          dueAt: now.add(const Duration(minutes: 5)),
+          intervalDays: 0,
+          reviewCount: 1,
+          suspended: true,
+        ),
+      ]);
 
       final package = await buildAnkiApkg([deck]);
       final imported = await parseAnkiApkg(package);
 
       expect(imported, hasLength(1));
       expect(imported.single.name, 'Imported');
-      expect(imported.single.cards, hasLength(1));
-      final card = imported.single.cards.single;
+      expect(imported.single.cards, hasLength(4));
+      final card = imported.single.cards.singleWhere(
+        (item) => item.front.contains('Question'),
+      );
       expect(card.front, 'Question');
       expect(card.back, contains('Answer'));
       expect(card.tags, containsAll(['science', 'chapter-1']));
@@ -192,6 +209,24 @@ void main() {
       final cloze = imported.single.cards.singleWhere((item) => item.isCloze);
       expect(cloze.front, contains('{{c1::Earth}}'));
       expect(cloze.back, contains('Earth'));
+
+      final learning = imported.single.cards.singleWhere(
+        (item) => item.front == 'Learning card',
+      );
+      expect(learning.intervalDays, 0);
+      expect(learning.reviewCount, 1);
+      expect(
+        learning.dueAt?.millisecondsSinceEpoch,
+        (now.add(const Duration(minutes: 2)).millisecondsSinceEpoch ~/ 1000) *
+            1000,
+      );
+
+      final suspended = imported.single.cards.singleWhere(
+        (item) => item.front == 'Suspended learning card',
+      );
+      expect(suspended.suspended, isTrue);
+      expect(suspended.intervalDays, 0);
+      expect(suspended.dueAt, isNotNull);
     },
   );
 
