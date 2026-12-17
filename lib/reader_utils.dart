@@ -5,6 +5,14 @@ bool isStylusButtonPressed(PointerDeviceKind kind, int buttons) =>
         kind == PointerDeviceKind.invertedStylus) &&
     (buttons & (kPrimaryStylusButton | kSecondaryStylusButton)) != 0;
 
+bool shouldRouteMarkupToolPointer(
+  PointerDeviceKind kind, {
+  required bool stylusMode,
+}) =>
+    !stylusMode ||
+    kind == PointerDeviceKind.stylus ||
+    kind == PointerDeviceKind.invertedStylus;
+
 int compareSemanticVersions(String left, String right) {
   final pattern = RegExp(
     r'^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$',
