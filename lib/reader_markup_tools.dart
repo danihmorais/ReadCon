@@ -1111,7 +1111,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
     );
     try {
       final result = await const PdfSecureRedactor().apply(
-        source: await DocumentStorage.readAll(widget.book.storageId),
+        source: await DocumentStorage.readAll(
+          widget.book.pdfOutputStorageId ?? widget.book.storageId,
+        ),
         page: pageNumber - 1,
         regions: [region],
       );
