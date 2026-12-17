@@ -1242,7 +1242,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) _setReaderState(_clearTextSelection);
       await _persistReaderChanges();
       _lastSavedPdfTextMarkupKey = key;
-      if (mounted) setState(() {});
+      if (mounted) _setReaderState(() {});
     } catch (error) {
       widget.book.markups.removeWhere(added.contains);
       if (mounted) {
