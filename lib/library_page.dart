@@ -1446,16 +1446,19 @@ class _LibraryPageState extends State<LibraryPage> {
       allowedExtensions: ['json'],
     );
     if (files.isEmpty) return;
+
     try {
       final data = jsonDecode(
         utf8.decode(await files.first.readAsBytes()),
       ) as Map<String, dynamic>;
-      if (data['schema'] != 1 || data['books'] is! List)
+      if (data['schema'] != 2 || data['books'] is! List) {
         throw FormatException(
           AppLocalizations.of(context)!.incompatibleBackupFile,
         );
-      final restored = (data['books'] as List)
-          .map((v) => Book.fromJson(Map<String, dynamic>.from(v)))
+      }
+
+      final bookPayloads = (data['books'] as List)
+          .map((value) => Map<String, dynamic>.from(value as Map))
           .toList();
       final restoredUnreadableBooks =
           (data['unreadableBookEntries'] as List? ?? [])
@@ -1465,84 +1468,95 @@ class _LibraryPageState extends State<LibraryPage> {
           (data['unreadableDeckEntries'] as List? ?? [])
               .map((value) => value.toString())
               .toList();
-      final restoredDecks = _decodeFlashcardDecks(
-        data['flashcardDecks'] as List?,
-        legacyBooks: restored,
-        unreadableEntries: restoredUnreadableDecks,
-      );
       final restoredDailyMinutes = _decodeReadingMinutesByDay(
         data['readingMinutesByDay'],
       );
       final restoredGoal = (data['goal'] as num?)?.toInt() ?? 20;
+
       if (!mounted) return;
       final yes = await showDialog<bool>(
         context: context,
-        builder: (d) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           title: Text(AppLocalizations.of(context)!.restoreLibraryTitle),
           content: Text(
             AppLocalizations.of(context)!
-                .restoreLibraryDescription(restored.length),
+                .restoreLibraryDescription(bookPayloads.length),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(d, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(d, true),
+              onPressed: () => Navigator.pop(dialogContext, true),
               child: Text(AppLocalizations.of(context)!.restoreButton),
             ),
           ],
         ),
       );
-      if (!mounted) return;
-      if (yes == true) {
-        setState(() {
-          books
-            ..clear()
-            ..addAll(restored);
-          flashcardDecks
-            ..clear()
-            ..addAll(restoredDecks);
-          _unreadableBookEntries
-            ..clear()
-            ..addAll(restoredUnreadableBooks);
-          _unreadableDeckEntries
-            ..clear()
-            ..addAll(restoredUnreadableDecks);
-          _libraryLoadFailed = false;
-          _loadWarning = restoredUnreadableBooks.isNotEmpty ||
-                  restoredUnreadableDecks.isNotEmpty
-              ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
-              : null;
-          minutes = (data['minutes'] as num?)?.toInt() ?? 0;
-          dailyGoal = restoredGoal > 0 ? restoredGoal : 20;
-          readingMinutesByDay
-            ..clear()
-            ..addAll(restoredDailyMinutes);
-          readingDays
-            ..clear()
-            ..addAll((data['readingDays'] as List? ?? []).cast<String>());
-          catalogs
-            ..clear()
-            ..addAll((data['catalogs'] as List? ?? []).cast<String>());
-        });
-        if (data['preferences'] is Map) {
-          await widget.onPreferencesChanged(
-            AppPreferences.fromJson(
-              Map<String, dynamic>.from(data['preferences'] as Map),
-            ),
-          );
-        }
-        await _save();
-      }
-    } catch (e) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.restoreError(e)),
+      if (!mounted || yes != true) return;
+
+      final restored = await _restoreBooksFromPayload(bookPayloads);
+      final restoredDecks = _decodeFlashcardDecks(
+        data['flashcardDecks'] as List?,
+        legacyBooks: restored,
+        unreadableEntries: restoredUnreadableDecks,
+      );
+      final previousDocumentIds = <String>{
+        for (final book in books) book.storageId,
+        for (final book in books)
+          if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
+      };
+
+      setState(() {
+        books
+          ..clear()
+          ..addAll(restored);
+        flashcardDecks
+          ..clear()
+          ..addAll(restoredDecks);
+        _unreadableBookEntries
+          ..clear()
+          ..addAll(restoredUnreadableBooks);
+        _unreadableDeckEntries
+          ..clear()
+          ..addAll(restoredUnreadableDecks);
+        _libraryLoadFailed = false;
+        _loadWarning = restoredUnreadableBooks.isNotEmpty ||
+                restoredUnreadableDecks.isNotEmpty
+            ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
+            : null;
+        minutes = (data['minutes'] as num?)?.toInt() ?? 0;
+        dailyGoal = restoredGoal > 0 ? restoredGoal : 20;
+        readingMinutesByDay
+          ..clear()
+          ..addAll(restoredDailyMinutes);
+        readingDays
+          ..clear()
+          ..addAll((data['readingDays'] as List? ?? []).cast<String>());
+        catalogs
+          ..clear()
+          ..addAll((data['catalogs'] as List? ?? []).cast<String>());
+      });
+      if (data['preferences'] is Map) {
+        await widget.onPreferencesChanged(
+          AppPreferences.fromJson(
+            Map<String, dynamic>.from(data['preferences'] as Map),
           ),
         );
+      }
+      await _save();
+      for (final id in previousDocumentIds) {
+        await DocumentStorage.delete(id);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.restoreError(error)),
+          ),
+        );
+      }
     }
   }
 
