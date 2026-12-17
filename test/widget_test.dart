@@ -80,7 +80,7 @@ void main() {
           y: 120,
           width: 160,
           height: 90,
-          storageId: await storeTestDocument([1, 2, 3]),
+          data: base64Encode([1, 2, 3]),
           rotation: -.4,
         ),
       ],
@@ -112,7 +112,7 @@ void main() {
     final book = Book(
       name: 'Revisão.pdf',
       ext: 'pdf',
-      data: '',
+      storageId: 'serialized-book',
       markups: [
         BookMarkup(
           page: 3,
@@ -300,12 +300,12 @@ void main() {
     final book = Book(
       name: 'Audio.pdf',
       ext: 'pdf',
-      data: '',
+      storageId: 'serialized-book',
       audioNotes: [
         BookAudioNote(
           id: 'audio-1',
           page: 2,
-          storageId: await storeTestDocument([1, 2, 3]),
+          data: base64Encode([1, 2, 3]),
           durationMs: 1200,
         ),
       ],
@@ -1227,7 +1227,7 @@ void main() {
         y: readerArea.height - center.dy - 20,
         width: 40,
         height: 40,
-        storageId: await storeTestDocument([1]),
+        data: base64Encode([1]),
       ),
     );
     book.textAnnotations.add(
