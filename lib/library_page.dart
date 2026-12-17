@@ -2413,6 +2413,25 @@ class _LibraryPageState extends State<LibraryPage> {
     descriptionController.dispose();
   }
 
+  Future<void> _ensureDriveBackupSupportsCurrentDocuments() async {
+    const maximumDriveDocumentBytes = 8 * 1024 * 1024;
+    for (final book in books) {
+      if (await DocumentStorage.length(book.storageId) >
+          maximumDriveDocumentBytes) {
+        throw StateError(
+          'A sincronização com o Google Drive ainda não envia documentos acima de 8 MiB. O arquivo permanece salvo localmente; use a exportação de backup para incluí-lo.',
+        );
+      }
+      final outputId = book.pdfOutputStorageId;
+      if (outputId != null &&
+          await DocumentStorage.length(outputId) > maximumDriveDocumentBytes) {
+        throw StateError(
+          'A sincronização com o Google Drive ainda não envia PDFs processados acima de 8 MiB. O arquivo permanece salvo localmente.',
+        );
+      }
+    }
+  }
+
   Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
     if (syncingGoogleDrive) return;
     setState(() => syncingGoogleDrive = true);
@@ -2568,6 +2587,7 @@ class _LibraryPageState extends State<LibraryPage> {
           await DocumentStorage.delete(id);
         }
       } else {
+        await _ensureDriveBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
         final uploaded = await _uploadGoogleDriveBackup(
           token,
