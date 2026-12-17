@@ -60,9 +60,16 @@ jobs:
           test -s web/icons/readcon-512.png
           test -s web/icons/readcon-1024.png
 
-      - name: Preparar o mecanismo OCR Web
+      - name: Preparar as bibliotecas Web
         run: |
           npm install --no-audit --no-fund
+          mkdir -p web/msal
+          cp node_modules/@azure/msal-browser/lib/msal-browser.min.js web/msal/msal-browser.min.js
+          test -s web/msal/msal-browser.min.js
+          node --check web/onedrive_bridge.js
+
+      - name: Preparar o mecanismo OCR Web
+        run: |
           mkdir -p web/tesseract
           cp node_modules/tesseract.js/dist/tesseract.min.js web/tesseract/
           cp node_modules/tesseract.js/dist/worker.min.js web/tesseract/

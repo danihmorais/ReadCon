@@ -13,7 +13,7 @@ ReadCon é uma biblioteca e um leitor digital distribuído como Progressive Web 
 
 O ReadCon é distribuído exclusivamente como PWA. Não há APK, executável de desktop ou projeto de aplicativo nativo; todos os dispositivos utilizam a versão Web instalada pelo navegador.
 
-Não é necessário criar uma conta para utilizar a biblioteca. O Google Drive é uma integração opcional.
+Não é necessário criar uma conta para utilizar a biblioteca. A sincronização com Google Drive e OneDrive é opcional.
 
 ## Recursos
 
@@ -23,7 +23,25 @@ Não é necessário criar uma conta para utilizar a biblioteca. O Google Drive �
 - Captura de artigos e capítulos por URL e catálogos OPDS, sujeitos às políticas CORS dos sites de origem.
 - OCR local no navegador para páginas CBZ, usando Tesseract.js/WebAssembly e modelos de idioma sob demanda.
 - Exportação e restauração da biblioteca.
-- Sincronização opcional com Google Drive. O OAuth Web exige um cliente OAuth do tipo **Aplicativo da Web**: cadastre seu ID em `GOOGLE_OAUTH_WEB_CLIENT_ID` nas Repository Variables e inclua `https://danihmorais.github.io` nas origens JavaScript autorizadas. Não use o ID do cliente Android ou Desktop.
+- Sincronização opcional com Google Drive e OneDrive. O OneDrive usa autenticação Microsoft Entra com MSAL e OAuth 2.0 Authorization Code + PKCE; o backup é gravado na pasta `ReadCon` na raiz do OneDrive. A permissão delegada `Files.ReadWrite` permite ler e gravar os arquivos do próprio usuário, mas o código de sincronização opera apenas nessa pasta.
+
+
+### Configurar a sincronização com OneDrive
+
+A integração oferece suporte a **contas Microsoft pessoais e corporativas/escolares**. Na primeira sincronização, ela cria a pasta `ReadCon` na raiz do OneDrive do usuário e armazena nela o arquivo `ReadCon-backup.json`. A permissão delegada `Files.ReadWrite` permite ao aplicativo ler, criar, atualizar e excluir arquivos do próprio usuário no OneDrive; ela não fica restrita à pasta `ReadCon`. Apesar disso, o código de sincronização consulta e modifica somente `ReadCon/ReadCon-backup.json`, sem listar ou alterar os demais arquivos. Essa permissão é compatível com contas pessoais e corporativas/escolares.
+
+Não é necessária uma assinatura paga do Azure. É necessário registrar gratuitamente um aplicativo no Microsoft Entra para obter o identificador público de cliente:
+
+1. Abra o portal Microsoft Entra em https://entra.microsoft.com/ e crie um Registro de aplicativo.
+2. Em **Tipos de conta com suporte**, selecione **Contas em qualquer diretório organizacional (qualquer locatário do Microsoft Entra ID — multilocatário) e contas pessoais da Microsoft**.
+3. Em **Autenticação**, adicione uma plataforma **Aplicativo de página única (SPA)** com o URI de redirecionamento https://danihmorais.github.io/ReadCon/app/.
+4. Em **Permissões de API**, adicione Microsoft Graph → Permissões delegadas → **Files.ReadWrite**. Não selecione a permissão Files.ReadWrite.AppFolder, que não atende à autenticação delegada para contas corporativas/escolares.
+5. Copie o **ID do aplicativo (cliente)**. No GitHub, abra Settings → Secrets and variables → Actions → Variables e crie MICROSOFT_OAUTH_WEB_CLIENT_ID com esse valor.
+6. Execute o workflow **ReadCon PWA — Deploy** para publicar a configuração.
+
+O ID do cliente é público e fica no aplicativo Web; não crie nem configure um segredo de cliente. A autenticação usa MSAL e PKCE no navegador e a autoridade Microsoft comum para aceitar contas pessoais e organizacionais. A primeira sincronização abre a janela da Microsoft para login e consentimento. Depois, as alterações locais são sincronizadas automaticamente enquanto a sessão Microsoft permanecer válida. Se a biblioteca local e a cópia remota tiverem alterações simultâneas, o ReadCon pergunta qual versão deve prevalecer. Em contas corporativas/escolares, a organização ainda pode exigir aprovação do administrador para consentir com a permissão Files.ReadWrite.
+
+O backup em nuvem segue o limite atual de 8 MiB para o total dos documentos enviados por sincronização. Os originais continuam no armazenamento local; exporte uma cópia de segurança para transferir bibliotecas maiores.
 
 ## Armazenamento e privacidade
 
@@ -66,6 +84,8 @@ Requisitos: Flutter stable, Node.js 22 e npm.
 flutter pub get
 flutter gen-l10n
 npm install
+mkdir -p web/msal
+cp node_modules/@azure/msal-browser/lib/msal-browser.min.js web/msal/
 flutter pub run pdf_manipulator:setup web
 mkdir -p web/tesseract
 cp node_modules/tesseract.js/dist/tesseract.min.js web/tesseract/
@@ -85,7 +105,7 @@ O deploy é realizado pelo workflow **ReadCon PWA — Deploy**, que publica a ap
 - A importação por arquivo funciona pelo seletor do navegador; os sites externos precisam permitir requisições CORS para captura de URLs e catálogos.
 - A síntese de voz utiliza as vozes disponibilizadas pelo navegador e pelo sistema operacional.
 - O botão lateral da S Pen depende dos eventos Pointer Events fornecidos pelo navegador. O ReadCon reconhece os estados padronizados de botões de caneta quando são expostos pelo navegador. Algumas versões de Chrome/Android WebView em dispositivos Samsung descartam esse estado antes de entregá-lo à PWA; nesses casos, o aplicativo não consegue recuperar a informação nem acessar o evento nativo do Android. O suporte passa a funcionar sem alterações no ReadCon quando o navegador disponibiliza o evento corretamente.
-- O armazenamento local é isolado por origem e navegador. A sincronização entre dispositivos depende de backup ou de integração opcional com Google Drive.
+- O armazenamento local é isolado por origem e navegador. A sincronização entre dispositivos depende de backup ou das integrações opcionais com Google Drive e OneDrive.
 
 ## Licença
 

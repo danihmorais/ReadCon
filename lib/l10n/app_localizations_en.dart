@@ -276,6 +276,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncGoogleDrive => 'Sync Google Drive';
+  String get oneDriveSync => "Sync OneDrive";
+  String get oneDriveClientMissing => "Web sync requires MICROSOFT_OAUTH_WEB_CLIENT_ID in the repository variables.";
+  String get oneDriveLoginRequired => "Sign in with your Microsoft account to sync OneDrive.";
+  String get oneDriveAuthorizationExpired => "OneDrive authorization must be renewed. Select “Sync OneDrive” again.";
+  String get oneDriveAlreadySynced => "OneDrive and the library are already in sync.";
+  String get oneDriveBackupIncompatible => "The OneDrive backup is not compatible with this version of ReadCon.";
+  String get oneDriveLibraryDownloaded => "Library downloaded from OneDrive.";
+  String get oneDriveLibraryUploaded => "Library uploaded to OneDrive.";
+  String get oneDriveSyncError => "Could not sync with OneDrive. Check your connection and authorization, then try again.";
+  String get oneDriveConcurrentChange => "The OneDrive backup changed during synchronization. Please try again.";
+  String get useOneDrive => "Use OneDrive";
 
   @override
   String get setDailyReminder => 'Set daily reminder';

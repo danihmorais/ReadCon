@@ -604,6 +604,17 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Sincronizar Google Drive'**
   String get syncGoogleDrive;
+  String get oneDriveSync;
+  String get oneDriveClientMissing;
+  String get oneDriveLoginRequired;
+  String get oneDriveAuthorizationExpired;
+  String get oneDriveAlreadySynced;
+  String get oneDriveBackupIncompatible;
+  String get oneDriveLibraryDownloaded;
+  String get oneDriveLibraryUploaded;
+  String get oneDriveSyncError;
+  String get oneDriveConcurrentChange;
+  String get useOneDrive;
 
   /// No description provided for @setDailyReminder.
   ///

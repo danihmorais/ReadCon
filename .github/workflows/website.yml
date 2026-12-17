@@ -58,6 +58,12 @@ jobs:
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: npm install --no-audit --no-fund
+      - name: Preparar autenticação do OneDrive
+        run: |
+          mkdir -p web/msal
+          cp node_modules/@azure/msal-browser/lib/msal-browser.min.js web/msal/msal-browser.min.js
+          test -s web/msal/msal-browser.min.js
+          node --check web/onedrive_bridge.js
       - run: flutter pub run pdf_manipulator:setup web
 
       - name: Gerar ícones com a logo oficial
@@ -80,8 +86,9 @@ jobs:
         env:
           GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
           READCON_FEEDBACK_ENDPOINT: ${{ vars.READCON_FEEDBACK_ENDPOINT }}
+          MICROSOFT_OAUTH_WEB_CLIENT_ID: ${{ vars.MICROSOFT_OAUTH_WEB_CLIENT_ID }}
         run: |
-          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT"
+          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID"
           python3 - <<'PY'
           import os
           from pathlib import Path
