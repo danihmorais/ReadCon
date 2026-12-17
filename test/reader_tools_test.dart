@@ -99,6 +99,17 @@ void main() {
       final restored = BookFlashcard.fromJson(card.toJson());
       expect(restored.dueAt, card.dueAt);
       expect(restored.reviews, hasLength(2));
+
+      final learningCard = BookFlashcard(front: 'Learning', back: 'Step');
+      learningCard.scheduleReview(FlashcardRating.again, reviewedAt);
+      expect(learningCard.intervalDays, 0);
+      expect(learningCard.dueAt, reviewedAt.add(const Duration(minutes: 1)));
+      learningCard.scheduleReview(
+        FlashcardRating.hard,
+        reviewedAt.add(const Duration(minutes: 1)),
+      );
+      expect(learningCard.intervalDays, 0);
+      expect(learningCard.dueAt, reviewedAt.add(const Duration(minutes: 11)));
     },
   );
 
@@ -154,6 +165,15 @@ void main() {
         ],
       );
 
+      deck.cards.add(
+        BookFlashcard(
+          front: 'Planet {{c1::Earth}}',
+          back: 'Our home',
+          type: 'cloze',
+          tags: ['astronomy'],
+        ),
+      );
+
       final package = await buildAnkiApkg([deck]);
       final imported = await parseAnkiApkg(package);
 
@@ -169,8 +189,21 @@ void main() {
       expect(card.reviews.single.rating, FlashcardRating.good);
       expect(card.media.single.name, 'diagram.png');
       expect(card.media.single.data, base64Encode([1, 2, 3]));
+      final cloze = imported.single.cards.singleWhere((item) => item.isCloze);
+      expect(cloze.front, contains('{{c1::Earth}}'));
+      expect(cloze.back, contains('Earth'));
     },
   );
+
+  test('Anki TSV import honors separator and tags column directives', () {
+    final imported = parseAnkiText(
+      '#separator:Semicolon\n#tags column:4\nQuestion;Answer;Extra;biology chapter-2',
+    );
+    expect(imported, hasLength(1));
+    expect(imported.single.front, 'Question');
+    expect(imported.single.back, 'Answer');
+    expect(imported.single.tags, ['biology', 'chapter-2']);
+  });
 
   test('Anki APKG import rejects data that is not a package', () async {
     await expectLater(
