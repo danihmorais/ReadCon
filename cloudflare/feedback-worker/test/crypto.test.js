@@ -56,6 +56,12 @@ test("normalizes escaped CRLF and surrounding quotes", async () => {
   await assertRsaKeyImports(escaped);
 });
 
+test("normalizes actual CRLF line endings and a UTF-8 BOM", async () => {
+  const privateKey = generateRsaPrivateKey();
+  const windowsPem = "\uFEFF" + privateKey.replace(/\r?\n/gu, "\r\n");
+  await assertRsaKeyImports(windowsPem);
+});
+
 test("reports an absent secret without exposing its value", () => {
   const diagnostics = privateKeyDiagnostics(undefined);
   assert.equal(diagnostics.configured, false);
