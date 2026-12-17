@@ -14,9 +14,14 @@ import 'package:readcon/main.dart';
 import 'package:readcon/document_storage.dart';
 
 
-Future<String> storeTestDocument(List<int> bytes) async {
+Future<String> storeTestDocument(
+  WidgetTester tester,
+  List<int> bytes,
+) async {
   final id = DocumentStorage.createId();
-  await DocumentStorage.writeBytes(id, Uint8List.fromList(bytes));
+  await tester.runAsync(
+    () => DocumentStorage.writeBytes(id, Uint8List.fromList(bytes)),
+  );
   return id;
 }
 
@@ -400,7 +405,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(
+      storageId: await storeTestDocument(tester, 
         utf8.encode('Texto para validar o tamanho da leitura.'),
       ),
     );
@@ -483,7 +488,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto de teste para desenhar.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto de teste para desenhar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -539,7 +544,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto para testar favoritos.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto para testar favoritos.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -581,7 +586,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode(List.filled(8000, 'texto').join(' '))),
+      storageId: await storeTestDocument(tester, utf8.encode(List.filled(8000, 'texto').join(' '))),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -627,7 +632,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode(List.filled(8000, 'texto').join(' '))),
+      storageId: await storeTestDocument(tester, utf8.encode(List.filled(8000, 'texto').join(' '))),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -672,7 +677,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto para apagar uma marcação.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto para apagar uma marcação.')),
       inkStrokes: [
         InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
       ],
@@ -729,7 +734,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto selecionável para realçar.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto selecionável para realçar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -776,7 +781,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto selecionável para realçar.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto selecionável para realçar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -830,7 +835,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto curto para testar inserção.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto curto para testar inserção.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -894,7 +899,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto para edição do balão.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto para edição do balão.')),
       markups: [callout],
     );
     await tester.pumpWidget(
@@ -953,7 +958,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto para cancelar a edição.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto para cancelar a edição.')),
       markups: [callout],
     );
     await tester.pumpWidget(
@@ -1000,7 +1005,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Página para editar a anotação.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Página para editar a anotação.')),
       textAnnotations: [annotation],
     );
     await tester.pumpWidget(
@@ -1049,7 +1054,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto para destacar.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto para destacar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1088,7 +1093,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto para desenhar um triângulo.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto para desenhar um triângulo.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1137,7 +1142,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto para desenhar uma polilinha.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto para desenhar uma polilinha.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1182,7 +1187,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto para apagar uma marcação.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto para apagar uma marcação.')),
       inkStrokes: [
         InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
       ],
@@ -1268,7 +1273,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(utf8.encode('Texto de teste para desenhar.')),
+      storageId: await storeTestDocument(tester, utf8.encode('Texto de teste para desenhar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
