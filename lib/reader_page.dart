@@ -1921,6 +1921,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   sourceName: '${widget.book.storageId}-$pdfRevision',
                   controller: pdfController,
                   params: PdfViewerParams(
+                    limitRenderingCache: true,
+                    maxImageBytesCachedOnMemory: 64 * 1024 * 1024,
                     backgroundColor: widget.preferences.readerBackground.color,
                     layoutStrategy: _usesHorizontalPageFlow
                         ? const SequentialPagesLayout(
