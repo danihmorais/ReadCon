@@ -1859,7 +1859,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ),
         ],
       ),
-      body: LayoutBuilder(
+      body: _documentLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _documentLoadError != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Não foi possível abrir este documento: $_documentLoadError',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : LayoutBuilder(
         builder: (context, constraints) {
           final horizontalTextFlow = _usesHorizontalTextFlow;
           final textPageRanges = horizontalTextFlow
@@ -1896,10 +1908,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             }
           }
           final reader = isPdf
-              ? PdfViewer.data(
-                  bytes,
+              ? PdfViewer.custom(
+                  fileSize: _pdfFileSize,
+                  read: (buffer, position, size) => DocumentStorage.readRange(
+                    widget.book.storageId,
+                    buffer,
+                    position,
+                    size,
+                  ),
                   key: ValueKey<int>(pdfRevision),
-                  sourceName: widget.book.name,
+                  sourceName: '${widget.book.storageId}-$pdfRevision',
                   controller: pdfController,
                   params: PdfViewerParams(
                     backgroundColor: widget.preferences.readerBackground.color,
