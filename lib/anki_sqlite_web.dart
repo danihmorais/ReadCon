@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'package:sqlite3/common.dart';
 import 'package:sqlite3/wasm.dart';
 
 Future<CommonSqlite3> loadApkgSqlite() async {

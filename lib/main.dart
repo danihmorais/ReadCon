@@ -29,7 +29,7 @@ import 'package:crypto/crypto.dart' show sha1;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/common.dart'
-    show CommonDatabase, CommonSqlite3, InMemoryFileSystem, OpenMode, SqliteException;
+    show CommonDatabase, InMemoryFileSystem, OpenMode, SqliteException;
 import 'package:typed_data/typed_buffers.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:pdfrx/pdfrx.dart';

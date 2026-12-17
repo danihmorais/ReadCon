@@ -36,6 +36,8 @@ jobs:
       - run: flutter analyze --no-pub --no-fatal-infos
       - name: Validar sintaxe do Worker de feedback
         run: node --input-type=module --check < cloudflare/feedback-worker/src/index.js
+      - name: Testar importação das chaves do GitHub App
+        run: node --test cloudflare/feedback-worker/test/crypto.test.js
       - run: flutter test --no-pub
       - run: flutter pub run pdf_manipulator:setup web
 

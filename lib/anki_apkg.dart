@@ -20,17 +20,22 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
   var nextDeckId = 2;
   for (final deck in decks) {
     if (deck.cards.isEmpty) continue;
-    final modelId = nextModelId++;
     final deckId = nextDeckId++;
-    modelIds[deck.id] = modelId;
     deckIds[deck.id] = deckId;
-    models['$modelId'] = _ankiModelJson(
-      modelId,
-      'ReadCon - ${deck.name}',
-      deck.frontTemplate,
-      deck.backTemplate,
-      now,
-    );
+    for (final isCloze in [false, true]) {
+      if (!deck.cards.any((card) => card.isCloze == isCloze)) continue;
+      final modelId = nextModelId++;
+      final modelKey = '${deck.id}:${isCloze ? 'cloze' : 'basic'}';
+      modelIds[modelKey] = modelId;
+      models['$modelId'] = _ankiModelJson(
+        modelId,
+        deck.name,
+        deck.frontTemplate,
+        deck.backTemplate,
+        now,
+        isCloze: isCloze,
+      );
+    }
     ankiDecks['$deckId'] = _ankiDeckJson(deckId, deck.name, now);
   }
 
@@ -61,13 +66,17 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
 
       var newCardDue = 0;
       var revlogId = now.millisecondsSinceEpoch;
+      var nextNoteId = now.microsecondsSinceEpoch;
+      var nextCardId = now.microsecondsSinceEpoch + 1000000;
       for (final deck in decks) {
-        final modelId = modelIds[deck.id];
         final deckId = deckIds[deck.id];
-        if (modelId == null || deckId == null) continue;
+        if (deckId == null) continue;
         for (final card in deck.cards) {
-          final noteId = DateTime.now().microsecondsSinceEpoch;
-          final cardId = noteId + 1;
+          final modelKey = '${deck.id}:${card.isCloze ? 'cloze' : 'basic'}';
+          final modelId = modelIds[modelKey];
+          if (modelId == null) continue;
+          final noteId = nextNoteId++;
+          final cardId = nextCardId++;
           final tags = card.tags.toSet();
           final front = _addMediaMarkup(
             card.front,
@@ -175,12 +184,19 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
   if (bytes.isEmpty) {
     throw const FormatException('The Anki package is empty.');
   }
-  final archive = ZipDecoder().decodeBytes(bytes);
+  late final Archive archive;
+  try {
+    archive = ZipDecoder().decodeBytes(bytes);
+  } on Object catch (error) {
+    throw FormatException('The Anki package is not a valid ZIP archive: $error');
+  }
   final meta = archive.findFile('meta');
   final version = meta == null
-      ? archive.findFile('collection.anki21') != null
-            ? 2
-            : 1
+      ? archive.findFile('collection.anki21b') != null
+            ? 3
+            : archive.findFile('collection.anki21') != null
+                  ? 2
+                  : 1
       : _parseProtoFields(meta.content)
                 .where((field) => field.number == 1 && field.wireType == 0)
                 .map((field) => field.value as int)
@@ -239,7 +255,7 @@ CREATE TABLE col (
 CREATE TABLE notes (
   id integer PRIMARY KEY, guid text NOT NULL, mid integer NOT NULL,
   mod integer NOT NULL, usn integer NOT NULL, tags text NOT NULL,
-  flds text NOT NULL, sfld integer NOT NULL, csum integer NOT NULL,
+  flds text NOT NULL, sfld text NOT NULL, csum integer NOT NULL,
   flags integer NOT NULL, data text NOT NULL
 );
 CREATE TABLE cards (
@@ -272,8 +288,9 @@ Map<String, dynamic> _ankiModelJson(
   String name,
   String frontTemplate,
   String backTemplate,
-  DateTime now,
-) {
+  DateTime now, {
+  required bool isCloze,
+}) {
   Map<String, dynamic> field(String fieldName, int order) => {
     'name': fieldName,
     'ord': order,
@@ -283,10 +300,15 @@ Map<String, dynamic> _ankiModelJson(
     'size': 20,
     'media': <String>[],
   };
+  final fieldNames = isCloze ? ['Text', 'Back Extra'] : ['Front', 'Back'];
+  final questionTemplate = isCloze ? '{{cloze:Text}}' : frontTemplate;
+  final answerTemplate = isCloze
+      ? '{{cloze:Text}}<hr id="answer">{{Back Extra}}'
+      : backTemplate;
   return {
     'id': id,
-    'name': name,
-    'type': 0,
+    'name': 'ReadCon - $name' + (isCloze ? ' (Cloze)' : ''),
+    'type': isCloze ? 1 : 0,
     'mod': now.millisecondsSinceEpoch ~/ 1000,
     'usn': -1,
     'sortf': 0,
@@ -295,21 +317,21 @@ Map<String, dynamic> _ankiModelJson(
       {
         'name': 'Card 1',
         'ord': 0,
-        'qfmt': frontTemplate,
-        'afmt': backTemplate,
+        'qfmt': questionTemplate,
+        'afmt': answerTemplate,
         'did': null,
         'bqfmt': '',
         'bafmt': '',
       },
     ],
-    'flds': [field('Front', 0), field('Back', 1)],
+    'flds': [field(fieldNames[0], 0), field(fieldNames[1], 1)],
     'css': '.card { font-family: Arial; font-size: 20px; text-align: center; }',
     'latexPre': '',
     'latexPost': '',
     'req': [
       [
         0,
-        'all',
+        isCloze ? 'any' : 'all',
         [0],
       ],
     ],
@@ -397,6 +419,13 @@ Map<String, int> _ankiTags(List<FlashcardDeck> decks) => {
   if (card.reviewCount == 0) {
     return (0, card.suspended ? -1 : 0, newDue);
   }
+  if (card.intervalDays == 0 && card.dueAt != null) {
+    return (
+      1,
+      card.suspended ? -1 : 1,
+      card.dueAt!.millisecondsSinceEpoch ~/ 1000,
+    );
+  }
   final due = card.dueAt;
   if (due == null) return (2, card.suspended ? -1 : 2, card.intervalDays);
   final dayOffset = due.difference(collectionDay).inDays;
@@ -430,9 +459,13 @@ String _addMediaMarkup(
   for (final attachment in attachments) {
     final original = attachment.name;
     final bytes = base64Decode(attachment.data);
-    var name = mediaNames[original];
-    if (name == null ||
-        (mediaFiles[name] != null && !_bytesEqual(mediaFiles[name]!, bytes))) {
+    final existingName = mediaNames[original];
+    late String name;
+    if (existingName != null &&
+        mediaFiles[existingName] != null &&
+        _bytesEqual(mediaFiles[existingName]!, bytes)) {
+      name = existingName;
+    } else {
       final safeName = _safeAnkiMediaName(original);
       name = safeName;
       var suffix = 2;
@@ -597,6 +630,8 @@ List<FlashcardDeck> _readAnkiCollection(
     final dueAt = switch (queue) {
       1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
       2 => creationDate.add(Duration(days: due)),
+      -1 when type == 1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
+      -1 when type == 2 => creationDate.add(Duration(days: due)),
       _ => null,
     };
     final reviewCount = (cardRow['reps'] as num?)?.toInt() ?? 0;
@@ -753,12 +788,16 @@ String _mediaMimeType(String name) {
   final extension = name.split('.').last.toLowerCase();
   return switch (extension) {
     'png' => 'image/png',
+    'jpg' || 'jpeg' => 'image/jpeg',
     'gif' => 'image/gif',
     'webp' => 'image/webp',
     'svg' => 'image/svg+xml',
     'mp3' => 'audio/mpeg',
     'wav' => 'audio/wav',
     'ogg' || 'opus' => 'audio/ogg',
+    'm4a' => 'audio/mp4',
+    'aac' => 'audio/aac',
+    'flac' => 'audio/flac',
     'mp4' => 'video/mp4',
     _ => 'application/octet-stream',
   };
@@ -800,8 +839,9 @@ List<_ProtoField> _parseProtoFields(List<int> bytes) {
         result.add(_ProtoField(number, wireType, value.$1));
         offset = value.$2;
       case 1:
-        if (offset + 8 > bytes.length)
+        if (offset + 8 > bytes.length) {
           throw const FormatException('Invalid protobuf field.');
+        }
         result.add(
           _ProtoField(
             number,
@@ -814,8 +854,9 @@ List<_ProtoField> _parseProtoFields(List<int> bytes) {
         final length = _readProtoVarint(bytes, offset);
         offset = length.$2;
         final end = offset + length.$1;
-        if (end > bytes.length)
+        if (end > bytes.length) {
           throw const FormatException('Invalid protobuf length.');
+        }
         result.add(
           _ProtoField(
             number,
@@ -825,8 +866,9 @@ List<_ProtoField> _parseProtoFields(List<int> bytes) {
         );
         offset = end;
       case 5:
-        if (offset + 4 > bytes.length)
+        if (offset + 4 > bytes.length) {
           throw const FormatException('Invalid protobuf field.');
+        }
         result.add(
           _ProtoField(
             number,

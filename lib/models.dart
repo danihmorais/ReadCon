@@ -250,7 +250,8 @@ class BookFlashcard {
   void scheduleReview(FlashcardRating rating, DateTime now) {
     final wasNew = isNew;
     var delay = Duration.zero;
-    if (wasNew) {
+    final isLearning = !wasNew && intervalDays == 0 && dueAt != null;
+    if (wasNew || isLearning) {
       switch (rating) {
         case FlashcardRating.again:
           delay = const Duration(minutes: 1);
