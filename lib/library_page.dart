@@ -107,15 +107,81 @@ class _LibraryPageState extends State<LibraryPage> {
   bool updateAvailable = false;
   Timer? googleDriveDebounce;
   Timer? pwaUpdatePollingTimer;
+  Timer? dailyMinutesResetTimer;
   bool pwaUpdateCheckInProgress = false;
   int tab = 0;
   int dailyGoal = 20;
   int minutes = 0;
+  final Map<String, int> readingMinutesByDay = {};
+  final List<String> _unreadableBookEntries = [];
+  final List<String> _unreadableDeckEntries = [];
+  bool _libraryLoadFailed = false;
+  String? _loadWarning;
+  Future<void> _readingTimeWriteQueue = Future<void>.value();
   String searchQuery = '';
+
+  int get _todayMinutes =>
+      readingMinutesByDay[_readingDateKey(DateTime.now())] ?? 0;
+
+  String _readingDateKey(DateTime date) =>
+      date.toIso8601String().substring(0, 10);
+
+  void _scheduleDailyMinutesReset() {
+    dailyMinutesResetTimer?.cancel();
+    final now = DateTime.now();
+    final nextDay = DateTime(now.year, now.month, now.day + 1);
+    dailyMinutesResetTimer = Timer(nextDay.difference(now), () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleDailyMinutesReset();
+    });
+  }
+
+  Map<String, int> _decodeReadingMinutesByDay(Object? value) {
+    if (value is String) {
+      if (value.isEmpty) return {};
+      value = jsonDecode(value);
+    }
+    if (value is! Map) return {};
+    final result = <String, int>{};
+    for (final entry in value.entries) {
+      final amount = entry.value;
+      if (amount is num && amount >= 0) {
+        result[entry.key.toString()] = amount.toInt();
+      }
+    }
+    return result;
+  }
+
+  Future<void> _saveReadingTimeOnly() {
+    final pending = _readingTimeWriteQueue.then((_) async {
+      if (_libraryLoadFailed) return;
+      final prefs = await PreferencesStore.getInstance();
+      await prefs.setInt('minutes', minutes);
+      await prefs.setStringList('readingDays', readingDays.toList());
+      await prefs.setString(
+        'readingMinutesByDay',
+        jsonEncode(readingMinutesByDay),
+      );
+    });
+    _readingTimeWriteQueue = pending.catchError((Object error) {
+      debugPrint('Failed to save reading time: $error');
+    });
+    return _readingTimeWriteQueue;
+  }
+
+  Future<void> _scheduleSyncAfterReadingSession() async {
+    if (_libraryLoadFailed) return;
+    final prefs = await PreferencesStore.getInstance();
+    final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
+    await prefs.setInt('readcon_local_revision', revision);
+    _scheduleGoogleDriveSync(prefs);
+  }
   @override
   void initState() {
     super.initState();
     _load();
+    _scheduleDailyMinutesReset();
     if (kIsWeb) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_refreshPwaUpdateAvailability());
@@ -131,6 +197,7 @@ class _LibraryPageState extends State<LibraryPage> {
   void dispose() {
     googleDriveDebounce?.cancel();
     pwaUpdatePollingTimer?.cancel();
+    dailyMinutesResetTimer?.cancel();
     super.dispose();
   }
 
@@ -154,26 +221,40 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _load() async {
-    PreferencesStore? p;
     final loadedBooks = <Book>[];
     var loadedFlashcardDecks = <FlashcardDeck>[];
     var shouldPersistMigratedFlashcards = false;
     final loadedCatalogs = <String>[];
     final loadedReadingDays = <String>{};
+    final loadedMinutesByDay = <String, int>{};
+    final unreadableBooks = <String>[];
+    final unreadableDecks = <String>[];
     var loadedMinutes = 0;
     var loadedGoal = 20;
+    var loadFailed = false;
+    var hasUnreadableRecords = false;
     try {
-      p = await PreferencesStore.getInstance();
-      final list = p.getStringList('books') ?? [];
-      for (final item in list) {
+      final prefs = await PreferencesStore.getInstance();
+      final savedBooks = prefs.getStringList('books') ?? [];
+      for (final item in savedBooks) {
         try {
-          loadedBooks.add(
-            Book.fromJson(jsonDecode(item) as Map<String, dynamic>),
-          );
-        } catch (_) {}
+          final decoded = jsonDecode(item);
+          if (decoded is! Map) {
+            throw const FormatException('Invalid book record.');
+          }
+          loadedBooks.add(Book.fromJson(Map<String, dynamic>.from(decoded)));
+        } catch (error) {
+          unreadableBooks.add(item);
+          hasUnreadableRecords = true;
+          debugPrint('Preserving an unreadable book record: $error');
+        }
       }
-      final savedDecks = p.getStringList('flashcard_decks');
-      loadedFlashcardDecks = _decodeFlashcardDecks(savedDecks);
+      final savedDecks = prefs.getStringList('flashcard_decks');
+      loadedFlashcardDecks = _decodeFlashcardDecks(
+        savedDecks,
+        unreadableEntries: unreadableDecks,
+      );
+      hasUnreadableRecords = hasUnreadableRecords || unreadableDecks.isNotEmpty;
       loadedFlashcardDecks = _migrateBookFlashcards(
         loadedFlashcardDecks,
         loadedBooks,
@@ -181,12 +262,24 @@ class _LibraryPageState extends State<LibraryPage> {
       shouldPersistMigratedFlashcards =
           savedDecks == null ||
           loadedBooks.any((book) => book.flashcards.isNotEmpty);
-      loadedCatalogs.addAll(p.getStringList('catalogs') ?? []);
-      loadedReadingDays.addAll(p.getStringList('readingDays') ?? []);
-      loadedMinutes = p.getInt('minutes') ?? 0;
-      loadedGoal = p.getInt('goal') ?? 20;
-    } catch (e) {
-      debugPrint('Failed to load library preferences: $e');
+      loadedCatalogs.addAll(prefs.getStringList('catalogs') ?? []);
+      loadedReadingDays.addAll(prefs.getStringList('readingDays') ?? []);
+      loadedMinutes = prefs.getInt('minutes') ?? 0;
+      final storedGoal = prefs.getInt('goal') ?? 20;
+      loadedGoal = storedGoal > 0 ? storedGoal : 20;
+      final dailyMinutes = prefs.getString('readingMinutesByDay');
+      if (dailyMinutes != null && dailyMinutes.isNotEmpty) {
+        try {
+          loadedMinutesByDay.addAll(_decodeReadingMinutesByDay(dailyMinutes));
+        } catch (error) {
+          loadFailed = true;
+          hasUnreadableRecords = true;
+          debugPrint('Could not load daily reading totals; writes are disabled: $error');
+        }
+      }
+    } catch (error) {
+      loadFailed = true;
+      debugPrint('Failed to load library preferences; writes are disabled: $error');
     }
     if (!mounted) return;
     setState(() {
@@ -194,27 +287,64 @@ class _LibraryPageState extends State<LibraryPage> {
       flashcardDecks.addAll(loadedFlashcardDecks);
       catalogs.addAll(loadedCatalogs);
       readingDays.addAll(loadedReadingDays);
+      readingMinutesByDay.addAll(loadedMinutesByDay);
+      _unreadableBookEntries
+        ..clear()
+        ..addAll(unreadableBooks);
+      _unreadableDeckEntries
+        ..clear()
+        ..addAll(unreadableDecks);
+      _libraryLoadFailed = loadFailed;
+      _loadWarning = loadFailed
+          ? 'Não foi possível carregar toda a biblioteca. As gravações foram bloqueadas para evitar perda de dados.'
+          : hasUnreadableRecords
+          ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações. Exporte uma cópia de segurança antes de tentar recuperá-los.'
+          : null;
       minutes = loadedMinutes;
       dailyGoal = loadedGoal;
       loading = false;
     });
-    if (shouldPersistMigratedFlashcards) unawaited(_save());
+    if (loadFailed || hasUnreadableRecords) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_loadWarning!)),
+      );
+    }
+    if (shouldPersistMigratedFlashcards && !loadFailed) {
+      unawaited(_save());
+    }
   }
 
   Future<void> _save({bool scheduleSync = true}) async {
+    if (_libraryLoadFailed) {
+      debugPrint('Library save skipped because loading was incomplete.');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'A gravação foi bloqueada para proteger os dados que não puderam ser carregados.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     final p = await PreferencesStore.getInstance();
-    await p.setStringList(
-      'books',
-      books.map((e) => jsonEncode(e.toJson())).toList(),
-    );
-    await p.setStringList(
-      'flashcard_decks',
-      flashcardDecks.map((deck) => jsonEncode(deck.toJson())).toList(),
-    );
+    await p.setStringList('books', [
+      ...books.map((book) => jsonEncode(book.toJson())),
+      ..._unreadableBookEntries,
+    ]);
+    await p.setStringList('flashcard_decks', [
+      ...flashcardDecks.map((deck) => jsonEncode(deck.toJson())),
+      ..._unreadableDeckEntries,
+    ]);
     await p.setStringList('catalogs', catalogs);
     await p.setStringList('readingDays', readingDays.toList());
+    await p.setString(
+      'readingMinutesByDay',
+      jsonEncode(readingMinutesByDay),
+    );
     await p.setInt('minutes', minutes);
-    await p.setInt('goal', dailyGoal);
+    await p.setInt('goal', dailyGoal > 0 ? dailyGoal : 20);
     final revision = (p.getInt('readcon_local_revision') ?? 0) + 1;
     await p.setInt('readcon_local_revision', revision);
     if (scheduleSync) _scheduleGoogleDriveSync(p);
@@ -253,16 +383,21 @@ class _LibraryPageState extends State<LibraryPage> {
   List<FlashcardDeck> _decodeFlashcardDecks(
     List<dynamic>? values, {
     Iterable<Book>? legacyBooks,
+    List<String>? unreadableEntries,
   }) {
     final decks = <FlashcardDeck>[];
     for (final value in values ?? const []) {
       try {
         final decoded = value is String ? jsonDecode(value) : value;
-        if (decoded is Map) {
-          decks.add(FlashcardDeck.fromJson(Map<String, dynamic>.from(decoded)));
+        if (decoded is! Map) {
+          throw const FormatException('Invalid flashcard deck record.');
         }
+        decks.add(FlashcardDeck.fromJson(Map<String, dynamic>.from(decoded)));
       } catch (error) {
-        debugPrint('Could not load a flashcard deck: $error');
+        unreadableEntries?.add(
+          value is String ? value : jsonEncode(value),
+        );
+        debugPrint('Preserving an unreadable flashcard deck: $error');
       }
     }
     return _migrateBookFlashcards(decks, legacyBooks ?? const []);
@@ -446,6 +581,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _open(Book b) {
+    var readingSessionChanged = false;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -457,17 +593,33 @@ class _LibraryPageState extends State<LibraryPage> {
           flashcardDecks: flashcardDecks,
           onAddFlashcard: _addFlashcard,
           onMinute: () {
+            readingSessionChanged = true;
+            final day = _readingDateKey(DateTime.now());
             setState(() {
               minutes++;
-              readingDays.add(
-                DateTime.now().toIso8601String().substring(0, 10),
+              readingMinutesByDay.update(
+                day,
+                (value) => value + 1,
+                ifAbsent: () => 1,
               );
+              readingDays.add(day);
             });
-            _save();
+            unawaited(_saveReadingTimeOnly());
           },
         ),
       ),
-    ).then((_) => setState(() {}));
+    ).then((_) async {
+      if (!mounted) return;
+      setState(() {});
+      if (readingSessionChanged) {
+        try {
+          await _saveReadingTimeOnly();
+          await _scheduleSyncAfterReadingSession();
+        } catch (error) {
+          debugPrint('Could not sync the completed reading session: $error');
+        }
+      }
+    });
   }
 
   @override
@@ -658,6 +810,33 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget _library() => ListView(
     padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
     children: [
+      if (_loadWarning != null)
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.errorContainer,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                color: Theme.of(context).colorScheme.onErrorContainer,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _loadWarning!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       Text(
         _appStrings(context).nextChapterStarts,
         style: Theme.of(context).textTheme.headlineSmall
@@ -665,12 +844,12 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
       const SizedBox(height: 6),
       Text(
-        _appStrings(context).minutesAndGoal(minutes, dailyGoal),
+        _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
         style: Theme.of(context).textTheme.bodyMedium,
       ),
       const SizedBox(height: 12),
       LinearProgressIndicator(
-        value: (minutes / dailyGoal).clamp(0, 1),
+        value: (_todayMinutes / dailyGoal).clamp(0.0, 1.0),
         minHeight: 5,
         borderRadius: BorderRadius.circular(8),
       ),
@@ -827,7 +1006,7 @@ class _LibraryPageState extends State<LibraryPage> {
   );
   Future<void> _addUrl() async {
     final c = TextEditingController();
-    await showDialog(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.saveArticleTitle),
@@ -837,19 +1016,21 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(d),
+            onPressed: () => Navigator.pop(d, false),
             child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(d),
+            onPressed: () => Navigator.pop(d, true),
             child: Text(AppLocalizations.of(context)!.saveButton),
           ),
         ],
       ),
     );
-    if (c.text.trim().isEmpty) return;
+    final articleUrl = c.text.trim();
+    c.dispose();
+    if (confirmed != true || articleUrl.isEmpty) return;
     try {
-      final uri = Uri.parse(c.text.trim());
+      final uri = Uri.parse(articleUrl);
       if (!['https', 'http'].contains(uri.scheme) || uri.host.isEmpty)
         throw FormatException(AppLocalizations.of(context)!.invalidArticleUrl);
       final response = await http.get(uri).timeout(const Duration(seconds: 20));
@@ -894,7 +1075,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _addCatalog() async {
     final c = TextEditingController();
-    await showDialog<void>(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.addOpdsCatalogTitle),
@@ -907,18 +1088,19 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(d),
+            onPressed: () => Navigator.pop(d, false),
             child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(d),
+            onPressed: () => Navigator.pop(d, true),
             child: Text(AppLocalizations.of(context)!.addButton),
           ),
         ],
       ),
     );
     final url = c.text.trim();
-    if (url.isEmpty) return;
+    c.dispose();
+    if (confirmed != true || url.isEmpty) return;
     if (!catalogs.contains(url)) {
       setState(() => catalogs.add(url));
       await _save();
@@ -936,28 +1118,34 @@ class _LibraryPageState extends State<LibraryPage> {
         );
       }
       final xml = XmlDocument.parse(utf8.decode(response.bodyBytes));
-      final entries = xml
-          .findAllElements('entry')
-          .map((entry) {
-            final titles = entry.findElements('title');
-            final title = titles.isEmpty
-                ? AppLocalizations.of(context)!.bookSingular
-                : titles.first.innerText.trim();
-            final links = entry.findElements('link').toList();
-            final acquisitions = links
-                .where(
-                  (e) => (e.getAttribute('rel') ?? '').contains('acquisition'),
-                )
-                .toList();
-            final link = acquisitions.isNotEmpty
-                ? acquisitions.first.getAttribute('href')
-                : links.isNotEmpty
-                ? links.first.getAttribute('href')
-                : null;
-            return (title: title, href: link);
-          })
-          .where((e) => e.href != null)
-          .toList();
+      final entries =
+          <({String title, Uri uri, String type, bool isCatalog})>[];
+      for (final entry in xml.findAllElements('entry')) {
+        final titles = entry.findElements('title');
+        final title = titles.isEmpty
+            ? AppLocalizations.of(context)!.bookSingular
+            : titles.first.innerText.trim();
+        final links = entry.findElements('link').toList();
+        final acquisitionLink = links
+            .where(
+              (link) =>
+                  (link.getAttribute('rel') ?? '').toLowerCase().contains(
+                    'acquisition',
+                  ) &&
+                  !_isOpdsCatalogLink(link),
+            )
+            .firstOrNull;
+        final catalogLink = links.where(_isOpdsCatalogLink).firstOrNull;
+        final selectedLink = acquisitionLink ?? catalogLink;
+        final href = selectedLink?.getAttribute('href');
+        if (selectedLink == null || href == null || href.isEmpty) continue;
+        entries.add((
+          title: title,
+          uri: uri.resolve(href),
+          type: selectedLink.getAttribute('type') ?? '',
+          isCatalog: acquisitionLink == null,
+        ));
+      }
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
@@ -976,10 +1164,18 @@ class _LibraryPageState extends State<LibraryPage> {
                 ...entries.map(
                   (e) => ListTile(
                     title: Text(e.title),
-                    trailing: const Icon(Icons.download_outlined),
+                    trailing: Icon(
+                      e.isCatalog
+                          ? Icons.folder_open_outlined
+                          : Icons.download_outlined,
+                    ),
                     onTap: () {
                       Navigator.pop(d);
-                      _downloadCatalogBook(uri.resolve(e.href!), e.title);
+                      if (e.isCatalog) {
+                        _openCatalog(e.uri.toString());
+                      } else {
+                        _downloadCatalogBook(e.uri, e.title, e.type);
+                      }
                     },
                   ),
                 ),
@@ -998,8 +1194,68 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _downloadCatalogBook(Uri uri, String title) async {
+  bool _isOpdsCatalogLink(XmlElement link) {
+    final relation = (link.getAttribute('rel') ?? '').toLowerCase();
+    final type = (link.getAttribute('type') ?? '').toLowerCase();
+    return relation.contains('subsection') ||
+        type.contains('application/atom+xml') ||
+        type.contains('application/opds+json');
+  }
+
+  String _opdsBookExtension(Uri uri, String mediaType) {
+    final mimeType = mediaType.split(';').first.trim().toLowerCase();
+    const mimeExtensions = {
+      'application/epub+zip': 'epub',
+      'application/pdf': 'pdf',
+      'application/x-mobipocket-ebook': 'mobi',
+      'application/vnd.amazon.ebook': 'azw',
+      'text/plain': 'txt',
+      'text/markdown': 'md',
+      'text/html': 'html',
+      'application/xhtml+xml': 'html',
+      'application/rtf': 'rtf',
+      'text/rtf': 'rtf',
+      'application/msword': 'doc',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+          'docx',
+      'application/vnd.comicbook+zip': 'cbz',
+      'application/vnd.comicbook-rar': 'cbr',
+    };
+    final fromType = mimeExtensions[mimeType];
+    if (fromType != null) return fromType;
+    final pathExtension = uri.pathSegments.isEmpty
+        ? ''
+        : uri.pathSegments.last.split('.').last.toLowerCase();
+    const supportedExtensions = {
+      'epub',
+      'pdf',
+      'txt',
+      'md',
+      'html',
+      'htm',
+      'mobi',
+      'azw',
+      'azw3',
+      'fb2',
+      'docx',
+      'odt',
+      'rtf',
+      'cbz',
+      'cbr',
+    };
+    if (supportedExtensions.contains(pathExtension)) return pathExtension;
+    throw FormatException(
+      'O catálogo não informou um formato de livro compatível para este link.',
+    );
+  }
+
+  Future<void> _downloadCatalogBook(
+    Uri uri,
+    String title,
+    String mediaType,
+  ) async {
     try {
+      final extension = _opdsBookExtension(uri, mediaType);
       final response = await http.get(uri).timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
@@ -1012,7 +1268,11 @@ class _LibraryPageState extends State<LibraryPage> {
       final bytes = response.bodyBytes;
       setState(
         () => books.add(
-          Book(name: '$title.epub', ext: 'epub', data: base64Encode(bytes)),
+          Book(
+            name: '$title.$extension',
+            ext: extension,
+            data: base64Encode(bytes),
+          ),
         ),
       );
       await _save();
@@ -1034,9 +1294,22 @@ class _LibraryPageState extends State<LibraryPage> {
     'minutes': minutes,
     'goal': dailyGoal,
     'readingDays': readingDays.toList(),
+    'readingMinutesByDay': readingMinutesByDay,
     'catalogs': catalogs,
+    'unreadableBookEntries': _unreadableBookEntries,
+    'unreadableDeckEntries': _unreadableDeckEntries,
   };
   Future<void> _backup() async {
+    if (_libraryLoadFailed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'A exportação foi bloqueada porque a biblioteca não foi carregada integralmente.',
+          ),
+        ),
+      );
+      return;
+    }
     final payload = jsonEncode(_backupPayload());
     await FilePicker.saveFile(
       fileName: 'readcon-backup.json',
@@ -1062,10 +1335,23 @@ class _LibraryPageState extends State<LibraryPage> {
       final restored = (data['books'] as List)
           .map((v) => Book.fromJson(Map<String, dynamic>.from(v)))
           .toList();
+      final restoredUnreadableBooks =
+          (data['unreadableBookEntries'] as List? ?? [])
+              .map((value) => value.toString())
+              .toList();
+      final restoredUnreadableDecks =
+          (data['unreadableDeckEntries'] as List? ?? [])
+              .map((value) => value.toString())
+              .toList();
       final restoredDecks = _decodeFlashcardDecks(
         data['flashcardDecks'] as List?,
         legacyBooks: restored,
+        unreadableEntries: restoredUnreadableDecks,
       );
+      final restoredDailyMinutes = _decodeReadingMinutesByDay(
+        data['readingMinutesByDay'],
+      );
+      final restoredGoal = (data['goal'] as num?)?.toInt() ?? 20;
       if (!mounted) return;
       final yes = await showDialog<bool>(
         context: context,
@@ -1096,8 +1382,22 @@ class _LibraryPageState extends State<LibraryPage> {
           flashcardDecks
             ..clear()
             ..addAll(restoredDecks);
-          minutes = data['minutes'] ?? 0;
-          dailyGoal = data['goal'] ?? 20;
+          _unreadableBookEntries
+            ..clear()
+            ..addAll(restoredUnreadableBooks);
+          _unreadableDeckEntries
+            ..clear()
+            ..addAll(restoredUnreadableDecks);
+          _libraryLoadFailed = false;
+          _loadWarning = restoredUnreadableBooks.isNotEmpty ||
+                  restoredUnreadableDecks.isNotEmpty
+              ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
+              : null;
+          minutes = (data['minutes'] as num?)?.toInt() ?? 0;
+          dailyGoal = restoredGoal > 0 ? restoredGoal : 20;
+          readingMinutesByDay
+            ..clear()
+            ..addAll(restoredDailyMinutes);
           readingDays
             ..clear()
             ..addAll((data['readingDays'] as List? ?? []).cast<String>());
@@ -1124,35 +1424,51 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  void _goal() async {
+  Future<void> _goal() async {
     final c = TextEditingController(text: '$dailyGoal');
-    await showDialog(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.dailyReadingGoalTitle),
-        content: TextField(
-          controller: c,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            suffixText: AppLocalizations.of(context)!.minutesSuffix,
+    var invalid = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (d) => StatefulBuilder(
+          builder: (d, setDialogState) => AlertDialog(
+            title: Text(AppLocalizations.of(context)!.dailyReadingGoalTitle),
+            content: TextField(
+              controller: c,
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setDialogState(() => invalid = false),
+              decoration: InputDecoration(
+                suffixText: AppLocalizations.of(context)!.minutesSuffix,
+                errorText: invalid
+                    ? 'Informe um número inteiro maior que zero.'
+                    : null,
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(d),
+                child: Text(AppLocalizations.of(context)!.cancel),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final value = int.tryParse(c.text.trim());
+                  if (value == null || value <= 0) {
+                    setDialogState(() => invalid = true);
+                    return;
+                  }
+                  setState(() => dailyGoal = value);
+                  unawaited(_save());
+                  Navigator.pop(d);
+                },
+                child: Text(AppLocalizations.of(context)!.saveButton),
+              ),
+            ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d),
-            child: Text(AppLocalizations.of(context)!.cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              setState(() => dailyGoal = int.tryParse(c.text) ?? 20);
-              _save();
-              Navigator.pop(d);
-            },
-            child: Text(AppLocalizations.of(context)!.saveButton),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      c.dispose();
+    }
   }
 
   void _stats() {
@@ -1984,7 +2300,17 @@ class _LibraryPageState extends State<LibraryPage> {
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt('readcon_google_drive_synced_revision');
       final localChanged = lastRevision == null
-          ? books.isNotEmpty
+          ? localRevision > 0 ||
+                books.isNotEmpty ||
+                flashcardDecks.any(
+                  (deck) => deck.name != 'Default' || deck.cards.isNotEmpty,
+                ) ||
+                catalogs.isNotEmpty ||
+                minutes > 0 ||
+                readingDays.isNotEmpty ||
+                readingMinutesByDay.isNotEmpty ||
+                _unreadableBookEntries.isNotEmpty ||
+                _unreadableDeckEntries.isNotEmpty
           : localRevision != lastRevision;
       final remoteChanged =
           remoteExists && (lastTag == null || remoteTag != lastTag);
@@ -2008,6 +2334,11 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           );
         return;
+      }
+      if (_libraryLoadFailed) {
+        throw StateError(
+          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
+        );
       }
       if (direction == 'remote') {
         final fileId = remoteData!['id']?.toString();
@@ -2039,9 +2370,21 @@ class _LibraryPageState extends State<LibraryPage> {
             .map((value) => Map<String, dynamic>.from(value as Map))
             .toList();
         final restored = bookPayloads.map(Book.fromJson).toList();
+        final restoredUnreadableBooks =
+            (data['unreadableBookEntries'] as List? ?? [])
+                .map((value) => value.toString())
+                .toList();
+        final restoredUnreadableDecks =
+            (data['unreadableDeckEntries'] as List? ?? [])
+                .map((value) => value.toString())
+                .toList();
         final restoredDecks = _decodeFlashcardDecks(
           data['flashcardDecks'] as List?,
           legacyBooks: restored,
+          unreadableEntries: restoredUnreadableDecks,
+        );
+        final restoredDailyMinutes = _decodeReadingMinutesByDay(
+          data['readingMinutesByDay'],
         );
         if (!mounted) return;
         restoreAudioNotesFromLegacyBackup(
@@ -2056,14 +2399,29 @@ class _LibraryPageState extends State<LibraryPage> {
           flashcardDecks
             ..clear()
             ..addAll(restoredDecks);
+          _unreadableBookEntries
+            ..clear()
+            ..addAll(restoredUnreadableBooks);
+          _unreadableDeckEntries
+            ..clear()
+            ..addAll(restoredUnreadableDecks);
+          _libraryLoadFailed = false;
+          _loadWarning = restoredUnreadableBooks.isNotEmpty ||
+                  restoredUnreadableDecks.isNotEmpty
+              ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
+              : null;
           minutes = (data['minutes'] as num?)?.toInt() ?? 0;
-          dailyGoal = (data['goal'] as num?)?.toInt() ?? 20;
+          final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
+          dailyGoal = remoteGoal > 0 ? remoteGoal : 20;
+          readingMinutesByDay
+            ..clear()
+            ..addAll(restoredDailyMinutes);
           readingDays
             ..clear()
             ..addAll((data['readingDays'] as List? ?? []).cast<String>());
           catalogs
             ..clear()
-            ..addAll((data['catalogs'] as List? ?? []).cast<String>());
+            ..addAll((data['catalogs'] as List? ?? []));
         });
         if (data['preferences'] is Map) {
           await widget.onPreferencesChanged(

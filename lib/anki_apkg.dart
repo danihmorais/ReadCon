@@ -75,20 +75,25 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
           final modelKey = '${deck.id}:${card.isCloze ? 'cloze' : 'basic'}';
           final modelId = modelIds[modelKey];
           if (modelId == null) continue;
+          final cardOrdinals = card.isCloze
+              ? _ankiClozeOrdinals(card.front)
+              : [0];
+          if (cardOrdinals.isEmpty) continue;
           final noteId = nextNoteId++;
-          final cardId = nextCardId++;
           final tags = card.tags.toSet();
           final front = _addMediaMarkup(
-            card.front,
+            _ankiFieldHtml(card.front),
             card.media,
             mediaFiles,
             mediaNames,
+            side: 'front',
           );
           final back = _addMediaMarkup(
-            card.back,
+            _ankiFieldHtml(card.back),
             card.media,
             mediaFiles,
             mediaNames,
+            side: 'back',
           );
           final fields = '$front\u001f$back';
           final checksum = _ankiFieldChecksum(front);
@@ -110,44 +115,48 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
           );
 
           final schedule = _ankiSchedule(card, collectionDay, newCardDue);
-          if (schedule.$1 == 0) newCardDue++;
-          db.execute(
-            'INSERT INTO cards '
-            '(id, nid, did, ord, mod, usn, type, queue, due, ivl, factor, '
-            'reps, lapses, left, odue, odid, flags, data) '
-            'VALUES (?, ?, ?, 0, ?, -1, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)',
-            [
-              cardId,
-              noteId,
-              deckId,
-              now.millisecondsSinceEpoch ~/ 1000,
-              schedule.$1,
-              schedule.$2,
-              schedule.$3,
-              card.intervalDays,
-              (card.easeFactor * 1000).round(),
-              card.reviewCount,
-              card.lapses,
-              '',
-            ],
-          );
-          for (final review in card.reviews) {
-            final reviewTime = review.reviewedAt.millisecondsSinceEpoch;
-            final id = reviewTime > revlogId ? reviewTime : revlogId + 1;
-            revlogId = id;
+          for (final ordinal in cardOrdinals) {
+            final cardId = nextCardId++;
+            if (schedule.$1 == 0) newCardDue++;
             db.execute(
-              'INSERT INTO revlog '
-              '(id, cid, usn, ease, ivl, lastIvl, factor, time, type) '
-              'VALUES (?, ?, -1, ?, ?, 0, ?, 0, ?)',
+              'INSERT INTO cards '
+              '(id, nid, did, ord, mod, usn, type, queue, due, ivl, factor, '
+              'reps, lapses, left, odue, odid, flags, data) '
+              'VALUES (?, ?, ?, ?, ?, -1, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)',
               [
-                id,
                 cardId,
-                _ankiEase(review.rating),
-                review.intervalSeconds,
+                noteId,
+                deckId,
+                ordinal,
+                now.millisecondsSinceEpoch ~/ 1000,
+                schedule.$1,
+                schedule.$2,
+                schedule.$3,
+                card.intervalDays,
                 (card.easeFactor * 1000).round(),
-                review.rating == FlashcardRating.again ? 1 : 0,
+                card.reviewCount,
+                card.lapses,
+                '',
               ],
             );
+            for (final review in card.reviews) {
+              final reviewTime = review.reviewedAt.millisecondsSinceEpoch;
+              final id = reviewTime > revlogId ? reviewTime : revlogId + 1;
+              revlogId = id;
+              db.execute(
+                'INSERT INTO revlog '
+                '(id, cid, usn, ease, ivl, lastIvl, factor, time, type) '
+                'VALUES (?, ?, -1, ?, ?, 0, ?, 0, ?)',
+                [
+                  id,
+                  cardId,
+                  _ankiEase(review.rating),
+                  _ankiReviewInterval(review.intervalSeconds),
+                  (card.easeFactor * 1000).round(),
+                  review.rating == FlashcardRating.again ? 1 : 0,
+                ],
+              );
+            }
           }
         }
       }
@@ -449,12 +458,57 @@ String _plainAnkiText(String value) => value
     .replaceAll(RegExp(r'<[^>]+>'), '')
     .trim();
 
+String _ankiEscapeText(String value) => value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll(RegExp(r'\r\n|\r|\n'), '<br>');
+
+String _ankiFieldHtml(String value) {
+  final tagPattern = RegExp(
+    r'<(?:/?[A-Za-z][A-Za-z0-9:-]*(?:\s+[^<>]*?)?\s*/?)>',
+  );
+  if (!tagPattern.hasMatch(value)) return _ankiEscapeText(value);
+  final result = StringBuffer();
+  var offset = 0;
+  for (final match in tagPattern.allMatches(value)) {
+    result.write(_ankiEscapeText(value.substring(offset, match.start)));
+    result.write(match.group(0));
+    offset = match.end;
+  }
+  result.write(_ankiEscapeText(value.substring(offset)));
+  return result.toString();
+}
+
+List<int> _ankiClozeOrdinals(String text) {
+  final ordinals = RegExp(r'\{\{c(\d+)::')
+      .allMatches(text)
+      .map((match) => int.tryParse(match.group(1) ?? '') ?? 0)
+      .where((ordinal) => ordinal > 0)
+      .map((ordinal) => ordinal - 1)
+      .toSet()
+      .toList()
+    ..sort();
+  return ordinals;
+}
+
+int _ankiReviewInterval(int intervalSeconds) {
+  if (intervalSeconds <= 0) return 0;
+  if (intervalSeconds < Duration.secondsPerDay) return -intervalSeconds;
+  return (intervalSeconds / Duration.secondsPerDay).round();
+}
+
+int _flashcardReviewIntervalSeconds(int ankiInterval) => ankiInterval < 0
+    ? -ankiInterval
+    : ankiInterval * Duration.secondsPerDay;
+
 String _addMediaMarkup(
   String source,
   List<FlashcardMedia> attachments,
   Map<String, Uint8List> mediaFiles,
-  Map<String, String> mediaNames,
-) {
+  Map<String, String> mediaNames, {
+  required String side,
+}) {
   var result = source;
   for (final attachment in attachments) {
     final original = attachment.name;
@@ -478,9 +532,11 @@ String _addMediaMarkup(
     }
     if (result.contains(original)) {
       result = result.replaceAll(original, name);
-    } else if (attachment.mimeType.startsWith('image/')) {
+    } else if ((attachment.side == 'both' || attachment.side == side) &&
+        attachment.mimeType.startsWith('image/')) {
       result = '$result<br><img src="$name">';
-    } else if (attachment.mimeType.startsWith('audio/')) {
+    } else if ((attachment.side == 'both' || attachment.side == side) &&
+        attachment.mimeType.startsWith('audio/')) {
       result = '$result<br>[sound:$name]';
     }
   }
@@ -553,7 +609,9 @@ List<FlashcardDeck> _readAnkiCollection(
               reviewedAt: DateTime.fromMillisecondsSinceEpoch(
                 (row['id'] as num).toInt(),
               ),
-              intervalSeconds: (row['ivl'] as num).toInt(),
+              intervalSeconds: _flashcardReviewIntervalSeconds(
+                (row['ivl'] as num).toInt(),
+              ),
             ),
           );
     }
@@ -595,11 +653,14 @@ List<FlashcardDeck> _readAnkiCollection(
     }
     final templates = model is Map ? model['tmpls'] : null;
     final cardOrdinal = (cardRow['ord'] as num?)?.toInt() ?? 0;
-    final template =
-        templates is List && cardOrdinal >= 0 && cardOrdinal < templates.length
-        ? templates[cardOrdinal]
-        : null;
     final modelType = model is Map ? (model['type'] as num?)?.toInt() ?? 0 : 0;
+    final templateOrdinal = modelType == 1 ? 0 : cardOrdinal;
+    final template =
+        templates is List &&
+            templateOrdinal >= 0 &&
+            templateOrdinal < templates.length
+        ? templates[templateOrdinal]
+        : null;
     final clozeOrdinal = modelType == 1 ? cardOrdinal + 1 : null;
     final front = _renderAnkiTemplate(
       template is Map
@@ -623,7 +684,29 @@ List<FlashcardDeck> _readAnkiCollection(
         .where((tag) => tag.isNotEmpty)
         .toSet()
         .toList();
-    final attachments = _findCardMedia('$front $back', media);
+    final frontAttachments = _findCardMedia(
+      front,
+      media,
+      side: 'front',
+    );
+    final backAttachments = _findCardMedia(
+      back,
+      media,
+      side: 'back',
+    );
+    final frontNames = frontAttachments.map((item) => item.name).toSet();
+    final backByName = {for (final item in backAttachments) item.name: item};
+    final attachments = [
+      for (final item in frontAttachments)
+        FlashcardMedia(
+          name: item.name,
+          mimeType: item.mimeType,
+          data: item.data,
+          side: backByName.containsKey(item.name) ? 'both' : 'front',
+        ),
+      for (final item in backAttachments)
+        if (!frontNames.contains(item.name)) item,
+    ];
     final queue = (cardRow['queue'] as num?)?.toInt() ?? 0;
     final type = (cardRow['type'] as num?)?.toInt() ?? 0;
     final due = (cardRow['due'] as num?)?.toInt() ?? 0;
@@ -714,8 +797,9 @@ String _selectCloze(String field, int ordinal, bool reveal) =>
 
 List<FlashcardMedia> _findCardMedia(
   String content,
-  Map<String, Uint8List> media,
-) {
+  Map<String, Uint8List> media, {
+  required String side,
+}) {
   final referenced = <String>{};
   final regex = RegExp(
     r'''(?:src|href)\s*=\s*['"]([^'"]+)['"]|\[sound:([^\]]+)\]''',
@@ -732,6 +816,7 @@ List<FlashcardMedia> _findCardMedia(
           name: name,
           mimeType: _mediaMimeType(name),
           data: base64Encode(data),
+          side: side,
         ),
   ];
 }
@@ -764,7 +849,10 @@ Map<String, Uint8List> _readAnkiMedia(Archive archive, int version) {
       if (name != null) {
         final mediaFile = archive.findFile('$index');
         if (mediaFile != null) {
-          result[name] = Uint8List.fromList(mediaFile.content);
+          result[name] = ZstdDecoder().decodeBytes(
+            mediaFile.content,
+            maxOutputSize: _ankiMediaLimit,
+          );
         }
       }
       index++;

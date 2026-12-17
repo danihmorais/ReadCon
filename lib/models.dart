@@ -276,7 +276,10 @@ class BookFlashcard {
           lapses++;
           delay = const Duration(days: 1);
         case FlashcardRating.hard:
-          intervalDays = math.max(1, (intervalDays * 1.2).round()).toInt();
+          intervalDays = math.max(
+            intervalDays + 1,
+            (intervalDays * 1.2).round(),
+          ).toInt();
           delay = Duration(days: intervalDays);
         case FlashcardRating.good:
           intervalDays = math
@@ -393,21 +396,29 @@ class FlashcardMedia {
     required this.name,
     required this.mimeType,
     required this.data,
+    this.side = 'both',
   });
   final String name;
   final String mimeType;
   final String data;
+  final String side;
 
   Map<String, dynamic> toJson() => {
     'name': name,
     'mimeType': mimeType,
     'data': data,
+    'side': side,
   };
 
   factory FlashcardMedia.fromJson(Map<String, dynamic> json) => FlashcardMedia(
     name: json['name']?.toString() ?? 'image',
     mimeType: json['mimeType']?.toString() ?? 'image/jpeg',
     data: json['data']?.toString() ?? '',
+    side: switch (json['side']) {
+      'front' => 'front',
+      'back' => 'back',
+      _ => 'both',
+    },
   );
 }
 
