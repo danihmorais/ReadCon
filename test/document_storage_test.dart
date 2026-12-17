@@ -57,6 +57,6 @@ void main() {
       ),
       throwsA(isA<FormatException>()),
     );
-    expect(() => DocumentStorage.length(id), throwsA(isA<StateError>()));
+    await expectLater(DocumentStorage.length(id), throwsA(isA<StateError>()));
   });
 }

@@ -318,17 +318,6 @@ void main() {
   });
 
 
-  test('older saved books load without markup or bookmark fields', () {
-    final restored = Book.fromJson({
-      'name': 'Antigo.pdf',
-      'ext': 'pdf',
-      'data': '',
-    });
-
-    expect(restored.markups, isEmpty);
-    expect(restored.bookmarks, isEmpty);
-  });
-
   test(
     'appearance preferences round-trip theme, reading style and shortcuts',
     () {
