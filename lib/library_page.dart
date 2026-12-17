@@ -104,8 +104,10 @@ class _LibraryPageState extends State<LibraryPage> {
   GoogleSignInAccount? cachedGoogleAccount;
   bool loading = true;
   bool syncingGoogleDrive = false;
+  bool syncingOneDrive = false;
   bool updateAvailable = false;
   Timer? googleDriveDebounce;
+  Timer? oneDriveDebounce;
   Timer? pwaUpdatePollingTimer;
   Timer? dailyMinutesResetTimer;
   bool pwaUpdateCheckInProgress = false;
@@ -175,6 +177,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
     await prefs.setInt('readcon_local_revision', revision);
     _scheduleGoogleDriveSync(prefs);
+    _scheduleOneDriveSync(prefs);
   }
   @override
   void initState() {
@@ -195,6 +198,7 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void dispose() {
     googleDriveDebounce?.cancel();
+    oneDriveDebounce?.cancel();
     pwaUpdatePollingTimer?.cancel();
     dailyMinutesResetTimer?.cancel();
     super.dispose();
@@ -206,6 +210,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
     await prefs.setInt('readcon_local_revision', revision);
     _scheduleGoogleDriveSync(prefs);
+    _scheduleOneDriveSync(prefs);
   }
 
   Future<void> _openAppearanceSettings() async {
@@ -332,7 +337,10 @@ class _LibraryPageState extends State<LibraryPage> {
     await p.setInt('goal', dailyGoal > 0 ? dailyGoal : 20);
     final revision = (p.getInt('readcon_local_revision') ?? 0) + 1;
     await p.setInt('readcon_local_revision', revision);
-    if (scheduleSync) _scheduleGoogleDriveSync(p);
+    if (scheduleSync) {
+      _scheduleGoogleDriveSync(p);
+      _scheduleOneDriveSync(p);
+    }
   }
 
   List<FlashcardDeck> _decodeFlashcardDecks(
@@ -638,6 +646,8 @@ class _LibraryPageState extends State<LibraryPage> {
                   _restore();
                 case 'drive-sync':
                   _syncGoogleDrive();
+                case 'onedrive-sync':
+                  _syncOneDrive();
                 case 'feedback':
                   _sendFeedback();
                 case 'theme-system':
@@ -660,6 +670,7 @@ class _LibraryPageState extends State<LibraryPage> {
               PopupMenuItem(value: 'backup', child: Text(_appStrings(menuContext).exportCopy)),
               PopupMenuItem(value: 'restore', child: Text(_appStrings(menuContext).restoreCopy)),
               PopupMenuItem(value: 'drive-sync', child: Text(_appStrings(menuContext).syncGoogleDrive)),
+              PopupMenuItem(value: 'onedrive-sync', child: Text(_appStrings(menuContext).oneDriveSync)),
               PopupMenuItem(value: 'feedback', child: Text(_appStrings(menuContext).sendFeedback)),
               const PopupMenuDivider(),
               PopupMenuItem(value: 'theme-system', child: Text(_appStrings(menuContext).followSystem)),
@@ -695,6 +706,8 @@ class _LibraryPageState extends State<LibraryPage> {
               _restore();
             } else if (v == 'drive-sync') {
               _syncGoogleDrive();
+            } else if (v == 'onedrive-sync') {
+              _syncOneDrive();
             } else if (v == 'feedback') {
               _sendFeedback();
             }
@@ -712,6 +725,10 @@ class _LibraryPageState extends State<LibraryPage> {
             PopupMenuItem(
               value: 'drive-sync',
               child: Text(_appStrings(context).syncGoogleDrive),
+            ),
+            PopupMenuItem(
+              value: 'onedrive-sync',
+              child: Text(_appStrings(context).oneDriveSync),
             ),
             PopupMenuDivider(),
             PopupMenuItem(
@@ -1796,6 +1813,31 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  void _scheduleOneDriveSync(PreferencesStore prefs) {
+    if (!(prefs.getBool('readcon_onedrive_linked') ?? false) ||
+        syncingOneDrive) {
+      return;
+    }
+    oneDriveDebounce?.cancel();
+    oneDriveDebounce = Timer(
+      const Duration(seconds: 6),
+      () => _syncOneDrive(interactiveAuth: false),
+    );
+  }
+
+  Future<String> _getOneDriveAccessToken({
+    required bool interactiveAuth,
+  }) async {
+    final clientId = microsoftOneDriveWebClientId.trim();
+    if (clientId.isEmpty) {
+      throw StateError(AppLocalizations.of(context)!.oneDriveClientMissing);
+    }
+    return getOneDriveAccessToken(
+      clientId,
+      interactiveAuth: interactiveAuth,
+    );
+  }
+
   Future<String> _getGoogleDriveAccessToken(
     String clientId, {
     required bool interactiveAuth,
@@ -2011,7 +2053,8 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Future<String?> _chooseSyncDirection() => showDialog<String>(
+  Future<String?> _chooseSyncDirection({bool oneDrive = false}) =>
+      showDialog<String>(
     context: context,
     builder: (d) => AlertDialog(
       title: Text(AppLocalizations.of(context)!.syncConflictTitle),
@@ -2023,7 +2066,11 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         TextButton(
           onPressed: () => Navigator.pop(d, 'remote'),
-          child: Text(AppLocalizations.of(context)!.useGoogleDrive),
+          child: Text(
+            oneDrive
+                ? AppLocalizations.of(context)!.useOneDrive
+                : AppLocalizations.of(context)!.useGoogleDrive,
+          ),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(d, 'local'),
@@ -2385,7 +2432,7 @@ class _LibraryPageState extends State<LibraryPage> {
     descriptionController.dispose();
   }
 
-  Future<void> _ensureDriveBackupSupportsCurrentDocuments() async {
+  Future<void> _ensureCloudBackupSupportsCurrentDocuments() async {
     const maximumDriveBackupBytes = 8 * 1024 * 1024;
     var totalBytes = 0;
     for (final book in books) {
@@ -2396,7 +2443,7 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       if (totalBytes > maximumDriveBackupBytes) {
         throw StateError(
-          'A sincronização com o Google Drive está limitada a 8 MiB de documentos por envio. Os arquivos permanecem salvos localmente; use a exportação de backup para incluí-los.',
+          'A sincronização na nuvem está limitada a 8 MiB de documentos por envio. Os arquivos permanecem salvos localmente; use a exportação de backup para cópias maiores.',
         );
       }
     }
@@ -2556,7 +2603,7 @@ class _LibraryPageState extends State<LibraryPage> {
           await DocumentStorage.delete(id);
         }
       } else {
-        await _ensureDriveBackupSupportsCurrentDocuments();
+        await _ensureCloudBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
         final uploaded = await _uploadGoogleDriveBackup(
           token,
@@ -2608,6 +2655,319 @@ class _LibraryPageState extends State<LibraryPage> {
       }
     } finally {
       if (mounted) setState(() => syncingGoogleDrive = false);
+    }
+  }
+
+  Future<_DriveResponse> _oneDriveRequest(
+    String method,
+    Uri uri, {
+    required String token,
+    Uint8List? body,
+    String contentType = 'application/json',
+    Map<String, String> headers = const {},
+  }) async {
+    final client = http.Client();
+    try {
+      final request = http.Request(method, uri)
+        ..headers['Authorization'] = 'Bearer $token'
+        ..headers.addAll(headers);
+      if (body != null) {
+        request.headers['Content-Type'] = contentType;
+        request.bodyBytes = body;
+      }
+      final streamed = await client.send(request).timeout(
+        const Duration(seconds: 60),
+      );
+      final response = await http.Response.fromStream(streamed).timeout(
+        const Duration(seconds: 60),
+      );
+      return _DriveResponse(
+        response.statusCode,
+        response.bodyBytes,
+        response.headers['etag'],
+        response.headers['location'],
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Map<String, dynamic>?> _findOneDriveBackup(String token) async {
+    final uri = Uri.https(
+      'graph.microsoft.com',
+      '/v1.0/me/drive/special/approot:/ReadCon-backup.json',
+      {'\$select': 'id,name,eTag,lastModifiedDateTime'},
+    );
+    final response = await _oneDriveRequest('GET', uri, token: token);
+    if (response.statusCode == 404) return null;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(response.text);
+    }
+    final decoded = jsonDecode(response.text);
+    if (decoded is! Map) {
+      throw const FormatException('Resposta inválida do OneDrive.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<Map<String, dynamic>> _uploadOneDriveBackup(
+    String token,
+    String payload, {
+    String? etag,
+  }) async {
+    final uri = Uri.https(
+      'graph.microsoft.com',
+      '/v1.0/me/drive/special/approot:/ReadCon-backup.json:/content',
+    );
+    final response = await _oneDriveRequest(
+      'PUT',
+      uri,
+      token: token,
+      body: Uint8List.fromList(utf8.encode(payload)),
+      contentType: 'application/json',
+      headers: {
+        if (etag != null && etag.isNotEmpty) 'If-Match': etag,
+      },
+    );
+    if (response.statusCode == 412) {
+      throw StateError(
+        AppLocalizations.of(context)!.oneDriveConcurrentChange,
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(response.text);
+    }
+    final decoded = jsonDecode(response.text);
+    if (decoded is! Map) {
+      throw const FormatException('Resposta inválida do OneDrive.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<void> _syncOneDrive({bool interactiveAuth = true}) async {
+    if (syncingOneDrive) return;
+    setState(() => syncingOneDrive = true);
+    try {
+      final prefs = await PreferencesStore.getInstance();
+      if (!mounted) return;
+      final token = await _getOneDriveAccessToken(
+        interactiveAuth: interactiveAuth,
+      );
+      if (!mounted) return;
+      await prefs.setBool('readcon_onedrive_linked', true);
+      if (!mounted) return;
+
+      final remoteData = await _findOneDriveBackup(token);
+      if (!mounted) return;
+      final remoteExists = remoteData != null;
+      final remoteTag =
+          remoteData?['eTag']?.toString() ??
+          remoteData?['lastModifiedDateTime']?.toString();
+      final lastTag = prefs.getString('readcon_onedrive_checksum');
+      final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
+      final lastRevision = prefs.getInt(
+        'readcon_onedrive_synced_revision',
+      );
+      final localChanged = lastRevision == null
+          ? localRevision > 0 ||
+                books.isNotEmpty ||
+                flashcardDecks.any(
+                  (deck) => deck.name != 'Default' || deck.cards.isNotEmpty,
+                ) ||
+                catalogs.isNotEmpty ||
+                minutes > 0 ||
+                readingDays.isNotEmpty ||
+                readingMinutesByDay.isNotEmpty ||
+                _unreadableDeckEntries.isNotEmpty
+          : localRevision != lastRevision;
+      final remoteChanged =
+          remoteExists && (lastTag == null || remoteTag != lastTag);
+
+      var direction = '';
+      if (remoteExists && localChanged && remoteChanged) {
+        direction = await _chooseSyncDirection(oneDrive: true) ?? 'cancel';
+        if (!mounted) return;
+      } else if (remoteExists && remoteChanged) {
+        direction = 'remote';
+      } else if (localChanged || !remoteExists) {
+        direction = 'local';
+      } else {
+        direction = 'none';
+      }
+
+      if (direction == 'cancel') return;
+      if (direction == 'none') {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context)!.oneDriveAlreadySynced,
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      if (_libraryLoadFailed) {
+        throw StateError(
+          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
+        );
+      }
+
+      if (direction == 'remote') {
+        final fileId = remoteData!['id']?.toString();
+        if (fileId == null || fileId.isEmpty) {
+          throw const FormatException(
+            'O arquivo de backup do OneDrive não possui um identificador válido.',
+          );
+        }
+        final fileUri = Uri.https(
+          'graph.microsoft.com',
+          '/v1.0/me/drive/items/' +
+              Uri.encodeComponent(fileId) +
+              '/content',
+        );
+        final response = await _oneDriveRequest(
+          'GET',
+          fileUri,
+          token: token,
+        );
+        if (!mounted) return;
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw Exception(response.text);
+        }
+        final decoded = jsonDecode(response.text);
+        if (decoded is! Map) {
+          throw const FormatException('A cópia do OneDrive é inválida.');
+        }
+        final data = Map<String, dynamic>.from(decoded);
+        if (data['schema'] != 2 || data['books'] is! List) {
+          throw FormatException(
+            AppLocalizations.of(context)!.oneDriveBackupIncompatible,
+          );
+        }
+
+        final bookPayloads = (data['books'] as List)
+            .map((value) => Map<String, dynamic>.from(value as Map))
+            .toList();
+        final previousDocumentIds = <String>{
+          for (final book in books) book.storageId,
+          for (final book in books)
+            if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
+        };
+        final restored = await _restoreBooksFromPayload(bookPayloads);
+        final restoredUnreadableDecks =
+            (data['unreadableDeckEntries'] as List? ?? [])
+                .map((value) => value.toString())
+                .toList();
+        final restoredDecks = _decodeFlashcardDecks(
+          data['flashcardDecks'] as List?,
+          unreadableEntries: restoredUnreadableDecks,
+        );
+        final restoredDailyMinutes = _decodeReadingMinutesByDay(
+          data['readingMinutesByDay'],
+        );
+
+        if (!mounted) return;
+        setState(() {
+          books
+            ..clear()
+            ..addAll(restored);
+          flashcardDecks
+            ..clear()
+            ..addAll(restoredDecks);
+          _unreadableDeckEntries
+            ..clear()
+            ..addAll(restoredUnreadableDecks);
+          _libraryLoadFailed = false;
+          _loadWarning = restoredUnreadableDecks.isNotEmpty
+              ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
+              : null;
+          minutes = (data['minutes'] as num?)?.toInt() ?? 0;
+          final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
+          dailyGoal = remoteGoal > 0 ? remoteGoal : 20;
+          readingMinutesByDay
+            ..clear()
+            ..addAll(restoredDailyMinutes);
+          readingDays
+            ..clear()
+            ..addAll((data['readingDays'] as List? ?? []).cast<String>());
+          catalogs
+            ..clear()
+            ..addAll(
+              (data['catalogs'] as List? ?? []).map(
+                (value) => value.toString(),
+              ),
+            );
+        });
+        if (data['preferences'] is Map) {
+          await widget.onPreferencesChanged(
+            AppPreferences.fromJson(
+              Map<String, dynamic>.from(data['preferences'] as Map),
+            ),
+          );
+        }
+        await _save(scheduleSync: false);
+        for (final id in previousDocumentIds) {
+          await DocumentStorage.delete(id);
+        }
+      } else {
+        await _ensureCloudBackupSupportsCurrentDocuments();
+        final payload = jsonEncode(await _backupPayload());
+        final uploaded = await _uploadOneDriveBackup(
+          token,
+          payload,
+          etag: remoteData?['eTag']?.toString(),
+        );
+        final tag =
+            uploaded['eTag']?.toString() ??
+            uploaded['lastModifiedDateTime']?.toString();
+        if (tag != null) {
+          await prefs.setString('readcon_onedrive_checksum', tag);
+        }
+        await prefs.setInt(
+          'readcon_onedrive_synced_revision',
+          localRevision,
+        );
+      }
+
+      if (direction == 'remote') {
+        if (remoteTag != null) {
+          await prefs.setString('readcon_onedrive_checksum', remoteTag);
+        }
+        await prefs.setInt(
+          'readcon_onedrive_synced_revision',
+          prefs.getInt('readcon_local_revision') ?? 0,
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              direction == 'remote'
+                  ? AppLocalizations.of(context)!.oneDriveLibraryDownloaded
+                  : AppLocalizations.of(context)!.oneDriveLibraryUploaded,
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      debugPrint('OneDrive synchronization failed: $error');
+      if (mounted) {
+        final details = error.toString().toLowerCase();
+        final message = details.contains('readcon_onedrive_login_required')
+            ? AppLocalizations.of(context)!.oneDriveLoginRequired
+            : details.contains('readcon_onedrive_auth_required') ||
+                  details.contains('interaction_required') ||
+                  details.contains('login_required')
+            ? AppLocalizations.of(context)!.oneDriveAuthorizationExpired
+            : AppLocalizations.of(context)!.oneDriveSyncError;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => syncingOneDrive = false);
     }
   }
 
