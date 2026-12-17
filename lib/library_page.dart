@@ -237,10 +237,10 @@ class _LibraryPageState extends State<LibraryPage> {
     var hasUnreadableRecords = false;
     try {
       final prefs = await PreferencesStore.getInstance();
-      if (prefs.getInt('readcon_document_storage_version') != 2) {
-        await prefs.remove('books');
-        await prefs.setInt('readcon_document_storage_version', 2);
-      }
+      final study = StudySchema.migrate({
+        'schemaVersion': prefs.getInt('schemaVersion') ?? 1,
+        'flashcardDecks': prefs.getStringList('flashcard_decks'),
+      });
       final savedBooks = prefs.getStringList('books') ?? [];
       for (final item in savedBooks) {
         try {
@@ -253,7 +253,7 @@ class _LibraryPageState extends State<LibraryPage> {
           debugPrint('Skipping an invalid book record: $error');
         }
       }
-      final savedDecks = prefs.getStringList('flashcard_decks');
+      final savedDecks = study['flashcardDecks'] as List?;
       loadedFlashcardDecks = _decodeFlashcardDecks(
         savedDecks,
         unreadableEntries: unreadableDecks,
@@ -327,6 +327,8 @@ class _LibraryPageState extends State<LibraryPage> {
       ...flashcardDecks.map((deck) => jsonEncode(deck.toJson())),
       ..._unreadableDeckEntries,
     ]);
+    await p.setInt('schemaVersion', StudySchema.version);
+    await p.setInt('readcon_document_storage_version', 2);
     await p.setStringList('catalogs', catalogs);
     await p.setStringList('readingDays', readingDays.toList());
     await p.setString(
@@ -1368,6 +1370,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     return {
       'schema': 2,
+      'schemaVersion': StudySchema.version,
       'books': bookPayloads,
       'flashcardDecks': flashcardDecks.map((deck) => deck.toJson()).toList(),
       'preferences': widget.preferences.toJson(),
@@ -1449,9 +1452,9 @@ class _LibraryPageState extends State<LibraryPage> {
     if (files.isEmpty) return;
 
     try {
-      final data = jsonDecode(
+      final data = StudySchema.migrate(jsonDecode(
         utf8.decode(await files.first.readAsBytes()),
-      ) as Map<String, dynamic>;
+      ) as Map<String, dynamic>);
       if (data['schema'] != 2 || data['books'] is! List) {
         throw FormatException(
           AppLocalizations.of(context)!.incompatibleBackupFile,
@@ -2531,7 +2534,7 @@ class _LibraryPageState extends State<LibraryPage> {
           throw Exception(
             AppLocalizations.of(context)!.driveDownloadError(response.text),
           );
-        final data = jsonDecode(response.text) as Map<String, dynamic>;
+        final data = StudySchema.migrate(jsonDecode(response.text) as Map<String, dynamic>);
         if (data['schema'] != 2 || data['books'] is! List)
           throw FormatException(
             AppLocalizations.of(context)!.driveBackupIncompatible,
@@ -2898,7 +2901,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (decoded is! Map) {
           throw const FormatException('A cópia do OneDrive é inválida.');
         }
-        final data = Map<String, dynamic>.from(decoded);
+        final data = StudySchema.migrate(Map<String, dynamic>.from(decoded));
         if (data['schema'] != 2 || data['books'] is! List) {
           throw FormatException(
             AppLocalizations.of(context)!.oneDriveBackupIncompatible,
