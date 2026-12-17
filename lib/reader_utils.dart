@@ -3,11 +3,7 @@ part of 'main.dart';
 bool isStylusButtonPressed(PointerDeviceKind kind, int buttons) =>
     (kind == PointerDeviceKind.stylus ||
         kind == PointerDeviceKind.invertedStylus) &&
-    (buttons &
-            (kSecondaryButton |
-                kPrimaryStylusButton |
-                kSecondaryStylusButton)) !=
-        0;
+    (buttons & (kPrimaryStylusButton | kSecondaryStylusButton)) != 0;
 
 int compareSemanticVersions(String left, String right) {
   final pattern = RegExp(
