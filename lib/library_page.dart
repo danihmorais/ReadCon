@@ -222,7 +222,6 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _load() async {
     final loadedBooks = <Book>[];
     var loadedFlashcardDecks = <FlashcardDeck>[];
-    var shouldPersistMigratedFlashcards = false;
     final loadedCatalogs = <String>[];
     final loadedReadingDays = <String>{};
     final loadedMinutesByDay = <String, int>{};
@@ -255,13 +254,6 @@ class _LibraryPageState extends State<LibraryPage> {
         unreadableEntries: unreadableDecks,
       );
       hasUnreadableRecords = hasUnreadableRecords || unreadableDecks.isNotEmpty;
-      loadedFlashcardDecks = _migrateBookFlashcards(
-        loadedFlashcardDecks,
-        loadedBooks,
-      );
-      shouldPersistMigratedFlashcards =
-          savedDecks == null ||
-          loadedBooks.any((book) => book.flashcards.isNotEmpty);
       loadedCatalogs.addAll(prefs.getStringList('catalogs') ?? []);
       loadedReadingDays.addAll(prefs.getStringList('readingDays') ?? []);
       loadedMinutes = prefs.getInt('minutes') ?? 0;
@@ -306,9 +298,6 @@ class _LibraryPageState extends State<LibraryPage> {
         SnackBar(content: Text(_loadWarning!)),
       );
     }
-    if (shouldPersistMigratedFlashcards && !loadFailed) {
-      unawaited(_save());
-    }
   }
 
   Future<void> _save({bool scheduleSync = true}) async {
@@ -346,39 +335,8 @@ class _LibraryPageState extends State<LibraryPage> {
     if (scheduleSync) _scheduleGoogleDriveSync(p);
   }
 
-  List<FlashcardDeck> _migrateBookFlashcards(
-    List<FlashcardDeck> decks,
-    Iterable<Book> sourceBooks,
-  ) {
-    for (final book in sourceBooks) {
-      if (book.flashcards.isEmpty) continue;
-      final deckName = book.name.replaceFirst(RegExp(r'\.[^.]+$'), '');
-      final deck = decks.firstWhere(
-        (candidate) => candidate.name == deckName,
-        orElse: () {
-          final created = FlashcardDeck(name: deckName);
-          decks.add(created);
-          return created;
-        },
-      );
-      for (final card in book.flashcards) {
-        if (!deck.cards.any(
-          (existing) =>
-              existing.id == card.id ||
-              (existing.front == card.front && existing.back == card.back),
-        )) {
-          deck.cards.add(card);
-        }
-      }
-      book.flashcards.clear();
-    }
-    if (decks.isEmpty) decks.add(FlashcardDeck(name: 'Default'));
-    return decks;
-  }
-
   List<FlashcardDeck> _decodeFlashcardDecks(
     List<dynamic>? values, {
-    Iterable<Book>? legacyBooks,
     List<String>? unreadableEntries,
   }) {
     final decks = <FlashcardDeck>[];
@@ -393,10 +351,11 @@ class _LibraryPageState extends State<LibraryPage> {
         unreadableEntries?.add(
           value is String ? value : jsonEncode(value),
         );
-        debugPrint('Preserving an unreadable flashcard deck: $error');
+        debugPrint('Skipping an invalid flashcard deck: $error');
       }
     }
-    return _migrateBookFlashcards(decks, legacyBooks ?? const []);
+    if (decks.isEmpty) decks.add(FlashcardDeck(name: 'Default'));
+    return decks;
   }
 
   Future<void> _addFlashcard(String deckId, BookFlashcard card) async {
@@ -1517,7 +1476,6 @@ class _LibraryPageState extends State<LibraryPage> {
       final restored = await _restoreBooksFromPayload(bookPayloads);
       final restoredDecks = _decodeFlashcardDecks(
         data['flashcardDecks'] as List?,
-        legacyBooks: restored,
         unreadableEntries: restoredUnreadableDecks,
       );
       final previousDocumentIds = <String>{
@@ -2549,7 +2507,6 @@ class _LibraryPageState extends State<LibraryPage> {
                 .toList();
         final restoredDecks = _decodeFlashcardDecks(
           data['flashcardDecks'] as List?,
-          legacyBooks: restored,
           unreadableEntries: restoredUnreadableDecks,
         );
         final restoredDailyMinutes = _decodeReadingMinutesByDay(
