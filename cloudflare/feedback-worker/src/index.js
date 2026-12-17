@@ -47,11 +47,68 @@ function base64Url(bytes) {
   return btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
 }
 
+function concatenateBytes(...parts) {
+  const length = parts.reduce((total, part) => total + part.length, 0);
+  const result = new Uint8Array(length);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
+function encodeDerLength(length) {
+  if (length < 0x80) return Uint8Array.of(length);
+  const bytes = [];
+  let remaining = length;
+  while (remaining > 0) {
+    bytes.unshift(remaining & 0xff);
+    remaining >>>= 8;
+  }
+  return Uint8Array.from([0x80 | bytes.length, ...bytes]);
+}
+
+function derElement(tag, value) {
+  return concatenateBytes(Uint8Array.of(tag), encodeDerLength(value.length), value);
+}
+
+function rsaPkcs1ToPkcs8(pkcs1) {
+  const version = Uint8Array.of(0x02, 0x01, 0x00);
+  const rsaAlgorithm = Uint8Array.of(
+    0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86,
+    0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00,
+  );
+  return derElement(0x30, concatenateBytes(
+    version,
+    rsaAlgorithm,
+    derElement(0x04, pkcs1),
+  ));
+}
+
 function pemToBytes(pem) {
-  const base64 = pem.replace(/-----BEGIN PRIVATE KEY-----/gu, "")
-    .replace(/-----END PRIVATE KEY-----/gu, "").replace(/\s/gu, "");
+  const normalized = String(pem || "")
+    .replace(/\\n/gu, "\n")
+    .replace(/^\uFEFF/u, "")
+    .replace(/^["']|["']$/gu, "")
+    .trim();
+  const match = normalized.match(
+    /-----BEGIN ([A-Z ]+)-----([\\s\\S]*?)-----END \\1-----/u,
+  );
+  if (!match) {
+    throw new Error("A chave privada do GitHub App não é um PEM válido.");
+  }
+  const label = match[1];
+  if (label !== "PRIVATE KEY" && label !== "RSA PRIVATE KEY") {
+    throw new Error("Formato de chave privada não suportado. Use uma chave RSA PKCS#1 ou PKCS#8 sem senha.");
+  }
+  const base64 = match[2].replace(/\\s/gu, "");
+  if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(base64) || base64.length % 4 === 1) {
+    throw new Error("O conteúdo Base64 da chave privada está inválido.");
+  }
   const binary = atob(base64);
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  const der = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return label === "RSA PRIVATE KEY" ? rsaPkcs1ToPkcs8(der) : der;
 }
 
 async function createAppJwt(env) {
@@ -106,6 +163,28 @@ async function createInstallationToken(env) {
   return token.token;
 }
 
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/gu, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character]);
+}
+
+function createImageArtifactHtml(description, image, bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  const encoded = btoa(binary);
+  return [
+    "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">",
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
+    "<title>Captura de tela — ReadCon</title>",
+    "<style>body{font:16px system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#24292f}img{display:block;max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:8px}p{white-space:pre-wrap;overflow-wrap:anywhere}</style>",
+    "</head><body><h1>Captura de tela do feedback</h1>",
+    "<p>" + escapeHtml(description) + "</p>",
+    "<img alt=\"Captura de tela enviada pelo usuário\" src=\"data:" + image.contentType + ";base64," + encoded + "\">",
+    "</body></html>",
+  ].join("");
+}
+
 async function createFeedbackIssue(request, env) {
   const contentLength = Number(request.headers.get("Content-Length") || 0);
   if (contentLength > MAX_REQUEST_BYTES) {
@@ -140,12 +219,14 @@ async function createFeedbackIssue(request, env) {
   }
 
   let image = null;
+  let imageBytes = null;
   const attachment = form.get("attachment");
   if (attachment && typeof attachment.arrayBuffer === "function" && attachment.size > 0) {
     if (attachment.size > MAX_IMAGE_BYTES) {
       return jsonResponse({ error: "image_too_large" }, 413, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
     }
-    image = identifyImage(new Uint8Array(await attachment.arrayBuffer()));
+    imageBytes = new Uint8Array(await attachment.arrayBuffer());
+    image = identifyImage(imageBytes);
     if (!image) {
       return jsonResponse({ error: "unsupported_image" }, 415, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
     }
@@ -156,17 +237,36 @@ async function createFeedbackIssue(request, env) {
     "## Tipo", CATEGORIES[category], "", "## Relato", description, "",
     "## Ambiente", "- Aplicativo: ReadCon " + appVersion,
     "- Plataforma: " + platform, "- Navegador: " + userAgent, "",
-    image ? "O formulário recebeu uma captura de tela, mas ela não foi anexada à Issue." : "Nenhuma captura de tela foi enviada.",
+    image ? "A captura de tela foi anexada à Issue como artefato HTML." : "Nenhuma captura de tela foi anexada.",
     "", "---", "Enviado pelo formulário interno de feedback do ReadCon.",
   ].join("\n");
 
   try {
     const token = await createInstallationToken(env);
     const repositoryPath = env.GITHUB_REPOSITORY.split("/").map(encodeURIComponent).join("/");
-    await githubRequest("/repos/" + repositoryPath + "/issues", token, {
+    const issue = await githubRequest("/repos/" + repositoryPath + "/issues", token, {
       method: "POST",
       body: JSON.stringify({ title: safeTitle(category, description), body: issueBody }),
     });
+
+    if (image && imageBytes) {
+      try {
+        await githubRequest(
+          "/repos/" + repositoryPath + "/issues/" + issue.number + "/artifacts",
+          token,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              type: "embedded_html",
+              name: "Captura de tela do feedback",
+              body: createImageArtifactHtml(description, image, imageBytes),
+            }),
+          },
+        );
+      } catch (error) {
+        console.error("Feedback issue created, but its screenshot artifact could not be attached:", error);
+      }
+    }
 
     return jsonResponse({ success: true }, 201, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   } catch (error) {
