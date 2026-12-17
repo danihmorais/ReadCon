@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:idb_shim/idb_shim.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,6 +23,7 @@ Future<String> storeTestDocument(List<int> bytes) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
 
   test('PDF highlight geometry survives serialization', () {
     final highlight = BookHighlight(
