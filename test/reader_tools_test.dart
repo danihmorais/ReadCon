@@ -198,7 +198,7 @@ void main() {
     final book = Book(
       name: 'sample.txt',
       ext: 'txt',
-      data: 'c2FtcGxl',
+      storageId: 'test-book',
       progress: .5,
       currentPage: 4,
     );
