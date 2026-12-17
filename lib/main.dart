@@ -54,7 +54,6 @@ import 'pdf_markup_operations.dart';
 part 'models.dart';
 part 'appearance_preferences.dart';
 part 'appearance_settings.dart';
-part 'backup_sync.dart';
 part 'library_page.dart';
 part 'reader_utils.dart';
 part 'reader_page.dart';
