@@ -483,6 +483,18 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         } else {
           final bytes = await file.readAsBytes();
+          if (bytes.length > maximumOtherFormatBytes) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    AppLocalizations.of(context)!.fileSizeLimit(file.name),
+                  ),
+                ),
+              );
+            }
+            continue;
+          }
           var outputBytes = bytes;
   
           if (['mobi', 'azw', 'azw3', 'fb2', 'docx', 'odt', 'rtf']
