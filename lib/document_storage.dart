@@ -71,7 +71,7 @@ class DocumentStorage {
 
   static Future<void> writeStream(
     String id,
-    Stream<Uint8List> stream, {
+    Stream<List<int>> stream, {
     int? maxBytes,
   }) async {
     await delete(id);
@@ -104,7 +104,7 @@ class DocumentStorage {
           if (maxBytes != null && totalLength + builder.length + count > maxBytes) {
             throw FormatException('O arquivo excede o limite de tamanho permitido.');
           }
-          builder.add(Uint8List.sublistView(incoming, offset, offset + count));
+          builder.add(Uint8List.fromList(incoming.sublist(offset, offset + count)));
           offset += count;
           if (builder.length == chunkSize) await persistChunk();
         }
