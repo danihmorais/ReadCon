@@ -417,10 +417,10 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     await tester.tap(find.byTooltip(strings.increaseText));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(changedPreferences?.readerFontSize, 19);
     final readerText = tester.widget<SelectableText>(
