@@ -145,8 +145,8 @@ void main() {
             tags: ['science', 'chapter-1'],
             media: [
               FlashcardMedia(
-                name: 'diagram.png',
-                mimeType: 'image/png',
+                name: 'diagram.jpg',
+                mimeType: 'image/jpeg',
                 data: base64Encode([1, 2, 3]),
               ),
             ],
@@ -198,13 +198,15 @@ void main() {
       final card = imported.single.cards.singleWhere(
         (item) => item.front.contains('Question'),
       );
-      expect(card.front, 'Question');
+      expect(card.front, startsWith('Question'));
+      expect(card.front, contains('diagram.jpg'));
       expect(card.back, contains('Answer'));
       expect(card.tags, containsAll(['science', 'chapter-1']));
       expect(card.intervalDays, 4);
       expect(card.reviewCount, 1);
       expect(card.reviews.single.rating, FlashcardRating.good);
-      expect(card.media.single.name, 'diagram.png');
+      expect(card.media.single.name, 'diagram.jpg');
+      expect(card.media.single.mimeType, 'image/jpeg');
       expect(card.media.single.data, base64Encode([1, 2, 3]));
       final cloze = imported.single.cards.singleWhere((item) => item.isCloze);
       expect(cloze.front, contains('{{c1::Earth}}'));
