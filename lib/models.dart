@@ -203,6 +203,10 @@ class BookFlashcard {
   BookFlashcard({
     required this.front,
     required this.back,
+    this.fields,
+    this.templateId,
+    this.fsrsState,
+    this.updatedAt,
     String? id,
     this.type = 'basic',
     List<String>? tags,
@@ -221,6 +225,10 @@ class BookFlashcard {
        media = media ?? [],
        reviews = reviews ?? [],
        createdAt = createdAt ?? DateTime.now();
+  Map<String, String>? fields;
+  String? templateId;
+  Map<String, Object?>? fsrsState;
+  DateTime? updatedAt;
   final String id;
   String front, back;
   String type;
@@ -250,7 +258,22 @@ class BookFlashcard {
     );
   }
 
-  void scheduleReview(FlashcardRating rating, DateTime now) {
+  Map<String, Object?> _reviewState() => {
+    'dueAt': dueAt?.millisecondsSinceEpoch,
+    'intervalDays': intervalDays,
+    'easeFactor': easeFactor,
+    'reviewCount': reviewCount,
+    'lapses': lapses,
+    'lastReviewedAt': lastReviewedAt?.millisecondsSinceEpoch,
+    if (fsrsState != null) 'fsrsState': Map.of(fsrsState!),
+  };
+
+  void scheduleReview(
+    FlashcardRating rating,
+    DateTime now, {
+    Duration duration = Duration.zero,
+  }) {
+    final before = _reviewState();
     final wasNew = isNew;
     var delay = Duration.zero;
     final isLearning = !wasNew && intervalDays == 0 && dueAt != null;
@@ -297,17 +320,25 @@ class BookFlashcard {
     dueAt = now.add(delay);
     reviewCount++;
     lastReviewedAt = now;
+    updatedAt = now;
     reviews.add(
-      FlashcardReview(
+      ReviewLog(
+        cardId: id,
+        durationMs: duration.inMilliseconds,
+        before: before,
+        after: _reviewState(),
         rating: rating,
         reviewedAt: now,
         intervalSeconds: delay.inSeconds,
       ),
     );
-    if (reviews.length > 200) reviews.removeAt(0);
   }
 
   Map<String, dynamic> toJson() => {
+    'fields': fields,
+    'templateId': templateId,
+    'fsrsState': fsrsState,
+    'updatedAt': updatedAt?.millisecondsSinceEpoch,
     'id': id,
     'front': front,
     'back': back,
@@ -326,6 +357,10 @@ class BookFlashcard {
   };
 
   factory BookFlashcard.fromJson(Map<String, dynamic> json) => BookFlashcard(
+    fields: json['fields'] == null ? null : Map<String, String>.from(json['fields'] as Map),
+    templateId: json['templateId']?.toString(),
+    fsrsState: json['fsrsState'] == null ? null : Map<String, Object?>.from(json['fsrsState'] as Map),
+    updatedAt: _dateFromJson(json['updatedAt']),
     id: json['id']?.toString(),
     front: json['front']?.toString() ?? '',
     back: json['back']?.toString() ?? '',
@@ -364,24 +399,42 @@ DateTime? _dateFromJson(dynamic value) {
 String _newFlashcardId() =>
     '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${math.Random.secure().nextInt(0x7fffffff).toRadixString(36)}';
 
-class FlashcardReview {
-  const FlashcardReview({
+typedef FlashcardReview = ReviewLog;
+
+class ReviewLog {
+  const ReviewLog({
+    this.cardId,
+    this.durationMs,
+    this.before,
+    this.after,
     required this.rating,
     required this.reviewedAt,
     required this.intervalSeconds,
   });
+  final String? cardId;
+  final int? durationMs;
+  final Map<String, Object?>? before;
+  final Map<String, Object?>? after;
   final FlashcardRating rating;
   final DateTime reviewedAt;
   final int intervalSeconds;
 
   Map<String, dynamic> toJson() => {
+    if (cardId != null) 'cardId': cardId,
+    if (durationMs != null) 'durationMs': durationMs,
+    if (before != null) 'before': before,
+    if (after != null) 'after': after,
     'rating': rating.name,
     'reviewedAt': reviewedAt.millisecondsSinceEpoch,
     'intervalSeconds': intervalSeconds,
   };
 
-  factory FlashcardReview.fromJson(Map<String, dynamic> json) =>
-      FlashcardReview(
+  factory ReviewLog.fromJson(Map<String, dynamic> json) =>
+      ReviewLog(
+        cardId: json['cardId'] as String?,
+        durationMs: json['durationMs'] as int?,
+        before: json['before'] as Map<String, dynamic>?,
+        after: json['after'] as Map<String, dynamic>?,
         rating: FlashcardRating.values.firstWhere(
           (rating) => rating.name == json['rating'],
           orElse: () => FlashcardRating.good,
@@ -425,6 +478,9 @@ class FlashcardMedia {
 class FlashcardDeck {
   FlashcardDeck({
     required this.name,
+    this.parentId,
+    Map<String, Object?>? settings,
+    this.type = 'basic',
     String? id,
     this.description = '',
     this.frontTemplate = '{{Front}}',
@@ -432,8 +488,12 @@ class FlashcardDeck {
     List<BookFlashcard>? cards,
     DateTime? createdAt,
   }) : id = id ?? _newFlashcardId(),
+       settings = settings ?? {},
        cards = cards ?? [],
        createdAt = createdAt ?? DateTime.now();
+  String? parentId;
+  Map<String, Object?> settings;
+  String type;
   final String id;
   String name;
   String description;
@@ -448,6 +508,9 @@ class FlashcardDeck {
       cards.where((card) => !card.isNew && card.isDue(now)).length;
 
   Map<String, dynamic> toJson() => {
+    'parentId': parentId,
+    'settings': settings,
+    'type': type,
     'id': id,
     'name': name,
     'description': description,
@@ -458,6 +521,9 @@ class FlashcardDeck {
   };
 
   factory FlashcardDeck.fromJson(Map<String, dynamic> json) => FlashcardDeck(
+    parentId: json['parentId']?.toString(),
+    settings: json['settings'] == null ? {} : Map<String, Object?>.from(json['settings'] as Map),
+    type: json['type']?.toString() ?? 'basic',
     id: json['id']?.toString(),
     name: json['name']?.toString() ?? 'Deck',
     description: json['description']?.toString() ?? '',

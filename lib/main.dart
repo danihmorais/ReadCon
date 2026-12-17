@@ -53,6 +53,8 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'study_schema.dart';
+part 'flashcard_repository.dart';
 part 'appearance_preferences.dart';
 part 'appearance_settings.dart';
 part 'library_page.dart';

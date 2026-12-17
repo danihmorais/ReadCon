@@ -96,7 +96,8 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   final List<Book> books = [];
-  final List<FlashcardDeck> flashcardDecks = [];
+  final _study = FlashcardRepository();
+  List<FlashcardDeck> get flashcardDecks => _study.decks;
   final List<String> catalogs = [];
   final Set<String> readingDays = {};
   final GoogleSignIn googleSignIn = GoogleSignIn.instance;
@@ -115,7 +116,7 @@ class _LibraryPageState extends State<LibraryPage> {
   int dailyGoal = 20;
   int minutes = 0;
   final Map<String, int> readingMinutesByDay = {};
-  final List<String> _unreadableDeckEntries = [];
+  List<String> get _unreadableDeckEntries => _study.unreadable;
   bool _libraryLoadFailed = false;
   String? _loadWarning;
   Future<void> _readingTimeWriteQueue = Future<void>.value();
@@ -237,10 +238,6 @@ class _LibraryPageState extends State<LibraryPage> {
     var hasUnreadableRecords = false;
     try {
       final prefs = await PreferencesStore.getInstance();
-      if (prefs.getInt('readcon_document_storage_version') != 2) {
-        await prefs.remove('books');
-        await prefs.setInt('readcon_document_storage_version', 2);
-      }
       final savedBooks = prefs.getStringList('books') ?? [];
       for (final item in savedBooks) {
         try {
@@ -253,11 +250,7 @@ class _LibraryPageState extends State<LibraryPage> {
           debugPrint('Skipping an invalid book record: $error');
         }
       }
-      final savedDecks = prefs.getStringList('flashcard_decks');
-      loadedFlashcardDecks = _decodeFlashcardDecks(
-        savedDecks,
-        unreadableEntries: unreadableDecks,
-      );
+      loadedFlashcardDecks = _study.load(prefs, unreadableDecks);
       hasUnreadableRecords = hasUnreadableRecords || unreadableDecks.isNotEmpty;
       loadedCatalogs.addAll(prefs.getStringList('catalogs') ?? []);
       loadedReadingDays.addAll(prefs.getStringList('readingDays') ?? []);
@@ -323,10 +316,8 @@ class _LibraryPageState extends State<LibraryPage> {
     await p.setStringList('books', [
       ...books.map((book) => jsonEncode(book.toJson())),
     ]);
-    await p.setStringList('flashcard_decks', [
-      ...flashcardDecks.map((deck) => jsonEncode(deck.toJson())),
-      ..._unreadableDeckEntries,
-    ]);
+    await _study.save(p);
+    await p.setInt('readcon_document_storage_version', 2);
     await p.setStringList('catalogs', catalogs);
     await p.setStringList('readingDays', readingDays.toList());
     await p.setString(
@@ -343,41 +334,8 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  List<FlashcardDeck> _decodeFlashcardDecks(
-    List<dynamic>? values, {
-    List<String>? unreadableEntries,
-  }) {
-    final decks = <FlashcardDeck>[];
-    for (final value in values ?? const []) {
-      try {
-        final decoded = value is String ? jsonDecode(value) : value;
-        if (decoded is! Map) {
-          throw const FormatException('Invalid flashcard deck record.');
-        }
-        decks.add(FlashcardDeck.fromJson(Map<String, dynamic>.from(decoded)));
-      } catch (error) {
-        unreadableEntries?.add(
-          value is String ? value : jsonEncode(value),
-        );
-        debugPrint('Skipping an invalid flashcard deck: $error');
-      }
-    }
-    if (decks.isEmpty) decks.add(FlashcardDeck(name: 'Default'));
-    return decks;
-  }
-
   Future<void> _addFlashcard(String deckId, BookFlashcard card) async {
-    final deck = flashcardDecks.firstWhere(
-      (candidate) => candidate.id == deckId,
-      orElse: () => flashcardDecks.first,
-    );
-    deck.cards.add(card);
-    try {
-      await _save();
-    } catch (_) {
-      deck.cards.remove(card);
-      rethrow;
-    }
+    await _study.add(deckId, card, _save);
     if (mounted) setState(() {});
   }
 
@@ -1368,8 +1326,9 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     return {
       'schema': 2,
+      'schemaVersion': StudySchema.version,
       'books': bookPayloads,
-      'flashcardDecks': flashcardDecks.map((deck) => deck.toJson()).toList(),
+      'flashcardDecks': _study.exportDecks(),
       'preferences': widget.preferences.toJson(),
       'minutes': minutes,
       'goal': dailyGoal,
@@ -1449,9 +1408,9 @@ class _LibraryPageState extends State<LibraryPage> {
     if (files.isEmpty) return;
 
     try {
-      final data = jsonDecode(
+      final data = StudySchema.migrate(jsonDecode(
         utf8.decode(await files.first.readAsBytes()),
-      ) as Map<String, dynamic>;
+      ) as Map<String, dynamic>);
       if (data['schema'] != 2 || data['books'] is! List) {
         throw FormatException(
           AppLocalizations.of(context)!.incompatibleBackupFile,
@@ -1494,7 +1453,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!mounted || yes != true) return;
 
       final restored = await _restoreBooksFromPayload(bookPayloads);
-      final restoredDecks = _decodeFlashcardDecks(
+      final restoredDecks = _study.decode(
         data['flashcardDecks'] as List?,
         unreadableEntries: restoredUnreadableDecks,
       );
@@ -2531,7 +2490,7 @@ class _LibraryPageState extends State<LibraryPage> {
           throw Exception(
             AppLocalizations.of(context)!.driveDownloadError(response.text),
           );
-        final data = jsonDecode(response.text) as Map<String, dynamic>;
+        final data = StudySchema.migrate(jsonDecode(response.text) as Map<String, dynamic>);
         if (data['schema'] != 2 || data['books'] is! List)
           throw FormatException(
             AppLocalizations.of(context)!.driveBackupIncompatible,
@@ -2549,7 +2508,7 @@ class _LibraryPageState extends State<LibraryPage> {
             (data['unreadableDeckEntries'] as List? ?? [])
                 .map((value) => value.toString())
                 .toList();
-        final restoredDecks = _decodeFlashcardDecks(
+        final restoredDecks = _study.decode(
           data['flashcardDecks'] as List?,
           unreadableEntries: restoredUnreadableDecks,
         );
@@ -2898,7 +2857,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (decoded is! Map) {
           throw const FormatException('A cópia do OneDrive é inválida.');
         }
-        final data = Map<String, dynamic>.from(decoded);
+        final data = StudySchema.migrate(Map<String, dynamic>.from(decoded));
         if (data['schema'] != 2 || data['books'] is! List) {
           throw FormatException(
             AppLocalizations.of(context)!.oneDriveBackupIncompatible,
@@ -2918,7 +2877,7 @@ class _LibraryPageState extends State<LibraryPage> {
             (data['unreadableDeckEntries'] as List? ?? [])
                 .map((value) => value.toString())
                 .toList();
-        final restoredDecks = _decodeFlashcardDecks(
+        final restoredDecks = _study.decode(
           data['flashcardDecks'] as List?,
           unreadableEntries: restoredUnreadableDecks,
         );
