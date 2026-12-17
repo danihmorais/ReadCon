@@ -1,3 +1,5 @@
+import "package:shared_preferences/shared_preferences.dart";
+import "package:readcon/preferences_store.dart";
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
@@ -69,4 +71,26 @@ void main() {
     deck.type = 'language';
     expect(FlashcardDeck.fromJson(deck.toJson()).toJson(), deck.toJson());
   });
+  test(
+    'repository preserves unreadable entries and rolls back failed inserts',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'flashcard_decks': ['bad', '{"name":"A"}'],
+      });
+      final prefs = await PreferencesStore.getInstance();
+      final repo = FlashcardRepository();
+      repo.decks.addAll(repo.load(prefs, repo.unreadable));
+      expect(repo.decks.single.name, 'A');
+      final card = BookFlashcard(front: 'a', back: 'b');
+      await expectLater(
+        repo.add('missing', card, () async => throw StateError('fail')),
+        throwsStateError,
+      );
+      expect(repo.decks.single.cards, isEmpty);
+      await repo.add('missing', card, () => repo.save(prefs));
+      expect(prefs.getInt('schemaVersion'), 2);
+      expect(prefs.getStringList('flashcard_decks')!.last, 'bad');
+      expect(repo.load(prefs, []).single.cards.single.id, card.id);
+    },
+  );
 }
