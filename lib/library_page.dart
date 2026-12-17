@@ -2692,10 +2692,72 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  Future<void> _ensureOneDriveFolder(String token) async {
+    final folderUri = Uri.https(
+      'graph.microsoft.com',
+      '/v1.0/me/drive/root:/ReadCon',
+      {'\$select': 'id,name,folder'},
+    );
+    final existing = await _oneDriveRequest(
+      'GET',
+      folderUri,
+      token: token,
+    );
+    if (existing.statusCode >= 200 && existing.statusCode < 300) {
+      final decoded = jsonDecode(existing.text);
+      if (decoded is Map && decoded['folder'] is Map) return;
+      throw StateError(
+        'Já existe um arquivo chamado ReadCon na raiz do OneDrive. Renomeie-o para permitir a sincronização.',
+      );
+    }
+    if (existing.statusCode != 404) {
+      throw Exception(existing.text);
+    }
+
+    final createUri = Uri.https(
+      'graph.microsoft.com',
+      '/v1.0/me/drive/root/children',
+    );
+    final created = await _oneDriveRequest(
+      'POST',
+      createUri,
+      token: token,
+      body: Uint8List.fromList(
+        utf8.encode(
+          jsonEncode({
+            'name': 'ReadCon',
+            'folder': <String, dynamic>{},
+            '@microsoft.graph.conflictBehavior': 'fail',
+          }),
+        ),
+      ),
+    );
+    if ((created.statusCode < 200 || created.statusCode >= 300) &&
+        created.statusCode != 409) {
+      throw Exception(created.text);
+    }
+
+    final confirmed = await _oneDriveRequest(
+      'GET',
+      folderUri,
+      token: token,
+    );
+    if (confirmed.statusCode < 200 || confirmed.statusCode >= 300) {
+      throw Exception(confirmed.text);
+    }
+    final decoded = jsonDecode(confirmed.text);
+    if (decoded is! Map || decoded['folder'] is! Map) {
+      throw StateError(
+        'Não foi possível confirmar a pasta ReadCon na raiz do OneDrive.',
+      );
+    }
+  }
+
   Future<Map<String, dynamic>?> _findOneDriveBackup(String token) async {
+    await _ensureOneDriveFolder(token);
     final uri = Uri.https(
       'graph.microsoft.com',
-      '/v1.0/me/drive/special/approot:/ReadCon-backup.json',
+      '/v1.0/me/drive/root:/ReadCon/ReadCon-backup.json',
       {'\$select': 'id,name,eTag,lastModifiedDateTime'},
     );
     final response = await _oneDriveRequest('GET', uri, token: token);
@@ -2715,9 +2777,10 @@ class _LibraryPageState extends State<LibraryPage> {
     String payload, {
     String? etag,
   }) async {
+    await _ensureOneDriveFolder(token);
     final uri = Uri.https(
       'graph.microsoft.com',
-      '/v1.0/me/drive/special/approot:/ReadCon-backup.json:/content',
+      '/v1.0/me/drive/root:/ReadCon/ReadCon-backup.json:/content',
     );
     final response = await _oneDriveRequest(
       'PUT',
