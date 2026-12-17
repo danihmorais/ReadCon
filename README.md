@@ -23,12 +23,12 @@ Não é necessário criar uma conta para utilizar a biblioteca. A sincronizaçã
 - Captura de artigos e capítulos por URL e catálogos OPDS, sujeitos às políticas CORS dos sites de origem.
 - OCR local no navegador para páginas CBZ, usando Tesseract.js/WebAssembly e modelos de idioma sob demanda.
 - Exportação e restauração da biblioteca.
-- Sincronização opcional com Google Drive e OneDrive. O OneDrive usa autenticação Microsoft Entra com MSAL e OAuth 2.0 Authorization Code + PKCE; o backup é gravado na pasta privada do ReadCon, embora a permissão delegada solicitada conceda acesso de leitura e gravação a todos os arquivos do usuário.
+- Sincronização opcional com Google Drive e OneDrive. O OneDrive usa autenticação Microsoft Entra com MSAL e OAuth 2.0 Authorization Code + PKCE; o backup é gravado na pasta `ReadCon` na raiz do OneDrive. A permissão delegada `Files.ReadWrite` permite ler e gravar os arquivos do próprio usuário, mas o código de sincronização opera apenas nessa pasta.
 
 
 ### Configurar a sincronização com OneDrive
 
-A integração oferece suporte a **contas Microsoft pessoais e corporativas/escolares**. Ela grava um único arquivo de backup (ReadCon-backup.json) na pasta privada do aplicativo no OneDrive. O ReadCon utiliza o caminho dessa pasta para suas operações de sincronização, mas a permissão delegada Files.ReadWrite solicitada pela Microsoft concede ao aplicativo acesso de leitura e gravação a todos os arquivos do usuário no OneDrive. Essa abrangência é uma limitação da permissão necessária para compatibilidade entre os dois tipos de conta; o aplicativo não precisa navegar nem modificar os demais arquivos.
+A integração oferece suporte a **contas Microsoft pessoais e corporativas/escolares**. Na primeira sincronização, ela cria a pasta `ReadCon` na raiz do OneDrive do usuário e armazena nela o arquivo `ReadCon-backup.json`. A permissão delegada `Files.ReadWrite` permite ao aplicativo ler, criar, atualizar e excluir arquivos do próprio usuário no OneDrive; ela não fica restrita à pasta `ReadCon`. Apesar disso, o código de sincronização consulta e modifica somente `ReadCon/ReadCon-backup.json`, sem listar ou alterar os demais arquivos. Essa permissão é compatível com contas pessoais e corporativas/escolares.
 
 Não é necessária uma assinatura paga do Azure. É necessário registrar gratuitamente um aplicativo no Microsoft Entra para obter o identificador público de cliente:
 
