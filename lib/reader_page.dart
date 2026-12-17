@@ -887,14 +887,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       (tool == ReaderTool.ink && stylusMode && activeTool == null);
 
   bool get _capturesMarkupPointers =>
-      (stylusMode && activeTool != ReaderTool.textHighlight) ||
+      (stylusMode &&
+          activeTool != ReaderTool.textHighlight &&
+          activeTool != ReaderTool.textSelect) ||
       insertTextMode ||
       (activeTool != null && _usesMarkupGestures(activeTool!));
 
   void _pointerDown(PointerDownEvent event, Size area, {int? pageNumber}) {
     if (_activeMarkupPointerId != null) return;
     if (_beginStylusButtonMarkup(event, area, pageNumber: pageNumber)) return;
-    if (activeTool != null && _usesMarkupGestures(activeTool!)) {
+    if (activeTool != null &&
+        _usesMarkupGestures(activeTool!) &&
+        shouldRouteMarkupToolPointer(event.kind, stylusMode: stylusMode)) {
       _activeMarkupPointerId = event.pointer;
       _activeMarkupPointerTool = activeTool;
       activeMarkupPoints = [
@@ -1369,7 +1373,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         activeMarkupPoints = null;
         activeMarkupPage = null;
         selectedMarkupIndex = null;
-        stylusMode = false;
         insertTextMode = false;
         activeInkPoints = null;
         inkPointerId = null;
@@ -1485,7 +1488,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     setState(() {
       activeTool = tool;
-      stylusMode = false;
       insertTextMode = false;
       activeInkPoints = null;
       activeMarkupPoints = null;
