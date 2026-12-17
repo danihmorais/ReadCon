@@ -137,7 +137,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       _audioRecordingPath = path;
       await recorder.start(
         RecordConfig(
-          encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc,
+          encoder: AudioEncoder.opus,
           bitRate: 64000,
           sampleRate: 22050,
           numChannels: 1,

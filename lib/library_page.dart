@@ -199,12 +199,6 @@ class _LibraryPageState extends State<LibraryPage> {
       loading = false;
     });
     if (shouldPersistMigratedFlashcards) unawaited(_save());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (p?.getBool('readcon_google_drive_linked') ?? false) {
-        if (!kIsWeb) _syncGoogleDrive(interactiveAuth: false);
-      }
-    });
   }
 
   Future<void> _save({bool scheduleSync = true}) async {
@@ -525,10 +519,6 @@ class _LibraryPageState extends State<LibraryPage> {
               _backup();
             } else if (v == 'restore') {
               _restore();
-            } else if (v == 'remind') {
-              _reminder();
-            } else if (v == 'cancelReminder') {
-              _cancelReminder();
             } else if (v == 'drive-sync') {
               _syncGoogleDrive();
             } else if (v == 'feedback') {
@@ -561,16 +551,6 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
             PopupMenuDivider(),
-            if (!kIsWeb)
-              PopupMenuItem(
-                value: 'remind',
-                child: Text(_appStrings(context).setDailyReminder),
-              ),
-            if (!kIsWeb)
-              PopupMenuItem(
-                value: 'cancelReminder',
-                child: Text(_appStrings(context).disableDailyReminder),
-              ),
           ],
         ),
         PopupMenuButton<ThemeMode>(
@@ -1399,14 +1379,11 @@ class _LibraryPageState extends State<LibraryPage> {
         initializedGoogleClientId != normalizedClientId) {
       throw StateError(AppLocalizations.of(context)!.driveSettingsChanged);
     }
-    if (kIsWeb && normalizedClientId.isEmpty) {
+    if (normalizedClientId.isEmpty) {
       throw StateError(AppLocalizations.of(context)!.driveWebClientMissing);
     }
     if (initializedGoogleClientId == null) {
-      await googleSignIn.initialize(
-        clientId: kIsWeb ? normalizedClientId : null,
-        serverClientId: kIsWeb ? null : normalizedClientId,
-      );
+      await googleSignIn.initialize(clientId: normalizedClientId);
       initializedGoogleClientId = normalizedClientId;
     }
     if (!mounted) {
@@ -1416,9 +1393,7 @@ class _LibraryPageState extends State<LibraryPage> {
     var account = cachedGoogleAccount;
     if (account == null) {
       if (interactiveAuth) {
-        account = kIsWeb
-            ? await showGoogleSignInDialog(context)
-            : await googleSignIn.authenticate();
+        account = await showGoogleSignInDialog(context);
         if (!mounted) {
           throw StateError(AppLocalizations.of(context)!.authWindowClosed);
         }
@@ -1441,9 +1416,7 @@ class _LibraryPageState extends State<LibraryPage> {
           AppLocalizations.of(context)!.driveAuthorizationExpired,
         );
       }
-      authorization = kIsWeb
-          ? await _authorizeGoogleDriveOnWeb(account, scopes)
-          : await account.authorizationClient.authorizeScopes(scopes);
+      authorization = await _authorizeGoogleDriveOnWeb(account, scopes);
       if (authorization == null) {
         throw Exception(
           AppLocalizations.of(context)!.driveAuthorizationCanceled,
@@ -1909,9 +1882,7 @@ class _LibraryPageState extends State<LibraryPage> {
                               )
                               ..fields['category'] = category
                               ..fields['description'] = description
-                              ..fields['platform'] = kIsWeb
-                                  ? 'Web/PWA'
-                                  : defaultTargetPlatform.name
+                              ..fields['platform'] = 'Web/PWA'
                               ..fields['appVersion'] = '1.0.0'
                               ..fields['website'] = '';
 
@@ -1996,15 +1967,10 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!mounted) return;
       await prefs.remove('readcon_google_drive_client_id');
       if (!mounted) return;
-      final token = isWindowsPlatform
-          ? await DesktopGoogleDriveAuth().getAccessToken(
-              clientId: googleDriveDesktopClientId,
-              interactiveAuth: interactiveAuth,
-            )
-          : await _getGoogleDriveAccessToken(
-              googleDriveWebClientId,
-              interactiveAuth: interactiveAuth,
-            );
+      final token = await _getGoogleDriveAccessToken(
+        googleDriveWebClientId,
+        interactiveAuth: interactiveAuth,
+      );
       if (!mounted) return;
       await prefs.setBool('readcon_google_drive_linked', true);
       if (!mounted) return;
@@ -2160,101 +2126,6 @@ class _LibraryPageState extends State<LibraryPage> {
     } finally {
       if (mounted) setState(() => syncingGoogleDrive = false);
     }
-  }
-
-  Future<void> _reminder() async {
-    if (kIsWeb) return;
-    await _ensureNotificationsInitialized();
-    if (!mounted) return;
-    final now = TimeOfDay.now();
-    final time = await showTimePicker(context: context, initialTime: now);
-    if (time == null) return;
-    try {
-      final permitted = isAndroidPlatform
-          ? await readingNotifications
-                .resolvePlatformSpecificImplementation<
-                  AndroidFlutterLocalNotificationsPlugin
-                >()
-                ?.requestNotificationsPermission()
-          : isIOSPlatform
-          ? await readingNotifications
-                .resolvePlatformSpecificImplementation<
-                  IOSFlutterLocalNotificationsPlugin
-                >()
-                ?.requestPermissions(alert: true, badge: true, sound: true)
-          : true;
-      if (permitted == false) {
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                AppLocalizations.of(context)!.notificationsPermissionHint,
-              ),
-            ),
-          );
-        return;
-      }
-      final current = tz.TZDateTime.now(tz.local);
-      var next = tz.TZDateTime(
-        tz.local,
-        current.year,
-        current.month,
-        current.day,
-        time.hour,
-        time.minute,
-      );
-      if (!next.isAfter(current)) next = next.add(const Duration(days: 1));
-      await readingNotifications.zonedSchedule(
-        id: 4101,
-        title: AppLocalizations.of(context)!.readingReminderTitle,
-        body: AppLocalizations.of(context)!.reminderNotificationBody,
-        scheduledDate: next,
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            'readcon_reading',
-            AppLocalizations.of(context)!.reminderChannelName,
-            channelDescription: AppLocalizations.of(context)!
-                .reminderChannelDescription,
-            importance: Importance.defaultImportance,
-          ),
-          iOS: DarwinNotificationDetails(),
-        ),
-        androidScheduleMode: AndroidScheduleMode.inexact,
-        matchDateTimeComponents: DateTimeComponents.time,
-      );
-      final p = await PreferencesStore.getInstance();
-      await p.setString(
-        'readcon_reminder',
-        '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
-      );
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!
-                  .reminderSetConfirmation(time.format(context)),
-            ),
-          ),
-        );
-    } catch (e) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.reminderSetError(e)),
-          ),
-        );
-    }
-  }
-
-  Future<void> _cancelReminder() async {
-    await _ensureNotificationsInitialized();
-    await readingNotifications.cancel(id: 4101);
-    final p = await PreferencesStore.getInstance();
-    await p.remove('readcon_reminder');
-    if (mounted)
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.reminderDisabled)),
-      );
   }
 
   void _bookMenu(Book b) => showModalBottomSheet(

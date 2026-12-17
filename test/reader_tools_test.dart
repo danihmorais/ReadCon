@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
@@ -60,6 +61,17 @@ void main() {
   test('every reader tool uses a distinct icon', () {
     final icons = ReaderTool.values.map((tool) => tool.icon).toList();
     expect(icons.toSet(), hasLength(icons.length));
+  });
+
+  test('S Pen barrel and stylus buttons are recognized from pen events only', () {
+    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 1), isFalse);
+    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 2), isTrue);
+    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 3), isTrue);
+    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 32), isTrue);
+    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 64), isTrue);
+    expect(isStylusButtonPressed(PointerDeviceKind.invertedStylus, 2), isTrue);
+    expect(isStylusButtonPressed(PointerDeviceKind.touch, 2), isFalse);
+    expect(isStylusButtonPressed(PointerDeviceKind.mouse, 2), isFalse);
   });
 
   test('Book persists its current reading page and accepts old data', () {
