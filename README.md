@@ -23,7 +23,7 @@ Não é necessário criar uma conta para utilizar a biblioteca. A sincronizaçã
 - Captura de artigos e capítulos por URL e catálogos OPDS, sujeitos às políticas CORS dos sites de origem.
 - OCR local no navegador para páginas CBZ, usando Tesseract.js/WebAssembly e modelos de idioma sob demanda.
 - Exportação e restauração da biblioteca.
-- Sincronização opcional com Google Drive e OneDrive. O OneDrive usa autenticação Microsoft Entra com MSAL, OAuth 2.0 Authorization Code + PKCE e permissão restrita à pasta privada do ReadCon.
+- Sincronização opcional com Google Drive e OneDrive. O OneDrive usa autenticação Microsoft Entra com MSAL e OAuth 2.0 Authorization Code + PKCE; o backup é gravado na pasta privada do ReadCon, embora a permissão delegada solicitada conceda acesso de leitura e gravação a todos os arquivos do usuário.
 
 
 ### Configurar a sincronização com OneDrive
