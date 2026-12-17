@@ -80,7 +80,7 @@ O deploy é realizado pelo workflow **ReadCon PWA — Deploy**, que publica a ap
 ## Limitações conhecidas da plataforma Web
 
 - OCR é processado no navegador. A primeira utilização de cada idioma exige baixar seu modelo; depois, o cache local permite reutilizá-lo.
-- Lembretes locais agendados não são suportados de forma equivalente por navegadores. O recurso de lembrete diário nativo não é disponibilizado no PWA.
+- Lembretes diários agendados não fazem parte do ReadCon PWA.
 - A importação por arquivo funciona pelo seletor do navegador; os sites externos precisam permitir requisições CORS para captura de URLs e catálogos.
 - A síntese de voz utiliza as vozes disponibilizadas pelo navegador e pelo sistema operacional.
 - O botão lateral da S Pen depende dos eventos Pointer Events fornecidos pelo navegador. O ReadCon reconhece os estados padronizados de botões de caneta quando são expostos pelo navegador. Algumas versões de Chrome/Android WebView em dispositivos Samsung descartam esse estado antes de entregá-lo à PWA; nesses casos, o aplicativo não consegue recuperar a informação nem acessar o evento nativo do Android. O suporte passa a funcionar sem alterações no ReadCon quando o navegador disponibiliza o evento corretamente.
