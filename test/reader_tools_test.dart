@@ -65,6 +65,32 @@ void main() {
     expect(icons.toSet(), hasLength(icons.length));
   });
 
+  test('S Pen mode keeps selected markup tools exclusive to the stylus', () {
+    expect(
+      shouldRouteMarkupToolPointer(PointerDeviceKind.touch, stylusMode: true),
+      isFalse,
+    );
+    expect(
+      shouldRouteMarkupToolPointer(PointerDeviceKind.mouse, stylusMode: true),
+      isFalse,
+    );
+    expect(
+      shouldRouteMarkupToolPointer(PointerDeviceKind.stylus, stylusMode: true),
+      isTrue,
+    );
+    expect(
+      shouldRouteMarkupToolPointer(
+        PointerDeviceKind.invertedStylus,
+        stylusMode: true,
+      ),
+      isTrue,
+    );
+    expect(
+      shouldRouteMarkupToolPointer(PointerDeviceKind.touch, stylusMode: false),
+      isTrue,
+    );
+  });
+
   test('S Pen barrel and stylus buttons are recognized from pen events only', () {
     expect(isStylusButtonPressed(PointerDeviceKind.stylus, 1), isFalse);
     expect(
