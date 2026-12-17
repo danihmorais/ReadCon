@@ -29,7 +29,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
       modelIds[modelKey] = modelId;
       models['$modelId'] = _ankiModelJson(
         modelId,
-        'ReadCon - ${deck.name}',
+        deck.name,
         deck.frontTemplate,
         deck.backTemplate,
         now,
@@ -792,6 +792,9 @@ String _mediaMimeType(String name) {
     'mp3' => 'audio/mpeg',
     'wav' => 'audio/wav',
     'ogg' || 'opus' => 'audio/ogg',
+    'm4a' => 'audio/mp4',
+    'aac' => 'audio/aac',
+    'flac' => 'audio/flac',
     'mp4' => 'video/mp4',
     _ => 'application/octet-stream',
   };
