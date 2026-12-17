@@ -220,7 +220,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get browserPopupBlockedHint =>
-      'Your browser blocked the search window. Tap Open to try again.';
+      'If the search window does not open automatically, tap Open to try again.';
 
   @override
   String get cancel => 'Cancel';
