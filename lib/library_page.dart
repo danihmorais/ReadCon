@@ -2421,7 +2421,11 @@ class _LibraryPageState extends State<LibraryPage> {
             ..addAll((data['readingDays'] as List? ?? []).cast<String>());
           catalogs
             ..clear()
-            ..addAll((data['catalogs'] as List? ?? []));
+            ..addAll(
+              (data['catalogs'] as List? ?? []).map(
+                (value) => value.toString(),
+              ),
+            );
         });
         if (data['preferences'] is Map) {
           await widget.onPreferencesChanged(
