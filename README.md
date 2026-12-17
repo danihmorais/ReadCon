@@ -28,18 +28,18 @@ Não é necessário criar uma conta para utilizar a biblioteca. A sincronizaçã
 
 ### Configurar a sincronização com OneDrive
 
-A integração atual utiliza **contas Microsoft pessoais** (Outlook.com, Hotmail e contas Microsoft pessoais). Ela grava um único arquivo de backup (ReadCon-backup.json) na pasta privada do aplicativo no OneDrive, sem solicitar acesso aos demais arquivos. A permissão delegada Files.ReadWrite.AppFolder é documentada pela Microsoft para contas pessoais; contas corporativas ou escolares não são abrangidas por esta implementação.
+A integração oferece suporte a **contas Microsoft pessoais e corporativas/escolares**. Ela grava um único arquivo de backup (ReadCon-backup.json) na pasta privada do aplicativo no OneDrive. O ReadCon utiliza o caminho dessa pasta para suas operações de sincronização, mas a permissão delegada Files.ReadWrite solicitada pela Microsoft concede ao aplicativo acesso de leitura e gravação a todos os arquivos do usuário no OneDrive. Essa abrangência é uma limitação da permissão necessária para compatibilidade entre os dois tipos de conta; o aplicativo não precisa navegar nem modificar os demais arquivos.
 
 Não é necessária uma assinatura paga do Azure. É necessário registrar gratuitamente um aplicativo no Microsoft Entra para obter o identificador público de cliente:
 
-1. Abra o portal Microsoft Entra em https://entra.microsoft.com/ com uma conta Microsoft e crie um Registro de aplicativo.
-2. Em tipos de conta compatíveis, habilite **Contas pessoais da Microsoft**.
+1. Abra o portal Microsoft Entra em https://entra.microsoft.com/ e crie um Registro de aplicativo.
+2. Em **Tipos de conta com suporte**, selecione **Contas em qualquer diretório organizacional (qualquer locatário do Microsoft Entra ID — multilocatário) e contas pessoais da Microsoft**.
 3. Em **Autenticação**, adicione uma plataforma **Aplicativo de página única (SPA)** com o URI de redirecionamento https://danihmorais.github.io/ReadCon/app/.
-4. Em **Permissões de API**, adicione Microsoft Graph → Permissões delegadas → Files.ReadWrite.AppFolder.
+4. Em **Permissões de API**, adicione Microsoft Graph → Permissões delegadas → **Files.ReadWrite**. Não selecione a permissão Files.ReadWrite.AppFolder, que não atende à autenticação delegada para contas corporativas/escolares.
 5. Copie o **ID do aplicativo (cliente)**. No GitHub, abra Settings → Secrets and variables → Actions → Variables e crie MICROSOFT_OAUTH_WEB_CLIENT_ID com esse valor.
 6. Execute o workflow **ReadCon PWA — Deploy** para publicar a configuração.
 
-O ID do cliente é público e fica no aplicativo Web; não crie nem configure um segredo de cliente. A autenticação usa MSAL e PKCE no navegador. A primeira sincronização abre a janela da Microsoft para login e consentimento. Depois, as alterações locais são sincronizadas automaticamente enquanto a sessão Microsoft permanecer válida. Se a biblioteca local e a cópia remota tiverem alterações simultâneas, o ReadCon pergunta qual versão deve prevalecer.
+O ID do cliente é público e fica no aplicativo Web; não crie nem configure um segredo de cliente. A autenticação usa MSAL e PKCE no navegador e a autoridade Microsoft comum para aceitar contas pessoais e organizacionais. A primeira sincronização abre a janela da Microsoft para login e consentimento. Depois, as alterações locais são sincronizadas automaticamente enquanto a sessão Microsoft permanecer válida. Se a biblioteca local e a cópia remota tiverem alterações simultâneas, o ReadCon pergunta qual versão deve prevalecer. Em contas corporativas/escolares, a organização ainda pode exigir aprovação do administrador para consentir com a permissão Files.ReadWrite.
 
 O backup em nuvem segue o limite atual de 8 MiB para o total dos documentos enviados por sincronização. Os originais continuam no armazenamento local; exporte uma cópia de segurança para transferir bibliotecas maiores.
 
