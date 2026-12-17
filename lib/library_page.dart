@@ -2645,10 +2645,14 @@ class _LibraryPageState extends State<LibraryPage> {
           ListTile(
             leading: const Icon(Icons.delete_outline),
             title: Text(AppLocalizations.of(context)!.removeFromLibraryTitle),
-            onTap: () {
+            onTap: () async {
               setState(() => books.remove(b));
-              _save();
-              Navigator.pop(c);
+              await _save();
+              await DocumentStorage.delete(b.storageId);
+              if (b.pdfOutputStorageId != null) {
+                await DocumentStorage.delete(b.pdfOutputStorageId!);
+              }
+              if (c.mounted) Navigator.pop(c);
             },
           ),
         ],
