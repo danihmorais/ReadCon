@@ -697,7 +697,8 @@ class Book {
   Book({
     required this.name,
     required this.ext,
-    required this.data,
+    required this.storageId,
+    this.pdfOutputStorageId,
     this.progress = 0,
     this.currentPage,
     this.note = '',
@@ -707,7 +708,6 @@ class Book {
     List<BookMarkup>? markups,
     List<int>? bookmarks,
     Map<int, double>? calibrationScales,
-    String? pdfOriginalData,
     List<BookImage>? images,
     List<BookTextAnnotation>? textAnnotations,
     List<BookAudioNote>? audioNotes,
@@ -717,12 +717,12 @@ class Book {
        markups = markups ?? [],
        bookmarks = bookmarks ?? [],
        calibrationScales = calibrationScales ?? {},
-       pdfOriginalData = pdfOriginalData ?? (ext == 'pdf' ? data : null),
        images = images ?? [],
        textAnnotations = textAnnotations ?? [],
        audioNotes = audioNotes ?? [];
-  String name, ext, data, note;
-  String? pdfOriginalData;
+
+  String name, ext, storageId, note;
+  String? pdfOutputStorageId;
   double progress;
   int? currentPage;
   final List<BookHighlight> highlights;
@@ -734,15 +734,12 @@ class Book {
   final List<BookImage> images;
   final List<BookTextAnnotation> textAnnotations;
   final List<BookAudioNote> audioNotes;
+
   Map<String, dynamic> toJson({bool includeAudioNotes = true}) => {
     'name': name,
     'ext': ext,
-    'data': data,
-    'pdfOriginalData': pdfOriginalData,
-    'images': images.map((e) => e.toJson()).toList(),
-    'textAnnotations': textAnnotations.map((e) => e.toJson()).toList(),
-    if (includeAudioNotes)
-      'audioNotes': audioNotes.map((e) => e.toJson()).toList(),
+    'storageId': storageId,
+    'pdfOutputStorageId': pdfOutputStorageId,
     'progress': progress,
     'currentPage': currentPage,
     'note': note,
@@ -754,12 +751,17 @@ class Book {
     'calibrationScales': calibrationScales.map(
       (page, scale) => MapEntry(page.toString(), scale),
     ),
+    'images': images.map((e) => e.toJson()).toList(),
+    'textAnnotations': textAnnotations.map((e) => e.toJson()).toList(),
+    if (includeAudioNotes)
+      'audioNotes': audioNotes.map((e) => e.toJson()).toList(),
   };
+
   factory Book.fromJson(Map<String, dynamic> j) => Book(
     name: j['name'],
     ext: j['ext'],
-    data: j['data'],
-    pdfOriginalData: j['pdfOriginalData'],
+    storageId: j['storageId'],
+    pdfOutputStorageId: j['pdfOutputStorageId'],
     images: (j['images'] as List? ?? [])
         .map((e) => BookImage.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
