@@ -1,16 +1,16 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
-    show kPrimaryStylusButton, kSecondaryButton, kSecondaryStylusButton;
+    show kPrimaryStylusButton, kSecondaryStylusButton;
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kIsWeb, TargetPlatform;
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -31,17 +31,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/common.dart'
     show CommonDatabase, InMemoryFileSystem, OpenMode, SqliteException;
 import 'package:typed_data/typed_buffers.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:unseal/unseal.dart' as unseal;
 import 'package:xml/xml.dart';
-import 'package:timezone/data/latest_all.dart' as tzdata;
-import 'package:timezone/timezone.dart' as tz;
 
 import 'l10n/app_localizations.dart';
-import 'desktop_google_auth_stub.dart'
-    if (dart.library.io) 'desktop_google_auth.dart';
 import 'preferences_store.dart';
 import 'comic_ocr.dart';
 import 'audio_recording.dart';
@@ -66,45 +61,12 @@ part 'flashcards_page.dart';
 part 'anki_apkg.dart';
 part 'reader_painters.dart';
 
-bool get isAndroidPlatform =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-bool get isIOSPlatform =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-bool get isWindowsPlatform =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
-
 const googleDriveWebClientId = String.fromEnvironment(
   'GOOGLE_OAUTH_WEB_CLIENT_ID',
-);
-const googleDriveDesktopClientId = String.fromEnvironment(
-  'GOOGLE_OAUTH_DESKTOP_CLIENT_ID',
 );
 const readConFeedbackEndpoint = String.fromEnvironment(
   'READCON_FEEDBACK_ENDPOINT',
 );
-
-final readingNotifications = FlutterLocalNotificationsPlugin();
-Future<void>? _notificationsInitFuture;
-
-Future<void> _ensureNotificationsInitialized() {
-  return _notificationsInitFuture ??= _initializeNotifications();
-}
-
-Future<void> _initializeNotifications() async {
-  if (kIsWeb) return;
-  try {
-    tzdata.initializeTimeZones();
-    tz.setLocalLocation(tz.getLocation('America/Sao_Paulo'));
-    await readingNotifications.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('ic_notification'),
-        iOS: DarwinInitializationSettings(),
-      ),
-    );
-  } catch (e) {
-    debugPrint('Notification initialization failed: $e');
-  }
-}
 
 class ReadConTts {
   final FlutterTts _pluginTts = FlutterTts();
@@ -148,16 +110,6 @@ class ReadConTts {
   Future<void> _configure() async {
     try {
       await _pluginTts.awaitSpeakCompletion(false);
-      if (isIOSPlatform) {
-        await _pluginTts.setIosAudioCategory(
-          IosTextToSpeechAudioCategory.playback,
-          [
-            IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
-            IosTextToSpeechAudioCategoryOptions.allowBluetooth,
-            IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
-          ],
-        );
-      }
     } catch (_) {
       // Best-effort platform configuration.
     }
@@ -218,5 +170,4 @@ class ReadConTts {
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const ReadConApp());
-  if (!kIsWeb) unawaited(_ensureNotificationsInitialized());
 }

@@ -26,11 +26,7 @@ class ReaderPage extends StatefulWidget {
 }
 
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
-  static const _stylusButtonChannel = MethodChannel(
-    'app.readcon.reader/stylus_button',
-  );
   bool stylusMode = false;
-  bool _nativeStylusButtonPressed = false;
   bool insertTextMode = false;
   bool isSpeaking = false;
   bool isSpeechPaused = false;
@@ -113,7 +109,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _readerFontSize = widget.preferences.readerFontSize;
-    _stylusButtonChannel.setMethodCallHandler(_handleNativeStylusButtonCall);
     _restoringPdfPage =
         widget.book.ext == 'pdf' &&
         (widget.book.currentPage != null || widget.book.progress > 0);
@@ -231,7 +226,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _stylusButtonChannel.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     readingTimer?.cancel();
     sleepTimer?.cancel();
@@ -253,12 +247,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     scroll.dispose();
     comicController.dispose();
     super.dispose();
-  }
-
-  Future<void> _handleNativeStylusButtonCall(MethodCall call) async {
-    if (call.method == 'stylusButtonChanged' && call.arguments is bool) {
-      _nativeStylusButtonPressed = call.arguments as bool;
-    }
   }
 
   @override
@@ -859,13 +847,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       event.kind == PointerDeviceKind.invertedStylus;
 
   bool _isStylusButtonPressed(PointerEvent event) =>
-      _isStylus(event) &&
-      (_nativeStylusButtonPressed ||
-          (event.buttons &
-                  (kPrimaryStylusButton |
-                      kSecondaryStylusButton |
-                      kSecondaryButton)) !=
-              0);
+      isStylusButtonPressed(event.kind, event.buttons);
 
   bool _beginStylusButtonMarkup(
     PointerEvent event,
@@ -4005,34 +3987,31 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _ocrComicPage() async {
     if (comicPages.isEmpty) return;
     final entry = comicPages[comicPageIndex];
-    final language = isWindowsPlatform
-        ? 'latin'
-        : await showModalBottomSheet<String>(
-            context: context,
-            builder: (sheetContext) => SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    title: Text(AppLocalizations.of(context)!.pageTextLanguage),
-                  ),
-                  ...<String, String>{
-                    'latin': AppLocalizations.of(context)!.languageLatin,
-                    'chinese': AppLocalizations.of(context)!.languageChinese,
-                    'japanese': AppLocalizations.of(context)!.languageJapanese,
-                    'korean': AppLocalizations.of(context)!.languageKorean,
-                    'devanagari': AppLocalizations.of(context)!
-                        .languageDevanagari,
-                  }.entries.map(
-                    (option) => ListTile(
-                      title: Text(option.value),
-                      onTap: () => Navigator.pop(sheetContext, option.key),
-                    ),
-                  ),
-                ],
+    final language = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(AppLocalizations.of(context)!.pageTextLanguage),
+            ),
+            ...<String, String>{
+              'latin': AppLocalizations.of(context)!.languageLatin,
+              'chinese': AppLocalizations.of(context)!.languageChinese,
+              'japanese': AppLocalizations.of(context)!.languageJapanese,
+              'korean': AppLocalizations.of(context)!.languageKorean,
+              'devanagari': AppLocalizations.of(context)!.languageDevanagari,
+            }.entries.map(
+              (option) => ListTile(
+                title: Text(option.value),
+                onTap: () => Navigator.pop(sheetContext, option.key),
               ),
             ),
-          );
+          ],
+        ),
+      ),
+    );
     if (language == null) return;
 
     try {
