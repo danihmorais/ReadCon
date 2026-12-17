@@ -92,17 +92,21 @@ function pemToBytes(pem) {
     .replace(/^\uFEFF/u, "")
     .replace(/^["']|["']$/gu, "")
     .trim();
-  const match = normalized.match(
-    /-----BEGIN ([A-Z ]+)-----([\\s\\S]*?)-----END \\1-----/u,
-  );
-  if (!match) {
+  const begin = normalized.match(/-----BEGIN ([A-Z ]+)-----/u);
+  if (!begin) {
     throw new Error("A chave privada do GitHub App não é um PEM válido.");
   }
-  const label = match[1];
+  const label = begin[1];
   if (label !== "PRIVATE KEY" && label !== "RSA PRIVATE KEY") {
     throw new Error("Formato de chave privada não suportado. Use uma chave RSA PKCS#1 ou PKCS#8 sem senha.");
   }
-  const base64 = match[2].replace(/\\s/gu, "");
+  const bodyStart = begin.index + begin[0].length;
+  const endMarker = "-----END " + label + "-----";
+  const bodyEnd = normalized.indexOf(endMarker, bodyStart);
+  if (bodyEnd < 0) {
+    throw new Error("A chave privada do GitHub App não contém um rodapé PEM válido.");
+  }
+  const base64 = normalized.slice(bodyStart, bodyEnd).replace(/\s/gu, "");
   if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(base64) || base64.length % 4 === 1) {
     throw new Error("O conteúdo Base64 da chave privada está inválido.");
   }
