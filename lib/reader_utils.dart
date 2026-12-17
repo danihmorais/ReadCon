@@ -13,6 +13,23 @@ bool shouldRouteMarkupToolPointer(
     kind == PointerDeviceKind.stylus ||
     kind == PointerDeviceKind.invertedStylus;
 
+bool isTextMarkupTool(ReaderTool? tool) => {
+  ReaderTool.textHighlight,
+  ReaderTool.textUnderline,
+  ReaderTool.textSquiggly,
+  ReaderTool.textStrike,
+}.contains(tool);
+
+bool isTransientMeasurementTool(ReaderTool tool) => {
+  ReaderTool.tape,
+  ReaderTool.length,
+  ReaderTool.perimeter,
+  ReaderTool.polyLength,
+  ReaderTool.area,
+  ReaderTool.volume,
+  ReaderTool.rectangleArea,
+}.contains(tool);
+
 int compareSemanticVersions(String left, String right) {
   final pattern = RegExp(
     r'^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$',
