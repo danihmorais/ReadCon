@@ -2384,19 +2384,17 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _ensureDriveBackupSupportsCurrentDocuments() async {
-    const maximumDriveDocumentBytes = 8 * 1024 * 1024;
+    const maximumDriveBackupBytes = 8 * 1024 * 1024;
+    var totalBytes = 0;
     for (final book in books) {
-      if (await DocumentStorage.length(book.storageId) >
-          maximumDriveDocumentBytes) {
-        throw StateError(
-          'A sincronização com o Google Drive ainda não envia documentos acima de 8 MiB. O arquivo permanece salvo localmente; use a exportação de backup para incluí-lo.',
-        );
-      }
+      totalBytes += await DocumentStorage.length(book.storageId);
       final outputId = book.pdfOutputStorageId;
-      if (outputId != null &&
-          await DocumentStorage.length(outputId) > maximumDriveDocumentBytes) {
+      if (outputId != null) {
+        totalBytes += await DocumentStorage.length(outputId);
+      }
+      if (totalBytes > maximumDriveBackupBytes) {
         throw StateError(
-          'A sincronização com o Google Drive ainda não envia PDFs processados acima de 8 MiB. O arquivo permanece salvo localmente.',
+          'A sincronização com o Google Drive está limitada a 8 MiB de documentos por envio. Os arquivos permanecem salvos localmente; use a exportação de backup para incluí-los.',
         );
       }
     }
