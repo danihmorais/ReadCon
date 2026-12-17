@@ -57,6 +57,7 @@ Como o ReadCon é publicado como PWA estático no GitHub Pages, as credenciais d
 6. Execute o workflow **ReadCon PWA — Deploy** para publicar a versão que contém o formulário.
 
 O Worker valida PNG/JPG/WebP de até 5 MB, limita envios por endereço de origem, cria uma issue e, quando há imagem, cria um artefato HTML incorporado à issue. O artefato contém a imagem e pode ser visualizado pela seção Artifacts da issue. O token de instalação é gerado temporariamente pelo Worker; a chave privada nunca é enviada ao navegador.
+
 ## Desenvolvimento
 
 Requisitos: Flutter stable, Node.js 22 e npm.
@@ -88,4 +89,8 @@ O deploy é realizado pelo workflow **ReadCon PWA — Deploy**, que publica a ap
 
 ## Licença
 
-Consulte o arquivo de licença e os termos de uso dos componentes de terceiros antes de redistribuir versões modificadas.
+O código e os materiais originais do ReadCon estão sujeitos à **Licença de Uso Não Comercial do ReadCon**, disponível no arquivo [LICENSE](LICENSE).
+
+É permitido utilizar, estudar, modificar, aperfeiçoar e redistribuir o projeto gratuitamente para fins não comerciais, desde que sejam respeitadas as condições da licença. **Qualquer uso comercial exige autorização prévia, expressa e por escrito do titular**, inclusive o uso interno em empresas ou atividades profissionais, mesmo que o aplicativo seja oferecido gratuitamente.
+
+O ReadCon possui código-fonte público, mas esta licença contém restrições de uso comercial e, portanto, **não é uma licença de código aberto aprovada pela OSI**. Componentes de terceiros continuam sujeitos às respectivas licenças.
