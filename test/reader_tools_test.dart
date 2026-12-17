@@ -73,6 +73,33 @@ void main() {
     expect(isTextMarkupTool(ReaderTool.rectangle), isFalse);
   });
 
+  test('external search tools preserve native text selection', () {
+    expect(isExternalSearchTool(ReaderTool.searchGoogle), isTrue);
+    expect(isExternalSearchTool(ReaderTool.searchChatGpt), isTrue);
+    expect(isExternalSearchTool(ReaderTool.textHighlight), isFalse);
+    expect(isNativeTextSelectionTool(ReaderTool.searchGoogle), isTrue);
+    expect(isNativeTextSelectionTool(ReaderTool.searchChatGpt), isTrue);
+    expect(isNativeTextSelectionTool(ReaderTool.textSelect), isTrue);
+  });
+
+  test('external search URLs preserve the selected text', () {
+    const selected = 'Licitação pública: preço, prazo e "edital"?';
+    final google = externalSearchUri(ReaderTool.searchGoogle, selected);
+    final chatGpt = externalSearchUri(ReaderTool.searchChatGpt, selected);
+
+    expect(google.scheme, 'https');
+    expect(google.host, 'www.google.com');
+    expect(google.path, '/search');
+    expect(google.queryParameters['q'], selected);
+    expect(chatGpt.scheme, 'https');
+    expect(chatGpt.host, 'chatgpt.com');
+    expect(chatGpt.queryParameters['q'], selected);
+    expect(
+      () => externalSearchUri(ReaderTool.searchGoogle, '   '),
+      throwsArgumentError,
+    );
+  });
+
   test('measurement tools calculate without creating permanent markups', () {
     for (final tool in [
       ReaderTool.tape,
