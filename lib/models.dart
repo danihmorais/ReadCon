@@ -39,12 +39,13 @@ class BookHighlight {
     required this.quote,
     this.color = 0xffffeb3b,
     this.note = '',
+    this.style = 'textHighlight',
     List<PdfHighlightBox>? pdfBoxes,
   }) : pdfBoxes = pdfBoxes ?? [];
   final int start, end;
   final String quote;
   int color;
-  String note;
+  String note, style;
   final List<PdfHighlightBox> pdfBoxes;
   Map<String, dynamic> toJson() => {
     'start': start,
@@ -52,6 +53,7 @@ class BookHighlight {
     'quote': quote,
     'color': color,
     'note': note,
+    'style': style,
     'pdfBoxes': pdfBoxes.map((e) => e.toJson()).toList(),
   };
   factory BookHighlight.fromJson(Map<String, dynamic> j) => BookHighlight(
@@ -60,6 +62,7 @@ class BookHighlight {
     quote: j['quote'] ?? '',
     color: j['color'] ?? 0xffffeb3b,
     note: j['note'] ?? '',
+    style: j['style']?.toString() ?? 'textHighlight',
     pdfBoxes: (j['pdfBoxes'] as List? ?? [])
         .map((e) => PdfHighlightBox.fromJson(Map<String, dynamic>.from(e)))
         .toList(),

@@ -63,9 +63,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _pageMetricsInitialized = false;
   List<TextRange> _textPageRanges = const [];
   int _pdfSelectionRequestId = 0;
-  Timer? _textHighlightSaveTimer;
-  Timer? _pdfTextHighlightSaveTimer;
-  String? _lastSavedPdfTextHighlightKey;
+  Timer? _textMarkupSaveTimer;
+  Timer? _pdfTextMarkupSaveTimer;
+  String? _lastSavedPdfTextMarkupKey;
   double? _pageNavigationPreview;
   String selectedText = '';
   List<PdfHighlightBox> selectedPdfBoxes = [];
@@ -229,8 +229,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     readingTimer?.cancel();
     sleepTimer?.cancel();
-    _textHighlightSaveTimer?.cancel();
-    _pdfTextHighlightSaveTimer?.cancel();
+    _textMarkupSaveTimer?.cancel();
+    _pdfTextMarkupSaveTimer?.cancel();
     final savePdfProgress = _pdfProgressSaveTimer?.isActive ?? false;
     _pdfProgressSaveTimer?.cancel();
     if (savePdfProgress) _persistPdfReadingPosition();
@@ -748,7 +748,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _toggleStylusMode() async {
     setState(() {
-      if (!stylusMode && activeTool != ReaderTool.textHighlight) {
+      if (!stylusMode && !isTextMarkupTool(activeTool)) {
         activeTool = null;
       }
       _activeMarkupPointerId = null;
@@ -888,7 +888,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   bool get _capturesMarkupPointers =>
       (stylusMode &&
-          activeTool != ReaderTool.textHighlight &&
+          !isTextMarkupTool(activeTool) &&
           activeTool != ReaderTool.textSelect) ||
       insertTextMode ||
       (activeTool != null && _usesMarkupGestures(activeTool!));
@@ -916,7 +916,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     if (insertTextMode) return;
     if (stylusMode &&
-        activeTool != ReaderTool.textHighlight &&
+        !isTextMarkupTool(activeTool) &&
+        activeTool != ReaderTool.textSelect &&
         _isStylus(event)) {
       inkPointerId = event.pointer;
       inkPage =
@@ -971,7 +972,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     if (stylusMode &&
-        activeTool != ReaderTool.textHighlight &&
+        !isTextMarkupTool(activeTool) &&
+        activeTool != ReaderTool.textSelect &&
         _isStylus(event) &&
         event.pointer == inkPointerId &&
         activeInkPoints != null) {
@@ -1033,7 +1035,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
 
     if (stylusMode &&
-        activeTool != ReaderTool.textHighlight &&
+        !isTextMarkupTool(activeTool) &&
+        activeTool != ReaderTool.textSelect &&
         _isStylus(event) &&
         event.pointer == inkPointerId &&
         activeInkPoints != null) {
@@ -1192,6 +1195,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     Iterable<PdfHighlightBox> boxes, {
     required int color,
     required String text,
+    String kind = 'textHighlight',
   }) {
     final boxesByPage = <int, List<PdfHighlightBox>>{};
     for (final box in boxes) {
@@ -1201,7 +1205,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       for (final entry in boxesByPage.entries)
         BookMarkup(
           page: entry.key,
-          kind: 'textHighlight',
+          kind: kind,
           points: const [],
           quads: [
             for (final box in entry.value)
@@ -1242,40 +1246,54 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
       );
     }
-    if (activeTool == ReaderTool.textHighlight &&
+    final selectedTool = isTextMarkupTool(activeTool) ? activeTool : null;
+    if (selectedTool != null &&
         selectedPdfBoxes.isNotEmpty &&
-        _pdfTextHighlightKey(selectedText, selectedPdfBoxes) !=
-            _lastSavedPdfTextHighlightKey) {
+        _pdfTextMarkupKey(selectedTool, selectedText, selectedPdfBoxes) !=
+            _lastSavedPdfTextMarkupKey) {
       markups.addAll(
         _pdfTextHighlightMarkups(
           selectedPdfBoxes,
           color: widget.preferences.readerMarkupColor,
           text: selectedText,
+          kind: selectedTool.name,
         ),
       );
     }
     return markups;
   }
 
-  String _pdfTextHighlightKey(String quote, List<PdfHighlightBox> boxes) => [
+  String _pdfTextMarkupKey(
+    ReaderTool tool,
+    String quote,
+    List<PdfHighlightBox> boxes,
+  ) => [
+    tool.name,
     quote,
     for (final box in boxes)
       '${box.page}:${box.left},${box.top},${box.right},${box.bottom}',
   ].join('|');
 
-  void _queueTextSelectionHighlight(String quote, int start, int end) {
-    _textHighlightSaveTimer?.cancel();
-    _textHighlightSaveTimer = Timer(const Duration(milliseconds: 450), () {
-      unawaited(_saveTextSelectionHighlight(quote, start, end));
+  void _queueTextSelectionMarkup(
+    ReaderTool tool,
+    String quote,
+    int start,
+    int end,
+  ) {
+    _textMarkupSaveTimer?.cancel();
+    _textMarkupSaveTimer = Timer(const Duration(milliseconds: 450), () {
+      unawaited(_saveTextSelectionMarkup(tool, quote, start, end));
     });
   }
 
-  Future<void> _saveTextSelectionHighlight(
+  Future<void> _saveTextSelectionMarkup(
+    ReaderTool tool,
     String quote,
     int start,
     int end,
   ) async {
     if (!mounted ||
+        !isTextMarkupTool(tool) ||
         quote.trim().isEmpty ||
         start < 0 ||
         end <= start ||
@@ -1284,23 +1302,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           (highlight) =>
               highlight.start == start &&
               highlight.end == end &&
-              highlight.quote == quote,
+              highlight.quote == quote &&
+              highlight.style == tool.name,
         )) {
       return;
     }
-    final highlight = BookHighlight(
+    final markup = BookHighlight(
       start: start,
       end: end,
       quote: quote,
       color: widget.preferences.readerMarkupColor,
       note: '',
+      style: tool.name,
     );
-    widget.book.highlights.add(highlight);
+    widget.book.highlights.add(markup);
     setState(_clearTextSelection);
     try {
       await widget.onSave();
     } catch (error) {
-      widget.book.highlights.remove(highlight);
+      widget.book.highlights.remove(markup);
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1314,54 +1334,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  void _queuePdfTextSelectionHighlight(
+  void _queuePdfTextSelectionMarkup(
+    ReaderTool tool,
     String quote,
     List<PdfHighlightBox> boxes,
   ) {
     if (boxes.isEmpty) return;
-    _pdfTextHighlightSaveTimer?.cancel();
-    _pdfTextHighlightSaveTimer = Timer(const Duration(milliseconds: 450), () {
-      unawaited(_savePdfTextSelectionHighlight(quote, boxes));
+    _pdfTextMarkupSaveTimer?.cancel();
+    _pdfTextMarkupSaveTimer = Timer(const Duration(milliseconds: 450), () {
+      if (mounted) {
+        unawaited(_addTextMarkup(tool, quote: quote, boxes: boxes));
+      }
     });
   }
 
-  Future<void> _savePdfTextSelectionHighlight(
-    String quote,
-    List<PdfHighlightBox> boxes,
-  ) async {
-    if (!mounted || quote.trim().isEmpty || boxes.isEmpty) return;
-    final key = _pdfTextHighlightKey(quote, boxes);
-    if (key == _lastSavedPdfTextHighlightKey) return;
-    final additions = _pdfTextHighlightMarkups(
-      boxes,
-      color: widget.preferences.readerMarkupColor,
-      text: quote,
-    );
-    widget.book.markups.addAll(additions);
-    setState(() {});
-    try {
-      _pdfSelectionRequestId++;
-      await pdfController.textSelectionDelegate.clearTextSelection();
-      if (mounted) setState(_clearTextSelection);
-      await _persistReaderChanges();
-      _lastSavedPdfTextHighlightKey = key;
-      if (mounted) setState(() {});
-    } catch (error) {
-      widget.book.markups.removeWhere(additions.contains);
-      if (mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.saveHighlightError(error),
-            ),
-          ),
-        );
-      }
-    }
-  }
-
   Future<void> _activateTool(ReaderTool tool) async {
+    if (activeTool != tool) {
+      _textMarkupSaveTimer?.cancel();
+      _pdfTextMarkupSaveTimer?.cancel();
+    }
     if (selectedImageIndex != null) {
       setState(() => selectedImageIndex = null);
     }
@@ -1380,7 +1371,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
       return;
     }
-    if (tool == ReaderTool.textHighlight) {
+    if (isTextMarkupTool(tool)) {
+      _textMarkupSaveTimer?.cancel();
+      _pdfTextMarkupSaveTimer?.cancel();
       setState(() {
         activeTool = tool;
         insertTextMode = false;
@@ -1471,15 +1464,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     if (tool == ReaderTool.text) {
       return _activateTool(ReaderTool.callout);
-    }
-    if ({
-      ReaderTool.textUnderline,
-      ReaderTool.textSquiggly,
-      ReaderTool.textStrike,
-    }.contains(tool)) {
-      _deactivateMarkupTool();
-      await _addTextMarkup(tool);
-      return;
     }
     if (tool == ReaderTool.textCleaner) {
       _deactivateMarkupTool();
@@ -1666,6 +1650,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         resizeToAvoidBottomInset: false,
       backgroundColor: widget.preferences.readerBackground.color,
       appBar: AppBar(
+        backgroundColor: widget.preferences.readerBackground.color,
+        foregroundColor: widget.preferences.readerBackground.foreground,
+        surfaceTintColor: Colors.transparent,
         title: Text(
           widget.book.name,
           maxLines: 1,
@@ -1849,6 +1836,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   sourceName: widget.book.name,
                   controller: pdfController,
                   params: PdfViewerParams(
+                    backgroundColor: widget.preferences.readerBackground.color,
                     layoutStrategy: _usesHorizontalPageFlow
                         ? const SequentialPagesLayout(
                             scrollDirection: Axis.horizontal,
@@ -2045,6 +2033,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       onTextSelectionChange: (selection) async {
                         final requestId = ++_pdfSelectionRequestId;
                         if (!selection.hasSelectedText) {
+                          _pdfTextMarkupSaveTimer?.cancel();
                           if (mounted) {
                             setState(() {
                               selectedText = '';
@@ -2093,8 +2082,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               selectedPdfBoxes = boxes;
                               selectedTextIsOcr = false;
                             });
-                            if (activeTool == ReaderTool.textHighlight) {
-                              _queuePdfTextSelectionHighlight(quote, boxes);
+                            final selectedTool = activeTool;
+                            if (isTextMarkupTool(selectedTool)) {
+                              _queuePdfTextSelectionMarkup(
+                                selectedTool!,
+                                quote,
+                                boxes,
+                              );
                             }
                           }
                         } catch (error) {
@@ -2676,9 +2670,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           );
         },
       ),
-      bottomNavigationBar: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      bottomNavigationBar: ColoredBox(
+        color: widget.preferences.readerBackground.color,
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            iconTheme: IconThemeData(
+              color: widget.preferences.readerBackground.foreground,
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: widget.preferences.readerBackground.foreground,
+              ),
+            ),
+            iconButtonTheme: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                foregroundColor: widget.preferences.readerBackground.foreground,
+              ),
+            ),
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
           children: [
             _pageNavigationBar(strings),
             if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
@@ -2803,7 +2815,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
       ),
@@ -2823,8 +2837,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ),
       children: _textSpans(range),
     ),
-    selectionColor: activeTool == ReaderTool.textHighlight
-        ? Color(widget.preferences.readerMarkupColor).withValues(alpha: .45)
+    selectionColor: isTextMarkupTool(activeTool)
+        ? Color(widget.preferences.readerMarkupColor).withValues(
+            alpha: activeTool == ReaderTool.textHighlight ? .45 : .25,
+          )
         : Theme.of(context).colorScheme.primary.withValues(alpha: .22),
     onSelectionChanged: (selection, cause) {
       if (!selection.isValid) return;
@@ -2834,21 +2850,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           start >= range.start &&
           end <= range.end &&
           end <= text.length) {
+        final quote = text.substring(start, end).trim();
         setState(() {
           selectionStart = start;
           selectionEnd = end;
-          selectedText = text.substring(start, end).trim();
+          selectedText = quote;
           selectedTextIsOcr = false;
         });
-        if (activeTool == ReaderTool.textHighlight) {
-          _queueTextSelectionHighlight(
-            text.substring(start, end).trim(),
-            start,
-            end,
-          );
+        final selectedTool = activeTool;
+        if (isTextMarkupTool(selectedTool)) {
+          _queueTextSelectionMarkup(selectedTool!, quote, start, end);
         }
-      } else if (selection.isCollapsed && selectedText.isNotEmpty) {
-        setState(_clearTextSelection);
+      } else if (selection.isCollapsed) {
+        _textMarkupSaveTimer?.cancel();
+        if (selectedText.isNotEmpty) setState(_clearTextSelection);
       }
     },
   );
@@ -2865,61 +2880,93 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       boundaries.add(mark.end.clamp(pageStart, pageEnd).toInt());
     }
     for (final match in textSearchMatches) {
-      final end = match + activeSearchQuery.length;
-      if (end <= pageStart || match >= pageEnd) continue;
+      final matchEnd = match + activeSearchQuery.length;
+      if (matchEnd <= pageStart || match >= pageEnd) continue;
       boundaries.add(match.clamp(pageStart, pageEnd).toInt());
-      boundaries.add(end.clamp(pageStart, pageEnd).toInt());
+      boundaries.add(matchEnd.clamp(pageStart, pageEnd).toInt());
     }
 
     final positions = boundaries.toList()..sort();
     final spans = <InlineSpan>[];
     for (var i = 0; i < positions.length - 1; i++) {
-      final start = positions[i];
-      final end = positions[i + 1];
+      final start = positions[i], end = positions[i + 1];
       if (end <= start) continue;
-
-      BookHighlight? savedMark;
-      for (final mark in marks) {
-        if (mark.start <= start && mark.end >= end && mark.end > mark.start) {
-          savedMark = mark;
+      final matchingMarks = marks.where((mark) =>
+          mark.start <= start && mark.end >= end && mark.end > mark.start).toList();
+      BookHighlight? savedHighlight;
+      final decorations = <TextDecoration>[];
+      Color? decorationColor;
+      var hasWavyDecoration = false;
+      for (final mark in matchingMarks) {
+        switch (mark.style) {
+          case 'textHighlight':
+            savedHighlight = mark;
+            break;
+          case 'textUnderline':
+            decorations.add(TextDecoration.underline);
+            decorationColor = Color(mark.color);
+            break;
+          case 'textSquiggly':
+            decorations.add(TextDecoration.underline);
+            decorationColor = Color(mark.color);
+            hasWavyDecoration = true;
+            break;
+          case 'textStrike':
+            decorations.add(TextDecoration.lineThrough);
+            decorationColor = Color(mark.color);
+            break;
+        }
+      }
+      final activeTextTool = isTextMarkupTool(activeTool) ? activeTool : null;
+      final activeSelection = activeTextTool != null &&
+          selectionStart != null && selectionEnd != null &&
+          selectionStart! <= start && selectionEnd! >= end;
+      final activeHighlight = activeSelection &&
+          activeTextTool == ReaderTool.textHighlight;
+      if (activeSelection) {
+        switch (activeTextTool) {
+          case ReaderTool.textUnderline:
+            decorations.add(TextDecoration.underline);
+            decorationColor = Color(widget.preferences.readerMarkupColor);
+            break;
+          case ReaderTool.textSquiggly:
+            decorations.add(TextDecoration.underline);
+            decorationColor = Color(widget.preferences.readerMarkupColor);
+            hasWavyDecoration = true;
+            break;
+          case ReaderTool.textStrike:
+            decorations.add(TextDecoration.lineThrough);
+            decorationColor = Color(widget.preferences.readerMarkupColor);
+            break;
+          default:
+            break;
         }
       }
       final matchIndex = textSearchMatches.indexWhere(
         (match) => match <= start && match + activeSearchQuery.length >= end,
       );
-      final isCurrentMatch = matchIndex >= 0 && matchIndex == textSearchIndex;
-      final isActiveTextHighlight =
-          activeTool == ReaderTool.textHighlight &&
-          selectionStart != null &&
-          selectionEnd != null &&
-          selectionStart! <= start &&
-          selectionEnd! >= end;
-      final searchColor = isCurrentMatch
+      final isSearchMatch = matchIndex >= 0;
+      final searchColor = matchIndex == textSearchIndex
           ? const Color(0xffffab91)
           : const Color(0xffffe082);
-      spans.add(
-        TextSpan(
-          text: text.substring(start, end),
-          style: TextStyle(
-            backgroundColor: isCurrentMatch
-                ? searchColor
-                : matchIndex >= 0
-                ? searchColor
-                : isActiveTextHighlight
-                ? Color(widget.preferences.readerMarkupColor)
-                      .withValues(alpha: .5)
-                : savedMark == null
-                ? null
-                : Color(savedMark.color),
-            decoration: savedMark == null ? null : TextDecoration.underline,
-            decorationColor: savedMark == null ? null : Color(savedMark.color),
-            decorationThickness: savedMark == null ? null : 3,
-          ),
+      spans.add(TextSpan(
+        text: text.substring(start, end),
+        style: TextStyle(
+          backgroundColor: isSearchMatch
+              ? searchColor
+              : activeHighlight
+              ? Color(widget.preferences.readerMarkupColor).withValues(alpha: .5)
+              : savedHighlight == null ? null : Color(savedHighlight.color),
+          decoration: decorations.isEmpty
+              ? null
+              : TextDecoration.combine(decorations),
+          decorationColor: decorations.isEmpty ? null : decorationColor,
+          decorationThickness: decorations.isEmpty ? null : 3,
+          decorationStyle: hasWavyDecoration ? TextDecorationStyle.wavy : null,
         ),
-      );
+      ));
     }
-    if (spans.isEmpty)
-      spans.add(TextSpan(text: text.substring(pageStart, pageEnd)));
+    if (spans.isEmpty) spans.add(TextSpan(text: text.substring(pageStart, pageEnd)));
     return spans;
   }
 
