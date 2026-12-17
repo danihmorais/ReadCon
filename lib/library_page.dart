@@ -113,7 +113,6 @@ class _LibraryPageState extends State<LibraryPage> {
   int dailyGoal = 20;
   int minutes = 0;
   final Map<String, int> readingMinutesByDay = {};
-  final List<String> _unreadableBookEntries = [];
   final List<String> _unreadableDeckEntries = [];
   bool _libraryLoadFailed = false;
   String? _loadWarning;
@@ -227,7 +226,6 @@ class _LibraryPageState extends State<LibraryPage> {
     final loadedCatalogs = <String>[];
     final loadedReadingDays = <String>{};
     final loadedMinutesByDay = <String, int>{};
-    final unreadableBooks = <String>[];
     final unreadableDecks = <String>[];
     var loadedMinutes = 0;
     var loadedGoal = 20;
@@ -235,6 +233,10 @@ class _LibraryPageState extends State<LibraryPage> {
     var hasUnreadableRecords = false;
     try {
       final prefs = await PreferencesStore.getInstance();
+      if (prefs.getInt('readcon_document_storage_version') != 2) {
+        await prefs.remove('books');
+        await prefs.setInt('readcon_document_storage_version', 2);
+      }
       final savedBooks = prefs.getStringList('books') ?? [];
       for (final item in savedBooks) {
         try {
@@ -244,9 +246,7 @@ class _LibraryPageState extends State<LibraryPage> {
           }
           loadedBooks.add(Book.fromJson(Map<String, dynamic>.from(decoded)));
         } catch (error) {
-          unreadableBooks.add(item);
-          hasUnreadableRecords = true;
-          debugPrint('Preserving an unreadable book record: $error');
+          debugPrint('Skipping an invalid book record: $error');
         }
       }
       final savedDecks = prefs.getStringList('flashcard_decks');
@@ -288,9 +288,6 @@ class _LibraryPageState extends State<LibraryPage> {
       catalogs.addAll(loadedCatalogs);
       readingDays.addAll(loadedReadingDays);
       readingMinutesByDay.addAll(loadedMinutesByDay);
-      _unreadableBookEntries
-        ..clear()
-        ..addAll(unreadableBooks);
       _unreadableDeckEntries
         ..clear()
         ..addAll(unreadableDecks);
@@ -331,7 +328,6 @@ class _LibraryPageState extends State<LibraryPage> {
     final p = await PreferencesStore.getInstance();
     await p.setStringList('books', [
       ...books.map((book) => jsonEncode(book.toJson())),
-      ..._unreadableBookEntries,
     ]);
     await p.setStringList('flashcard_decks', [
       ...flashcardDecks.map((deck) => jsonEncode(deck.toJson())),
@@ -1389,7 +1385,6 @@ class _LibraryPageState extends State<LibraryPage> {
       'readingDays': readingDays.toList(),
       'readingMinutesByDay': readingMinutesByDay,
       'catalogs': catalogs,
-      'unreadableBookEntries': _unreadableBookEntries,
       'unreadableDeckEntries': _unreadableDeckEntries,
     };
   }
@@ -1475,10 +1470,6 @@ class _LibraryPageState extends State<LibraryPage> {
       final bookPayloads = (data['books'] as List)
           .map((value) => Map<String, dynamic>.from(value as Map))
           .toList();
-      final restoredUnreadableBooks =
-          (data['unreadableBookEntries'] as List? ?? [])
-              .map((value) => value.toString())
-              .toList();
       final restoredUnreadableDecks =
           (data['unreadableDeckEntries'] as List? ?? [])
               .map((value) => value.toString())
@@ -1530,15 +1521,11 @@ class _LibraryPageState extends State<LibraryPage> {
         flashcardDecks
           ..clear()
           ..addAll(restoredDecks);
-        _unreadableBookEntries
-          ..clear()
-          ..addAll(restoredUnreadableBooks);
         _unreadableDeckEntries
           ..clear()
           ..addAll(restoredUnreadableDecks);
         _libraryLoadFailed = false;
-        _loadWarning = restoredUnreadableBooks.isNotEmpty ||
-                restoredUnreadableDecks.isNotEmpty
+        _loadWarning = restoredUnreadableDecks.isNotEmpty
             ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
             : null;
         minutes = (data['minutes'] as num?)?.toInt() ?? 0;
@@ -2460,7 +2447,6 @@ class _LibraryPageState extends State<LibraryPage> {
                 minutes > 0 ||
                 readingDays.isNotEmpty ||
                 readingMinutesByDay.isNotEmpty ||
-                _unreadableBookEntries.isNotEmpty ||
                 _unreadableDeckEntries.isNotEmpty
           : localRevision != lastRevision;
       final remoteChanged =
@@ -2526,10 +2512,6 @@ class _LibraryPageState extends State<LibraryPage> {
             if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
         };
         final restored = await _restoreBooksFromPayload(bookPayloads);
-        final restoredUnreadableBooks =
-            (data['unreadableBookEntries'] as List? ?? [])
-                .map((value) => value.toString())
-                .toList();
         final restoredUnreadableDecks =
             (data['unreadableDeckEntries'] as List? ?? [])
                 .map((value) => value.toString())
@@ -2550,15 +2532,11 @@ class _LibraryPageState extends State<LibraryPage> {
           flashcardDecks
             ..clear()
             ..addAll(restoredDecks);
-          _unreadableBookEntries
-            ..clear()
-            ..addAll(restoredUnreadableBooks);
           _unreadableDeckEntries
             ..clear()
             ..addAll(restoredUnreadableDecks);
           _libraryLoadFailed = false;
-          _loadWarning = restoredUnreadableBooks.isNotEmpty ||
-                  restoredUnreadableDecks.isNotEmpty
+          _loadWarning = restoredUnreadableDecks.isNotEmpty
               ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
               : null;
           minutes = (data['minutes'] as num?)?.toInt() ?? 0;
