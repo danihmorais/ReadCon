@@ -60,7 +60,54 @@ void main() {
       );
     },
   );
-  test('every reader tool uses a distinct icon', () {
+  test('text markup tools keep native text selection enabled', () {
+    for (final tool in [
+      ReaderTool.textHighlight,
+      ReaderTool.textUnderline,
+      ReaderTool.textSquiggly,
+      ReaderTool.textStrike,
+    ]) {
+      expect(isTextMarkupTool(tool), isTrue);
+    }
+    expect(isTextMarkupTool(ReaderTool.textSelect), isFalse);
+    expect(isTextMarkupTool(ReaderTool.rectangle), isFalse);
+  });
+
+  test('measurement tools calculate without creating permanent markups', () {
+    for (final tool in [
+      ReaderTool.tape,
+      ReaderTool.length,
+      ReaderTool.perimeter,
+      ReaderTool.polyLength,
+      ReaderTool.area,
+      ReaderTool.volume,
+      ReaderTool.rectangleArea,
+    ]) {
+      expect(isTransientMeasurementTool(tool), isTrue);
+    }
+    expect(isTransientMeasurementTool(ReaderTool.rectangle), isFalse);
+    expect(isTransientMeasurementTool(ReaderTool.line), isFalse);
+  });
+
+  test('text markup style is persisted and legacy highlights stay highlights', () {
+    final markup = BookHighlight(
+      start: 2,
+      end: 8,
+      quote: 'exemplo',
+      color: 0xffc62828,
+      style: ReaderTool.textSquiggly.name,
+    );
+    final restored = BookHighlight.fromJson(markup.toJson());
+    expect(restored.style, ReaderTool.textSquiggly.name);
+    final legacy = BookHighlight.fromJson({
+      'start': 0,
+      'end': 4,
+      'quote': 'texto',
+    });
+    expect(legacy.style, ReaderTool.textHighlight.name);
+  });
+
+  test('every reader tool uses a distinct icon', {
     final icons = ReaderTool.values.map((tool) => tool.icon).toList();
     expect(icons.toSet(), hasLength(icons.length));
   });
