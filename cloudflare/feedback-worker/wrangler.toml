@@ -34,3 +34,16 @@ redact_query_string = true
 
   [observability.issues]
   enabled = true
+
+[previews.vars]
+ALLOWED_ORIGIN = "https://danihmorais.github.io"
+GITHUB_APP_ID = "6242655"
+GITHUB_REPOSITORY = "danihmorais/ReadCon"
+  
+[[previews.ratelimits]]
+name = "FEEDBACK_RATE_LIMITER"
+namespace_id = "1001002"
+
+[previews.ratelimits.simple]
+limit = 5
+period = 60
