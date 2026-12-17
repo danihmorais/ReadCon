@@ -220,7 +220,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get browserPopupBlockedHint =>
-      'O navegador bloqueou a janela. Toque em Abrir para tentar novamente.';
+      'Se a janela não abrir automaticamente, toque em Abrir para tentar novamente.';
 
   @override
   String get cancel => 'Cancelar';
