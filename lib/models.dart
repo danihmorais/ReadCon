@@ -441,6 +441,9 @@ class FlashcardMedia {
 class FlashcardDeck {
   FlashcardDeck({
     required this.name,
+    this.parentId,
+    Map<String, Object?>? settings,
+    this.type = 'basic',
     String? id,
     this.description = '',
     this.frontTemplate = '{{Front}}',
@@ -448,8 +451,12 @@ class FlashcardDeck {
     List<BookFlashcard>? cards,
     DateTime? createdAt,
   }) : id = id ?? _newFlashcardId(),
+       settings = settings ?? {},
        cards = cards ?? [],
        createdAt = createdAt ?? DateTime.now();
+  String? parentId;
+  Map<String, Object?> settings;
+  String type;
   final String id;
   String name;
   String description;
@@ -464,6 +471,9 @@ class FlashcardDeck {
       cards.where((card) => !card.isNew && card.isDue(now)).length;
 
   Map<String, dynamic> toJson() => {
+    'parentId': parentId,
+    'settings': settings,
+    'type': type,
     'id': id,
     'name': name,
     'description': description,
@@ -474,6 +484,9 @@ class FlashcardDeck {
   };
 
   factory FlashcardDeck.fromJson(Map<String, dynamic> json) => FlashcardDeck(
+    parentId: json['parentId']?.toString(),
+    settings: json['settings'] == null ? {} : Map<String, Object?>.from(json['settings'] as Map),
+    type: json['type']?.toString() ?? 'basic',
     id: json['id']?.toString(),
     name: json['name']?.toString() ?? 'Deck',
     description: json['description']?.toString() ?? '',

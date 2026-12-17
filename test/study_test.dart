@@ -59,4 +59,14 @@ void main() {
     card.updatedAt = DateTime(2026);
     expect(BookFlashcard.fromJson(card.toJson()).toJson(), card.toJson());
   });
+  test('legacy decks start at root and settings survive a round trip', () {
+    final deck = FlashcardDeck.fromJson({'name': 'A'});
+    expect(deck.parentId, isNull);
+    expect(deck.settings, isEmpty);
+    expect(deck.type, 'basic');
+    deck.parentId = 'folder';
+    deck.settings['limit'] = 7;
+    deck.type = 'language';
+    expect(FlashcardDeck.fromJson(deck.toJson()).toJson(), deck.toJson());
+  });
 }
