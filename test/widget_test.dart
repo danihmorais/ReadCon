@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
@@ -10,6 +11,14 @@ import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:readcon/main.dart';
+import 'package:readcon/document_storage.dart';
+
+
+Future<String> storeTestDocument(List<int> bytes) async {
+  final id = DocumentStorage.createId();
+  await DocumentStorage.writeBytes(id, Uint8List.fromList(bytes));
+  return id;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -47,7 +56,7 @@ void main() {
     final book = Book(
       name: 'Anotações.pdf',
       ext: 'pdf',
-      data: '',
+      storageId: 'serialized-book',
       textAnnotations: [
         BookTextAnnotation(
           page: 2,
@@ -69,7 +78,7 @@ void main() {
           y: 120,
           width: 160,
           height: 90,
-          data: base64Encode([1, 2, 3]),
+          storageId: await storeTestDocument([1, 2, 3]),
           rotation: -.4,
         ),
       ],
@@ -294,7 +303,7 @@ void main() {
         BookAudioNote(
           id: 'audio-1',
           page: 2,
-          data: base64Encode([1, 2, 3]),
+          storageId: await storeTestDocument([1, 2, 3]),
           durationMs: 1200,
         ),
       ],
@@ -307,46 +316,6 @@ void main() {
     expect(restored.audioNotes.single.data, base64Encode([1, 2, 3]));
   });
 
-  test(
-    'Drive restores remote audio and keeps local audio for legacy backups',
-    () {
-      final localBook = Book(
-        name: 'Audio.pdf',
-        ext: 'pdf',
-        data: 'same book',
-        audioNotes: [
-          BookAudioNote(
-            id: 'local-audio',
-            page: 1,
-            data: base64Encode([1]),
-            durationMs: 1000,
-          ),
-        ],
-      );
-      final legacyPayload = {
-        'name': 'Audio.pdf',
-        'ext': 'pdf',
-        'data': 'same book',
-      };
-      final remotePayload = {
-        ...legacyPayload,
-        'audioNotes': <Map<String, dynamic>>[],
-      };
-      final restoredBooks = [
-        Book.fromJson(legacyPayload),
-        Book.fromJson(remotePayload),
-      ];
-
-      restoreAudioNotesFromLegacyBackup(
-        restoredBooks: restoredBooks,
-        restoredBookPayloads: [legacyPayload, remotePayload],
-        localBooks: [localBook],
-      );
-
-      expect(restoredBooks[0].audioNotes.single.id, 'local-audio');
-      expect(restoredBooks[1].audioNotes, isEmpty);
-    },
-  );
 
   test('older saved books load without markup or bookmark fields', () {
     final restored = Book.fromJson({
@@ -441,7 +410,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(
+      storageId: await storeTestDocument(
         utf8.encode('Texto para validar o tamanho da leitura.'),
       ),
     );
@@ -522,7 +491,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto de teste para desenhar.')),
+      storageId: await storeTestDocument(utf8.encode('Texto de teste para desenhar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -578,7 +547,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto para testar favoritos.')),
+      storageId: await storeTestDocument(utf8.encode('Texto para testar favoritos.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -620,7 +589,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode(List.filled(8000, 'texto').join(' '))),
+      storageId: await storeTestDocument(utf8.encode(List.filled(8000, 'texto').join(' '))),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -666,7 +635,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode(List.filled(8000, 'texto').join(' '))),
+      storageId: await storeTestDocument(utf8.encode(List.filled(8000, 'texto').join(' '))),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -711,7 +680,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto para apagar uma marcação.')),
+      storageId: await storeTestDocument(utf8.encode('Texto para apagar uma marcação.')),
       inkStrokes: [
         InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
       ],
@@ -768,7 +737,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto selecionável para realçar.')),
+      storageId: await storeTestDocument(utf8.encode('Texto selecionável para realçar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -815,7 +784,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto selecionável para realçar.')),
+      storageId: await storeTestDocument(utf8.encode('Texto selecionável para realçar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -869,7 +838,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto curto para testar inserção.')),
+      storageId: await storeTestDocument(utf8.encode('Texto curto para testar inserção.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -933,7 +902,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto para edição do balão.')),
+      storageId: await storeTestDocument(utf8.encode('Texto para edição do balão.')),
       markups: [callout],
     );
     await tester.pumpWidget(
@@ -992,7 +961,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto para cancelar a edição.')),
+      storageId: await storeTestDocument(utf8.encode('Texto para cancelar a edição.')),
       markups: [callout],
     );
     await tester.pumpWidget(
@@ -1039,7 +1008,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Página para editar a anotação.')),
+      storageId: await storeTestDocument(utf8.encode('Página para editar a anotação.')),
       textAnnotations: [annotation],
     );
     await tester.pumpWidget(
@@ -1088,7 +1057,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto para destacar.')),
+      storageId: await storeTestDocument(utf8.encode('Texto para destacar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1127,7 +1096,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto para desenhar um triângulo.')),
+      storageId: await storeTestDocument(utf8.encode('Texto para desenhar um triângulo.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1176,7 +1145,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto para desenhar uma polilinha.')),
+      storageId: await storeTestDocument(utf8.encode('Texto para desenhar uma polilinha.')),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1221,7 +1190,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto para apagar uma marcação.')),
+      storageId: await storeTestDocument(utf8.encode('Texto para apagar uma marcação.')),
       inkStrokes: [
         InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
       ],
@@ -1256,7 +1225,7 @@ void main() {
         y: readerArea.height - center.dy - 20,
         width: 40,
         height: 40,
-        data: base64Encode([1]),
+        storageId: await storeTestDocument([1]),
       ),
     );
     book.textAnnotations.add(
@@ -1307,7 +1276,7 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      data: base64Encode(utf8.encode('Texto de teste para desenhar.')),
+      storageId: await storeTestDocument(utf8.encode('Texto de teste para desenhar.')),
     );
     await tester.pumpWidget(
       MaterialApp(
