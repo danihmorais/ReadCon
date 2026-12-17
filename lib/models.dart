@@ -62,7 +62,7 @@ class BookHighlight {
     quote: j['quote'] ?? '',
     color: j['color'] ?? 0xffffeb3b,
     note: j['note'] ?? '',
-    style: j['style']?.toString() ?? 'textHighlight',
+    style: j['style'] as String,
     pdfBoxes: (j['pdfBoxes'] as List? ?? [])
         .map((e) => PdfHighlightBox.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
@@ -112,14 +112,14 @@ class BookImage {
     'data': data,
   };
   factory BookImage.fromJson(Map<String, dynamic> j) => BookImage(
-    name: j['name'] ?? 'image',
+    name: j['name'] as String,
     page: j['page'],
     x: (j['x'] as num).toDouble(),
     y: (j['y'] as num).toDouble(),
     width: (j['width'] as num).toDouble(),
     height: (j['height'] as num).toDouble(),
     data: j['data'],
-    rotation: (j['rotation'] as num?)?.toDouble() ?? 0,
+    rotation: (j['rotation'] as num).toDouble(),
   );
 }
 
@@ -584,7 +584,6 @@ enum ReaderTool {
 
 ReaderTool? readerToolFromName(String? name) {
   if (name == null) return null;
-  if (name == ReaderTool.eraser.name) return ReaderTool.eraserSelect;
   for (final tool in ReaderTool.values) {
     if (tool.name == name) return tool;
   }
@@ -762,34 +761,34 @@ class Book {
     ext: j['ext'],
     storageId: j['storageId'],
     pdfOutputStorageId: j['pdfOutputStorageId'],
-    images: (j['images'] as List? ?? [])
+    images: (j['images'] as List)
         .map((e) => BookImage.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
-    textAnnotations: (j['textAnnotations'] as List? ?? [])
+    textAnnotations: (j['textAnnotations'] as List)
         .map((e) => BookTextAnnotation.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
-    audioNotes: (j['audioNotes'] as List? ?? [])
+    audioNotes: (j['audioNotes'] as List)
         .map((e) => BookAudioNote.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
-    progress: (j['progress'] as num?)?.toDouble() ?? 0,
+    progress: (j['progress'] as num).toDouble(),
     currentPage: (j['currentPage'] as num?)?.toInt(),
-    note: j['note'] ?? '',
-    highlights: (j['highlights'] as List? ?? [])
+    note: j['note'] as String,
+    highlights: (j['highlights'] as List)
         .map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h)))
         .toList(),
-    flashcards: (j['flashcards'] as List? ?? [])
+    flashcards: (j['flashcards'] as List)
         .map((c) => BookFlashcard.fromJson(Map<String, dynamic>.from(c)))
         .toList(),
-    inkStrokes: (j['inkStrokes'] as List? ?? [])
+    inkStrokes: (j['inkStrokes'] as List)
         .map((s) => InkStroke.fromJson(Map<String, dynamic>.from(s)))
         .toList(),
-    markups: (j['markups'] as List? ?? [])
+    markups: (j['markups'] as List)
         .map((markup) => BookMarkup.fromJson(Map<String, dynamic>.from(markup)))
         .toList(),
-    bookmarks: (j['bookmarks'] as List? ?? [])
+    bookmarks: (j['bookmarks'] as List)
         .map((page) => (page as num).toInt())
         .toList(),
-    calibrationScales: (j['calibrationScales'] as Map? ?? const {}).map(
+    calibrationScales: (j['calibrationScales'] as Map).map(
       (page, scale) =>
           MapEntry(int.parse(page.toString()), (scale as num).toDouble()),
     ),
