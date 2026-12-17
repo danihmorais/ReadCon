@@ -630,6 +630,8 @@ List<FlashcardDeck> _readAnkiCollection(
     final dueAt = switch (queue) {
       1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
       2 => creationDate.add(Duration(days: due)),
+      -1 when type == 1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
+      -1 when type == 2 => creationDate.add(Duration(days: due)),
       _ => null,
     };
     final reviewCount = (cardRow['reps'] as num?)?.toInt() ?? 0;
