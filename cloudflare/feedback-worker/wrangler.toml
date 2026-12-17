@@ -5,6 +5,7 @@ workers_dev = true
 
 [vars]
 ALLOWED_ORIGIN = "https://danihmorais.github.io"
+GITHUB_APP_ID: "6242655",
 GITHUB_REPOSITORY = "danihmorais/ReadCon"
 
 [[ratelimits]]
