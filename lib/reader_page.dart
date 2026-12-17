@@ -2922,7 +2922,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     reader_search_window.closeExternalSearchWindow(searchWindow);
     try {
       final launched = await launchUrl(uri);
-      if (kIsWeb && mounted) {
+      if (!launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -2931,14 +2931,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             action: SnackBarAction(
               label: AppLocalizations.of(context)!.openButton,
               onPressed: () => unawaited(launchUrl(uri)),
-            ),
-          ),
-        );
-      } else if (!launched && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.browserPopupBlockedHint,
             ),
           ),
         );
