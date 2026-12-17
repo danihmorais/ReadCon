@@ -1349,6 +1349,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _activateTool(ReaderTool tool) async {
+    if (activeTool != tool) {
+      _textMarkupSaveTimer?.cancel();
+      _pdfTextMarkupSaveTimer?.cancel();
+    }
     if (selectedImageIndex != null) {
       setState(() => selectedImageIndex = null);
     }
