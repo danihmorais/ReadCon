@@ -430,8 +430,8 @@ void main() {
           onMinute: () {},
         ),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pump(const Duration(milliseconds: 100));
 
     final increaseTextButton = find.byTooltip(strings.increaseText);
@@ -504,8 +504,8 @@ void main() {
       MaterialApp(
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip(strings.annotationTools));
@@ -571,8 +571,8 @@ void main() {
           onMinute: () {},
         ),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     final eraser = find.byWidgetPredicate(
@@ -614,8 +614,8 @@ void main() {
           onMinute: () {},
         ),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     expect(find.byType(PageView), findsOneWidget);
@@ -661,8 +661,8 @@ void main() {
           onMinute: () {},
         ),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     final stylusModeButton = find.text(strings.stylusModeLabel);
@@ -710,8 +710,8 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     final readerArea = tester.getRect(find.byType(ListView).first);
@@ -758,8 +758,8 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip(strings.annotationTools));
@@ -813,8 +813,8 @@ void main() {
           onMinute: () {},
         ),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
     await tester.tap(
       find.byTooltip(ReaderTool.textHighlight.localizedLabel(strings)),
@@ -868,8 +868,8 @@ void main() {
           onMinute: () {},
         ),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     expect(find.text(strings.insertText), findsNothing);
@@ -934,8 +934,8 @@ void main() {
           onMinute: () {},
         ),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     final calloutTarget = find.byKey(ValueKey('callout-markup-${callout.id}'));
@@ -987,8 +987,8 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(ValueKey('callout-markup-${callout.id}')));
@@ -1042,8 +1042,8 @@ void main() {
           onMinute: () {},
         ),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     final annotationBox = tester.getRect(
@@ -1089,8 +1089,8 @@ void main() {
           onMinute: () {},
         ),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(strings.annotationTools));
     await tester.pumpAndSettle();
@@ -1124,8 +1124,8 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(strings.annotationTools));
     await tester.pumpAndSettle();
@@ -1174,8 +1174,8 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(strings.annotationTools));
     await tester.pumpAndSettle();
@@ -1227,8 +1227,8 @@ void main() {
       MaterialApp(
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(strings.annotationTools));
     await tester.pumpAndSettle();
@@ -1304,8 +1304,8 @@ void main() {
       MaterialApp(
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
-    )
-    await waitForReaderDocument(tester, book);;
+    );
+    await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip(strings.annotationTools));
