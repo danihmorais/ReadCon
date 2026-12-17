@@ -166,15 +166,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       points = _trianglePoints(points.first, points.last);
     }
     var measurementLabel = '';
-    if ({
-      ReaderTool.tape,
-      ReaderTool.length,
-      ReaderTool.perimeter,
-      ReaderTool.polyLength,
-      ReaderTool.area,
-      ReaderTool.volume,
-      ReaderTool.rectangleArea,
-    }.contains(tool)) {
+    if (isTransientMeasurementTool(tool)) {
       var measurement = _markupMeasurement(tool, points, page, pageArea);
       final calibrated = widget.book.calibrationScales.containsKey(page);
       final unit = calibrated
@@ -201,9 +193,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
           ),
         ),
       );
-      if (tool == ReaderTool.tape || tool == ReaderTool.length) {
-        points = [points.first, points.last];
-      }
+      return;
     }
     if (tool == ReaderTool.redaction) {
       if (widget.book.ext != 'pdf') {
@@ -1182,34 +1172,29 @@ extension _ReaderMarkupTools on _ReaderPageState {
     });
   }
 
-  Future<void> _addTextMarkup(ReaderTool tool) async {
-    if (tool == ReaderTool.textHighlight) {
-      await _addHighlight();
+  Future<void> _addTextMarkup(
+    ReaderTool tool, {
+    String? quote,
+    List<PdfHighlightBox>? boxes,
+  }) async {
+    final selectedQuote = quote ?? selectedText;
+    final selectedBoxes = boxes ?? selectedPdfBoxes;
+    if (!mounted ||
+        !isTextMarkupTool(tool) ||
+        selectedQuote.trim().isEmpty ||
+        selectedBoxes.isEmpty) {
       return;
     }
-    if (selectedText.trim().isEmpty || selectedPdfBoxes.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.selectRealPdfText),
-        ),
-      );
-      return;
-    }
-    final kind = switch (tool) {
-      ReaderTool.textHighlight => 'textHighlight',
-      ReaderTool.textUnderline => 'textUnderline',
-      ReaderTool.textSquiggly => 'textSquiggly',
-      ReaderTool.textStrike => 'textStrike',
-      _ => throw ArgumentError.value(tool, 'tool', 'Not a text markup tool'),
-    };
+    final key = _pdfTextMarkupKey(tool, selectedQuote, selectedBoxes);
+    if (key == _lastSavedPdfTextMarkupKey) return;
     final added = <BookMarkup>[];
-    for (final box in selectedPdfBoxes) {
+    for (final box in selectedBoxes) {
       if (box.page < 1 || box.page > pdfController.pages.length) continue;
       final page = pdfController.pages[box.page - 1];
       added.add(
         BookMarkup(
           page: box.page,
-          kind: kind,
+          kind: tool.name,
           points: [
             Offset(
               box.left / page.width,
@@ -1222,6 +1207,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
           ],
           color: widget.preferences.readerMarkupColor,
           width: widget.preferences.readerMarkupWidth,
+          text: selectedQuote,
           quads: [
             PdfMarkupQuad([
               Offset(
@@ -1247,11 +1233,12 @@ extension _ReaderMarkupTools on _ReaderPageState {
     }
     if (added.isEmpty) return;
     final operations = PdfMarkupOperations(widget.book.markups);
-    for (final markup in added) {
-      operations.addAnnotation(markup);
+    for (final item in added) {
+      operations.addAnnotation(item);
     }
     try {
       await _persistReaderChanges();
+      _lastSavedPdfTextMarkupKey = key;
       if (mounted) _setReaderState(_clearTextSelection);
     } catch (error) {
       widget.book.markups.removeWhere(added.contains);
