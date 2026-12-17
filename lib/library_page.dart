@@ -1350,19 +1350,77 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Map<String, dynamic> _backupPayload() => {
-    'schema': 1,
-    'books': books.map((book) => book.toJson()).toList(),
-    'flashcardDecks': flashcardDecks.map((deck) => deck.toJson()).toList(),
-    'preferences': widget.preferences.toJson(),
-    'minutes': minutes,
-    'goal': dailyGoal,
-    'readingDays': readingDays.toList(),
-    'readingMinutesByDay': readingMinutesByDay,
-    'catalogs': catalogs,
-    'unreadableBookEntries': _unreadableBookEntries,
-    'unreadableDeckEntries': _unreadableDeckEntries,
-  };
+  Future<Map<String, dynamic>> _backupPayload() async {
+    final bookPayloads = <Map<String, dynamic>>[];
+    for (final book in books) {
+      final payload = book.toJson();
+      payload['documentBytes'] = base64Encode(
+        await DocumentStorage.readAll(book.storageId),
+      );
+      if (book.pdfOutputStorageId != null) {
+        payload['pdfOutputBytes'] = base64Encode(
+          await DocumentStorage.readAll(book.pdfOutputStorageId!),
+        );
+      }
+      bookPayloads.add(payload);
+    }
+    return {
+      'schema': 2,
+      'books': bookPayloads,
+      'flashcardDecks': flashcardDecks.map((deck) => deck.toJson()).toList(),
+      'preferences': widget.preferences.toJson(),
+      'minutes': minutes,
+      'goal': dailyGoal,
+      'readingDays': readingDays.toList(),
+      'readingMinutesByDay': readingMinutesByDay,
+      'catalogs': catalogs,
+      'unreadableBookEntries': _unreadableBookEntries,
+      'unreadableDeckEntries': _unreadableDeckEntries,
+    };
+  }
+
+  Future<List<Book>> _restoreBooksFromPayload(List<dynamic> payloads) async {
+    final restored = <Book>[];
+    final storedDocumentIds = <String>[];
+    try {
+      for (final value in payloads) {
+        final payload = Map<String, dynamic>.from(value as Map);
+        final encodedDocument = payload.remove('documentBytes');
+        if (encodedDocument is! String || encodedDocument.isEmpty) {
+          throw const FormatException('O backup não contém os arquivos dos livros.');
+        }
+
+        final storageId = DocumentStorage.createId();
+        storedDocumentIds.add(storageId);
+        await DocumentStorage.writeBytes(
+          storageId,
+          base64Decode(encodedDocument),
+        );
+
+        final encodedPdfOutput = payload.remove('pdfOutputBytes');
+        String? pdfOutputStorageId;
+        if (encodedPdfOutput is String && encodedPdfOutput.isNotEmpty) {
+          pdfOutputStorageId = DocumentStorage.createId();
+          storedDocumentIds.add(pdfOutputStorageId);
+          await DocumentStorage.writeBytes(
+            pdfOutputStorageId,
+            base64Decode(encodedPdfOutput),
+          );
+        }
+
+        payload['storageId'] = storageId;
+        payload['pdfOutputStorageId'] = pdfOutputStorageId;
+        restored.add(Book.fromJson(payload));
+      }
+      return restored;
+    } catch (_) {
+      for (final id in storedDocumentIds) {
+        await DocumentStorage.delete(id);
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _backup() async {
     if (_libraryLoadFailed) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1374,7 +1432,7 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       return;
     }
-    final payload = jsonEncode(_backupPayload());
+    final payload = jsonEncode(await _backupPayload());
     await FilePicker.saveFile(
       fileName: 'readcon-backup.json',
       mimeType: 'application/json',
