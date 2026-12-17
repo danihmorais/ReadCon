@@ -148,38 +148,35 @@ class DocumentStorage {
     if (position < 0 || requestedSize < 0) {
       throw RangeError('A posição e o tamanho da leitura devem ser positivos.');
     }
-    if (requestedSize == 0 || position >= await length(id)) return 0;
+    if (requestedSize == 0) return 0;
 
-    final database = await _database;
-    final transaction = database.transactionList(
-      [_metadataStoreName, _chunksStoreName],
-      idbModeReadOnly,
-    );
-    final metadataStore = transaction.objectStore(_metadataStoreName);
-    final chunksStore = transaction.objectStore(_chunksStoreName);
-    final metadata = await metadataStore.getObject(id);
-    if (metadata is! Map) {
-      await transaction.completed;
-      throw StateError('O documento não foi encontrado na biblioteca.');
-    }
+    final totalLength = await length(id);
+    if (position >= totalLength) return 0;
 
-    final totalLength = (metadata['length'] as num).toInt();
-    final remaining = totalLength - position;
     final bytesToRead = math.min(
       math.min(requestedSize, target.length),
-      remaining,
+      totalLength - position,
     );
     var copied = 0;
     while (copied < bytesToRead) {
       final absolutePosition = position + copied;
       final chunkIndex = absolutePosition ~/ chunkSize;
       final offsetInChunk = absolutePosition % chunkSize;
-      final chunk = _asBytes(
-        await chunksStore.getObject(_chunkKey(id, chunkIndex)),
+      final database = await _database;
+      final transaction = database.transaction(
+        _chunksStoreName,
+        idbModeReadOnly,
       );
-      final count = math.min(bytesToRead - copied, chunk.length - offsetInChunk);
+      final chunkValue = await transaction
+          .objectStore(_chunksStoreName)
+          .getObject(_chunkKey(id, chunkIndex));
+      await transaction.completed;
+      final chunk = _asBytes(chunkValue);
+      final count = math.min(
+        bytesToRead - copied,
+        chunk.length - offsetInChunk,
+      );
       if (count <= 0) {
-        await transaction.completed;
         throw StateError('O armazenamento do documento está incompleto.');
       }
       target.setRange(
@@ -190,7 +187,6 @@ class DocumentStorage {
       );
       copied += count;
     }
-    await transaction.completed;
     return copied;
   }
 
@@ -242,9 +238,11 @@ class DocumentStorage {
       idbModeReadWrite,
     );
     final store = transaction.objectStore(_chunksStoreName);
+    final deletions = <Future<void>>[];
     for (var index = 0; index < chunkCount; index++) {
-      await store.delete(_chunkKey(id, index));
+      deletions.add(store.delete(_chunkKey(id, index)));
     }
+    await Future.wait(deletions);
     await transaction.completed;
   }
 }
