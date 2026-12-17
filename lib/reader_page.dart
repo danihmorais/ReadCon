@@ -2943,7 +2943,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ),
         );
       }
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
