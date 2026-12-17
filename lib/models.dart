@@ -197,11 +197,263 @@ class _DriveResponse {
 }
 
 class BookFlashcard {
-  BookFlashcard({required this.front, required this.back});
+  BookFlashcard({
+    required this.front,
+    required this.back,
+    String? id,
+    this.type = 'basic',
+    List<String>? tags,
+    List<FlashcardMedia>? media,
+    this.dueAt,
+    this.intervalDays = 0,
+    this.easeFactor = 2.5,
+    this.reviewCount = 0,
+    this.lapses = 0,
+    this.suspended = false,
+    this.lastReviewedAt,
+    List<FlashcardReview>? reviews,
+    DateTime? createdAt,
+  }) : id = id ?? _newFlashcardId(),
+       tags = tags ?? [],
+       media = media ?? [],
+       reviews = reviews ?? [],
+       createdAt = createdAt ?? DateTime.now();
+  final String id;
   String front, back;
-  Map<String, dynamic> toJson() => {'front': front, 'back': back};
-  factory BookFlashcard.fromJson(Map<String, dynamic> j) =>
-      BookFlashcard(front: j['front'], back: j['back']);
+  String type;
+  final List<String> tags;
+  final List<FlashcardMedia> media;
+  DateTime? dueAt;
+  int intervalDays;
+  double easeFactor;
+  int reviewCount;
+  int lapses;
+  bool suspended;
+  DateTime? lastReviewedAt;
+  final List<FlashcardReview> reviews;
+  final DateTime createdAt;
+
+  bool get isNew => reviewCount == 0 && dueAt == null;
+  bool get isCloze => type == 'cloze';
+
+  bool isDue(DateTime now) =>
+      !suspended && (dueAt == null || !dueAt!.isAfter(now));
+
+  String displayFront({required bool reveal}) {
+    if (!isCloze) return front;
+    return front.replaceAllMapped(
+      RegExp(r'\{\{c\d+::(.*?)(?:::[^}]*)?\}\}', dotAll: true),
+      (match) => reveal ? match.group(1) ?? '' : '[...]',
+    );
+  }
+
+  void scheduleReview(FlashcardRating rating, DateTime now) {
+    final wasNew = isNew;
+    var delay = Duration.zero;
+    if (wasNew) {
+      switch (rating) {
+        case FlashcardRating.again:
+          delay = const Duration(minutes: 1);
+        case FlashcardRating.hard:
+          delay = const Duration(minutes: 10);
+        case FlashcardRating.good:
+          intervalDays = 1;
+          delay = const Duration(days: 1);
+        case FlashcardRating.easy:
+          intervalDays = 4;
+          easeFactor = math.min(3.0, easeFactor + .15).toDouble();
+          delay = const Duration(days: 4);
+      }
+    } else {
+      switch (rating) {
+        case FlashcardRating.again:
+          intervalDays = 1;
+          easeFactor = math.max(1.3, easeFactor - .2).toDouble();
+          lapses++;
+          delay = const Duration(days: 1);
+        case FlashcardRating.hard:
+          intervalDays = math.max(1, (intervalDays * 1.2).round()).toInt();
+          delay = Duration(days: intervalDays);
+        case FlashcardRating.good:
+          intervalDays = math
+              .max(1, (intervalDays * easeFactor).round())
+              .toInt();
+          delay = Duration(days: intervalDays);
+        case FlashcardRating.easy:
+          intervalDays = math
+              .max(1, (intervalDays * easeFactor * 1.3).round())
+              .toInt();
+          easeFactor = math.min(3.0, easeFactor + .15).toDouble();
+          delay = Duration(days: intervalDays);
+      }
+    }
+    dueAt = now.add(delay);
+    reviewCount++;
+    lastReviewedAt = now;
+    reviews.add(
+      FlashcardReview(
+        rating: rating,
+        reviewedAt: now,
+        intervalSeconds: delay.inSeconds,
+      ),
+    );
+    if (reviews.length > 200) reviews.removeAt(0);
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'front': front,
+    'back': back,
+    'type': type,
+    'tags': tags,
+    'media': media.map((item) => item.toJson()).toList(),
+    'dueAt': dueAt?.millisecondsSinceEpoch,
+    'intervalDays': intervalDays,
+    'easeFactor': easeFactor,
+    'reviewCount': reviewCount,
+    'lapses': lapses,
+    'suspended': suspended,
+    'lastReviewedAt': lastReviewedAt?.millisecondsSinceEpoch,
+    'reviews': reviews.map((review) => review.toJson()).toList(),
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
+
+  factory BookFlashcard.fromJson(Map<String, dynamic> json) => BookFlashcard(
+    id: json['id']?.toString(),
+    front: json['front']?.toString() ?? '',
+    back: json['back']?.toString() ?? '',
+    type: json['type'] == 'cloze' ? 'cloze' : 'basic',
+    tags: (json['tags'] as List? ?? []).map((tag) => tag.toString()).toList(),
+    media: (json['media'] as List? ?? [])
+        .map((item) => FlashcardMedia.fromJson(Map<String, dynamic>.from(item)))
+        .toList(),
+    dueAt: _dateFromJson(json['dueAt']),
+    intervalDays: (json['intervalDays'] as num?)?.toInt() ?? 0,
+    easeFactor: (json['easeFactor'] as num?)?.toDouble() ?? 2.5,
+    reviewCount: (json['reviewCount'] as num?)?.toInt() ?? 0,
+    lapses: (json['lapses'] as num?)?.toInt() ?? 0,
+    suspended: json['suspended'] == true,
+    lastReviewedAt: _dateFromJson(json['lastReviewedAt']),
+    reviews: (json['reviews'] as List? ?? [])
+        .map(
+          (review) =>
+              FlashcardReview.fromJson(Map<String, dynamic>.from(review)),
+        )
+        .toList(),
+    createdAt: _dateFromJson(json['createdAt']) ?? DateTime.now(),
+  );
+}
+
+enum FlashcardRating { again, hard, good, easy }
+
+DateTime? _dateFromJson(dynamic value) {
+  if (value is num) {
+    return DateTime.fromMillisecondsSinceEpoch(value.toInt());
+  }
+  if (value is String) return DateTime.tryParse(value);
+  return null;
+}
+
+String _newFlashcardId() =>
+    '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${math.Random.secure().nextInt(0x7fffffff).toRadixString(36)}';
+
+class FlashcardReview {
+  const FlashcardReview({
+    required this.rating,
+    required this.reviewedAt,
+    required this.intervalSeconds,
+  });
+  final FlashcardRating rating;
+  final DateTime reviewedAt;
+  final int intervalSeconds;
+
+  Map<String, dynamic> toJson() => {
+    'rating': rating.name,
+    'reviewedAt': reviewedAt.millisecondsSinceEpoch,
+    'intervalSeconds': intervalSeconds,
+  };
+
+  factory FlashcardReview.fromJson(Map<String, dynamic> json) =>
+      FlashcardReview(
+        rating: FlashcardRating.values.firstWhere(
+          (rating) => rating.name == json['rating'],
+          orElse: () => FlashcardRating.good,
+        ),
+        reviewedAt: _dateFromJson(json['reviewedAt']) ?? DateTime.now(),
+        intervalSeconds: (json['intervalSeconds'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class FlashcardMedia {
+  const FlashcardMedia({
+    required this.name,
+    required this.mimeType,
+    required this.data,
+  });
+  final String name;
+  final String mimeType;
+  final String data;
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'mimeType': mimeType,
+    'data': data,
+  };
+
+  factory FlashcardMedia.fromJson(Map<String, dynamic> json) => FlashcardMedia(
+    name: json['name']?.toString() ?? 'image',
+    mimeType: json['mimeType']?.toString() ?? 'image/jpeg',
+    data: json['data']?.toString() ?? '',
+  );
+}
+
+class FlashcardDeck {
+  FlashcardDeck({
+    required this.name,
+    String? id,
+    this.description = '',
+    this.frontTemplate = '{{Front}}',
+    this.backTemplate = '{{FrontSide}}<hr>{{Back}}',
+    List<BookFlashcard>? cards,
+    DateTime? createdAt,
+  }) : id = id ?? _newFlashcardId(),
+       cards = cards ?? [],
+       createdAt = createdAt ?? DateTime.now();
+  final String id;
+  String name;
+  String description;
+  String frontTemplate;
+  String backTemplate;
+  final List<BookFlashcard> cards;
+  final DateTime createdAt;
+
+  int get newCount =>
+      cards.where((card) => card.isNew && !card.suspended).length;
+  int dueCount(DateTime now) =>
+      cards.where((card) => !card.isNew && card.isDue(now)).length;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'frontTemplate': frontTemplate,
+    'backTemplate': backTemplate,
+    'cards': cards.map((card) => card.toJson()).toList(),
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
+
+  factory FlashcardDeck.fromJson(Map<String, dynamic> json) => FlashcardDeck(
+    id: json['id']?.toString(),
+    name: json['name']?.toString() ?? 'Deck',
+    description: json['description']?.toString() ?? '',
+    frontTemplate: json['frontTemplate']?.toString() ?? '{{Front}}',
+    backTemplate:
+        json['backTemplate']?.toString() ?? '{{FrontSide}}<hr>{{Back}}',
+    cards: (json['cards'] as List? ?? [])
+        .map((card) => BookFlashcard.fromJson(Map<String, dynamic>.from(card)))
+        .toList(),
+    createdAt: _dateFromJson(json['createdAt']) ?? DateTime.now(),
+  );
 }
 
 class InkStroke {

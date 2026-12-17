@@ -9,12 +9,17 @@ class ReaderPage extends StatefulWidget {
     required this.onSave,
     this.preferences = const AppPreferences(),
     this.onPreferencesChanged = _ignoreAppearancePreferenceChange,
+    this.flashcardDecks = const [],
+    this.onAddFlashcard,
     required this.onMinute,
   });
   final Book book;
   final Future<void> Function() onSave;
   final AppPreferences preferences;
   final Future<void> Function(AppPreferences) onPreferencesChanged;
+  final List<FlashcardDeck> flashcardDecks;
+  final Future<void> Function(String deckId, BookFlashcard card)?
+  onAddFlashcard;
   final VoidCallback onMinute;
   @override
   State<ReaderPage> createState() => _ReaderPageState();
@@ -3715,55 +3720,147 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (selectedText.isEmpty) return;
     final question = TextEditingController();
     final answer = TextEditingController(text: selectedText);
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.newFlashcardTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(AppLocalizations.of(context)!.flashcardCreationHint),
-            const SizedBox(height: 12),
-            TextField(
-              controller: question,
-              decoration: InputDecoration(
-                labelText: AppLocalizations.of(context)!.questionLabel,
+    final tagsController = TextEditingController();
+    var selectedDeckId = widget.flashcardDecks.firstOrNull?.id;
+    var cardType = 'basic';
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: Text(AppLocalizations.of(context)!.newFlashcardTitle),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(AppLocalizations.of(context)!.flashcardCreationHint),
+                  const SizedBox(height: 12),
+                  if (widget.flashcardDecks.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedDeckId,
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context)!.deckName,
+                      ),
+                      items: [
+                        for (final deck in widget.flashcardDecks)
+                          DropdownMenuItem(
+                            value: deck.id,
+                            child: Text(deck.name),
+                          ),
+                      ],
+                      onChanged: (value) =>
+                          setDialogState(() => selectedDeckId = value),
+                    ),
+                  DropdownButtonFormField<String>(
+                    initialValue: cardType,
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)!.cardTypeLabel,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'basic',
+                        child: Text(AppLocalizations.of(context)!.basicCard),
+                      ),
+                      DropdownMenuItem(
+                        value: 'cloze',
+                        child: Text(AppLocalizations.of(context)!.clozeCard),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => cardType = value ?? 'basic'),
+                  ),
+                  TextField(
+                    controller: question,
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)!.questionLabel,
+                      helperText: cardType == 'cloze'
+                          ? AppLocalizations.of(context)!.clozeSyntaxHelp
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: answer,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)!.answerLabel,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: tagsController,
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)!.tagsLabel,
+                      hintText: AppLocalizations.of(context)!.tagsHint,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: answer,
-              maxLines: 3,
-              decoration: InputDecoration(
-                labelText: AppLocalizations.of(context)!.answerLabel,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(AppLocalizations.of(context)!.cancel),
               ),
-            ),
-          ],
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(AppLocalizations.of(context)!.saveButton),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: Text(AppLocalizations.of(context)!.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, true),
-            child: Text(AppLocalizations.of(context)!.saveButton),
-          ),
-        ],
-      ),
-    );
-    if (accepted != true ||
-        question.text.trim().isEmpty ||
-        answer.text.trim().isEmpty)
-      return;
-    widget.book.flashcards.add(
-      BookFlashcard(front: question.text.trim(), back: answer.text.trim()),
-    );
-    await widget.onSave();
-    if (mounted)
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.flashcardAdded)),
       );
+      if (accepted != true ||
+          question.text.trim().isEmpty ||
+          answer.text.trim().isEmpty) {
+        return;
+      }
+      final card = BookFlashcard(
+        front: question.text.trim(),
+        back: answer.text.trim(),
+        type: cardType,
+        tags: tagsController.text
+            .split(',')
+            .map((tag) => tag.trim())
+            .where((tag) => tag.isNotEmpty)
+            .toSet()
+            .toList(),
+      );
+      if (widget.onAddFlashcard != null &&
+          widget.flashcardDecks.isNotEmpty) {
+        await widget.onAddFlashcard!(
+          selectedDeckId ?? widget.flashcardDecks.first.id,
+          card,
+        );
+      } else {
+        widget.book.flashcards.add(card);
+        try {
+          await widget.onSave();
+        } catch (_) {
+          widget.book.flashcards.remove(card);
+          rethrow;
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context)!.flashcardAdded)),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.flashcardSaveError(error),
+            ),
+          ),
+        );
+      }
+    } finally {
+      question.dispose();
+      answer.dispose();
+      tagsController.dispose();
+    }
   }
 
   Future<void> _lookupTerm() async {

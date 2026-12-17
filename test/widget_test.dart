@@ -422,10 +422,14 @@ void main() {
     expect(find.text('ReadCon'), findsOneWidget);
     expect(find.text('Minha biblioteca'), findsOneWidget);
     expect(find.byTooltip(strings.searchAnnotations), findsOneWidget);
-    expect(find.byTooltip(strings.flashcardLibraryTitle), findsOneWidget);
-    await tester.tap(find.byTooltip(strings.flashcardLibraryTitle));
-    await tester.pump();
-    expect(find.text(strings.flashcardLibraryEmpty), findsOneWidget);
+    expect(find.text(strings.flashcardLibraryTitle), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.style_outlined));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      1,
+    );
+    expect(find.byType(FlashcardsPage), findsOneWidget);
   });
 
   testWidgets('reader text size updates while the reader route is open', (

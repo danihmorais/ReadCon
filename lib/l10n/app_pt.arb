@@ -342,6 +342,108 @@
   "flashcardLibraryEmpty": "Ainda não há flashcards. No leitor, selecione um trecho e toque em “Criar flashcard”.",
   "flashcardCreateButton": "Criar flashcard",
   "flashcardCreationHint": "A pergunta fica na frente do cartão e a resposta no verso. O trecho selecionado aparece como resposta.",
+  "decksTitle": "Decks",
+  "createFlashcardDeck": "Criar deck",
+  "editFlashcardDeck": "Editar deck",
+  "deleteFlashcardDeck": "Excluir deck",
+  "deleteFlashcardDeckConfirmation": "Excluir “{deck}” e seus {count} cartões?",
+  "@deleteFlashcardDeckConfirmation": {
+    "placeholders": {
+      "deck": {},
+      "count": {}
+    }
+  },
+  "deckName": "Nome do deck",
+  "deckDescription": "Descrição",
+  "createButton": "Criar",
+  "flashcardStudyOverview": "Visão geral do estudo",
+  "dueCards": "Vencidos",
+  "newCards": "Novos",
+  "totalCards": "Cartões",
+  "reviewsToday": "Revisões hoje",
+  "searchFlashcards": "Buscar cartões, decks ou etiquetas",
+  "deckCount": "{count} decks",
+  "@deckCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "deckCardCount": "{count} cartões",
+  "@deckCardCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "noFlashcardDecks": "Nenhum deck ainda. Crie um deck para começar.",
+  "noMatchingFlashcards": "Nenhum cartão ou deck corresponde à busca.",
+  "noFlashcardsInDeck": "Este deck ainda não tem cartões.",
+  "reviewQueueCounts": "{due} vencidos · {newCount} novos",
+  "@reviewQueueCounts": {
+    "placeholders": {
+      "due": {},
+      "newCount": {}
+    }
+  },
+  "flashcardReviewsCount": "Revisões concluídas: {count}",
+  "@flashcardReviewsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "startReview": "Estudar agora",
+  "showAnswer": "Mostrar resposta",
+  "again": "De novo",
+  "hard": "Difícil",
+  "good": "Bom",
+  "easy": "Fácil",
+  "flashcardSessionComplete": "Sessão concluída: {count} cartões revisados.",
+  "@flashcardSessionComplete": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "noCardsToReview": "Nenhum cartão vencido ou novo para estudar agora.",
+  "refreshReviewQueue": "Atualizar fila",
+  "cardReviewCount": "{count} revisões",
+  "@cardReviewCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "suspendedCard": "Suspenso",
+  "suspendCard": "Suspender cartão",
+  "unsuspendCard": "Reativar cartão",
+  "deleteFlashcard": "Excluir cartão",
+  "addFlashcard": "Adicionar cartão",
+  "editFlashcard": "Editar cartão",
+  "cardTypeLabel": "Tipo do cartão",
+  "basicCard": "Básico",
+  "clozeCard": "Omissão (cloze)",
+  "clozeSyntaxHelp": "Use c1::resposta entre chaves duplas para ocultar o trecho durante a revisão.",
+  "tagsLabel": "Etiquetas",
+  "tagsHint": "Separe as etiquetas por vírgula",
+  "attachImage": "Anexar imagem",
+  "cardTemplates": "Modelos de cartão",
+  "templateTokensHelp": "Use os tokens Front, Back, FrontSide e Tags entre chaves duplas.",
+  "frontTemplate": "Modelo da frente",
+  "backTemplate": "Modelo do verso",
+  "importAnkiText": "Importar TSV/CSV do Anki",
+  "importAnkiPackage": "Importar pacote Anki (.apkg)",
+  "exportAnkiPackage": "Exportar pacote Anki (.apkg)",
+  "exportFlashcards": "Exportar coleção",
+  "importFlashcards": "Importar coleção ReadCon",
+  "importedFlashcards": "{count} cartões importados.",
+  "@importedFlashcards": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "flashcardSaveError": "Não foi possível salvar os flashcards: {error}",
+  "@flashcardSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
   "pdfZoomError": "Não foi possível ajustar o zoom do PDF: {error}",
   "@pdfZoomError": {
     "placeholders": {

@@ -1,0 +1,1114 @@
+part of 'main.dart';
+
+class FlashcardsPage extends StatefulWidget {
+  const FlashcardsPage({super.key, required this.decks, required this.onSave});
+  final List<FlashcardDeck> decks;
+  final Future<void> Function() onSave;
+
+  @override
+  State<FlashcardsPage> createState() => _FlashcardsPageState();
+}
+
+class _FlashcardsPageState extends State<FlashcardsPage> {
+  String query = '';
+
+  int get _cardCount =>
+      widget.decks.fold(0, (total, deck) => total + deck.cards.length);
+
+  int get _dueCount => widget.decks.fold(
+    0,
+    (total, deck) => total + deck.dueCount(DateTime.now()),
+  );
+
+  int get _newCount =>
+      widget.decks.fold(0, (total, deck) => total + deck.newCount);
+
+  int get _reviewCount => widget.decks.fold(
+    0,
+    (total, deck) =>
+        total + deck.cards.fold(0, (sum, card) => sum + card.reviewCount),
+  );
+
+  Future<void> _createDeck() async {
+    final name = TextEditingController();
+    final description = TextEditingController();
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.createFlashcardDeck),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context)!.deckName,
+                ),
+              ),
+              TextField(
+                controller: description,
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context)!.deckDescription,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(AppLocalizations.of(context)!.createButton),
+            ),
+          ],
+        ),
+      );
+      if (accepted != true || name.text.trim().isEmpty) return;
+      final deck = FlashcardDeck(
+        name: name.text.trim(),
+        description: description.text.trim(),
+      );
+      widget.decks.add(deck);
+      try {
+        await widget.onSave();
+      } catch (_) {
+        widget.decks.remove(deck);
+        rethrow;
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) _showError(error);
+    } finally {
+      name.dispose();
+      description.dispose();
+    }
+  }
+
+  Future<void> _openDeck(FlashcardDeck deck) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FlashcardDeckPage(deck: deck, onSave: widget.onSave),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _editDeck(FlashcardDeck deck) async {
+    final name = TextEditingController(text: deck.name);
+    final description = TextEditingController(text: deck.description);
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.editFlashcardDeck),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context)!.deckName,
+                ),
+              ),
+              TextField(
+                controller: description,
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context)!.deckDescription,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(AppLocalizations.of(context)!.saveButton),
+            ),
+          ],
+        ),
+      );
+      if (accepted != true || name.text.trim().isEmpty) return;
+      final oldName = deck.name;
+      final oldDescription = deck.description;
+      deck
+        ..name = name.text.trim()
+        ..description = description.text.trim();
+      try {
+        await widget.onSave();
+      } catch (_) {
+        deck
+          ..name = oldName
+          ..description = oldDescription;
+        rethrow;
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) _showError(error);
+    } finally {
+      name.dispose();
+      description.dispose();
+    }
+  }
+
+  Future<void> _deleteDeck(FlashcardDeck deck) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(AppLocalizations.of(context)!.deleteFlashcardDeck),
+        content: Text(
+          AppLocalizations.of(context)!
+              .deleteFlashcardDeckConfirmation(deck.name, deck.cards.length),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(AppLocalizations.of(context)!.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(AppLocalizations.of(context)!.deleteButton),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final index = widget.decks.indexOf(deck);
+    widget.decks.remove(deck);
+    try {
+      await widget.onSave();
+      if (mounted) setState(() {});
+    } catch (error) {
+      widget.decks.insert(index, deck);
+      if (mounted) {
+        setState(() {});
+        _showError(error);
+      }
+    }
+  }
+
+  Future<void> _importDeckCollection() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    if (files.isEmpty) return;
+    try {
+      final decoded = jsonDecode(utf8.decode(await files.first.readAsBytes()));
+      if (decoded is! Map ||
+          decoded['format'] != 'readcon-flashcards' ||
+          decoded['schema'] != 1 ||
+          decoded['decks'] is! List) {
+        throw const FormatException('Unsupported flashcard package.');
+      }
+      final parsed = (decoded['decks'] as List)
+          .map(
+            (value) => FlashcardDeck.fromJson(Map<String, dynamic>.from(value)),
+          )
+          .toList();
+      if (parsed.isEmpty) {
+        throw const FormatException('The package contains no decks.');
+      }
+      final imported = <FlashcardDeck>[];
+      for (final source in parsed) {
+        var name = source.name;
+        var suffix = 2;
+        while (widget.decks.any((deck) => deck.name == name) ||
+            imported.any((deck) => deck.name == name)) {
+          name = '${source.name} ($suffix)';
+          suffix++;
+        }
+        imported.add(
+          FlashcardDeck(
+            name: name,
+            description: source.description,
+            frontTemplate: source.frontTemplate,
+            backTemplate: source.backTemplate,
+            cards: source.cards
+                .map(
+                  (card) =>
+                      BookFlashcard.fromJson({...card.toJson(), 'id': null}),
+                )
+                .toList(),
+          ),
+        );
+      }
+      widget.decks.addAll(imported);
+      try {
+        await widget.onSave();
+      } catch (_) {
+        for (final deck in imported) {
+          widget.decks.remove(deck);
+        }
+        rethrow;
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  Future<void> _exportCollection(List<FlashcardDeck> decks) async {
+    try {
+      final payload = jsonEncode({
+        'format': 'readcon-flashcards',
+        'schema': 1,
+        'decks': decks.map((deck) => deck.toJson()).toList(),
+      });
+      await FilePicker.saveFile(
+        fileName: 'readcon-flashcards.json',
+        mimeType: 'application/json',
+        bytes: Uint8List.fromList(utf8.encode(payload)),
+      );
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  Future<void> _importAnkiPackage() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['apkg'],
+    );
+    if (files.isEmpty) return;
+    try {
+      final imported = await parseAnkiApkg(await files.first.readAsBytes());
+      if (imported.isEmpty) {
+        throw const FormatException('The Anki package contains no cards.');
+      }
+      final added = <FlashcardDeck>[];
+      for (final source in imported) {
+        var name = source.name;
+        var suffix = 2;
+        while (widget.decks.any((deck) => deck.name == name) ||
+            added.any((deck) => deck.name == name)) {
+          name = '${source.name} ($suffix)';
+          suffix++;
+        }
+        added.add(
+          FlashcardDeck(
+            name: name,
+            description: source.description,
+            frontTemplate: source.frontTemplate,
+            backTemplate: source.backTemplate,
+            cards: source.cards,
+          ),
+        );
+      }
+      widget.decks.addAll(added);
+      try {
+        await widget.onSave();
+      } catch (_) {
+        for (final deck in added) {
+          widget.decks.remove(deck);
+        }
+        rethrow;
+      }
+      if (mounted) {
+        setState(() {});
+        final count = added.fold(0, (total, deck) => total + deck.cards.length);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.importedFlashcards(count),
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  Future<void> _exportAnkiPackage() async {
+    try {
+      final bytes = await buildAnkiApkg(widget.decks);
+      await FilePicker.saveFile(
+        fileName: 'readcon.apkg',
+        mimeType: 'application/zip',
+        bytes: bytes,
+      );
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  void _showError(Object error) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context)!.flashcardSaveError(error)),
+      ),
+    );
+  }
+
+  bool _matches(FlashcardDeck deck) {
+    final value = query.trim().toLowerCase();
+    if (value.isEmpty) return true;
+    return deck.name.toLowerCase().contains(value) ||
+        deck.description.toLowerCase().contains(value) ||
+        deck.cards.any(
+          (card) =>
+              card.front.toLowerCase().contains(value) ||
+              card.back.toLowerCase().contains(value) ||
+              card.tags.any((tag) => tag.toLowerCase().contains(value)),
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    final visibleDecks = widget.decks.where(_matches).toList();
+    final today = DateTime.now();
+    final reviewsToday = widget.decks
+        .expand((deck) => deck.cards)
+        .expand((card) => card.reviews)
+        .where(
+          (review) =>
+              review.reviewedAt.year == today.year &&
+              review.reviewedAt.month == today.month &&
+              review.reviewedAt.day == today.day,
+        )
+        .length;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(strings.flashcardLibraryTitle),
+        actions: [
+          IconButton(
+            tooltip: strings.importFlashcards,
+            onPressed: _importDeckCollection,
+            icon: const Icon(Icons.file_download_outlined),
+          ),
+          IconButton(
+            tooltip: strings.exportFlashcards,
+            onPressed: () => unawaited(_exportCollection(widget.decks)),
+            icon: const Icon(Icons.file_upload_outlined),
+          ),
+          IconButton(
+            tooltip: strings.importAnkiPackage,
+            onPressed: _importAnkiPackage,
+            icon: const Icon(Icons.archive_outlined),
+          ),
+          IconButton(
+            tooltip: strings.exportAnkiPackage,
+            onPressed: _exportAnkiPackage,
+            icon: const Icon(Icons.inventory_2_outlined),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    strings.flashcardStudyOverview,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _StudyCountChip(
+                        icon: Icons.schedule,
+                        label: strings.dueCards,
+                        count: _dueCount,
+                      ),
+                      _StudyCountChip(
+                        icon: Icons.fiber_new,
+                        label: strings.newCards,
+                        count: _newCount,
+                      ),
+                      _StudyCountChip(
+                        icon: Icons.style_outlined,
+                        label: strings.totalCards,
+                        count: _cardCount,
+                      ),
+                      _StudyCountChip(
+                        icon: Icons.done_all,
+                        label: strings.reviewsToday,
+                        count: reviewsToday,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(strings.flashcardReviewsCount(_reviewCount)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            onChanged: (value) => setState(() => query = value),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: strings.searchFlashcards,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  strings.decksTitle,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              Text(strings.deckCount(widget.decks.length)),
+            ],
+          ),
+          if (visibleDecks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                widget.decks.isEmpty
+                    ? strings.noFlashcardDecks
+                    : strings.noMatchingFlashcards,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          for (final deck in visibleDecks)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.style_outlined),
+                title: Text(deck.name),
+                subtitle: Text(
+                  '${strings.deckCardCount(deck.cards.length)} · '
+                  '${strings.reviewQueueCounts(deck.dueCount(DateTime.now()), deck.newCount)}',
+                ),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (action) {
+                    if (action == 'edit') {
+                      unawaited(_editDeck(deck));
+                    } else if (action == 'delete') {
+                      unawaited(_deleteDeck(deck));
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Text(strings.editFlashcardDeck),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text(strings.deleteFlashcardDeck),
+                    ),
+                  ],
+                ),
+                onTap: () => unawaited(_openDeck(deck)),
+              ),
+            ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _createDeck,
+        icon: const Icon(Icons.add),
+        label: Text(strings.createFlashcardDeck),
+      ),
+    );
+  }
+}
+
+class _StudyCountChip extends StatelessWidget {
+  const _StudyCountChip({
+    required this.icon,
+    required this.label,
+    required this.count,
+  });
+  final IconData icon;
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) =>
+      Chip(avatar: Icon(icon, size: 18), label: Text('$label: $count'));
+}
+
+class FlashcardDeckPage extends StatefulWidget {
+  const FlashcardDeckPage({
+    super.key,
+    required this.deck,
+    required this.onSave,
+  });
+  final FlashcardDeck deck;
+  final Future<void> Function() onSave;
+
+  @override
+  State<FlashcardDeckPage> createState() => _FlashcardDeckPageState();
+}
+
+class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
+  String query = '';
+
+  Future<void> _study() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StudyPage(deck: widget.deck, onSave: widget.onSave),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _editDeckTemplates() async {
+    final front = TextEditingController(text: widget.deck.frontTemplate);
+    final back = TextEditingController(text: widget.deck.backTemplate);
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.cardTemplates),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(AppLocalizations.of(context)!.templateTokensHelp),
+                TextField(
+                  controller: front,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)!.frontTemplate,
+                  ),
+                ),
+                TextField(
+                  controller: back,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)!.backTemplate,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(AppLocalizations.of(context)!.saveButton),
+            ),
+          ],
+        ),
+      );
+      if (accepted != true) return;
+      final oldFront = widget.deck.frontTemplate;
+      final oldBack = widget.deck.backTemplate;
+      widget.deck
+        ..frontTemplate = front.text
+        ..backTemplate = back.text;
+      try {
+        await widget.onSave();
+      } catch (_) {
+        widget.deck
+          ..frontTemplate = oldFront
+          ..backTemplate = oldBack;
+        rethrow;
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) _showError(error);
+    } finally {
+      front.dispose();
+      back.dispose();
+    }
+  }
+
+  Future<void> _editCard({BookFlashcard? card}) async {
+    final front = TextEditingController(text: card?.front ?? '');
+    final back = TextEditingController(text: card?.back ?? '');
+    final tags = TextEditingController(text: card?.tags.join(', ') ?? '');
+    final media = List<FlashcardMedia>.of(card?.media ?? const []);
+    var type = card?.type ?? 'basic';
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: Text(
+              card == null
+                  ? AppLocalizations.of(context)!.addFlashcard
+                  : AppLocalizations.of(context)!.editFlashcard,
+            ),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      initialValue: type,
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context)!.cardTypeLabel,
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'basic',
+                          child: Text(AppLocalizations.of(context)!.basicCard),
+                        ),
+                        DropdownMenuItem(
+                          value: 'cloze',
+                          child: Text(AppLocalizations.of(context)!.clozeCard),
+                        ),
+                      ],
+                      onChanged: (value) =>
+                          setDialogState(() => type = value ?? 'basic'),
+                    ),
+                    TextField(
+                      controller: front,
+                      minLines: 2,
+                      maxLines: 5,
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context)!.questionLabel,
+                        helperText: type == 'cloze'
+                            ? AppLocalizations.of(context)!.clozeSyntaxHelp
+                            : null,
+                      ),
+                    ),
+                    TextField(
+                      controller: back,
+                      minLines: 2,
+                      maxLines: 5,
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context)!.answerLabel,
+                      ),
+                    ),
+                    TextField(
+                      controller: tags,
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context)!.tagsLabel,
+                        hintText: AppLocalizations.of(context)!.tagsHint,
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final item in media)
+                            InputChip(
+                              label: Text(item.name),
+                              onDeleted: () =>
+                                  setDialogState(() => media.remove(item)),
+                            ),
+                          ActionChip(
+                            avatar: const Icon(Icons.image_outlined, size: 18),
+                            label: Text(
+                              AppLocalizations.of(context)!.attachImage,
+                            ),
+                            onPressed: () async {
+                              final files = await FilePicker.pickFiles(
+                                type: FileType.image,
+                              );
+                              if (files.isEmpty) return;
+                              final file = files.first;
+                              final bytes = await file.readAsBytes();
+                              final extension =
+                                  file.extension?.toLowerCase() ?? 'jpg';
+                              final mimeType = extension == 'png'
+                                  ? 'image/png'
+                                  : extension == 'webp'
+                                  ? 'image/webp'
+                                  : 'image/jpeg';
+                              setDialogState(
+                                () => media.add(
+                                  FlashcardMedia(
+                                    name: file.name,
+                                    mimeType: mimeType,
+                                    data: base64Encode(bytes),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(AppLocalizations.of(context)!.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(AppLocalizations.of(context)!.saveButton),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (accepted != true || front.text.trim().isEmpty) return;
+      final next = BookFlashcard(
+        id: card?.id,
+        front: front.text.trim(),
+        back: back.text.trim(),
+        type: type,
+        tags: tags.text
+            .split(',')
+            .map((tag) => tag.trim())
+            .where((tag) => tag.isNotEmpty)
+            .toSet()
+            .toList(),
+        media: media,
+        dueAt: card?.dueAt,
+        intervalDays: card?.intervalDays ?? 0,
+        easeFactor: card?.easeFactor ?? 2.5,
+        reviewCount: card?.reviewCount ?? 0,
+        lapses: card?.lapses ?? 0,
+        suspended: card?.suspended ?? false,
+        lastReviewedAt: card?.lastReviewedAt,
+        reviews: card?.reviews,
+        createdAt: card?.createdAt,
+      );
+      final oldIndex = card == null ? -1 : widget.deck.cards.indexOf(card);
+      if (oldIndex < 0) {
+        widget.deck.cards.add(next);
+      } else {
+        widget.deck.cards[oldIndex] = next;
+      }
+      try {
+        await widget.onSave();
+      } catch (_) {
+        if (oldIndex < 0) {
+          widget.deck.cards.remove(next);
+        } else {
+          widget.deck.cards[oldIndex] = card!;
+        }
+        rethrow;
+      }
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) _showError(error);
+    } finally {
+      front.dispose();
+      back.dispose();
+      tags.dispose();
+    }
+  }
+
+  Future<void> _deleteCard(BookFlashcard card) async {
+    final index = widget.deck.cards.indexOf(card);
+    widget.deck.cards.remove(card);
+    try {
+      await widget.onSave();
+      if (mounted) setState(() {});
+    } catch (error) {
+      widget.deck.cards.insert(index, card);
+      if (mounted) {
+        setState(() {});
+        _showError(error);
+      }
+    }
+  }
+
+  Future<void> _toggleSuspended(BookFlashcard card) async {
+    final original = card.suspended;
+    card.suspended = !original;
+    try {
+      await widget.onSave();
+      if (mounted) setState(() {});
+    } catch (error) {
+      card.suspended = original;
+      if (mounted) {
+        setState(() {});
+        _showError(error);
+      }
+    }
+  }
+
+  Future<void> _importAnkiText() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['txt', 'tsv', 'csv'],
+    );
+    if (files.isEmpty) return;
+    try {
+      final content = utf8.decode(
+        await files.first.readAsBytes(),
+        allowMalformed: true,
+      );
+      final imported = parseAnkiText(content);
+      if (imported.isEmpty) {
+        throw const FormatException('No valid Anki text cards were found.');
+      }
+      widget.deck.cards.addAll(imported);
+      try {
+        await widget.onSave();
+      } catch (_) {
+        for (final card in imported) {
+          widget.deck.cards.remove(card);
+        }
+        rethrow;
+      }
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.importedFlashcards(imported.length),
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  Future<void> _exportAnkiText() async {
+    final output = exportAnkiText(widget.deck);
+    await FilePicker.saveFile(
+      fileName: '${widget.deck.name}.txt',
+      mimeType: 'text/plain',
+      bytes: Uint8List.fromList(utf8.encode(output)),
+    );
+  }
+
+  void _showError(Object error) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context)!.flashcardSaveError(error)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    final visibleCards = widget.deck.cards.where((card) {
+      final value = query.trim().toLowerCase();
+      if (value.isEmpty) return true;
+      return card.front.toLowerCase().contains(value) ||
+          card.back.toLowerCase().contains(value) ||
+          card.tags.any((tag) => tag.toLowerCase().contains(value));
+    }).toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.deck.name),
+        actions: [
+          IconButton(
+            tooltip: strings.cardTemplates,
+            onPressed: _editDeckTemplates,
+            icon: const Icon(Icons.dashboard_customize_outlined),
+          ),
+          IconButton(
+            tooltip: strings.importAnkiText,
+            onPressed: _importAnkiText,
+            icon: const Icon(Icons.file_download_outlined),
+          ),
+          IconButton(
+            tooltip: strings.exportFlashcards,
+            onPressed: _exportAnkiText,
+            icon: const Icon(Icons.file_upload_outlined),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              children: [
+                Text(
+                  strings.reviewQueueCounts(
+                    widget.deck.dueCount(DateTime.now()),
+                    widget.deck.newCount,
+                  ),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: widget.deck.cards.isEmpty ? null : _study,
+                        icon: const Icon(Icons.play_arrow),
+                        label: Text(strings.startReview),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filledTonal(
+                      tooltip: strings.addFlashcard,
+                      onPressed: () => unawaited(_editCard()),
+                      icon: const Icon(Icons.add),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  onChanged: (value) => setState(() => query = value),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: strings.searchFlashcards,
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: visibleCards.isEmpty
+                ? Center(child: Text(strings.noFlashcardsInDeck))
+                : ListView.builder(
+                    itemCount: visibleCards.length,
+                    itemBuilder: (context, index) {
+                      final card = visibleCards[index];
+                      return ListTile(
+                        leading: Icon(
+                          card.isCloze
+                              ? Icons.visibility_off_outlined
+                              : Icons.style_outlined,
+                        ),
+                        title: Text(
+                          card.front.replaceAllMapped(
+                            RegExp(
+                              r'\{\{c\d+::(.*?)(?:::[^}]*)?\}\}',
+                              dotAll: true,
+                            ),
+                            (match) => '[${match.group(1) ?? ''}]',
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          [
+                            if (card.tags.isNotEmpty) card.tags.join(', '),
+                            if (card.reviewCount > 0)
+                              strings.cardReviewCount(card.reviewCount),
+                            if (card.suspended) strings.suspendedCard,
+                          ].join(' · '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () => unawaited(_editCard(card: card)),
+                        trailing: PopupMenuButton<String>(
+                          onSelected: (action) {
+                            if (action == 'suspend') {
+                              unawaited(_toggleSuspended(card));
+                            } else if (action == 'delete') {
+                              unawaited(_deleteCard(card));
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'suspend',
+                              child: Text(
+                                card.suspended
+                                    ? strings.unsuspendCard
+                                    : strings.suspendCard,
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text(strings.deleteFlashcard),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+List<BookFlashcard> parseAnkiText(String input) {
+  final lines = input.replaceFirst('\uFEFF', '').split(RegExp(r'\r?\n'));
+  final cards = <BookFlashcard>[];
+  final separator =
+      lines
+                  .where((line) => line.startsWith('#separator:'))
+                  .map((line) => line.substring('#separator:'.length).trim())
+                  .firstOrNull ==
+              'Comma' ||
+          (!input.contains('\t') && input.contains(','))
+      ? ','
+      : '\t';
+  for (final line in lines) {
+    if (line.trim().isEmpty || line.startsWith('#')) continue;
+    final fields = _parseDelimitedLine(line, separator);
+    if (fields.length < 2) continue;
+    final front = fields.first.trim();
+    final back = fields[1].trim();
+    if (front.isEmpty) continue;
+    final tagField = fields.length > 2 ? fields.last : '';
+    cards.add(
+      BookFlashcard(
+        front: front.replaceAll('<br>', '\n'),
+        back: back.replaceAll('<br>', '\n'),
+        type: RegExp(r'\{\{c\d+::').hasMatch(front) ? 'cloze' : 'basic',
+        tags: tagField
+            .split(RegExp(r'\s+'))
+            .map((tag) => tag.trim())
+            .where((tag) => tag.isNotEmpty)
+            .toSet()
+            .toList(),
+      ),
+    );
+  }
+  return cards;
+}
+
+List<String> _parseDelimitedLine(String line, String delimiter) {
+  final fields = <String>[];
+  final buffer = StringBuffer();
+  var quoted = false;
+  for (var index = 0; index < line.length; index++) {
+    final character = line[index];
+    if (character == '"') {
+      if (quoted && index + 1 < line.length && line[index + 1] == '"') {
+        buffer.write('"');
+        index++;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (!quoted && character == delimiter) {
+      fields.add(buffer.toString());
+      buffer.clear();
+    } else {
+      buffer.write(character);
+    }
+  }
+  fields.add(buffer.toString());
+  return fields;
+}
+
+String exportAnkiText(FlashcardDeck deck) {
+  String quote(String value) {
+    final normalized = value
+        .replaceAll('\r\n', '<br>')
+        .replaceAll('\n', '<br>');
+    if (!normalized.contains(RegExp('[\\t"]'))) return normalized;
+    return '"${normalized.replaceAll('"', '""')}"';
+  }
+
+  return [
+    '#separator:Tab',
+    '#html:true',
+    '#tags column:3',
+    for (final card in deck.cards)
+      '${quote(card.front)}\t${quote(card.back)}\t${quote(card.tags.join(' '))}',
+  ].join('\n');
+}

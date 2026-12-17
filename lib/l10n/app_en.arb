@@ -342,6 +342,108 @@
   "flashcardLibraryEmpty": "There are no flashcards yet. In the reader, select a passage and tap “Create flashcard”.",
   "flashcardCreateButton": "Create flashcard",
   "flashcardCreationHint": "The question goes on the front of the card and the answer on the back. The selected passage is inserted as the answer.",
+  "decksTitle": "Decks",
+  "createFlashcardDeck": "Create deck",
+  "editFlashcardDeck": "Edit deck",
+  "deleteFlashcardDeck": "Delete deck",
+  "deleteFlashcardDeckConfirmation": "Delete “{deck}” and its {count} cards?",
+  "@deleteFlashcardDeckConfirmation": {
+    "placeholders": {
+      "deck": {},
+      "count": {}
+    }
+  },
+  "deckName": "Deck name",
+  "deckDescription": "Description",
+  "createButton": "Create",
+  "flashcardStudyOverview": "Study overview",
+  "dueCards": "Due",
+  "newCards": "New",
+  "totalCards": "Cards",
+  "reviewsToday": "Reviews today",
+  "searchFlashcards": "Search cards, decks, or tags",
+  "deckCount": "{count} decks",
+  "@deckCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "deckCardCount": "{count} cards",
+  "@deckCardCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "noFlashcardDecks": "No decks yet. Create a deck to get started.",
+  "noMatchingFlashcards": "No cards or decks match your search.",
+  "noFlashcardsInDeck": "This deck does not have any cards yet.",
+  "reviewQueueCounts": "{due} due · {newCount} new",
+  "@reviewQueueCounts": {
+    "placeholders": {
+      "due": {},
+      "newCount": {}
+    }
+  },
+  "flashcardReviewsCount": "Reviews completed: {count}",
+  "@flashcardReviewsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "startReview": "Study now",
+  "showAnswer": "Show answer",
+  "again": "Again",
+  "hard": "Hard",
+  "good": "Good",
+  "easy": "Easy",
+  "flashcardSessionComplete": "Session complete: {count} cards reviewed.",
+  "@flashcardSessionComplete": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "noCardsToReview": "No new or due cards to study right now.",
+  "refreshReviewQueue": "Refresh queue",
+  "cardReviewCount": "{count} reviews",
+  "@cardReviewCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "suspendedCard": "Suspended",
+  "suspendCard": "Suspend card",
+  "unsuspendCard": "Unsuspend card",
+  "deleteFlashcard": "Delete card",
+  "addFlashcard": "Add card",
+  "editFlashcard": "Edit card",
+  "cardTypeLabel": "Card type",
+  "basicCard": "Basic",
+  "clozeCard": "Cloze deletion",
+  "clozeSyntaxHelp": "Use c1::answer inside double curly braces to hide text during review.",
+  "tagsLabel": "Tags",
+  "tagsHint": "Separate tags with commas",
+  "attachImage": "Attach image",
+  "cardTemplates": "Card templates",
+  "templateTokensHelp": "Use the Front, Back, FrontSide, and Tags tokens inside double curly braces.",
+  "frontTemplate": "Front template",
+  "backTemplate": "Back template",
+  "importAnkiText": "Import Anki TSV/CSV",
+  "importAnkiPackage": "Import Anki package (.apkg)",
+  "exportAnkiPackage": "Export Anki package (.apkg)",
+  "exportFlashcards": "Export collection",
+  "importFlashcards": "Import ReadCon collection",
+  "importedFlashcards": "Imported {count} cards.",
+  "@importedFlashcards": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "flashcardSaveError": "Could not save flashcards: {error}",
+  "@flashcardSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
   "pdfZoomError": "Could not adjust PDF zoom: {error}",
   "@pdfZoomError": {
     "placeholders": {

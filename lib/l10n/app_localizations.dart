@@ -1829,6 +1829,336 @@ abstract class AppLocalizations {
   /// **'A pergunta fica na frente do cartão e a resposta no verso. O trecho selecionado aparece como resposta.'**
   String get flashcardCreationHint;
 
+  /// No description provided for @decksTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Decks'**
+  String get decksTitle;
+
+  /// No description provided for @createFlashcardDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criar deck'**
+  String get createFlashcardDeck;
+
+  /// No description provided for @editFlashcardDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Editar deck'**
+  String get editFlashcardDeck;
+
+  /// No description provided for @deleteFlashcardDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir deck'**
+  String get deleteFlashcardDeck;
+
+  /// No description provided for @deleteFlashcardDeckConfirmation.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir “{deck}” e seus {count} cartões?'**
+  String deleteFlashcardDeckConfirmation(Object deck, Object count);
+
+  /// No description provided for @deckName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nome do deck'**
+  String get deckName;
+
+  /// No description provided for @deckDescription.
+  ///
+  /// In pt, this message translates to:
+  /// **'Descrição'**
+  String get deckDescription;
+
+  /// No description provided for @createButton.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criar'**
+  String get createButton;
+
+  /// No description provided for @flashcardStudyOverview.
+  ///
+  /// In pt, this message translates to:
+  /// **'Visão geral do estudo'**
+  String get flashcardStudyOverview;
+
+  /// No description provided for @dueCards.
+  ///
+  /// In pt, this message translates to:
+  /// **'Vencidos'**
+  String get dueCards;
+
+  /// No description provided for @newCards.
+  ///
+  /// In pt, this message translates to:
+  /// **'Novos'**
+  String get newCards;
+
+  /// No description provided for @totalCards.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cartões'**
+  String get totalCards;
+
+  /// No description provided for @reviewsToday.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revisões hoje'**
+  String get reviewsToday;
+
+  /// No description provided for @searchFlashcards.
+  ///
+  /// In pt, this message translates to:
+  /// **'Buscar cartões, decks ou etiquetas'**
+  String get searchFlashcards;
+
+  /// No description provided for @deckCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count} decks'**
+  String deckCount(Object count);
+
+  /// No description provided for @deckCardCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count} cartões'**
+  String deckCardCount(Object count);
+
+  /// No description provided for @noFlashcardDecks.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhum deck ainda. Crie um deck para começar.'**
+  String get noFlashcardDecks;
+
+  /// No description provided for @noMatchingFlashcards.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhum cartão ou deck corresponde à busca.'**
+  String get noMatchingFlashcards;
+
+  /// No description provided for @noFlashcardsInDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Este deck ainda não tem cartões.'**
+  String get noFlashcardsInDeck;
+
+  /// No description provided for @reviewQueueCounts.
+  ///
+  /// In pt, this message translates to:
+  /// **'{due} vencidos · {newCount} novos'**
+  String reviewQueueCounts(Object due, Object newCount);
+
+  /// No description provided for @flashcardReviewsCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revisões concluídas: {count}'**
+  String flashcardReviewsCount(Object count);
+
+  /// No description provided for @startReview.
+  ///
+  /// In pt, this message translates to:
+  /// **'Estudar agora'**
+  String get startReview;
+
+  /// No description provided for @showAnswer.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mostrar resposta'**
+  String get showAnswer;
+
+  /// No description provided for @again.
+  ///
+  /// In pt, this message translates to:
+  /// **'De novo'**
+  String get again;
+
+  /// No description provided for @hard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Difícil'**
+  String get hard;
+
+  /// No description provided for @good.
+  ///
+  /// In pt, this message translates to:
+  /// **'Bom'**
+  String get good;
+
+  /// No description provided for @easy.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fácil'**
+  String get easy;
+
+  /// No description provided for @flashcardSessionComplete.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sessão concluída: {count} cartões revisados.'**
+  String flashcardSessionComplete(Object count);
+
+  /// No description provided for @noCardsToReview.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhum cartão vencido ou novo para estudar agora.'**
+  String get noCardsToReview;
+
+  /// No description provided for @refreshReviewQueue.
+  ///
+  /// In pt, this message translates to:
+  /// **'Atualizar fila'**
+  String get refreshReviewQueue;
+
+  /// No description provided for @cardReviewCount.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count} revisões'**
+  String cardReviewCount(Object count);
+
+  /// No description provided for @suspendedCard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Suspenso'**
+  String get suspendedCard;
+
+  /// No description provided for @suspendCard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Suspender cartão'**
+  String get suspendCard;
+
+  /// No description provided for @unsuspendCard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reativar cartão'**
+  String get unsuspendCard;
+
+  /// No description provided for @deleteFlashcard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir cartão'**
+  String get deleteFlashcard;
+
+  /// No description provided for @addFlashcard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Adicionar cartão'**
+  String get addFlashcard;
+
+  /// No description provided for @editFlashcard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Editar cartão'**
+  String get editFlashcard;
+
+  /// No description provided for @cardTypeLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tipo do cartão'**
+  String get cardTypeLabel;
+
+  /// No description provided for @basicCard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Básico'**
+  String get basicCard;
+
+  /// No description provided for @clozeCard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Omissão (cloze)'**
+  String get clozeCard;
+
+  /// No description provided for @clozeSyntaxHelp.
+  ///
+  /// In pt, this message translates to:
+  /// **'Use c1::resposta entre chaves duplas para ocultar o trecho durante a revisão.'**
+  String get clozeSyntaxHelp;
+
+  /// No description provided for @tagsLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Etiquetas'**
+  String get tagsLabel;
+
+  /// No description provided for @tagsHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Separe as etiquetas por vírgula'**
+  String get tagsHint;
+
+  /// No description provided for @attachImage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Anexar imagem'**
+  String get attachImage;
+
+  /// No description provided for @cardTemplates.
+  ///
+  /// In pt, this message translates to:
+  /// **'Modelos de cartão'**
+  String get cardTemplates;
+
+  /// No description provided for @templateTokensHelp.
+  ///
+  /// In pt, this message translates to:
+  /// **'Use os tokens Front, Back, FrontSide e Tags entre chaves duplas.'**
+  String get templateTokensHelp;
+
+  /// No description provided for @frontTemplate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Modelo da frente'**
+  String get frontTemplate;
+
+  /// No description provided for @backTemplate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Modelo do verso'**
+  String get backTemplate;
+
+  /// No description provided for @importAnkiText.
+  ///
+  /// In pt, this message translates to:
+  /// **'Importar TSV/CSV do Anki'**
+  String get importAnkiText;
+
+  /// No description provided for @importAnkiPackage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Importar pacote Anki (.apkg)'**
+  String get importAnkiPackage;
+
+  /// No description provided for @exportAnkiPackage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Exportar pacote Anki (.apkg)'**
+  String get exportAnkiPackage;
+
+  /// No description provided for @exportFlashcards.
+  ///
+  /// In pt, this message translates to:
+  /// **'Exportar coleção'**
+  String get exportFlashcards;
+
+  /// No description provided for @importFlashcards.
+  ///
+  /// In pt, this message translates to:
+  /// **'Importar coleção ReadCon'**
+  String get importFlashcards;
+
+  /// No description provided for @importedFlashcards.
+  ///
+  /// In pt, this message translates to:
+  /// **'{count} cartões importados.'**
+  String importedFlashcards(Object count);
+
+  /// No description provided for @flashcardSaveError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar os flashcards: {error}'**
+  String flashcardSaveError(Object error);
+
   /// No description provided for @pdfZoomError.
   ///
   /// In pt, this message translates to:

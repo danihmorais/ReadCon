@@ -21,9 +21,16 @@ import 'package:record/record.dart';
 import 'pwa_update_stub.dart'
     if (dart.library.js_interop) 'pwa_update_web.dart';
 
+import 'anki_sqlite_native.dart'
+    if (dart.library.js_interop) 'anki_sqlite_web.dart' as anki_sqlite;
+
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart' show sha1;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sqlite3/common.dart'
+    show CommonDatabase, CommonSqlite3, InMemoryFileSystem, OpenMode, SqliteException;
+import 'package:typed_data/typed_buffers.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -55,6 +62,8 @@ part 'reader_markup_tools.dart';
 part 'reader_pdf_tools.dart';
 part 'reader_audio_tools.dart';
 part 'study_page.dart';
+part 'flashcards_page.dart';
+part 'anki_apkg.dart';
 part 'reader_painters.dart';
 
 bool get isAndroidPlatform =>

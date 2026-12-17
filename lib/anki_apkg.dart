@@ -1,0 +1,856 @@
+part of 'main.dart';
+
+const _ankiDatabasePath = '/collection.anki2';
+const _ankiMediaLimit = 100 * 1024 * 1024;
+
+Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
+  final mediaFiles = <String, Uint8List>{};
+  final mediaNames = <String, String>{};
+  final archive = Archive();
+  final models = <String, dynamic>{};
+  final ankiDecks = <String, dynamic>{
+    '1': _ankiDeckJson(1, 'Default', DateTime.now()),
+  };
+  final now = DateTime.now();
+  final collectionDay = DateTime.utc(now.year, now.month, now.day);
+  final collectionCreated = collectionDay.millisecondsSinceEpoch ~/ 1000;
+  final modelIds = <String, int>{};
+  final deckIds = <String, int>{};
+  var nextModelId = 1000;
+  var nextDeckId = 2;
+  for (final deck in decks) {
+    if (deck.cards.isEmpty) continue;
+    final modelId = nextModelId++;
+    final deckId = nextDeckId++;
+    modelIds[deck.id] = modelId;
+    deckIds[deck.id] = deckId;
+    models['$modelId'] = _ankiModelJson(
+      modelId,
+      'ReadCon - ${deck.name}',
+      deck.frontTemplate,
+      deck.backTemplate,
+      now,
+    );
+    ankiDecks['$deckId'] = _ankiDeckJson(deckId, deck.name, now);
+  }
+
+  final sqlite = await anki_sqlite.loadApkgSqlite();
+  final vfs = InMemoryFileSystem(
+    name: 'readcon-apkg-${DateTime.now().microsecondsSinceEpoch}',
+  );
+  sqlite.registerVirtualFileSystem(vfs);
+  try {
+    final db = sqlite.open(_ankiDatabasePath, vfs: vfs.name);
+    try {
+      _createAnkiSchema(db);
+      db.execute('PRAGMA user_version = 11');
+      db.execute(
+        'UPDATE col SET crt = ?, mod = ?, scm = ?, ver = 11, conf = ?, '
+        'models = ?, decks = ?, dconf = ?, tags = ? WHERE id = 1',
+        [
+          collectionCreated,
+          now.millisecondsSinceEpoch ~/ 1000,
+          now.millisecondsSinceEpoch,
+          jsonEncode(_ankiCollectionConfig()),
+          jsonEncode(models),
+          jsonEncode(ankiDecks),
+          jsonEncode({'1': _ankiDeckConfig(now)}),
+          jsonEncode(_ankiTags(decks)),
+        ],
+      );
+
+      var newCardDue = 0;
+      var revlogId = now.millisecondsSinceEpoch;
+      for (final deck in decks) {
+        final modelId = modelIds[deck.id];
+        final deckId = deckIds[deck.id];
+        if (modelId == null || deckId == null) continue;
+        for (final card in deck.cards) {
+          final noteId = DateTime.now().microsecondsSinceEpoch;
+          final cardId = noteId + 1;
+          final tags = card.tags.toSet();
+          final front = _addMediaMarkup(
+            card.front,
+            card.media,
+            mediaFiles,
+            mediaNames,
+          );
+          final back = _addMediaMarkup(
+            card.back,
+            card.media,
+            mediaFiles,
+            mediaNames,
+          );
+          final fields = '$front\u001f$back';
+          final checksum = _ankiFieldChecksum(front);
+          db.execute(
+            'INSERT INTO notes '
+            '(id, guid, mid, mod, usn, tags, flds, sfld, csum, flags, data) '
+            'VALUES (?, ?, ?, ?, -1, ?, ?, ?, ?, 0, ?)',
+            [
+              noteId,
+              card.id,
+              modelId,
+              now.millisecondsSinceEpoch ~/ 1000,
+              tags.isEmpty ? '' : ' ${tags.join(' ')} ',
+              fields,
+              _plainAnkiText(front),
+              checksum,
+              '',
+            ],
+          );
+
+          final schedule = _ankiSchedule(card, collectionDay, newCardDue);
+          if (schedule.$1 == 0) newCardDue++;
+          db.execute(
+            'INSERT INTO cards '
+            '(id, nid, did, ord, mod, usn, type, queue, due, ivl, factor, '
+            'reps, lapses, left, odue, odid, flags, data) '
+            'VALUES (?, ?, ?, 0, ?, -1, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)',
+            [
+              cardId,
+              noteId,
+              deckId,
+              now.millisecondsSinceEpoch ~/ 1000,
+              schedule.$1,
+              schedule.$2,
+              schedule.$3,
+              card.intervalDays,
+              (card.easeFactor * 1000).round(),
+              card.reviewCount,
+              card.lapses,
+              '',
+            ],
+          );
+          for (final review in card.reviews) {
+            final reviewTime = review.reviewedAt.millisecondsSinceEpoch;
+            final id = reviewTime > revlogId ? reviewTime : revlogId + 1;
+            revlogId = id;
+            db.execute(
+              'INSERT INTO revlog '
+              '(id, cid, usn, ease, ivl, lastIvl, factor, time, type) '
+              'VALUES (?, ?, -1, ?, ?, 0, ?, 0, ?)',
+              [
+                id,
+                cardId,
+                _ankiEase(review.rating),
+                review.intervalSeconds,
+                (card.easeFactor * 1000).round(),
+                review.rating == FlashcardRating.again ? 1 : 0,
+              ],
+            );
+          }
+        }
+      }
+    } finally {
+      db.close();
+    }
+
+    final dbBytes = vfs.fileData[_ankiDatabasePath];
+    if (dbBytes == null || dbBytes.isEmpty) {
+      throw StateError('SQLite did not produce an Anki collection database.');
+    }
+    archive.addFile(ArchiveFile('collection.anki2', dbBytes.length, dbBytes));
+    final mediaMap = <String, String>{};
+    var index = 0;
+    for (final entry in mediaFiles.entries) {
+      mediaMap['$index'] = entry.key;
+      archive.addFile(ArchiveFile('$index', entry.value.length, entry.value));
+      index++;
+    }
+    archive.addFile(
+      ArchiveFile(
+        'media',
+        utf8.encode(jsonEncode(mediaMap)).length,
+        utf8.encode(jsonEncode(mediaMap)),
+      ),
+    );
+    return Uint8List.fromList(ZipEncoder().encode(archive));
+  } finally {
+    sqlite.unregisterVirtualFileSystem(vfs);
+  }
+}
+
+Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
+  if (bytes.isEmpty) {
+    throw const FormatException('The Anki package is empty.');
+  }
+  final archive = ZipDecoder().decodeBytes(bytes);
+  final meta = archive.findFile('meta');
+  final version = meta == null
+      ? archive.findFile('collection.anki21') != null
+            ? 2
+            : 1
+      : _parseProtoFields(meta.content)
+                .where((field) => field.number == 1 && field.wireType == 0)
+                .map((field) => field.value as int)
+                .firstOrNull ??
+            0;
+  final collectionName = switch (version) {
+    1 => 'collection.anki2',
+    2 => 'collection.anki21',
+    3 => 'collection.anki21b',
+    _ => throw FormatException('Unsupported Anki package version: $version'),
+  };
+  final collectionFile = archive.findFile(collectionName);
+  if (collectionFile == null) {
+    throw FormatException('The Anki package is missing $collectionName.');
+  }
+  var collectionBytes = Uint8List.fromList(collectionFile.content);
+  if (version == 3) {
+    collectionBytes = ZstdDecoder().decodeBytes(
+      collectionBytes,
+      maxOutputSize: _ankiMediaLimit,
+    );
+  }
+  final media = _readAnkiMedia(archive, version);
+  final sqlite = await anki_sqlite.loadApkgSqlite();
+  final vfs = InMemoryFileSystem(
+    name: 'readcon-apkg-${DateTime.now().microsecondsSinceEpoch}',
+  );
+  sqlite.registerVirtualFileSystem(vfs);
+  try {
+    vfs.fileData[_ankiDatabasePath] = Uint8Buffer()..addAll(collectionBytes);
+    final db = sqlite.open(
+      _ankiDatabasePath,
+      vfs: vfs.name,
+      mode: OpenMode.readOnly,
+    );
+    try {
+      return _readAnkiCollection(db, media);
+    } finally {
+      db.close();
+    }
+  } on SqliteException catch (error) {
+    throw FormatException('The Anki collection database is invalid: $error');
+  } finally {
+    sqlite.unregisterVirtualFileSystem(vfs);
+  }
+}
+
+void _createAnkiSchema(CommonDatabase db) {
+  db.execute('''
+CREATE TABLE col (
+  id integer PRIMARY KEY, crt integer NOT NULL, mod integer NOT NULL,
+  scm integer NOT NULL, ver integer NOT NULL, dty integer NOT NULL,
+  usn integer NOT NULL, ls integer NOT NULL, conf text NOT NULL,
+  models text NOT NULL, decks text NOT NULL, dconf text NOT NULL, tags text NOT NULL
+);
+CREATE TABLE notes (
+  id integer PRIMARY KEY, guid text NOT NULL, mid integer NOT NULL,
+  mod integer NOT NULL, usn integer NOT NULL, tags text NOT NULL,
+  flds text NOT NULL, sfld integer NOT NULL, csum integer NOT NULL,
+  flags integer NOT NULL, data text NOT NULL
+);
+CREATE TABLE cards (
+  id integer PRIMARY KEY, nid integer NOT NULL, did integer NOT NULL,
+  ord integer NOT NULL, mod integer NOT NULL, usn integer NOT NULL,
+  type integer NOT NULL, queue integer NOT NULL, due integer NOT NULL,
+  ivl integer NOT NULL, factor integer NOT NULL, reps integer NOT NULL,
+  lapses integer NOT NULL, left integer NOT NULL, odue integer NOT NULL,
+  odid integer NOT NULL, flags integer NOT NULL, data text NOT NULL
+);
+CREATE TABLE revlog (
+  id integer PRIMARY KEY, cid integer NOT NULL, usn integer NOT NULL,
+  ease integer NOT NULL, ivl integer NOT NULL, lastIvl integer NOT NULL,
+  factor integer NOT NULL, time integer NOT NULL, type integer NOT NULL
+);
+CREATE TABLE graves (usn integer NOT NULL, oid integer NOT NULL, type integer NOT NULL);
+CREATE INDEX ix_notes_usn ON notes (usn);
+CREATE INDEX ix_cards_usn ON cards (usn);
+CREATE INDEX ix_revlog_usn ON revlog (usn);
+CREATE INDEX ix_cards_nid ON cards (nid);
+CREATE INDEX ix_cards_sched ON cards (did, queue, due);
+CREATE INDEX ix_revlog_cid ON revlog (cid);
+CREATE INDEX ix_notes_csum ON notes (csum);
+INSERT INTO col VALUES (1, 0, 0, 0, 11, 0, 0, 0, '{}', '{}', '{}', '{}', '{}');
+''');
+}
+
+Map<String, dynamic> _ankiModelJson(
+  int id,
+  String name,
+  String frontTemplate,
+  String backTemplate,
+  DateTime now,
+) {
+  Map<String, dynamic> field(String fieldName, int order) => {
+    'name': fieldName,
+    'ord': order,
+    'sticky': false,
+    'rtl': false,
+    'font': 'Arial',
+    'size': 20,
+    'media': <String>[],
+  };
+  return {
+    'id': id,
+    'name': name,
+    'type': 0,
+    'mod': now.millisecondsSinceEpoch ~/ 1000,
+    'usn': -1,
+    'sortf': 0,
+    'did': null,
+    'tmpls': [
+      {
+        'name': 'Card 1',
+        'ord': 0,
+        'qfmt': frontTemplate,
+        'afmt': backTemplate,
+        'did': null,
+        'bqfmt': '',
+        'bafmt': '',
+      },
+    ],
+    'flds': [field('Front', 0), field('Back', 1)],
+    'css': '.card { font-family: Arial; font-size: 20px; text-align: center; }',
+    'latexPre': '',
+    'latexPost': '',
+    'req': [
+      [
+        0,
+        'all',
+        [0],
+      ],
+    ],
+    'vers': <int>[],
+  };
+}
+
+Map<String, dynamic> _ankiDeckJson(int id, String name, DateTime now) => {
+  'id': id,
+  'name': name,
+  'mod': now.millisecondsSinceEpoch ~/ 1000,
+  'usn': -1,
+  'lrnToday': [0, 0],
+  'revToday': [0, 0],
+  'newToday': [0, 0],
+  'timeToday': [0, 0],
+  'collapsed': false,
+  'browserCollapsed': false,
+  'desc': '',
+  'dyn': 0,
+  'conf': 1,
+  'extendNew': 10,
+  'extendRev': 50,
+};
+
+Map<String, dynamic> _ankiDeckConfig(DateTime now) => {
+  'id': 1,
+  'name': 'Default',
+  'mod': now.millisecondsSinceEpoch ~/ 1000,
+  'usn': -1,
+  'maxTaken': 60,
+  'autoplay': true,
+  'timer': 0,
+  'replayq': true,
+  'new': {
+    'delays': [1, 10],
+    'ints': [1, 4],
+    'initialFactor': 2500,
+    'order': 1,
+    'perDay': 20,
+    'bury': true,
+  },
+  'rev': {
+    'perDay': 200,
+    'ease4': 1.3,
+    'fuzz': 0.05,
+    'ivlFct': 1,
+    'maxIvl': 36500,
+    'minSpace': 1,
+    'hardFactor': 1.2,
+    'bury': true,
+  },
+  'lapse': {
+    'delays': [10],
+    'mult': 0,
+    'minInt': 1,
+    'leechFails': 8,
+    'leechAction': 0,
+  },
+};
+
+Map<String, dynamic> _ankiCollectionConfig() => {
+  'activeDecks': [1],
+  'curDeck': 1,
+  'curModel': null,
+  'newSpread': 0,
+  'timeLim': 0,
+  'nextPos': 1,
+  'sortType': 'noteFld',
+  'sortBackwards': false,
+  'addToCur': true,
+};
+
+Map<String, int> _ankiTags(List<FlashcardDeck> decks) => {
+  for (final tag
+      in decks.expand((deck) => deck.cards).expand((card) => card.tags))
+    tag: 0,
+};
+
+(int, int, int) _ankiSchedule(
+  BookFlashcard card,
+  DateTime collectionDay,
+  int newDue,
+) {
+  if (card.reviewCount == 0) {
+    return (0, card.suspended ? -1 : 0, newDue);
+  }
+  final due = card.dueAt;
+  if (due == null) return (2, card.suspended ? -1 : 2, card.intervalDays);
+  final dayOffset = due.difference(collectionDay).inDays;
+  return (2, card.suspended ? -1 : 2, dayOffset <= 0 ? 1 : dayOffset);
+}
+
+int _ankiEase(FlashcardRating rating) => switch (rating) {
+  FlashcardRating.again => 1,
+  FlashcardRating.hard => 2,
+  FlashcardRating.good => 3,
+  FlashcardRating.easy => 4,
+};
+
+int _ankiFieldChecksum(String value) {
+  final digest = sha1.convert(utf8.encode(_plainAnkiText(value))).toString();
+  return int.parse(digest.substring(0, 8), radix: 16);
+}
+
+String _plainAnkiText(String value) => value
+    .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), ' ')
+    .replaceAll(RegExp(r'<[^>]+>'), '')
+    .trim();
+
+String _addMediaMarkup(
+  String source,
+  List<FlashcardMedia> attachments,
+  Map<String, Uint8List> mediaFiles,
+  Map<String, String> mediaNames,
+) {
+  var result = source;
+  for (final attachment in attachments) {
+    final original = attachment.name;
+    final bytes = base64Decode(attachment.data);
+    var name = mediaNames[original];
+    if (name == null ||
+        (mediaFiles[name] != null && !_bytesEqual(mediaFiles[name]!, bytes))) {
+      final safeName = _safeAnkiMediaName(original);
+      name = safeName;
+      var suffix = 2;
+      while (mediaFiles.containsKey(name) &&
+          !_bytesEqual(mediaFiles[name]!, bytes)) {
+        name = _numberedMediaName(safeName, suffix++);
+      }
+      mediaNames[original] = name;
+      mediaFiles[name] = bytes;
+    }
+    if (result.contains(original)) {
+      result = result.replaceAll(original, name);
+    } else if (attachment.mimeType.startsWith('image/')) {
+      result = '$result<br><img src="$name">';
+    } else if (attachment.mimeType.startsWith('audio/')) {
+      result = '$result<br>[sound:$name]';
+    }
+  }
+  return result;
+}
+
+String _safeAnkiMediaName(String name) {
+  final leaf = name.replaceAll('\\', '/').split('/').last.trim();
+  final safe = leaf.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
+  if (safe.isEmpty || safe == '.' || safe == '..') return 'attachment';
+  return safe;
+}
+
+String _numberedMediaName(String name, int suffix) {
+  final dot = name.lastIndexOf('.');
+  if (dot <= 0) return '$name-$suffix';
+  return '${name.substring(0, dot)}-$suffix${name.substring(dot)}';
+}
+
+bool _bytesEqual(Uint8List left, Uint8List right) {
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    if (left[index] != right[index]) return false;
+  }
+  return true;
+}
+
+List<FlashcardDeck> _readAnkiCollection(
+  CommonDatabase db,
+  Map<String, Uint8List> media,
+) {
+  final col = db.select('SELECT crt, models, decks FROM col LIMIT 1');
+  if (col.isEmpty) throw const FormatException('No Anki collection metadata.');
+  final creationSeconds = (col.first['crt'] as num?)?.toInt() ?? 0;
+  final creationDate = creationSeconds > 0
+      ? DateTime.fromMillisecondsSinceEpoch(creationSeconds * 1000)
+      : DateTime.now();
+  final models = _jsonMap(col.first['models']);
+  final deckEntries = _jsonMap(col.first['decks']);
+  try {
+    for (final row in db.select('SELECT id, name FROM decks')) {
+      deckEntries.putIfAbsent(
+        row['id'].toString(),
+        () => {'id': row['id'], 'name': row['name']},
+      );
+    }
+  } on SqliteException {
+    // Legacy package schemas keep deck metadata in col.decks.
+  }
+  final decksById = <int, FlashcardDeck>{};
+  final notes = <int, Map<String, dynamic>>{};
+  for (final row in db.select('SELECT id, mid, tags, flds FROM notes')) {
+    notes[(row['id'] as num).toInt()] = row;
+  }
+  final cardRows = db.select(
+    'SELECT id, nid, did, ord, due, ivl, factor, reps, lapses, type, queue '
+    'FROM cards ORDER BY id',
+  );
+  final reviewsByCard = <int, List<FlashcardReview>>{};
+  try {
+    for (final row in db.select(
+      'SELECT id, cid, ease, ivl FROM revlog ORDER BY id',
+    )) {
+      final cardId = (row['cid'] as num).toInt();
+      reviewsByCard
+          .putIfAbsent(cardId, () => [])
+          .add(
+            FlashcardReview(
+              rating: _flashcardRating((row['ease'] as num).toInt()),
+              reviewedAt: DateTime.fromMillisecondsSinceEpoch(
+                (row['id'] as num).toInt(),
+              ),
+              intervalSeconds: (row['ivl'] as num).toInt(),
+            ),
+          );
+    }
+  } on SqliteException {
+    // Older package variants may omit the review log.
+  }
+  final result = <FlashcardDeck>[];
+  for (final cardRow in cardRows) {
+    final noteId = (cardRow['nid'] as num).toInt();
+    final note = notes[noteId];
+    if (note == null) continue;
+    final deckId = (cardRow['did'] as num).toInt();
+    final deckInfo = deckEntries[deckId.toString()];
+    final deckName = (deckInfo is Map ? deckInfo['name'] : null)?.toString();
+    final deck = decksById.putIfAbsent(deckId, () {
+      final value = FlashcardDeck(
+        name: deckName?.isNotEmpty == true ? deckName! : 'Deck $deckId',
+      );
+      result.add(value);
+      return value;
+    });
+    final modelId = (note['mid'] as num).toInt();
+    final model = models[modelId.toString()];
+    final fields = (note['flds']?.toString() ?? '').split('\u001f');
+    final fieldNames = model is Map ? model['flds'] : null;
+    final namedFields = <String, String>{};
+    if (fieldNames is List) {
+      for (var index = 0; index < fieldNames.length; index++) {
+        final field = fieldNames[index];
+        if (field is Map && index < fields.length) {
+          namedFields[field['name']?.toString() ?? 'Field$index'] =
+              fields[index];
+        }
+      }
+    }
+    if (namedFields.isEmpty) {
+      namedFields['Front'] = fields.isEmpty ? '' : fields[0];
+      namedFields['Back'] = fields.length < 2 ? '' : fields[1];
+    }
+    final templates = model is Map ? model['tmpls'] : null;
+    final cardOrdinal = (cardRow['ord'] as num?)?.toInt() ?? 0;
+    final template =
+        templates is List && cardOrdinal >= 0 && cardOrdinal < templates.length
+        ? templates[cardOrdinal]
+        : null;
+    final modelType = model is Map ? (model['type'] as num?)?.toInt() ?? 0 : 0;
+    final clozeOrdinal = modelType == 1 ? cardOrdinal + 1 : null;
+    final front = _renderAnkiTemplate(
+      template is Map
+          ? template['qfmt']?.toString() ?? '{{Front}}'
+          : '{{Front}}',
+      namedFields,
+      note['tags']?.toString() ?? '',
+      clozeOrdinal: clozeOrdinal,
+    );
+    final back = _renderAnkiTemplate(
+      template is Map ? template['afmt']?.toString() ?? '{{Back}}' : '{{Back}}',
+      namedFields,
+      note['tags']?.toString() ?? '',
+      frontSide: front,
+      clozeOrdinal: clozeOrdinal,
+      revealCloze: true,
+    );
+    final tags = (note['tags']?.toString() ?? '')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((tag) => tag.isNotEmpty)
+        .toSet()
+        .toList();
+    final attachments = _findCardMedia('$front $back', media);
+    final queue = (cardRow['queue'] as num?)?.toInt() ?? 0;
+    final type = (cardRow['type'] as num?)?.toInt() ?? 0;
+    final due = (cardRow['due'] as num?)?.toInt() ?? 0;
+    final dueAt = switch (queue) {
+      1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
+      2 => creationDate.add(Duration(days: due)),
+      _ => null,
+    };
+    final reviewCount = (cardRow['reps'] as num?)?.toInt() ?? 0;
+    final importedReviews = reviewsByCard[(cardRow['id'] as num).toInt()] ?? [];
+    deck.cards.add(
+      BookFlashcard(
+        front: front,
+        back: back,
+        type: modelType == 1 ? 'cloze' : 'basic',
+        tags: tags,
+        media: attachments,
+        dueAt: dueAt,
+        intervalDays: math.max(0, (cardRow['ivl'] as num?)?.toInt() ?? 0),
+        easeFactor: ((cardRow['factor'] as num?)?.toDouble() ?? 2500) / 1000,
+        reviewCount: reviewCount,
+        lapses: (cardRow['lapses'] as num?)?.toInt() ?? 0,
+        suspended: queue == -1 || type == -1,
+        lastReviewedAt: importedReviews.isEmpty
+            ? null
+            : importedReviews.last.reviewedAt,
+        reviews: importedReviews,
+      ),
+    );
+  }
+  return result;
+}
+
+String _renderAnkiTemplate(
+  String template,
+  Map<String, String> fields,
+  String tags, {
+  String frontSide = '',
+  int? clozeOrdinal,
+  bool revealCloze = false,
+}) {
+  var result = template.replaceAll('{{FrontSide}}', frontSide);
+  result = result.replaceAllMapped(
+    RegExp(r'\{\{([#^])([^{}]+)\}\}([\s\S]*?)\{\{/\2\}\}'),
+    (match) {
+      final value = _ankiTemplateValue(match.group(2)!.trim(), fields, tags);
+      final present = value.trim().isNotEmpty;
+      return (match.group(1) == '#' ? present : !present)
+          ? match.group(3)!
+          : '';
+    },
+  );
+  return result.replaceAllMapped(RegExp(r'\{\{([^{}]+)\}\}'), (match) {
+    final token = match.group(1)!.trim();
+    final pieces = token.split(':');
+    final name = pieces.last.trim();
+    var value = _ankiTemplateValue(name, fields, tags);
+    if (pieces.first.toLowerCase() == 'cloze' && clozeOrdinal != null) {
+      value = _selectCloze(value, clozeOrdinal, revealCloze);
+    }
+    return value;
+  });
+}
+
+String _ankiTemplateValue(
+  String name,
+  Map<String, String> fields,
+  String tags,
+) {
+  if (name.toLowerCase() == 'tags') return tags.trim();
+  return fields[name] ?? '';
+}
+
+String _selectCloze(String field, int ordinal, bool reveal) =>
+    field.replaceAllMapped(
+      RegExp(r'\{\{c(\d+)::(.*?)(?:::(.*?))?\}\}', dotAll: true),
+      (match) {
+        final answer = match.group(2) ?? '';
+        final hint = match.group(3);
+        if (int.tryParse(match.group(1) ?? '') != ordinal) return answer;
+        return reveal
+            ? answer
+            : '{{c$ordinal::$answer${hint == null ? '' : '::$hint'}}}';
+      },
+    );
+
+List<FlashcardMedia> _findCardMedia(
+  String content,
+  Map<String, Uint8List> media,
+) {
+  final referenced = <String>{};
+  final regex = RegExp(
+    r'''(?:src|href)\s*=\s*['"]([^'"]+)['"]|\[sound:([^\]]+)\]''',
+    caseSensitive: false,
+  );
+  for (final match in regex.allMatches(content)) {
+    final name = (match.group(1) ?? match.group(2) ?? '').trim();
+    if (name.isNotEmpty) referenced.add(name);
+  }
+  return [
+    for (final name in referenced)
+      if (media[name] case final data?)
+        FlashcardMedia(
+          name: name,
+          mimeType: _mediaMimeType(name),
+          data: base64Encode(data),
+        ),
+  ];
+}
+
+Map<String, Uint8List> _readAnkiMedia(Archive archive, int version) {
+  final file = archive.findFile('media');
+  if (file == null) return {};
+  var contents = Uint8List.fromList(file.content);
+  if (version == 3) {
+    contents = ZstdDecoder().decodeBytes(
+      contents,
+      maxOutputSize: _ankiMediaLimit,
+    );
+    final result = <String, Uint8List>{};
+    var index = 0;
+    for (final field in _parseProtoFields(contents)) {
+      if (field.number != 1 ||
+          field.wireType != 2 ||
+          field.value is! Uint8List) {
+        continue;
+      }
+      final entry = _parseProtoFields(field.value as Uint8List);
+      final name = entry
+          .where((item) => item.number == 1 && item.wireType == 2)
+          .map(
+            (item) =>
+                utf8.decode(item.value as Uint8List, allowMalformed: true),
+          )
+          .firstOrNull;
+      if (name != null) {
+        final mediaFile = archive.findFile('$index');
+        if (mediaFile != null) {
+          result[name] = Uint8List.fromList(mediaFile.content);
+        }
+      }
+      index++;
+    }
+    return result;
+  }
+  final decoded = jsonDecode(utf8.decode(contents));
+  if (decoded is! Map) throw const FormatException('Invalid Anki media map.');
+  final result = <String, Uint8List>{};
+  for (final entry in decoded.entries) {
+    final name = entry.value.toString();
+    final mediaFile = archive.findFile(entry.key.toString());
+    if (mediaFile != null) {
+      result[name] = Uint8List.fromList(mediaFile.content);
+    }
+  }
+  return result;
+}
+
+String _mediaMimeType(String name) {
+  final extension = name.split('.').last.toLowerCase();
+  return switch (extension) {
+    'png' => 'image/png',
+    'gif' => 'image/gif',
+    'webp' => 'image/webp',
+    'svg' => 'image/svg+xml',
+    'mp3' => 'audio/mpeg',
+    'wav' => 'audio/wav',
+    'ogg' || 'opus' => 'audio/ogg',
+    'mp4' => 'video/mp4',
+    _ => 'application/octet-stream',
+  };
+}
+
+Map<String, dynamic> _jsonMap(Object? value) {
+  if (value is String && value.isNotEmpty) {
+    final decoded = jsonDecode(value);
+    if (decoded is Map) return Map<String, dynamic>.from(decoded);
+  }
+  return {};
+}
+
+FlashcardRating _flashcardRating(int ease) => switch (ease) {
+  1 => FlashcardRating.again,
+  2 => FlashcardRating.hard,
+  4 => FlashcardRating.easy,
+  _ => FlashcardRating.good,
+};
+
+class _ProtoField {
+  const _ProtoField(this.number, this.wireType, this.value);
+  final int number;
+  final int wireType;
+  final Object value;
+}
+
+List<_ProtoField> _parseProtoFields(List<int> bytes) {
+  final result = <_ProtoField>[];
+  var offset = 0;
+  while (offset < bytes.length) {
+    final key = _readProtoVarint(bytes, offset);
+    offset = key.$2;
+    final number = key.$1 >> 3;
+    final wireType = key.$1 & 7;
+    switch (wireType) {
+      case 0:
+        final value = _readProtoVarint(bytes, offset);
+        result.add(_ProtoField(number, wireType, value.$1));
+        offset = value.$2;
+      case 1:
+        if (offset + 8 > bytes.length)
+          throw const FormatException('Invalid protobuf field.');
+        result.add(
+          _ProtoField(
+            number,
+            wireType,
+            Uint8List.fromList(bytes.sublist(offset, offset + 8)),
+          ),
+        );
+        offset += 8;
+      case 2:
+        final length = _readProtoVarint(bytes, offset);
+        offset = length.$2;
+        final end = offset + length.$1;
+        if (end > bytes.length)
+          throw const FormatException('Invalid protobuf length.');
+        result.add(
+          _ProtoField(
+            number,
+            wireType,
+            Uint8List.fromList(bytes.sublist(offset, end)),
+          ),
+        );
+        offset = end;
+      case 5:
+        if (offset + 4 > bytes.length)
+          throw const FormatException('Invalid protobuf field.');
+        result.add(
+          _ProtoField(
+            number,
+            wireType,
+            Uint8List.fromList(bytes.sublist(offset, offset + 4)),
+          ),
+        );
+        offset += 4;
+      default:
+        throw const FormatException('Unsupported protobuf field encoding.');
+    }
+  }
+  return result;
+}
+
+(int, int) _readProtoVarint(List<int> bytes, int start) {
+  var result = 0;
+  var shift = 0;
+  var offset = start;
+  while (offset < bytes.length && shift < 64) {
+    final byte = bytes[offset++];
+    result |= (byte & 0x7f) << shift;
+    if ((byte & 0x80) == 0) return (result, offset);
+    shift += 7;
+  }
+  throw const FormatException('Invalid protobuf varint.');
+}

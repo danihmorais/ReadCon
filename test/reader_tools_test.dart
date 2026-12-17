@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
@@ -70,6 +73,110 @@ void main() {
     expect(Book.fromJson(book.toJson()).currentPage, 4);
     final legacyJson = book.toJson()..remove('currentPage');
     expect(Book.fromJson(legacyJson).currentPage, isNull);
+  });
+
+  test(
+    'flashcard reviews schedule next due date and preserve review history',
+    () {
+      final reviewedAt = DateTime(2026, 12, 16, 10);
+      final card = BookFlashcard(front: 'Question', back: 'Answer');
+
+      card.scheduleReview(FlashcardRating.good, reviewedAt);
+
+      expect(card.dueAt, reviewedAt.add(const Duration(days: 1)));
+      expect(card.intervalDays, 1);
+      expect(card.reviewCount, 1);
+      expect(card.reviews.single.rating, FlashcardRating.good);
+
+      card.scheduleReview(
+        FlashcardRating.again,
+        reviewedAt.add(const Duration(days: 1)),
+      );
+
+      expect(card.dueAt, reviewedAt.add(const Duration(days: 2)));
+      expect(card.lapses, 1);
+      expect(card.easeFactor, 2.3);
+      final restored = BookFlashcard.fromJson(card.toJson());
+      expect(restored.dueAt, card.dueAt);
+      expect(restored.reviews, hasLength(2));
+    },
+  );
+
+  test('flashcard cloze cards hide answers and round-trip Anki TSV tags', () {
+    final cloze = BookFlashcard(
+      front: 'Water is {{c1::H2O}}.',
+      back: '',
+      type: 'cloze',
+      tags: ['science', 'chemistry'],
+    );
+    expect(cloze.displayFront(reveal: false), 'Water is [...].');
+    expect(cloze.displayFront(reveal: true), 'Water is H2O.');
+
+    final imported = parseAnkiText(
+      exportAnkiText(FlashcardDeck(name: 'Science', cards: [cloze])),
+    );
+    expect(imported, hasLength(1));
+    expect(imported.single.front, cloze.front);
+    expect(imported.single.tags, ['science', 'chemistry']);
+    expect(imported.single.isCloze, isTrue);
+  });
+
+  test(
+    'Anki APKG round-trips deck, scheduling, tags and attached media',
+    () async {
+      final now = DateTime.now();
+      final deck = FlashcardDeck(
+        name: 'Imported',
+        cards: [
+          BookFlashcard(
+            front: 'Question',
+            back: 'Answer',
+            tags: ['science', 'chapter-1'],
+            media: [
+              FlashcardMedia(
+                name: 'diagram.png',
+                mimeType: 'image/png',
+                data: base64Encode([1, 2, 3]),
+              ),
+            ],
+            dueAt: now.add(const Duration(days: 3)),
+            intervalDays: 4,
+            easeFactor: 2.3,
+            reviewCount: 1,
+            reviews: [
+              FlashcardReview(
+                rating: FlashcardRating.good,
+                reviewedAt: now.subtract(const Duration(days: 1)),
+                intervalSeconds: const Duration(days: 3).inSeconds,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final package = await buildAnkiApkg([deck]);
+      final imported = await parseAnkiApkg(package);
+
+      expect(imported, hasLength(1));
+      expect(imported.single.name, 'Imported');
+      expect(imported.single.cards, hasLength(1));
+      final card = imported.single.cards.single;
+      expect(card.front, 'Question');
+      expect(card.back, contains('Answer'));
+      expect(card.tags, containsAll(['science', 'chapter-1']));
+      expect(card.intervalDays, 4);
+      expect(card.reviewCount, 1);
+      expect(card.reviews.single.rating, FlashcardRating.good);
+      expect(card.media.single.name, 'diagram.png');
+      expect(card.media.single.data, base64Encode([1, 2, 3]));
+    },
+  );
+
+  test('Anki APKG import rejects data that is not a package', () async {
+    await expectLater(
+      parseAnkiApkg(Uint8List.fromList(utf8.encode('not a zip'))),
+      throwsA(isA<FormatException>()),
+    );
   });
 
   test('markup preferences migrate legacy eraser settings', () {

@@ -1035,6 +1035,191 @@ class AppLocalizationsEn extends AppLocalizations {
       'The question goes on the front of the card and the answer on the back. The selected passage is inserted as the answer.';
 
   @override
+  String get decksTitle => 'Decks';
+
+  @override
+  String get createFlashcardDeck => 'Create deck';
+
+  @override
+  String get editFlashcardDeck => 'Edit deck';
+
+  @override
+  String get deleteFlashcardDeck => 'Delete deck';
+
+  @override
+  String deleteFlashcardDeckConfirmation(Object deck, Object count) {
+    return 'Delete “$deck” and its $count cards?';
+  }
+
+  @override
+  String get deckName => 'Deck name';
+
+  @override
+  String get deckDescription => 'Description';
+
+  @override
+  String get createButton => 'Create';
+
+  @override
+  String get flashcardStudyOverview => 'Study overview';
+
+  @override
+  String get dueCards => 'Due';
+
+  @override
+  String get newCards => 'New';
+
+  @override
+  String get totalCards => 'Cards';
+
+  @override
+  String get reviewsToday => 'Reviews today';
+
+  @override
+  String get searchFlashcards => 'Search cards, decks, or tags';
+
+  @override
+  String deckCount(Object count) {
+    return '$count decks';
+  }
+
+  @override
+  String deckCardCount(Object count) {
+    return '$count cards';
+  }
+
+  @override
+  String get noFlashcardDecks => 'No decks yet. Create a deck to get started.';
+
+  @override
+  String get noMatchingFlashcards => 'No cards or decks match your search.';
+
+  @override
+  String get noFlashcardsInDeck => 'This deck does not have any cards yet.';
+
+  @override
+  String reviewQueueCounts(Object due, Object newCount) {
+    return '$due due · $newCount new';
+  }
+
+  @override
+  String flashcardReviewsCount(Object count) {
+    return 'Reviews completed: $count';
+  }
+
+  @override
+  String get startReview => 'Study now';
+
+  @override
+  String get showAnswer => 'Show answer';
+
+  @override
+  String get again => 'Again';
+
+  @override
+  String get hard => 'Hard';
+
+  @override
+  String get good => 'Good';
+
+  @override
+  String get easy => 'Easy';
+
+  @override
+  String flashcardSessionComplete(Object count) {
+    return 'Session complete: $count cards reviewed.';
+  }
+
+  @override
+  String get noCardsToReview => 'No new or due cards to study right now.';
+
+  @override
+  String get refreshReviewQueue => 'Refresh queue';
+
+  @override
+  String cardReviewCount(Object count) {
+    return '$count reviews';
+  }
+
+  @override
+  String get suspendedCard => 'Suspended';
+
+  @override
+  String get suspendCard => 'Suspend card';
+
+  @override
+  String get unsuspendCard => 'Unsuspend card';
+
+  @override
+  String get deleteFlashcard => 'Delete card';
+
+  @override
+  String get addFlashcard => 'Add card';
+
+  @override
+  String get editFlashcard => 'Edit card';
+
+  @override
+  String get cardTypeLabel => 'Card type';
+
+  @override
+  String get basicCard => 'Basic';
+
+  @override
+  String get clozeCard => 'Cloze deletion';
+
+  @override
+  String get clozeSyntaxHelp =>
+      'Use c1::answer inside double curly braces to hide text during review.';
+
+  @override
+  String get tagsLabel => 'Tags';
+
+  @override
+  String get tagsHint => 'Separate tags with commas';
+
+  @override
+  String get attachImage => 'Attach image';
+
+  @override
+  String get cardTemplates => 'Card templates';
+
+  @override
+  String get templateTokensHelp =>
+      'Use the Front, Back, FrontSide, and Tags tokens inside double curly braces.';
+
+  @override
+  String get frontTemplate => 'Front template';
+
+  @override
+  String get backTemplate => 'Back template';
+
+  @override
+  String get importAnkiText => 'Import Anki TSV/CSV';
+
+  @override
+  String get importAnkiPackage => 'Import Anki package (.apkg)';
+
+  @override
+  String get exportAnkiPackage => 'Export Anki package (.apkg)';
+
+  @override
+  String get exportFlashcards => 'Export collection';
+
+  @override
+  String get importFlashcards => 'Import ReadCon collection';
+
+  @override
+  String importedFlashcards(Object count) {
+    return 'Imported $count cards.';
+  }
+
+  @override
+  String flashcardSaveError(Object error) {
+    return 'Could not save flashcards: $error';
+  }
+
+  @override
   String pdfZoomError(Object error) {
     return 'Could not adjust PDF zoom: $error';
   }

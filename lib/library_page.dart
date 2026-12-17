@@ -96,6 +96,7 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   final List<Book> books = [];
+  final List<FlashcardDeck> flashcardDecks = [];
   final List<String> catalogs = [];
   final Set<String> readingDays = {};
   final GoogleSignIn googleSignIn = GoogleSignIn.instance;
@@ -155,6 +156,8 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _load() async {
     PreferencesStore? p;
     final loadedBooks = <Book>[];
+    var loadedFlashcardDecks = <FlashcardDeck>[];
+    var shouldPersistMigratedFlashcards = false;
     final loadedCatalogs = <String>[];
     final loadedReadingDays = <String>{};
     var loadedMinutes = 0;
@@ -169,6 +172,15 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         } catch (_) {}
       }
+      final savedDecks = p.getStringList('flashcard_decks');
+      loadedFlashcardDecks = _decodeFlashcardDecks(savedDecks);
+      loadedFlashcardDecks = _migrateBookFlashcards(
+        loadedFlashcardDecks,
+        loadedBooks,
+      );
+      shouldPersistMigratedFlashcards =
+          savedDecks == null ||
+          loadedBooks.any((book) => book.flashcards.isNotEmpty);
       loadedCatalogs.addAll(p.getStringList('catalogs') ?? []);
       loadedReadingDays.addAll(p.getStringList('readingDays') ?? []);
       loadedMinutes = p.getInt('minutes') ?? 0;
@@ -179,12 +191,14 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!mounted) return;
     setState(() {
       books.addAll(loadedBooks);
+      flashcardDecks.addAll(loadedFlashcardDecks);
       catalogs.addAll(loadedCatalogs);
       readingDays.addAll(loadedReadingDays);
       minutes = loadedMinutes;
       dailyGoal = loadedGoal;
       loading = false;
     });
+    if (shouldPersistMigratedFlashcards) unawaited(_save());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (p?.getBool('readcon_google_drive_linked') ?? false) {
@@ -199,6 +213,10 @@ class _LibraryPageState extends State<LibraryPage> {
       'books',
       books.map((e) => jsonEncode(e.toJson())).toList(),
     );
+    await p.setStringList(
+      'flashcard_decks',
+      flashcardDecks.map((deck) => jsonEncode(deck.toJson())).toList(),
+    );
     await p.setStringList('catalogs', catalogs);
     await p.setStringList('readingDays', readingDays.toList());
     await p.setInt('minutes', minutes);
@@ -206,6 +224,69 @@ class _LibraryPageState extends State<LibraryPage> {
     final revision = (p.getInt('readcon_local_revision') ?? 0) + 1;
     await p.setInt('readcon_local_revision', revision);
     if (scheduleSync) _scheduleGoogleDriveSync(p);
+  }
+
+  List<FlashcardDeck> _migrateBookFlashcards(
+    List<FlashcardDeck> decks,
+    Iterable<Book> sourceBooks,
+  ) {
+    for (final book in sourceBooks) {
+      if (book.flashcards.isEmpty) continue;
+      final deckName = book.name.replaceFirst(RegExp(r'\.[^.]+$'), '');
+      final deck = decks.firstWhere(
+        (candidate) => candidate.name == deckName,
+        orElse: () {
+          final created = FlashcardDeck(name: deckName);
+          decks.add(created);
+          return created;
+        },
+      );
+      for (final card in book.flashcards) {
+        if (!deck.cards.any(
+          (existing) =>
+              existing.id == card.id ||
+              (existing.front == card.front && existing.back == card.back),
+        )) {
+          deck.cards.add(card);
+        }
+      }
+      book.flashcards.clear();
+    }
+    if (decks.isEmpty) decks.add(FlashcardDeck(name: 'Default'));
+    return decks;
+  }
+
+  List<FlashcardDeck> _decodeFlashcardDecks(
+    List<dynamic>? values, {
+    Iterable<Book>? legacyBooks,
+  }) {
+    final decks = <FlashcardDeck>[];
+    for (final value in values ?? const []) {
+      try {
+        final decoded = value is String ? jsonDecode(value) : value;
+        if (decoded is Map) {
+          decks.add(FlashcardDeck.fromJson(Map<String, dynamic>.from(decoded)));
+        }
+      } catch (error) {
+        debugPrint('Could not load a flashcard deck: $error');
+      }
+    }
+    return _migrateBookFlashcards(decks, legacyBooks ?? const []);
+  }
+
+  Future<void> _addFlashcard(String deckId, BookFlashcard card) async {
+    final deck = flashcardDecks.firstWhere(
+      (candidate) => candidate.id == deckId,
+      orElse: () => flashcardDecks.first,
+    );
+    deck.cards.add(card);
+    try {
+      await _save();
+    } catch (_) {
+      deck.cards.remove(card);
+      rethrow;
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _import() async {
@@ -379,6 +460,8 @@ class _LibraryPageState extends State<LibraryPage> {
           onSave: _save,
           preferences: widget.preferences,
           onPreferencesChanged: _updatePreferences,
+          flashcardDecks: flashcardDecks,
+          onAddFlashcard: _addFlashcard,
           onMinute: () {
             setState(() {
               minutes++;
@@ -391,56 +474,6 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
       ),
     ).then((_) => setState(() {}));
-  }
-
-  Future<void> _openFlashcardLibrary() async {
-    final booksWithCards = books
-        .where((book) => book.flashcards.isNotEmpty)
-        .toList();
-    if (booksWithCards.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.flashcardLibraryEmpty),
-        ),
-      );
-      return;
-    }
-    final book = await showModalBottomSheet<Book>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(sheetContext).height * .65,
-          child: ListView(
-            children: [
-              ListTile(
-                title: Text(
-                  AppLocalizations.of(context)!.flashcardLibraryTitle,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-              for (final item in booksWithCards)
-                ListTile(
-                  leading: const Icon(Icons.style_outlined),
-                  title: Text(item.name),
-                  subtitle: Text(
-                    AppLocalizations.of(context)!
-                        .studyFlashcardsCount(item.flashcards.length),
-                  ),
-                  onTap: () => Navigator.pop(sheetContext, item),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (book == null || !mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => StudyPage(book: book, onSave: _save),
-      ),
-    );
-    if (mounted) setState(() {});
   }
 
   @override
@@ -470,11 +503,6 @@ class _LibraryPageState extends State<LibraryPage> {
         ],
       ),
       actions: [
-        IconButton(
-          tooltip: _appStrings(context).flashcardLibraryTitle,
-          onPressed: _openFlashcardLibrary,
-          icon: const Icon(Icons.style_outlined),
-        ),
         IconButton(
           tooltip: _appStrings(context).searchAnnotations,
           onPressed: _searchAnnotations,
@@ -581,6 +609,8 @@ class _LibraryPageState extends State<LibraryPage> {
         ? Center(child: CircularProgressIndicator())
         : tab == 0
         ? _library()
+        : tab == 1
+        ? FlashcardsPage(decks: flashcardDecks, onSave: _save)
         : _discover(),
     bottomNavigationBar: NavigationBar(
       selectedIndex: tab,
@@ -592,26 +622,34 @@ class _LibraryPageState extends State<LibraryPage> {
           label: _appStrings(context).library,
         ),
         NavigationDestination(
+          icon: const Icon(Icons.style_outlined),
+          selectedIcon: const Icon(Icons.style),
+          label: _appStrings(context).flashcardLibraryTitle,
+          tooltip: _appStrings(context).flashcardLibraryTitle,
+        ),
+        NavigationDestination(
           icon: const Icon(Icons.explore_outlined),
           label: _appStrings(context).discover,
         ),
       ],
     ),
-    floatingActionButton: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        if (tab == 0 && updateAvailable) ...[
-          _updateAvailableCard(),
-          const SizedBox(height: 12),
-        ],
-        FloatingActionButton.extended(
-          onPressed: _import,
-          icon: const Icon(Icons.add),
-          label: Text(_appStrings(context).import),
-        ),
-      ],
-    ),
+    floatingActionButton: tab == 0
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (updateAvailable) ...[
+                _updateAvailableCard(),
+                const SizedBox(height: 12),
+              ],
+              FloatingActionButton.extended(
+                onPressed: _import,
+                icon: const Icon(Icons.add),
+                label: Text(_appStrings(context).import),
+              ),
+            ],
+          )
+        : null,
   );
 
   Widget _updateAvailableCard() => ConstrainedBox(
@@ -1011,6 +1049,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Map<String, dynamic> _backupPayload() => {
     'schema': 1,
     'books': books.map((book) => book.toJson()).toList(),
+    'flashcardDecks': flashcardDecks.map((deck) => deck.toJson()).toList(),
     'preferences': widget.preferences.toJson(),
     'minutes': minutes,
     'goal': dailyGoal,
@@ -1043,6 +1082,10 @@ class _LibraryPageState extends State<LibraryPage> {
       final restored = (data['books'] as List)
           .map((v) => Book.fromJson(Map<String, dynamic>.from(v)))
           .toList();
+      final restoredDecks = _decodeFlashcardDecks(
+        data['flashcardDecks'] as List?,
+        legacyBooks: restored,
+      );
       if (!mounted) return;
       final yes = await showDialog<bool>(
         context: context,
@@ -1070,6 +1113,9 @@ class _LibraryPageState extends State<LibraryPage> {
           books
             ..clear()
             ..addAll(restored);
+          flashcardDecks
+            ..clear()
+            ..addAll(restoredDecks);
           minutes = data['minutes'] ?? 0;
           dailyGoal = data['goal'] ?? 20;
           readingDays
@@ -1139,7 +1185,16 @@ class _LibraryPageState extends State<LibraryPage> {
       day = day.subtract(const Duration(days: 1));
     }
     final highlights = books.fold<int>(0, (n, b) => n + b.highlights.length);
-    final cards = books.fold<int>(0, (n, b) => n + b.flashcards.length);
+    final cards = flashcardDecks.fold<int>(
+      0,
+      (count, deck) => count + deck.cards.length,
+    );
+    final totalReviews = flashcardDecks.fold<int>(
+      0,
+      (count, deck) =>
+          count +
+          deck.cards.fold<int>(0, (sum, card) => sum + card.reviewCount),
+    );
     showDialog<void>(
       context: context,
       builder: (d) => AlertDialog(
@@ -1161,6 +1216,9 @@ class _LibraryPageState extends State<LibraryPage> {
             Text(AppLocalizations.of(context)!.libraryBooksCount(books.length)),
             Text(AppLocalizations.of(context)!.highlightsCount(highlights)),
             Text(AppLocalizations.of(context)!.flashcardsCount(cards)),
+            Text(
+              AppLocalizations.of(context)!.flashcardReviewsCount(totalReviews),
+            ),
             const SizedBox(height: 10),
             Text(AppLocalizations.of(context)!.readingTimeExplanation),
           ],
@@ -2015,6 +2073,10 @@ class _LibraryPageState extends State<LibraryPage> {
             .map((value) => Map<String, dynamic>.from(value as Map))
             .toList();
         final restored = bookPayloads.map(Book.fromJson).toList();
+        final restoredDecks = _decodeFlashcardDecks(
+          data['flashcardDecks'] as List?,
+          legacyBooks: restored,
+        );
         if (!mounted) return;
         restoreAudioNotesFromLegacyBackup(
           restoredBooks: restored,
@@ -2025,6 +2087,9 @@ class _LibraryPageState extends State<LibraryPage> {
           books
             ..clear()
             ..addAll(restored);
+          flashcardDecks
+            ..clear()
+            ..addAll(restoredDecks);
           minutes = (data['minutes'] as num?)?.toInt() ?? 0;
           dailyGoal = (data['goal'] as num?)?.toInt() ?? 20;
           readingDays
@@ -2203,22 +2268,6 @@ class _LibraryPageState extends State<LibraryPage> {
             onTap: () {
               Navigator.pop(c);
               _note(b);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.style_outlined),
-            title: Text(
-              AppLocalizations.of(context)!
-                  .studyFlashcardsCount(b.flashcards.length),
-            ),
-            onTap: () {
-              Navigator.pop(c);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => StudyPage(book: b, onSave: _save),
-                ),
-              );
             },
           ),
           ListTile(
