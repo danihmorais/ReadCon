@@ -26,12 +26,19 @@ Future<String> storeTestDocument(
 }
 
 Future<void> waitForReaderDocument(WidgetTester tester, Book book) async {
-  await tester.runAsync(
-    () => DocumentStorage.readAll(
-      book.pdfOutputStorageId ?? book.storageId,
-    ),
+  final readerText = find.byType(SelectableText);
+  for (var attempt = 0; attempt < 50; attempt++) {
+    if (readerText.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(
+    readerText,
+    findsWidgets,
+    reason: 'O leitor não terminou de carregar ${book.name} do armazenamento.',
   );
-  await tester.pump();
 }
 
 void main() {
