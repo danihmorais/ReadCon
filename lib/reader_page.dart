@@ -147,8 +147,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final loadedBytes = isPdf
           ? Uint8List(0)
           : await DocumentStorage.readAll(widget.book.storageId);
+      final pdfStorageId =
+          widget.book.pdfOutputStorageId ?? widget.book.storageId;
       final loadedPdfFileSize = isPdf
-          ? await DocumentStorage.length(widget.book.storageId)
+          ? await DocumentStorage.length(pdfStorageId)
           : 0;
       var loadedText = isPdf
           ? ''
@@ -1912,13 +1914,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ? PdfViewer.custom(
                   fileSize: _pdfFileSize,
                   read: (buffer, position, size) => DocumentStorage.readRange(
-                    widget.book.storageId,
+                    widget.book.pdfOutputStorageId ?? widget.book.storageId,
                     buffer,
                     position,
                     size,
                   ),
                   key: ValueKey<int>(pdfRevision),
-                  sourceName: '${widget.book.storageId}-$pdfRevision',
+                  sourceName: '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-$pdfRevision',
                   controller: pdfController,
                   params: PdfViewerParams(
                     limitRenderingCache: true,
