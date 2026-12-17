@@ -1296,36 +1296,57 @@ class _LibraryPageState extends State<LibraryPage> {
     String title,
     String mediaType,
   ) async {
+    final client = http.Client();
     try {
       final extension = _opdsBookExtension(uri, mediaType);
-      final response = await http.get(uri).timeout(const Duration(seconds: 30));
-      if (extension != 'pdf' && response.bodyBytes.length > 8 * 1024 * 1024) {
-        throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
-      }
+      final request = http.Request('GET', uri);
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
         );
       }
 
-      final bytes = response.bodyBytes;
-      setState(
-        () => books.add(
+      const maximumOtherFormatBytes = 8 * 1024 * 1024;
+      final supportsLargeFiles = ['pdf', 'epub', 'cbz'].contains(extension);
+      if (!supportsLargeFiles &&
+          response.contentLength != null &&
+          response.contentLength! > maximumOtherFormatBytes) {
+        throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
+      }
+
+      final storageId = DocumentStorage.createId();
+      await DocumentStorage.writeStream(
+        storageId,
+        response.stream,
+        maxBytes: supportsLargeFiles ? null : maximumOtherFormatBytes,
+      );
+      if (!mounted) {
+        await DocumentStorage.delete(storageId);
+        return;
+      }
+      setState(() {
+        books.add(
           Book(
             name: '$title.$extension',
             ext: extension,
-            data: base64Encode(bytes),
-          ),
-        ),
-      );
-      await _save();
-    } catch (e) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.downloadBookError(e)),
+            storageId: storageId,
           ),
         );
+      });
+      await _save();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.downloadBookError(error)),
+          ),
+        );
+      }
+    } finally {
+      client.close();
     }
   }
 
