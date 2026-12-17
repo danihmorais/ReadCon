@@ -1,5 +1,5 @@
 (() => {
-  const requiredScopes = ["Files.ReadWrite.AppFolder"];
+  const requiredScopes = ["Files.ReadWrite"];
   let clientPromise;
 
   function initializeClient(clientId) {
@@ -14,7 +14,7 @@
       const client = new window.msal.PublicClientApplication({
         auth: {
           clientId: clientId.trim(),
-          authority: "https://login.microsoftonline.com/consumers",
+          authority: "https://login.microsoftonline.com/common",
           redirectUri,
         },
         cache: {
@@ -39,6 +39,7 @@
       }
       const login = await client.loginPopup({
         scopes: requiredScopes,
+        prompt: "select_account",
       });
       account = login.account;
       if (login.accessToken) return login.accessToken;
