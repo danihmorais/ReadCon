@@ -458,6 +458,17 @@ class _LibraryPageState extends State<LibraryPage> {
       ].contains(ext))
         continue;
       final bytes = await f.readAsBytes();
+      if (ext != 'pdf' && bytes.length > 8 * 1024 * 1024) {
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context)!.fileSizeLimit(f.name),
+              ),
+            ),
+          );
+        continue;
+      }
       var outputExt = ext;
       var outputBytes = bytes;
       var outputName = f.name;
@@ -1293,6 +1304,9 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final extension = _opdsBookExtension(uri, mediaType);
       final response = await http.get(uri).timeout(const Duration(seconds: 30));
+      if (extension != 'pdf' && response.bodyBytes.length > 8 * 1024 * 1024) {
+        throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
+      }
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
