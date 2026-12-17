@@ -41,7 +41,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Timer? _pdfProgressSaveTimer;
   bool _restoringPdfPage = false;
   final tts = ReadConTts();
-  late Uint8List bytes;
   late String text;
   late List<ArchiveFile> comicPages;
   bool _documentLoading = true;
@@ -121,7 +120,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         widget.book.ext == 'pdf' &&
         (widget.book.currentPage != null || widget.book.progress > 0);
     WidgetsBinding.instance.addObserver(this);
-    bytes = Uint8List(0);
     text = '';
     comicPages = [];
     comicController = PageController();
@@ -219,7 +217,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
       if (!mounted) return;
       setState(() {
-        bytes = loadedBytes;
         text = loadedText;
         comicPages = loadedComicPages;
         comicPageIndex = loadedComicPageIndex;
