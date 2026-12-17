@@ -1092,12 +1092,17 @@ class _LibraryPageState extends State<LibraryPage> {
               ?.replaceAll(RegExp(r'<[^>]+>'), ' ')
               .trim() ??
           uri.host;
+      final storageId = DocumentStorage.createId();
+      await DocumentStorage.writeBytes(
+        storageId,
+        Uint8List.fromList(utf8.encode(html)),
+      );
       setState(
         () => books.add(
           Book(
             name: title.isEmpty ? uri.host : title,
             ext: 'html',
-            data: base64Encode(utf8.encode(html)),
+            storageId: storageId,
           ),
         ),
       );
