@@ -788,6 +788,7 @@ String _mediaMimeType(String name) {
   final extension = name.split('.').last.toLowerCase();
   return switch (extension) {
     'png' => 'image/png',
+    'jpg' || 'jpeg' => 'image/jpeg',
     'gif' => 'image/gif',
     'webp' => 'image/webp',
     'svg' => 'image/svg+xml',
