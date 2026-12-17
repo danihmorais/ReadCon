@@ -21,6 +21,10 @@ import 'package:record/record.dart';
 import 'pwa_update_stub.dart'
     if (dart.library.js_interop) 'pwa_update_web.dart';
 
+import 'reader_search_window_stub.dart'
+    if (dart.library.js_interop) 'reader_search_window_web.dart'
+    as reader_search_window;
+
 import 'anki_sqlite_native.dart'
     if (dart.library.js_interop) 'anki_sqlite_web.dart' as anki_sqlite;
 
