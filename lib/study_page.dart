@@ -17,6 +17,7 @@ class _StudyPageState extends State<StudyPage> {
   int _index = 0;
   bool _revealed = false;
   int _reviewedThisSession = 0;
+  final AudioPlayer _audioPlayer = AudioPlayer();
 
   @override
   void initState() {
@@ -48,7 +49,7 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   String _applyTemplate(String template, BookFlashcard card) {
-    final front = card.displayFront(reveal: _revealed);
+    final front = card.displayFront(reveal: false);
     final back = card.isCloze && card.back.trim().isEmpty
         ? card.displayFront(reveal: true)
         : card.back;
@@ -98,6 +99,22 @@ class _StudyPageState extends State<StudyPage> {
     }
   }
 
+  Future<void> _playAudio(FlashcardMedia media) async {
+    try {
+      await _audioPlayer.play(BytesSource(base64Decode(media.data)));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.flashcardSaveError(error),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   Widget _cardMedia(BookFlashcard card) {
     if (card.media.isEmpty) return const SizedBox.shrink();
     return Wrap(
@@ -106,7 +123,7 @@ class _StudyPageState extends State<StudyPage> {
       alignment: WrapAlignment.center,
       children: [
         for (final item in card.media)
-          if (item.data.isNotEmpty)
+          if (item.data.isNotEmpty && item.mimeType.startsWith('image/'))
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Image.memory(
@@ -114,6 +131,12 @@ class _StudyPageState extends State<StudyPage> {
                 height: 160,
                 fit: BoxFit.contain,
               ),
+            )
+          else if (item.data.isNotEmpty && item.mimeType.startsWith('audio/'))
+            ActionChip(
+              avatar: const Icon(Icons.volume_up_outlined, size: 18),
+              label: Text(item.name),
+              onPressed: () => unawaited(_playAudio(item)),
             ),
       ],
     );
@@ -127,6 +150,12 @@ class _StudyPageState extends State<StudyPage> {
           child: Text(label),
         ),
       );
+
+  @override
+  void dispose() {
+    unawaited(_audioPlayer.dispose());
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
