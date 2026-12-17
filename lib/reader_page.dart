@@ -224,8 +224,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _documentLoading = false;
       });
 
-      if (loadedComicPageIndex > 0 && comicController.hasClients) {
-        comicController.jumpToPage(loadedComicPageIndex);
+      if (loadedComicPageIndex > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && comicController.hasClients) {
+            comicController.jumpToPage(loadedComicPageIndex);
+          }
+        });
       }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||
