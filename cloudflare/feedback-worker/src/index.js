@@ -86,15 +86,52 @@ function rsaPkcs1ToPkcs8(pkcs1) {
   ));
 }
 
-function pemToBytes(pem) {
-  const normalized = String(pem || "")
+function normalizePrivateKeyPem(pem) {
+  if (typeof pem !== "string") return "";
+  let normalized = pem
+    .replace(/\\r\\n/gu, "\n")
     .replace(/\\n/gu, "\n")
+    .replace(/\r\n?/gu, "\n")
     .replace(/^\uFEFF/u, "")
-    .replace(/^["']|["']$/gu, "")
     .trim();
+  const quoted = normalized.match(/^(['"])([\s\S]*)\1$/u);
+  if (quoted) normalized = quoted[2].trim();
+  return normalized;
+}
+
+function privateKeyDiagnostics(pem) {
+  const raw = typeof pem === "string" ? pem : "";
+  const normalized = normalizePrivateKeyPem(raw);
+  const begin = normalized.match(/-----BEGIN ([A-Z ]+)-----/u);
+  const label = begin ? begin[1] : null;
+  const endMarker = label ? "-----END " + label + "-----" : null;
+  return {
+    configured: raw.trim().length > 0,
+    valueType: typeof pem,
+    rawLength: raw.length,
+    normalizedLength: normalized.length,
+    hasPemHeader: Boolean(begin),
+    headerLabel: label,
+    supportedHeader: label === "PRIVATE KEY" || label === "RSA PRIVATE KEY",
+    headerAtStart: Boolean(begin && normalized.startsWith(begin[0])),
+    hasMatchingFooter: Boolean(endMarker && normalized.includes(endMarker)),
+    footerAtEnd: Boolean(endMarker && normalized.endsWith(endMarker)),
+    hasRealLineBreaks: /[\r\n]/u.test(raw),
+    hasEscapedLineBreaks: /\\(?:r\\)?n/u.test(raw),
+    hasUtf8Bom: raw.charCodeAt(0) === 0xFEFF,
+    hasOuterQuotes: /^(['"])[\s\S]*\1$/u.test(raw.trim()),
+  };
+}
+
+function pemToBytes(pem) {
+  const diagnostics = privateKeyDiagnostics(pem);
+  const normalized = normalizePrivateKeyPem(pem);
+  if (!diagnostics.configured) {
+    throw new Error("GITHUB_APP_PRIVATE_KEY está ausente ou vazio.");
+  }
   const begin = normalized.match(/-----BEGIN ([A-Z ]+)-----/u);
   if (!begin) {
-    throw new Error("A chave privada do GitHub App não é um PEM válido.");
+    throw new Error("GITHUB_APP_PRIVATE_KEY não contém um cabeçalho PEM BEGIN.");
   }
   const label = begin[1];
   if (label !== "PRIVATE KEY" && label !== "RSA PRIVATE KEY") {
@@ -104,13 +141,19 @@ function pemToBytes(pem) {
   const endMarker = "-----END " + label + "-----";
   const bodyEnd = normalized.indexOf(endMarker, bodyStart);
   if (bodyEnd < 0) {
-    throw new Error("A chave privada do GitHub App não contém um rodapé PEM válido.");
+    throw new Error("GITHUB_APP_PRIVATE_KEY não contém o rodapé PEM correspondente ao cabeçalho.");
   }
   const base64 = normalized.slice(bodyStart, bodyEnd).replace(/\s/gu, "");
   if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(base64) || base64.length % 4 === 1) {
-    throw new Error("O conteúdo Base64 da chave privada está inválido.");
+    throw new Error("O conteúdo Base64 de GITHUB_APP_PRIVATE_KEY está inválido.");
   }
-  const binary = atob(base64);
+  const paddedBase64 = base64 + "=".repeat((4 - base64.length % 4) % 4);
+  let binary;
+  try {
+    binary = atob(paddedBase64);
+  } catch {
+    throw new Error("O conteúdo Base64 de GITHUB_APP_PRIVATE_KEY não pôde ser decodificado.");
+  }
   const der = Uint8Array.from(binary, (character) => character.charCodeAt(0));
   return label === "RSA PRIVATE KEY" ? rsaPkcs1ToPkcs8(der) : der;
 }
@@ -122,10 +165,31 @@ async function createAppJwt(env) {
     iat: now - 60, exp: now + 540, iss: String(env.GITHUB_APP_ID),
   })));
   const unsigned = header + "." + payload;
-  const key = await crypto.subtle.importKey(
-    "pkcs8", pemToBytes(env.GITHUB_APP_PRIVATE_KEY),
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"],
-  );
+  let keyBytes;
+  try {
+    keyBytes = pemToBytes(env.GITHUB_APP_PRIVATE_KEY);
+  } catch (error) {
+    console.error("GitHub App private-key PEM validation failed:", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : "Unknown PEM validation error",
+      ...privateKeyDiagnostics(env.GITHUB_APP_PRIVATE_KEY),
+    });
+    throw error;
+  }
+  let key;
+  try {
+    key = await crypto.subtle.importKey(
+      "pkcs8", keyBytes,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"],
+    );
+  } catch (error) {
+    console.error("GitHub App private-key WebCrypto import failed:", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : "Unknown key import error",
+      ...privateKeyDiagnostics(env.GITHUB_APP_PRIVATE_KEY),
+    });
+    throw error;
+  }
   const signature = await crypto.subtle.sign(
     "RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned),
   );
@@ -312,4 +376,4 @@ export default {
   },
 };
 
-export { pemToBytes };
+export { pemToBytes, privateKeyDiagnostics };
