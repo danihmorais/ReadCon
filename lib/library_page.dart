@@ -458,7 +458,7 @@ class _LibraryPageState extends State<LibraryPage> {
       ].contains(ext))
         continue;
       final bytes = await f.readAsBytes();
-      if (bytes.length > 8 * 1024 * 1024) {
+      if (ext != 'pdf' && bytes.length > 8 * 1024 * 1024) {
         if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -632,8 +632,8 @@ class _LibraryPageState extends State<LibraryPage> {
             borderRadius: BorderRadius.circular(8),
             child: Image.asset(
               'assets/readcon_logo.webp',
-              width: 38,
-              height: 38,
+              width: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
+              height: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
               fit: BoxFit.cover,
             ),
           ),
@@ -641,7 +641,7 @@ class _LibraryPageState extends State<LibraryPage> {
           Text(
             'ReadCon',
             style: TextStyle(
-              fontSize: 25,
+              fontSize: MediaQuery.sizeOf(context).width < 600 ? 20 : 25,
               fontWeight: FontWeight.w700,
               letterSpacing: -1,
             ),
@@ -649,7 +649,56 @@ class _LibraryPageState extends State<LibraryPage> {
         ],
       ),
       actions: [
-        IconButton(
+        if (MediaQuery.sizeOf(context).width < 600)
+          PopupMenuButton<String>(
+            tooltip: 'Menu',
+            onSelected: (value) {
+              switch (value) {
+                case 'search':
+                  _searchAnnotations();
+                case 'updates':
+                  _checkForUpdates();
+                case 'stats':
+                  _stats();
+                case 'backup':
+                  _backup();
+                case 'restore':
+                  _restore();
+                case 'drive-sync':
+                  _syncGoogleDrive();
+                case 'feedback':
+                  _sendFeedback();
+                case 'theme-system':
+                  _updatePreferences(widget.preferences.copyWith(themeMode: ThemeMode.system));
+                case 'theme-light':
+                  _updatePreferences(widget.preferences.copyWith(themeMode: ThemeMode.light));
+                case 'theme-dark':
+                  _updatePreferences(widget.preferences.copyWith(themeMode: ThemeMode.dark));
+                case 'appearance':
+                  _openAppearanceSettings();
+                case 'goal':
+                  _goal();
+              }
+            },
+            itemBuilder: (menuContext) => [
+              PopupMenuItem(value: 'search', child: Text(_appStrings(menuContext).searchAnnotations)),
+              PopupMenuItem(value: 'updates', child: Text(_appStrings(menuContext).checkForUpdates)),
+              PopupMenuItem(value: 'stats', child: Text(_appStrings(menuContext).statistics)),
+              const PopupMenuDivider(),
+              PopupMenuItem(value: 'backup', child: Text(_appStrings(menuContext).exportCopy)),
+              PopupMenuItem(value: 'restore', child: Text(_appStrings(menuContext).restoreCopy)),
+              PopupMenuItem(value: 'drive-sync', child: Text(_appStrings(menuContext).syncGoogleDrive)),
+              PopupMenuItem(value: 'feedback', child: Text(_appStrings(menuContext).sendFeedback)),
+              const PopupMenuDivider(),
+              PopupMenuItem(value: 'theme-system', child: Text(_appStrings(menuContext).followSystem)),
+              PopupMenuItem(value: 'theme-light', child: Text(_appStrings(menuContext).lightTheme)),
+              PopupMenuItem(value: 'theme-dark', child: Text(_appStrings(menuContext).darkTheme)),
+              PopupMenuItem(value: 'appearance', child: Text(_appStrings(menuContext).appearanceSettings)),
+              PopupMenuItem(value: 'goal', child: Text(_appStrings(menuContext).dailyGoal)),
+            ],
+          )
+        else
+          IconButton(
           tooltip: _appStrings(context).searchAnnotations,
           onPressed: _searchAnnotations,
           icon: const Icon(Icons.manage_search),
@@ -735,6 +784,7 @@ class _LibraryPageState extends State<LibraryPage> {
           onPressed: _goal,
           icon: const Icon(Icons.track_changes),
         ),
+
       ],
     ),
     body: loading
@@ -1254,14 +1304,15 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final extension = _opdsBookExtension(uri, mediaType);
       final response = await http.get(uri).timeout(const Duration(seconds: 30));
+      if (extension != 'pdf' && response.bodyBytes.length > 8 * 1024 * 1024) {
+        throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
+      }
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
         );
       }
-      if (response.bodyBytes.length > 8 * 1024 * 1024) {
-        throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
-      }
+
       final bytes = response.bodyBytes;
       setState(
         () => books.add(
