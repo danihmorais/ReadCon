@@ -1037,27 +1037,50 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
 List<BookFlashcard> parseAnkiText(String input) {
   final lines = input.replaceFirst('\uFEFF', '').split(RegExp(r'\r?\n'));
   final cards = <BookFlashcard>[];
-  final separator =
-      lines
-                  .where((line) => line.startsWith('#separator:'))
-                  .map((line) => line.substring('#separator:'.length).trim())
-                  .firstOrNull ==
-              'Comma' ||
-          (!input.contains('\t') && input.contains(','))
-      ? ','
-      : '\t';
+  final separatorName = lines
+      .where((line) => line.startsWith('#separator:'))
+      .map((line) => line.substring('#separator:'.length).trim().toLowerCase())
+      .firstOrNull;
+  final separator = switch (separatorName) {
+    'tab' => '\t',
+    'comma' => ',',
+    'semicolon' => ';',
+    'colon' => ':',
+    'pipe' => '|',
+    'space' => ' ',
+    _ => input.contains('\t')
+        ? '\t'
+        : input.contains(';')
+            ? ';'
+            : input.contains(',')
+                ? ','
+                : '\t',
+  };
+  final tagsDirective = lines
+      .where((line) => line.startsWith('#tags'))
+      .map((line) => RegExp(r'column:(\d+)').firstMatch(line))
+      .whereType<RegExpMatch>()
+      .firstOrNull;
+  final tagColumn = tagsDirective == null
+      ? 2
+      : math.max(0, int.parse(tagsDirective.group(1)!) - 1).toInt();
+
   for (final line in lines) {
     if (line.trim().isEmpty || line.startsWith('#')) continue;
     final fields = _parseDelimitedLine(line, separator);
     if (fields.length < 2) continue;
-    final front = fields.first.trim();
+    final front = fields[0].trim();
     final back = fields[1].trim();
     if (front.isEmpty) continue;
-    final tagField = fields.length > 2 ? fields.last : '';
+    final tagField = tagColumn < fields.length && tagColumn >= 2
+        ? fields[tagColumn]
+        : fields.length > 2
+            ? fields.last
+            : '';
     cards.add(
       BookFlashcard(
-        front: front.replaceAll('<br>', '\n'),
-        back: back.replaceAll('<br>', '\n'),
+        front: front.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n'),
+        back: back.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n'),
         type: RegExp(r'\{\{c\d+::').hasMatch(front) ? 'cloze' : 'basic',
         tags: tagField
             .split(RegExp(r'\s+'))
