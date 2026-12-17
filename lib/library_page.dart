@@ -675,6 +675,7 @@ class _LibraryPageState extends State<LibraryPage> {
           onPressed: _searchAnnotations,
           icon: const Icon(Icons.manage_search),
         ),
+        if (MediaQuery.sizeOf(context).width >= 600) ...[
         IconButton(
           tooltip: _appStrings(context).checkForUpdates,
           onPressed: _checkForUpdates,
@@ -757,6 +758,7 @@ class _LibraryPageState extends State<LibraryPage> {
           icon: const Icon(Icons.track_changes),
         ),
 
+        ],
       ],
     ),
     body: loading
