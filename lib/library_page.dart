@@ -459,87 +459,97 @@ class _LibraryPageState extends State<LibraryPage> {
         continue;
       }
 
-      final supportsLargeFiles = ['pdf', 'epub', 'cbz'].contains(ext);
-      const maximumOtherFormatBytes = 8 * 1024 * 1024;
-      if (!supportsLargeFiles &&
-          (await file.length() ?? 0) > maximumOtherFormatBytes) {
+      try {
+        final supportsLargeFiles = ['pdf', 'epub', 'cbz'].contains(ext);
+        const maximumOtherFormatBytes = 8 * 1024 * 1024;
+        if (!supportsLargeFiles &&
+            (await file.length() ?? 0) > maximumOtherFormatBytes) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  AppLocalizations.of(context)!.fileSizeLimit(file.name),
+                ),
+              ),
+            );
+          }
+          continue;
+        }
+  
+        final storageId = DocumentStorage.createId();
+        var outputExt = ext;
+        var outputName = file.name;
+  
+        if (supportsLargeFiles) {
+          await DocumentStorage.writeStream(
+            storageId,
+            file.readAsByteStream(),
+          );
+        } else {
+          final bytes = await file.readAsBytes();
+          var outputBytes = bytes;
+  
+          if (['mobi', 'azw', 'azw3', 'fb2', 'docx', 'odt', 'rtf']
+              .contains(ext)) {
+            try {
+              final parsed = await unseal.Unseal.read(bytes);
+              final extracted = parsed.files.html
+                  .map((entry) => entry.plainText)
+                  .where((value) => value.trim().isNotEmpty)
+                  .join('\n\n');
+              if (extracted.isEmpty) {
+                throw FormatException(
+                  AppLocalizations.of(context)!.conversionNoText,
+                );
+              }
+              outputBytes = _makeEpub(
+                file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+                extracted,
+              );
+              outputExt = 'epub';
+              outputName = file.name.replaceFirst(
+                RegExp(r'\.[^.]+$'),
+                '.epub',
+              );
+            } catch (error) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppLocalizations.of(context)!.conversionError(
+                        file.name,
+                        error,
+                      ),
+                    ),
+                  ),
+                );
+              }
+              continue;
+            }
+          }
+  
+          await DocumentStorage.writeBytes(storageId, outputBytes);
+        }
+  
+        if (!mounted) return;
+        setState(() {
+          books.add(
+            Book(
+              name: outputName,
+              ext: outputExt,
+              storageId: storageId,
+            ),
+          );
+        });
+      } catch (error) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                AppLocalizations.of(context)!.fileSizeLimit(file.name),
-              ),
+              content: Text('Não foi possível importar ${file.name}: $error'),
             ),
           );
         }
-        continue;
       }
-
-      final storageId = DocumentStorage.createId();
-      var outputExt = ext;
-      var outputName = file.name;
-
-      if (supportsLargeFiles) {
-        await DocumentStorage.writeStream(
-          storageId,
-          file.readAsByteStream(),
-        );
-      } else {
-        final bytes = await file.readAsBytes();
-        var outputBytes = bytes;
-
-        if (['mobi', 'azw', 'azw3', 'fb2', 'docx', 'odt', 'rtf']
-            .contains(ext)) {
-          try {
-            final parsed = await unseal.Unseal.read(bytes);
-            final extracted = parsed.files.html
-                .map((entry) => entry.plainText)
-                .where((value) => value.trim().isNotEmpty)
-                .join('\n\n');
-            if (extracted.isEmpty) {
-              throw FormatException(
-                AppLocalizations.of(context)!.conversionNoText,
-              );
-            }
-            outputBytes = _makeEpub(
-              file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-              extracted,
-            );
-            outputExt = 'epub';
-            outputName = file.name.replaceFirst(
-              RegExp(r'\.[^.]+$'),
-              '.epub',
-            );
-          } catch (error) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    AppLocalizations.of(context)!.conversionError(
-                      file.name,
-                      error,
-                    ),
-                  ),
-                ),
-              );
-            }
-            continue;
-          }
-        }
-
-        await DocumentStorage.writeBytes(storageId, outputBytes);
-      }
-
-      if (!mounted) return;
-      setState(() {
-        books.add(
-          Book(
-            name: outputName,
-            ext: outputExt,
-            storageId: storageId,
-          ),
-        );
-      });
     }
     await _save();
   }
