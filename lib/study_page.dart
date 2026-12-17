@@ -101,7 +101,9 @@ class _StudyPageState extends State<StudyPage> {
 
   Future<void> _playAudio(FlashcardMedia media) async {
     try {
-      await _audioPlayer.play(BytesSource(base64Decode(media.data)));
+      await _audioPlayer.play(
+        BytesSource(base64Decode(media.data), mimeType: media.mimeType),
+      );
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
