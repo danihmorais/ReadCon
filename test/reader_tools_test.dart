@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart'
+    show kPrimaryStylusButton, kSecondaryStylusButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
@@ -65,13 +67,31 @@ void main() {
 
   test('S Pen barrel and stylus buttons are recognized from pen events only', () {
     expect(isStylusButtonPressed(PointerDeviceKind.stylus, 1), isFalse);
-    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 2), isTrue);
-    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 3), isTrue);
-    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 32), isTrue);
-    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 64), isTrue);
-    expect(isStylusButtonPressed(PointerDeviceKind.invertedStylus, 2), isTrue);
-    expect(isStylusButtonPressed(PointerDeviceKind.touch, 2), isFalse);
-    expect(isStylusButtonPressed(PointerDeviceKind.mouse, 2), isFalse);
+    expect(
+      isStylusButtonPressed(PointerDeviceKind.stylus, kPrimaryStylusButton),
+      isTrue,
+    );
+    expect(
+      isStylusButtonPressed(PointerDeviceKind.stylus, kSecondaryStylusButton),
+      isTrue,
+    );
+    expect(
+      isStylusButtonPressed(
+        PointerDeviceKind.invertedStylus,
+        kPrimaryStylusButton,
+      ),
+      isTrue,
+    );
+    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 32), isFalse);
+    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 64), isFalse);
+    expect(
+      isStylusButtonPressed(PointerDeviceKind.touch, kPrimaryStylusButton),
+      isFalse,
+    );
+    expect(
+      isStylusButtonPressed(PointerDeviceKind.mouse, kPrimaryStylusButton),
+      isFalse,
+    );
   });
 
   test('Book persists its current reading page and accepts old data', () {
