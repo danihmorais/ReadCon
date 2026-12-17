@@ -494,7 +494,7 @@ abstract class AppLocalizations {
   /// No description provided for @browserPopupBlockedHint.
   ///
   /// In pt, this message translates to:
-  /// **'O navegador bloqueou a janela. Toque em Abrir para tentar novamente.'**
+  /// **'Se a janela não abrir automaticamente, toque em Abrir para tentar novamente.'**
   String get browserPopupBlockedHint;
 
   /// No description provided for @cancel.
@@ -604,17 +604,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Sincronizar Google Drive'**
   String get syncGoogleDrive;
-  String get oneDriveSync;
-  String get oneDriveClientMissing;
-  String get oneDriveLoginRequired;
-  String get oneDriveAuthorizationExpired;
-  String get oneDriveAlreadySynced;
-  String get oneDriveBackupIncompatible;
-  String get oneDriveLibraryDownloaded;
-  String get oneDriveLibraryUploaded;
-  String get oneDriveSyncError;
-  String get oneDriveConcurrentChange;
-  String get useOneDrive;
 
   /// No description provided for @setDailyReminder.
   ///
@@ -3051,6 +3040,72 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Use uma imagem PNG, JPG ou WebP.'**
   String get feedbackScreenshotUnsupported;
+
+  /// No description provided for @oneDriveSync.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sincronizar OneDrive'**
+  String get oneDriveSync;
+
+  /// No description provided for @oneDriveClientMissing.
+  ///
+  /// In pt, this message translates to:
+  /// **'A sincronização Web requer MICROSOFT_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.'**
+  String get oneDriveClientMissing;
+
+  /// No description provided for @oneDriveLoginRequired.
+  ///
+  /// In pt, this message translates to:
+  /// **'Entre com sua conta Microsoft para sincronizar o OneDrive.'**
+  String get oneDriveLoginRequired;
+
+  /// No description provided for @oneDriveAuthorizationExpired.
+  ///
+  /// In pt, this message translates to:
+  /// **'A autorização do OneDrive precisa ser renovada. Toque em “Sincronizar OneDrive”.'**
+  String get oneDriveAuthorizationExpired;
+
+  /// No description provided for @oneDriveAlreadySynced.
+  ///
+  /// In pt, this message translates to:
+  /// **'OneDrive e biblioteca já estão sincronizados.'**
+  String get oneDriveAlreadySynced;
+
+  /// No description provided for @oneDriveBackupIncompatible.
+  ///
+  /// In pt, this message translates to:
+  /// **'A cópia do OneDrive não é compatível com esta versão do ReadCon.'**
+  String get oneDriveBackupIncompatible;
+
+  /// No description provided for @oneDriveLibraryDownloaded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Biblioteca baixada do OneDrive.'**
+  String get oneDriveLibraryDownloaded;
+
+  /// No description provided for @oneDriveLibraryUploaded.
+  ///
+  /// In pt, this message translates to:
+  /// **'Biblioteca enviada ao OneDrive.'**
+  String get oneDriveLibraryUploaded;
+
+  /// No description provided for @oneDriveSyncError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível sincronizar com o OneDrive. Verifique sua conexão e autorização e tente novamente.'**
+  String get oneDriveSyncError;
+
+  /// No description provided for @oneDriveConcurrentChange.
+  ///
+  /// In pt, this message translates to:
+  /// **'O arquivo no OneDrive foi alterado durante a sincronização. Tente novamente.'**
+  String get oneDriveConcurrentChange;
+
+  /// No description provided for @useOneDrive.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar OneDrive'**
+  String get useOneDrive;
 }
 
 class _AppLocalizationsDelegate

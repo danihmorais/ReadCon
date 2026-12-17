@@ -1,12 +1,12 @@
 ﻿{
-  "dart.flutterSdkPath": "${workspaceFolder}/../tools/flutter-sdk/flutter",
-  "dart.androidSdkPath": "${workspaceFolder}/../tools/android-sdk",
-  "java.jdt.ls.java.home": "${workspaceFolder}/../tools/jdk25/jdk-25.0.5.1+2",
+  "dart.flutterSdkPath": "C:\\Users\\servidor\\Downloads\\tools\\flutter-sdk\\flutter",
+  "dart.androidSdkPath": "C:\\Users\\servidor\\Downloads\\tools\\android-sdk",
+  "java.jdt.ls.java.home": "C:\\Users\\servidor\\Downloads\\tools\\jdk25\\jdk-25.0.5.1+2",
   "terminal.integrated.env.windows": {
-    "ANDROID_HOME": "${workspaceFolder}/../tools/android-sdk",
-    "ANDROID_SDK_ROOT": "${workspaceFolder}/../tools/android-sdk",
-    "JAVA_HOME": "${workspaceFolder}/../tools/jdk25/jdk-25.0.5.1+2",
-    "PATH": "${workspaceFolder}/../tools/flutter-sdk/flutter/bin;${workspaceFolder}/../tools/android-sdk/platform-tools;${workspaceFolder}/../tools/jdk25/jdk-25.0.5.1+2/bin;${env:PATH}"
+    "ANDROID_HOME": "C:\\Users\\servidor\\Downloads\\tools\\android-sdk",
+    "ANDROID_SDK_ROOT": "C:\\Users\\servidor\\Downloads\\tools\\android-sdk",
+    "JAVA_HOME": "C:\\Users\\servidor\\Downloads\\tools\\jdk25\\jdk-25.0.5.1+2",
+    "PATH": "C:\\Users\\servidor\\Downloads\\tools\\flutter-sdk\\flutter\\bin;C:\\Users\\servidor\\Downloads\\tools\\android-sdk\\platform-tools;C:\\Users\\servidor\\Downloads\\tools\\jdk25\\jdk-25.0.5.1+2\\bin;${env:PATH}"
   },
   "extensions.recommendations": [
     "Dart-Code.dart-code",

@@ -276,17 +276,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get syncGoogleDrive => 'Sincronizar Google Drive';
-  String get oneDriveSync => "Sincronizar OneDrive";
-  String get oneDriveClientMissing => "A sincronização Web requer MICROSOFT_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.";
-  String get oneDriveLoginRequired => "Entre com sua conta Microsoft para sincronizar o OneDrive.";
-  String get oneDriveAuthorizationExpired => "A autorização do OneDrive precisa ser renovada. Toque em “Sincronizar OneDrive”.";
-  String get oneDriveAlreadySynced => "OneDrive e biblioteca já estão sincronizados.";
-  String get oneDriveBackupIncompatible => "A cópia do OneDrive não é compatível com esta versão do ReadCon.";
-  String get oneDriveLibraryDownloaded => "Biblioteca baixada do OneDrive.";
-  String get oneDriveLibraryUploaded => "Biblioteca enviada ao OneDrive.";
-  String get oneDriveSyncError => "Não foi possível sincronizar com o OneDrive. Verifique sua conexão e autorização e tente novamente.";
-  String get oneDriveConcurrentChange => "O arquivo no OneDrive foi alterado durante a sincronização. Tente novamente.";
-  String get useOneDrive => "Usar OneDrive";
 
   @override
   String get setDailyReminder => 'Definir lembrete diário';
@@ -1748,4 +1737,44 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get feedbackScreenshotUnsupported =>
       'Use uma imagem PNG, JPG ou WebP.';
+
+  @override
+  String get oneDriveSync => 'Sincronizar OneDrive';
+
+  @override
+  String get oneDriveClientMissing =>
+      'A sincronização Web requer MICROSOFT_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.';
+
+  @override
+  String get oneDriveLoginRequired =>
+      'Entre com sua conta Microsoft para sincronizar o OneDrive.';
+
+  @override
+  String get oneDriveAuthorizationExpired =>
+      'A autorização do OneDrive precisa ser renovada. Toque em “Sincronizar OneDrive”.';
+
+  @override
+  String get oneDriveAlreadySynced =>
+      'OneDrive e biblioteca já estão sincronizados.';
+
+  @override
+  String get oneDriveBackupIncompatible =>
+      'A cópia do OneDrive não é compatível com esta versão do ReadCon.';
+
+  @override
+  String get oneDriveLibraryDownloaded => 'Biblioteca baixada do OneDrive.';
+
+  @override
+  String get oneDriveLibraryUploaded => 'Biblioteca enviada ao OneDrive.';
+
+  @override
+  String get oneDriveSyncError =>
+      'Não foi possível sincronizar com o OneDrive. Verifique sua conexão e autorização e tente novamente.';
+
+  @override
+  String get oneDriveConcurrentChange =>
+      'O arquivo no OneDrive foi alterado durante a sincronização. Tente novamente.';
+
+  @override
+  String get useOneDrive => 'Usar OneDrive';
 }
