@@ -102,7 +102,7 @@
   "tools": "Ferramentas",
   "toolPickerTitle": "Ferramentas de leitura e marcação",
   "toolPickerHint": "Toque em uma ferramenta para ativá-la.",
-  "browserPopupBlockedHint": "O navegador bloqueou a janela. Toque em Abrir para tentar novamente.",
+  "browserPopupBlockedHint": "Se a janela não abrir automaticamente, toque em Abrir para tentar novamente.",
   "cancel": "Cancelar",
   "close": "Fechar",
   "lookupTerm": "Pesquisar termo",
