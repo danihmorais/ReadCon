@@ -46,6 +46,7 @@ import 'document_storage.dart';
 import 'comic_ocr.dart';
 import 'audio_recording.dart';
 import 'google_sign_in_flow.dart';
+import 'onedrive_auth.dart';
 
 export 'pdf_markup_operations.dart';
 export 'l10n/app_localizations.dart';
@@ -70,6 +71,9 @@ const googleDriveWebClientId = String.fromEnvironment(
 );
 const readConFeedbackEndpoint = String.fromEnvironment(
   'READCON_FEEDBACK_ENDPOINT',
+);
+const microsoftOneDriveWebClientId = String.fromEnvironment(
+  'MICROSOFT_OAUTH_WEB_CLIENT_ID',
 );
 
 class ReadConTts {
