@@ -419,7 +419,9 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.byTooltip(strings.increaseText));
+    final increaseTextButton = find.byTooltip(strings.increaseText);
+    expect(increaseTextButton, findsOneWidget);
+    await tester.tapAt(tester.getCenter(increaseTextButton));
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(changedPreferences?.readerFontSize, 19);
