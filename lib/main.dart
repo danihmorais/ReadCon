@@ -57,6 +57,7 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'srs_dashboard.dart';
 part 'srs_scheduler.dart';
 part 'deck_storage.dart';
 part 'deck_layout.dart';

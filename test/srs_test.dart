@@ -69,4 +69,27 @@ void main() {
     expect(c.fsrsState, isNull);
     expect(c.intervalDays, 20);
   });
+  test(
+    'forecast includes overdue and day 29 but excludes day 30 and suspended',
+    () {
+      final now = DateTime(2026, 12, 15, 12);
+      final d = FlashcardDeck(
+        name: 'A',
+        cards: [
+          for (final i in [-1, 0, 29, 30])
+            BookFlashcard(
+              front: 'x',
+              back: '',
+              dueAt: now.add(Duration(days: i)),
+            ),
+          BookFlashcard(front: 'x', back: '', suspended: true, dueAt: now),
+        ],
+      );
+      final result = forecast([d], now);
+      expect(result.length, 30);
+      expect(result.first, 2);
+      expect(result.last, 1);
+      expect(result.reduce((a, b) => a + b), 3);
+    },
+  );
 }

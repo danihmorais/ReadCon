@@ -1146,6 +1146,13 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
               children: [
                 Wrap(
                   children: [
+                    IconButton(
+                      tooltip: 'Previsão e estatísticas',
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(
+                        builder: (_) => StudyDashboard([widget.deck]),
+                      )),
+                      icon: const Icon(Icons.insights),
+                    ),
                     OutlinedButton.icon(
                       onPressed: () => _note(),
                       icon: const Icon(Icons.dynamic_form),

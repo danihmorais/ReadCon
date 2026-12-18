@@ -188,6 +188,12 @@ class _StudyPageState extends State<StudyPage> {
       appBar: AppBar(
         title: Text(widget.deck.name),
         actions: [
+          if (card != null)
+            IconButton(
+              tooltip: 'Informações do cartão',
+              icon: const Icon(Icons.info_outline),
+              onPressed: () => showMemory(context, widget.deck, card),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Center(
