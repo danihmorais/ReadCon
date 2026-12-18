@@ -78,3 +78,31 @@ Future<void> _configureKeys(
     ),
   );
 }
+
+Duration prediction(
+  FlashcardDeck deck,
+  BookFlashcard card,
+  FlashcardRating rating,
+  DateTime now,
+) {
+  final copy = BookFlashcard(
+    front: '',
+    back: '',
+    id: card.id,
+    createdAt: card.createdAt,
+    reviewCount: card.reviewCount,
+    intervalDays: card.intervalDays,
+    easeFactor: card.easeFactor,
+    lastReviewedAt: card.lastReviewedAt,
+    dueAt: card.dueAt,
+    fsrsState: card.fsrsState,
+  );
+  deck.review(copy, rating, now);
+  return copy.dueAt!.difference(now);
+}
+
+String _delayLabel(Duration d) => d.inDays > 0
+    ? '${d.inDays} d'
+    : d.inHours > 0
+    ? '${d.inHours} h'
+    : '${d.inMinutes} min';

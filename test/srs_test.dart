@@ -130,4 +130,18 @@ void main() {
       defaultStudyKeys,
     );
   });
+  test('interval previews leave state untouched and match next grade', () {
+    for (final alg in ['fsrs', 'sm2']) {
+      final deck = FlashcardDeck(name: 'D', settings: {'algorithm': alg});
+      final c = BookFlashcard(front: 'Q', back: 'A');
+      final time = DateTime(2026);
+      for (final rating in FlashcardRating.values) {
+        final data = jsonEncode(c.toJson());
+        final delay = prediction(deck, c, rating, time);
+        expect(jsonEncode(c.toJson()), data);
+        deck.review(c, rating, time);
+        expect(c.dueAt, time.add(delay));
+      }
+    }
+  });
 }

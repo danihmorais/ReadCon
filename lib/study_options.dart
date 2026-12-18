@@ -54,6 +54,16 @@ Future<Map<String, Object?>?> studySettings(
                   icon: const Icon(Icons.keyboard),
                   label: const Text("Atalhos de teclado"),
                 ),
+                for (final item in {
+                  'intervals': 'Prever intervalos',
+                  'reverse': 'Inverter ordem das notas',
+                  'largeButtons': 'Botões grandes',
+                }.entries)
+                  SwitchListTile(
+                    title: Text(item.value),
+                    value: draft[item.key] == true,
+                    onChanged: (v) => update(() => draft[item.key] = v),
+                  ),
                 DropdownButtonFormField<String>(
                   initialValue: deck.usesFsrs ? 'fsrs' : 'sm2',
                   decoration: const InputDecoration(labelText: 'Agendamento'),

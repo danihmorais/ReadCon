@@ -232,9 +232,29 @@ class _StudyPageState extends State<StudyPage> {
   Widget _ratingButton(FlashcardRating rating, String label, Color color) =>
       Expanded(
         child: FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: color),
+          style: FilledButton.styleFrom(
+            backgroundColor: color,
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            minimumSize: Size(
+              0,
+              _deck.settings["largeButtons"] == true ? 76 : 52,
+            ),
+          ),
           onPressed: _saving ? null : () => unawaited(_rate(rating)),
-          child: Text(label),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FittedBox(child: Text(label)),
+              if (_deck.settings['intervals'] == true)
+                FittedBox(
+                  child: Text(
+                    _delayLabel(
+                      prediction(_deck, _currentCard!, rating, DateTime.now()),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       );
 
@@ -465,6 +485,9 @@ class _StudyPageState extends State<StudyPage> {
                   const SizedBox(height: 12),
                   if (_revealed)
                     Row(
+                      textDirection: _deck.settings['reverse'] == true
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
                       children: [
                         _ratingButton(
                           FlashcardRating.again,
