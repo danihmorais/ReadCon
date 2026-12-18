@@ -81,3 +81,41 @@ List<FlashcardDeck> withInbox(List<FlashcardDeck> decks) => [
       FlashcardDeck(id: 'readcon-inbox', name: 'Inbox'),
   ...decks.where((d) => !d.inbox),
 ];
+
+List<FlashcardDeck> importDeckPaths(
+  List<FlashcardDeck> sources,
+  List<FlashcardDeck> existing,
+) {
+  final added = <FlashcardDeck>[];
+  for (final deck in sources) {
+    final parts = deck.name
+        .split('::')
+        .map((n) => n.trim())
+        .where((n) => n.isNotEmpty)
+        .toList();
+    String? parent;
+    for (final name in parts.take(parts.isEmpty ? 0 : parts.length - 1)) {
+      final found = [...existing, ...added]
+          .where((d) => d.folder && d.parentId == parent && d.name == name)
+          .firstOrNull;
+      final folder =
+          found ?? FlashcardDeck(name: name, type: 'folder', parentId: parent);
+      if (found == null) added.add(folder);
+      parent = folder.id;
+    }
+    final base = parts.lastOrNull ?? 'Deck';
+    var name = base;
+    var suffix = 2;
+    while ([
+      ...existing,
+      ...added,
+    ].any((d) => d.parentId == parent && d.name == name)) {
+      name = '$base (${suffix++})';
+    }
+    deck
+      ..name = name
+      ..parentId = parent;
+    added.add(deck);
+  }
+  return added;
+}

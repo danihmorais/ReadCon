@@ -17,8 +17,11 @@ const sideStyles = {
 extension DeckLayout on FlashcardDeck {
   String layout(bool back) {
     final choice = settings[back ? 'backStyle' : 'frontStyle'];
-    if (choice is String && sideStyles.containsKey(choice) && choice != 'auto')
+    if (choice is String &&
+        sideStyles.containsKey(choice) &&
+        choice != 'auto') {
       return choice;
+    }
     return switch (type) {
       'code' => 'code',
       'language' => back ? 'left' : 'large',

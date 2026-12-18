@@ -22,7 +22,7 @@ class CardNote {
   String question, answer;
   bool reverse;
   factory CardNote.read(Map<String, String>? data) {
-    if (data == null)
+    if (data == null) {
       return CardNote(
         [
           FieldDraft('Termo', 'text', ''),
@@ -33,13 +33,14 @@ class CardNote {
         '{{Significado}}<br>{{Exemplo}}',
         false,
       );
+    }
     return CardNote(
       [
         for (final k in data.keys.where((k) => k.startsWith('@type:')))
           FieldDraft(k.substring(6), data[k]!, data[k.substring(6)] ?? '')
-            ..x = double.tryParse(data['@x:' + k.substring(6)] ?? '')
-            ..y = double.tryParse(data['@y:' + k.substring(6)] ?? '')
-            ..caption = data['@caption:' + k.substring(6)] ?? '',
+            ..x = double.tryParse(data['@x:${k.substring(6)}'] ?? '')
+            ..y = double.tryParse(data['@y:${k.substring(6)}'] ?? '')
+            ..caption = data['@caption:${k.substring(6)}'] ?? '',
       ],
       data['@front'] ?? '',
       data['@back'] ?? '',
@@ -50,12 +51,12 @@ class CardNote {
     '@front': question,
     '@back': answer,
     '@reverse': reverse.toString(),
-    for (final f in fields) '@type:' + f.name: f.kind,
+    for (final f in fields) '@type:${f.name}': f.kind,
     if (values)
       for (final f in fields.where((f) => f.x != null)) ...{
-        '@x:' + f.name: f.x.toString(),
-        '@y:' + f.name: f.y.toString(),
-        '@caption:' + f.name: f.caption,
+        '@x:${f.name}': f.x.toString(),
+        '@y:${f.name}': f.y.toString(),
+        '@caption:${f.name}': f.caption,
       },
     if (values)
       for (final f in fields) f.name: f.value,
@@ -63,8 +64,9 @@ class CardNote {
   String expand(String text) =>
       text.replaceAllMapped(RegExp(r'\{\{([^{}]+)\}\}'), (m) {
         final field = fields.where((f) => f.name == m[1]).firstOrNull;
-        if (field == null)
+        if (field == null) {
           throw const FormatException('Campo desconhecido no modelo');
+        }
         return switch (field.kind) {
           'image' => '<img src="${field.value}">',
           'audio' => '[sound:${field.value}]',
@@ -79,37 +81,55 @@ class CardNote {
       if (f.name.trim().isEmpty ||
           f.name.contains(RegExp(r'[@{}]')) ||
           !names.add(f.name) ||
-          f.value.trim().isEmpty)
+          f.value.trim().isEmpty) {
         throw const FormatException(
           'Preencha todos os campos com nomes únicos',
         );
+      }
       if (['image', 'audio'].contains(f.kind) &&
           !media.any(
-            (m) => m.name == f.value && m.mimeType.startsWith(f.kind + '/'),
-          ))
+            (m) => m.name == f.value && m.mimeType.startsWith('${f.kind}/'),
+          )) {
         throw const FormatException('Escolha a mídia do campo');
+      }
     }
     final answers = <String>[];
     for (final f in fields) {
       if (f.interactive) {
-        if (reverse)
+        if (reverse) {
           throw const FormatException('Desative o inverso para exercícios');
+        }
         if (f.kind == 'choice' &&
             (f.choices.length < 2 ||
                 f.choices.any((v) => v.isEmpty) ||
-                f.choices.toSet().length != f.choices.length))
+                f.choices.toSet().length != f.choices.length)) {
           throw const FormatException('Separe opções diferentes por |');
+        }
         answers.add(f.correct);
       }
-      if (f.kind == 'image' && f.x != null && f.caption.trim().isEmpty)
+      if (f.kind == 'image' && f.x != null && f.caption.trim().isEmpty) {
         throw const FormatException('Escreva a legenda da marcação');
+      }
     }
     final front = expand(question),
         back = [expand(answer), ...answers].join('<br>');
-    if (front.trim().isEmpty || back.trim().isEmpty)
+    if (front.trim().isEmpty || back.trim().isEmpty) {
       throw const FormatException('Preencha os dois modelos');
+    }
     final id = group ?? _newFlashcardId();
     final cloze = fields.any((f) => f.kind == 'cloze');
+    if (cloze && (reverse || !front.contains('{{c1::'))) {
+      throw const FormatException(
+        'Coloque o cloze na frente e desative o inverso',
+      );
+    }
+    final attachments = media
+        .where(
+          (m) => fields.any(
+            (f) => ['image', 'audio'].contains(f.kind) && f.value == m.name,
+          ),
+        )
+        .toList();
     return [
       for (final reversed in [false, if (reverse) true])
         BookFlashcard(
@@ -120,7 +140,19 @@ class CardNote {
             '@side': reversed ? 'reverse' : 'normal',
             '@group': id,
           },
-          media: List.of(media),
+          media: [
+            for (final m in attachments)
+              FlashcardMedia(
+                name: m.name,
+                data: m.data,
+                mimeType: m.mimeType,
+                side: front.contains(m.name) && back.contains(m.name)
+                    ? 'both'
+                    : (reversed ? back : front).contains(m.name)
+                    ? 'front'
+                    : 'back',
+              ),
+          ],
           templateId: 'fields-v1',
           type: cloze ? 'cloze' : 'basic',
         ),
@@ -222,7 +254,7 @@ Future<void> editNote(
                                       file.extension?.toLowerCase() ??
                                       (f.kind == 'audio' ? 'mp3' : 'jpg');
                                   update(() {
-                                    f.value = _newFlashcardId() + '.$ext';
+                                    f.value = '${_newFlashcardId()}.$ext';
                                     media.add(
                                       FlashcardMedia(
                                         name: f.value,
@@ -292,7 +324,7 @@ Future<void> editNote(
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(12),
-                          child: CardContent(c.front + '<hr>' + c.back, media),
+                          child: CardContent('${c.front}<hr>${c.back}', media),
                         ),
                       ),
                 ],

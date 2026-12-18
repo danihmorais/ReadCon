@@ -136,9 +136,10 @@ class _GridState extends State<_Grid> {
           ..addAll(v.$1);
         c.updatedAt = v.$2;
       });
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$e')));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

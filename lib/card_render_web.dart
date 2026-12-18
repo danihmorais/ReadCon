@@ -13,3 +13,7 @@ void renderBlock(Object element, String text, bool math, double size) =>
 @JS('readconPhoto')
 external JSPromise<JSString> _photo();
 Future<String> takeCardPhoto() async => (await _photo().toDart).toDart;
+@JS('readconCache')
+external JSPromise<JSNumber> _cache(JSBoolean clear);
+Future<int> cardCache(bool clear) async =>
+    (await _cache(clear.toJS).toDart).toDartInt;

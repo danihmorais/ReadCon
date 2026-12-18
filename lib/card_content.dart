@@ -10,7 +10,10 @@ void insertMarkup(
   final text = c.text;
   final start = range.isValid ? range.start : text.length;
   final end = range.isValid ? range.end : start;
-  final selected = start == end ? placeholder : text.substring(start, end);
+  final raw = start == end ? placeholder : text.substring(start, end);
+  final selected = open == '<pre><code>'
+      ? const HtmlEscape(HtmlEscapeMode.element).convert(raw)
+      : raw;
   c.value = TextEditingValue(
     text: text.replaceRange(start, end, '$open$selected$close'),
     selection: TextSelection(
@@ -71,7 +74,7 @@ class _CardEditor extends StatelessWidget {
                     final bytes = await takeCardPhoto();
                     if (bytes.isEmpty) return;
                     item = FlashcardMedia(
-                      name: _newFlashcardId() + '.jpg',
+                      name: '${_newFlashcardId()}.jpg',
                       data: bytes,
                       mimeType: 'image/jpeg',
                       side: side,
@@ -89,10 +92,11 @@ class _CardEditor extends StatelessWidget {
                   );
                   refresh();
                 } catch (e) {
-                  if (context.mounted)
+                  if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text('Captura indisponível: $e')),
                     );
+                  }
                 }
               },
             ),
@@ -124,7 +128,7 @@ class _CardEditor extends StatelessWidget {
               final data = await file.readAsBytes();
               if (!context.mounted) return;
               final ext = file.extension?.toLowerCase() ?? 'jpg';
-              final name = _newFlashcardId() + '.$ext';
+              final name = '${_newFlashcardId()}.$ext';
               media.add(
                 FlashcardMedia(
                   name: name,
@@ -182,18 +186,19 @@ class CardContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final spans = <InlineSpan>[];
     InlineSpan block(String text, bool mathMode, TextStyle current) {
-      if (!kIsWeb)
+      if (!kIsWeb) {
         return TextSpan(
           text: text,
           style: current.copyWith(fontFamily: 'monospace'),
         );
+      }
       final size = current.fontSize ?? 18;
       return WidgetSpan(
         child: SizedBox(
           width: double.infinity,
           height: mathMode
               ? 110
-              : (text.split('\\n').length * size * 1.6 + 40)
+              : (text.split('\n').length * size * 1.6 + 40)
                     .clamp(85, 320)
                     .toDouble(),
           child: HtmlElementView.fromTagName(
@@ -237,7 +242,7 @@ class CardContent extends StatelessWidget {
                   m.mimeType.startsWith('image/'),
             )
             .firstOrNull;
-        if (item != null)
+        if (item != null) {
           spans.add(
             WidgetSpan(
               child: Image.memory(
@@ -248,13 +253,14 @@ class CardContent extends StatelessWidget {
               ),
             ),
           );
+        }
         return;
       }
       if (tag == 'br' || tag == 'hr') spans.add(const TextSpan(text: '\n'));
       if (tag == 'li') {
         final parent = node.parent;
         final marker = parent?.localName == 'ol'
-            ? (parent!.children.indexOf(node) + 1).toString() + '. '
+            ? '${parent!.children.indexOf(node) + 1}. '
             : '• ';
         spans.add(TextSpan(text: marker));
       }
@@ -274,11 +280,20 @@ class CardContent extends StatelessWidget {
       for (final child in node.nodes) {
         render(child, next);
       }
-      if (['li', 'p', 'div', 'pre'].contains(tag))
+      if (['li', 'p', 'div', 'pre'].contains(tag)) {
         spans.add(const TextSpan(text: '\n'));
+      }
     }
 
-    for (final node in html.parseFragment(source).nodes) {
+    for (final node
+        in html
+            .parseFragment(
+              _ankiFieldHtml(source).replaceAllMapped(
+                RegExp(r'<pre>(.*?)</pre>', dotAll: true),
+                (m) => m[0]!.replaceAll('<br>', '\n'),
+              ),
+            )
+            .nodes) {
       render(node, style ?? DefaultTextStyle.of(context).style);
     }
     return Text.rich(TextSpan(children: spans), textAlign: align);

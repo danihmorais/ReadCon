@@ -30,7 +30,22 @@ Não é necessário criar uma conta para utilizar a biblioteca. A sincronizaçã
 
 A [arquitetura de estudo](docs/ARQUITETURA.md) descreve como o leitor, os baralhos e a fila de revisão se comunicam. A partir da versão 2 dos dados de estudo, cada nova resposta registra o tempo até a nota e o agendamento anterior e posterior. O histórico acompanha o cartão no backup JSON e pode crescer além de 200 revisões. O aplicativo não reconstrói medições ausentes em revisões antigas.
 
-Backups com `schema: 2` sem `schemaVersion` continuam aceitos. A migração preserva a frente, o verso e os baralhos na raiz. A lista permanece plana e o algoritmo de revisão continua o mesmo. Os novos campos de dados ainda não habilitam pastas, edição de campos personalizados ou FSRS na interface.
+Backups com `schema: 2` sem `schemaVersion` continuam aceitos. A migração preserva a frente, o verso e os baralhos na raiz. O agendamento continua o mesmo. FSRS e estatísticas avançadas ficam para a fase 2.
+
+### Organizar e estudar cartões
+
+- Use o menu de um baralho para mover ou arquivar. Uma pasta pode conter outras pastas. Ao excluí-la, os filhos sobem um nível. O Inbox recebe os cartões sem destino.
+- Em **Configurar estudo**, defina limite, tags, cronômetro, repetição de erros, meta do dia, fonte e fundo. O valor zero para o limite mantém a fila de vencidos e até vinte novos. A repetição acrescenta as erradas ao fim da fila. A meta acompanha respostas do dia.
+- Em **Grade**, filtre por palavras, ordene pelo cabeçalho e selecione os resultados para copiar, excluir ou alterar tags. As cópias começam sem revisões.
+- O editor usa HTML com barra de formatação e prévia. Selecione texto para aplicar negrito, itálico, listas ou cor. Insira imagens, código e TeX. A PWA carrega KaTeX e highlight.js locais preparados por `npm install`. A captura de voz e foto exige HTTPS ou localhost e permissão do navegador. A gravação de voz usa Opus quando disponível.
+- **Campos** cria modelos por baralho com texto, imagem, áudio, cloze, lacuna ou múltipla escolha. Use `{{Termo}}` para inserir um campo. Separe as alternativas com `|` e coloque a correta primeiro. A revisão embaralha as opções. Toque na imagem para marcar um ponto e digite a legenda. A edição de uma nota atualiza seus cartões vinculados. Em **Modelos**, configure tipo e aparência de cada lado.
+- **Armazenamento** mostra o tamanho em bytes da representação JSON por baralho. O cache da PWA é compartilhado. Limpar esse cache pode exigir conexão na próxima abertura. A operação preserva os dados no IndexedDB.
+
+### Intercâmbio e limites
+
+O backup JSON preserva os campos e o histórico. O APKG transfere o conteúdo renderizado, as mídias compatíveis e o caminho com `::`. Use JSON para preservar os vínculos de modelos, exercícios interativos e configurações do ReadCon. O renderizador suporta um subconjunto de HTML e não executa scripts dos cartões. O tamanho informado exclui a sobrecarga interna do navegador.
+
+Para validar, importe um APKG em um perfil de teste, mova o baralho para uma subpasta, aplique negrito e imagem, exporte e reimporte. Compare a frente, o verso, as tags e a mídia. A suíte `test/phase_one_test.dart` verifica os dados dos itens 1.1 a 1.11.
 
 ### Configurar a sincronização com OneDrive
 
@@ -99,6 +114,8 @@ cp node_modules/tesseract.js/dist/worker.min.js web/tesseract/
 cp -R node_modules/tesseract.js-core/. web/tesseract/
 flutter analyze
 flutter test
+bash tool/test_cards_web.sh
+node --test test/card_cache.test.mjs
 flutter build web --release --base-href /ReadCon/app/ --web-content-hash
 ```
 

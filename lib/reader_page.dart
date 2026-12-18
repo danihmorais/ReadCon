@@ -3966,7 +3966,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final question = TextEditingController();
     final answer = TextEditingController(text: selectedText);
     final tagsController = TextEditingController();
-    final destinations=widget.flashcardDecks.where((d)=>!d.folder&&!d.archived).toList();
+    final destinations = widget.flashcardDecks
+        .where((deck) => !deck.folder && !deck.archived)
+        .toList();
     var selectedDeckId = destinations.firstOrNull?.id;
     var cardType = 'basic';
     try {
@@ -3991,7 +3993,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         for (final deck in destinations)
                           DropdownMenuItem(
                             value: deck.id,
-                            child: Text(deck.name),
+                            child: Text(deck.pathIn(widget.flashcardDecks)),
                           ),
                       ],
                       onChanged: (value) =>
@@ -4072,8 +4074,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             .toSet()
             .toList(),
       );
-      if (widget.onAddFlashcard != null &&
-          destinations.isNotEmpty) {
+      if (widget.onAddFlashcard != null && destinations.isNotEmpty) {
         await widget.onAddFlashcard!(
           selectedDeckId ?? destinations.first.id,
           card,

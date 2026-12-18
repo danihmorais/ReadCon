@@ -8,8 +8,9 @@ Future<FlashcardMedia?> recordCardAudio(
   String? path;
   Timer? limit;
   try {
-    if (!await recorder.hasPermission())
+    if (!await recorder.hasPermission()) {
       throw StateError('Permita o acesso ao microfone');
+    }
     if (!context.mounted) return null;
     await recorder.start(
       RecordConfig(
@@ -26,8 +27,9 @@ Future<FlashcardMedia?> recordCardAudio(
       barrierDismissible: false,
       builder: (ctx) {
         limit ??= Timer(const Duration(seconds: 90), () {
-          if (ctx.mounted && ModalRoute.of(ctx)?.isCurrent == true)
+          if (ctx.mounted && ModalRoute.of(ctx)?.isCurrent == true) {
             Navigator.pop(ctx, true);
+          }
         });
         return AlertDialog(
           title: const Text('Gravando áudio · até 90 s'),
@@ -56,7 +58,7 @@ Future<FlashcardMedia?> recordCardAudio(
       _ => 'webm',
     };
     return FlashcardMedia(
-      name: _newFlashcardId() + '.$ext',
+      name: '${_newFlashcardId()}.$ext',
       data: base64Encode(result.bytes),
       mimeType: result.mimeType,
       side: side,

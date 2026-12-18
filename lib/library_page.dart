@@ -2433,7 +2433,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ? localRevision > 0 ||
                 books.isNotEmpty ||
                 flashcardDecks.any(
-                  (deck) => (!deck.inbox&&deck.name != 'Default') || deck.cards.isNotEmpty,
+                  (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||
                 catalogs.isNotEmpty ||
                 minutes > 0 ||
@@ -2791,7 +2791,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ? localRevision > 0 ||
                 books.isNotEmpty ||
                 flashcardDecks.any(
-                  (deck) => (!deck.inbox&&deck.name != 'Default') || deck.cards.isNotEmpty,
+                  (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||
                 catalogs.isNotEmpty ||
                 minutes > 0 ||

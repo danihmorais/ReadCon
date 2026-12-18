@@ -197,15 +197,17 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
   try {
     archive = ZipDecoder().decodeBytes(bytes);
   } on Object catch (error) {
-    throw FormatException('The Anki package is not a valid ZIP archive: $error');
+    throw FormatException(
+      'The Anki package is not a valid ZIP archive: $error',
+    );
   }
   final meta = archive.findFile('meta');
   final version = meta == null
       ? archive.findFile('collection.anki21b') != null
             ? 3
             : archive.findFile('collection.anki21') != null
-                  ? 2
-                  : 1
+            ? 2
+            : 1
       : _parseProtoFields(meta.content)
                 .where((field) => field.number == 1 && field.wireType == 0)
                 .map((field) => field.value as int)
@@ -459,7 +461,10 @@ String _plainAnkiText(String value) => value
     .trim();
 
 String _ankiEscapeText(String value) => value
-    .replaceAll(RegExp(r'&(?!(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[0-9a-fA-F]+);)'), '&amp;')
+    .replaceAll(
+      RegExp(r'&(?!(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[0-9a-fA-F]+);)'),
+      '&amp;',
+    )
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll(RegExp(r'\r\n|\r|\n'), '<br>');
@@ -481,14 +486,15 @@ String _ankiFieldHtml(String value) {
 }
 
 List<int> _ankiClozeOrdinals(String text) {
-  final ordinals = RegExp(r'\{\{c(\d+)::')
-      .allMatches(text)
-      .map((match) => int.tryParse(match.group(1) ?? '') ?? 0)
-      .where((ordinal) => ordinal > 0)
-      .map((ordinal) => ordinal - 1)
-      .toSet()
-      .toList()
-    ..sort();
+  final ordinals =
+      RegExp(r'\{\{c(\d+)::')
+          .allMatches(text)
+          .map((match) => int.tryParse(match.group(1) ?? '') ?? 0)
+          .where((ordinal) => ordinal > 0)
+          .map((ordinal) => ordinal - 1)
+          .toSet()
+          .toList()
+        ..sort();
   return ordinals;
 }
 
@@ -498,9 +504,8 @@ int _ankiReviewInterval(int intervalSeconds) {
   return (intervalSeconds / Duration.secondsPerDay).round();
 }
 
-int _flashcardReviewIntervalSeconds(int ankiInterval) => ankiInterval < 0
-    ? -ankiInterval
-    : ankiInterval * Duration.secondsPerDay;
+int _flashcardReviewIntervalSeconds(int ankiInterval) =>
+    ankiInterval < 0 ? -ankiInterval : ankiInterval * Duration.secondsPerDay;
 
 String _addMediaMarkup(
   String source,
@@ -671,7 +676,9 @@ List<FlashcardDeck> _readAnkiCollection(
       clozeOrdinal: clozeOrdinal,
     );
     final back = _renderAnkiTemplate(
-      template is Map && template['afmt']!='{{FrontSide}}<hr>{{Back}}' ? template['afmt']?.toString() ?? '{{Back}}' : '{{Back}}',
+      template is Map && template['afmt'] != '{{FrontSide}}<hr>{{Back}}'
+          ? template['afmt']?.toString() ?? '{{Back}}'
+          : '{{Back}}',
       namedFields,
       note['tags']?.toString() ?? '',
       frontSide: front,
@@ -684,16 +691,8 @@ List<FlashcardDeck> _readAnkiCollection(
         .where((tag) => tag.isNotEmpty)
         .toSet()
         .toList();
-    final frontAttachments = _findCardMedia(
-      front,
-      media,
-      side: 'front',
-    );
-    final backAttachments = _findCardMedia(
-      back,
-      media,
-      side: 'back',
-    );
+    final frontAttachments = _findCardMedia(front, media, side: 'front');
+    final backAttachments = _findCardMedia(back, media, side: 'back');
     final frontNames = frontAttachments.map((item) => item.name).toSet();
     final backByName = {for (final item in backAttachments) item.name: item};
     final attachments = [

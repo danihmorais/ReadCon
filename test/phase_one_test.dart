@@ -1,7 +1,10 @@
+import 'card_test_assets.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
 void main() {
+  configureCardTests();
   test('tree disallows ancestor cycles and preserves paths', () {
     final a = FlashcardDeck(name: 'A', type: 'folder');
     final b = FlashcardDeck(name: 'B', type: 'folder', parentId: a.id);
@@ -150,4 +153,20 @@ void main() {
       expect(d.cards.first.back, 'b');
     },
   );
+  test('storage accounts for encoded media without modifying cards', () {
+    final d = FlashcardDeck(
+      name: 'A',
+      cards: [BookFlashcard(front: 'ç', back: 'b')],
+    );
+    final base = deckBytes(d);
+    d.cards.single.media.add(
+      const FlashcardMedia(
+        name: 'img.png',
+        mimeType: 'image/png',
+        data: 'AAAA',
+      ),
+    );
+    expect(deckBytes(d), greaterThan(base));
+    expect(d.cards.single.front, 'ç');
+  });
 }

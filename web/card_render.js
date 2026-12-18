@@ -46,3 +46,19 @@ window.readconPhoto = async function () {
     dialog.remove()
   }
 }
+
+window.readconCache = async function (clear) {
+  let size = 0
+  const root = new URL('.', document.baseURI)
+  for (const key of await caches.keys()) {
+    if (!key.startsWith('readcon-pwa-')) continue
+    const cache = await caches.open(key)
+    for (const request of await cache.keys()) {
+      if (!request.url.startsWith(root.href)) continue
+      if (clear && await cache.delete(request)) continue
+      const response = await cache.match(request)
+      if (response) size += (await response.blob()).size
+    }
+  }
+  return size
+}

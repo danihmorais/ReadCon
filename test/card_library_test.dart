@@ -1,0 +1,183 @@
+import 'card_test_assets.dart';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:readcon/main.dart';
+
+Widget host(Widget home) => MaterialApp(
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: const Locale('pt'),
+  home: home,
+);
+
+void main() {
+  configureCardTests();
+  testWidgets(
+    'grid edits all filtered cards, copies and deletes in one save per action',
+    (tester) async {
+      final deck = FlashcardDeck(
+        name: 'A',
+        cards: List.generate(
+          155,
+          (i) => BookFlashcard(
+            front: 'item $i',
+            back: 'B',
+            tags: [i < 150 ? 'alvo' : 'outros'],
+          ),
+        ),
+      );
+      var saves = 0;
+      await tester.pumpWidget(
+        host(
+          FlashcardDeckPage(
+            deck: deck,
+            onSave: () async {
+              saves++;
+            },
+          ),
+        ),
+      );
+      await tester.tap(find.text('Grade'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'alvo');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Adicionar tags'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'nova');
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+      expect(deck.cards.where((c) => c.tags.contains('nova')).length, 150);
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copiar'));
+      await tester.pumpAndSettle();
+      expect(deck.cards.length, 305);
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+      expect(deck.cards.length, 5);
+      expect(saves, 3);
+    },
+  );
+  testWidgets('review reveals a rich answer and repeats an incorrect card', (
+    tester,
+  ) async {
+    final d = FlashcardDeck(
+      name: 'D',
+      settings: {'repeat': true},
+      cards: [BookFlashcard(front: '<i>A</i>', back: '<b>Bravo</b>')],
+    );
+    await tester.pumpWidget(host(StudyPage(deck: d, onSave: () async {})));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bravo', findRichText: true), findsNothing);
+    await tester.tap(find.text('Mostrar resposta'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bravo', findRichText: true), findsOneWidget);
+    await tester.tap(
+      find.text(lookupAppLocalizations(const Locale('pt')).again),
+    );
+    await tester.pumpAndSettle();
+    expect(d.cards.single.reviewCount, 1);
+    expect(find.text('Mostrar resposta'), findsOneWidget);
+  });
+  testWidgets(
+    'a note updates the linked inverse and keeps its review history',
+    (tester) async {
+      final n = CardNote.read(null)..reverse = true;
+      for (final f in n.fields) {
+        f.value = '${f.name} 1';
+      }
+      final deck = FlashcardDeck(name: 'A', cards: n.generate([]));
+      deck.cards.last.scheduleReview(FlashcardRating.good, DateTime.now());
+      final id = deck.cards.last.id;
+      await tester.pumpWidget(
+        host(FlashcardDeckPage(deck: deck, onSave: () async {})),
+      );
+      await tester.tap(find.text('Termo 1'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(1), 'novo');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salvar'));
+      await tester.pumpAndSettle();
+      expect(deck.cards.first.front, 'novo');
+      expect(deck.cards.last.back, 'novo');
+      expect(deck.cards.last.id, id);
+      expect(deck.cards.last.reviews.length, 1);
+    },
+  );
+  test('import, move to a subfolder, format and export without losing Anki content', () async {
+    final source = FlashcardDeck(
+      name: 'Cards',
+      cards: [
+        BookFlashcard(
+          front: 'Frente',
+          back: 'Verso',
+          tags: ['tag'],
+          media: [
+            const FlashcardMedia(
+              name: 'a.png',
+              mimeType: 'image/png',
+              data: 'AAAA',
+              side: 'back',
+            ),
+          ],
+        ),
+      ],
+    );
+    final imported = (await parseAnkiApkg(await buildAnkiApkg([source])))
+        .single;
+    final a = FlashcardDeck(name: 'A', type: 'folder');
+    final b = FlashcardDeck(name: 'B', type: 'folder', parentId: a.id);
+    imported.parentId = b.id;
+    final editor = TextEditingController(text: imported.cards.single.front);
+    editor.selection = const TextSelection(baseOffset: 0, extentOffset: 6);
+    insertMarkup(editor, '<b>', '</b>');
+    imported.cards.single.front = editor.text;
+    editor.dispose();
+    final result = importDeckPaths(
+      await parseAnkiApkg(await buildAnkiApkg([a, b, imported])),
+      [],
+    );
+    final deck = result.last;
+    expect(deck.pathIn(result), 'A::B::Cards');
+    final card = deck.cards.single;
+    expect(card.front, '<b>Frente</b>');
+    expect(card.back, contains('Verso'));
+    expect(card.tags, ['tag']);
+    expect(card.media.single.data, 'AAAA');
+    expect(card.media.single.side, 'back');
+  });
+  testWidgets(
+    'folder deletion promotes children and preserves their contents',
+    (tester) async {
+      final folder = FlashcardDeck(name: 'Folder', type: 'folder');
+      final child = FlashcardDeck(
+        name: 'Child',
+        parentId: folder.id,
+        cards: [BookFlashcard(front: 'x', back: 'y')],
+      );
+      final decks = [folder, child];
+      await tester.pumpWidget(
+        host(FlashcardsPage(decks: decks, onSave: () async {})),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Folder').first);
+      await tester.tap(find.byType(PopupMenuButton<String>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir pasta'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(lookupAppLocalizations(const Locale('pt')).deleteButton),
+      );
+      await tester.pumpAndSettle();
+      expect(decks.single.parentId, isNull);
+      expect(child.cards.single.front, 'x');
+    },
+  );
+}

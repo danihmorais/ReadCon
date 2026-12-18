@@ -10,9 +10,9 @@ class FlashcardsPage extends StatefulWidget {
 }
 
 class _FlashcardsPageState extends State<FlashcardsPage> {
-  bool showArchived=false;
-  final collapsed=<String>{};
-  void refreshTree()=>setState((){});
+  bool showArchived = false;
+  final collapsed = <String>{};
+  void refreshTree() => setState(() {});
   String query = '';
 
   int get _cardCount =>
@@ -32,14 +32,18 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         total + deck.cards.fold(0, (sum, card) => sum + card.reviewCount),
   );
 
-  Future<void> _createDeck({bool folder=false,String? parentId}) async {
+  Future<void> _createDeck({bool folder = false, String? parentId}) async {
     final name = TextEditingController();
     final description = TextEditingController();
     try {
       final accepted = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text(folder?"Nova pasta":AppLocalizations.of(context)!.createFlashcardDeck),
+          title: Text(
+            folder
+                ? "Nova pasta"
+                : AppLocalizations.of(context)!.createFlashcardDeck,
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -72,7 +76,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       );
       if (accepted != true || name.text.trim().isEmpty) return;
       final deck = FlashcardDeck(
-        type:folder?"folder":"basic",parentId:parentId, name: name.text.trim(),
+        type: folder ? "folder" : "basic",
+        parentId: parentId,
+        name: name.text.trim(),
         description: description.text.trim(),
       );
       widget.decks.add(deck);
@@ -82,7 +88,12 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         widget.decks.remove(deck);
         rethrow;
       }
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {
+          showArchived = false;
+          collapsed.remove(parentId);
+        });
+      }
     } catch (error) {
       if (mounted) _showError(error);
     } finally {
@@ -108,7 +119,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       final accepted = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text(AppLocalizations.of(context)!.editFlashcardDeck),
+          title: Text(
+            deck.folder
+                ? 'Renomear pasta'
+                : AppLocalizations.of(context)!.editFlashcardDeck,
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -161,20 +176,34 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     }
   }
 
-  Future<void> _archive(FlashcardDeck deck)async{
- final old=deck.archived;
- deck.settings['archived']=!old;
- try{await widget.onSave();}catch(e){deck.settings['archived']=old;if(mounted)_showError(e);}
- if(mounted)setState((){});
- }
- Future<void> _deleteDeck(FlashcardDeck deck) async {
+  Future<void> _archive(FlashcardDeck deck) async {
+    final old = deck.archived;
+    deck.settings['archived'] = !old;
+    try {
+      await widget.onSave();
+    } catch (e) {
+      deck.settings['archived'] = old;
+      if (mounted) _showError(e);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _deleteDeck(FlashcardDeck deck) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.deleteFlashcardDeck),
+        title: Text(
+          deck.folder
+              ? 'Excluir pasta?'
+              : AppLocalizations.of(context)!.deleteFlashcardDeck,
+        ),
         content: Text(
-          AppLocalizations.of(context)!
-              .deleteFlashcardDeckConfirmation(deck.name, deck.cards.length),
+          deck.folder
+              ? 'Os baralhos e as subpastas serão movidos para o nível anterior.'
+              : AppLocalizations.of(context)!.deleteFlashcardDeckConfirmation(
+                  deck.name,
+                  deck.cards.length,
+                ),
         ),
         actions: [
           TextButton(
@@ -190,14 +219,19 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     );
     if (confirmed != true) return;
     final index = widget.decks.indexOf(deck);
-    final children=widget.decks.where((d)=>d.parentId==deck.id).toList();
-    for(final child in children){child.parentId=deck.parentId;}
+    final children = widget.decks.where((d) => d.parentId == deck.id).toList();
+    for (final child in children) {
+      child.parentId = deck.parentId;
+    }
     widget.decks.remove(deck);
     try {
       await widget.onSave();
       if (mounted) setState(() {});
     } catch (error) {
-      widget.decks.insert(index, deck); for(final child in children){child.parentId=deck.id;}
+      widget.decks.insert(index, deck);
+      for (final child in children) {
+        child.parentId = deck.id;
+      }
       if (mounted) {
         setState(() {});
         _showError(error);
@@ -227,7 +261,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       if (parsed.isEmpty) {
         throw const FormatException('The package contains no decks.');
       }
-      final ids={for(final d in parsed)d.id:_newFlashcardId()};
+      final ids = {for (final d in parsed) d.id: _newFlashcardId()};
       final imported = <FlashcardDeck>[];
       for (final source in parsed) {
         var name = source.name;
@@ -239,7 +273,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         }
         imported.add(
           FlashcardDeck(
-            id:ids[source.id], parentId:ids[source.parentId],type:source.type,settings:source.settings, name: name,
+            id: ids[source.id],
+            parentId: ids[source.parentId],
+            type: source.type,
+            settings: source.settings,
+            name: name,
             description: source.description,
             frontTemplate: source.frontTemplate,
             backTemplate: source.backTemplate,
@@ -295,25 +333,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       if (imported.isEmpty) {
         throw const FormatException('The Anki package contains no cards.');
       }
-      final added = <FlashcardDeck>[];
-      for (final source in imported) {
-        var name = source.name;
-        var suffix = 2;
-        while (widget.decks.any((deck) => deck.name == name) ||
-            added.any((deck) => deck.name == name)) {
-          name = '${source.name} ($suffix)';
-          suffix++;
-        }
-        added.add(
-          FlashcardDeck(
-            name: name,
-            description: source.description,
-            frontTemplate: source.frontTemplate,
-            backTemplate: source.backTemplate,
-            cards: source.cards,
-          ),
-        );
-      }
+      final added = importDeckPaths(imported, widget.decks);
       widget.decks.addAll(added);
       try {
         await widget.onSave();
@@ -376,7 +396,18 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    final visibleDecks = orderedDecks(widget.decks).where((d)=>d.archived==showArchived&&_matches(d)&&(showArchived||query.isNotEmpty||!d.ancestors(widget.decks).any((a)=>collapsed.contains(a.id)))).toList();
+    final visibleDecks = orderedDecks(widget.decks)
+        .where(
+          (d) =>
+              d.archived == showArchived &&
+              _matches(d) &&
+              (showArchived ||
+                  query.isNotEmpty ||
+                  !d
+                      .ancestors(widget.decks)
+                      .any((a) => collapsed.contains(a.id))),
+        )
+        .toList();
     final today = DateTime.now();
     final reviewsToday = widget.decks
         .expand((deck) => deck.cards)
@@ -456,6 +487,16 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(strings.flashcardReviewsCount(_reviewCount)),
+                  TextButton.icon(
+                    icon: const Icon(Icons.storage),
+                    label: const Text('Armazenamento'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => _StoragePage(widget.decks),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -478,9 +519,19 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
-              FilterChip(label:const Text('Arquivados'),selected:showArchived,onSelected:(v)=>setState(()=>showArchived=v)),
-              IconButton(tooltip:'Nova pasta',onPressed:()=>_createDeck(folder:true),icon:const Icon(Icons.create_new_folder_outlined)),
-              Text(strings.deckCount(widget.decks.where((d)=>!d.folder).length)),
+              FilterChip(
+                label: const Text('Arquivados'),
+                selected: showArchived,
+                onSelected: (v) => setState(() => showArchived = v),
+              ),
+              IconButton(
+                tooltip: 'Nova pasta',
+                onPressed: () => _createDeck(folder: true),
+                icon: const Icon(Icons.create_new_folder_outlined),
+              ),
+              Text(
+                strings.deckCount(widget.decks.where((d) => !d.folder).length),
+              ),
             ],
           ),
           if (visibleDecks.isEmpty)
@@ -496,37 +547,98 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           for (final deck in visibleDecks)
             Card(
               child: ListTile(
-                contentPadding:EdgeInsets.only(left:12+12.0*deck.ancestors(widget.decks).length.clamp(0,5)),
-                leading:Icon(deck.folder?(collapsed.contains(deck.id)?Icons.folder:Icons.folder_open):Icons.style_outlined),
+                contentPadding: EdgeInsets.only(
+                  left:
+                      12 +
+                      12.0 * deck.ancestors(widget.decks).length.clamp(0, 5),
+                ),
+                leading: Icon(
+                  deck.folder
+                      ? (collapsed.contains(deck.id)
+                            ? Icons.folder
+                            : Icons.folder_open)
+                      : Icons.style_outlined,
+                ),
                 title: Text(deck.name),
-                subtitle: deck.folder?Text(deck.pathIn(widget.decks)):Text(
-                  '${strings.deckCardCount(deck.cards.length)} · '
-                  '${strings.reviewQueueCounts(deck.dueCount(DateTime.now()), deck.newCount)}',
-                ),
-                trailing: deck.inbox?const Icon(Icons.inbox_outlined):PopupMenuButton<String>(
-                  onSelected: (action) {
-                    if(action=='archive'){_archive(deck);}else if(action=='move'){moveDeck(deck);}else if(action=='folder'){_createDeck(folder:true,parentId:deck.id);}else if(action=='new'){_createDeck(parentId:deck.id);}else if (action == 'edit') {
-                      unawaited(_editDeck(deck));
-                    } else if (action == 'delete') {
-                      unawaited(_deleteDeck(deck));
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    if(!deck.folder) PopupMenuItem(value:'archive',child:Text(deck.archived?'Restaurar':'Arquivar')),
-                    if(deck.folder)const PopupMenuItem(value:'folder',child:Text('Nova subpasta')),
-                    if(deck.folder) PopupMenuItem(value:'new',child:Text(strings.createFlashcardDeck)),
-                    const PopupMenuItem(value:'move',child:Text('Mover')),
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Text(strings.editFlashcardDeck),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Text(strings.deleteFlashcardDeck),
-                    ),
-                  ],
-                ),
-                onTap: () {if(deck.folder){setState((){if(!collapsed.add(deck.id))collapsed.remove(deck.id);});}else{_openDeck(deck);}},
+                subtitle: deck.folder
+                    ? Text(
+                        strings.deckCount(
+                          widget.decks
+                              .where((d) => d.parentId == deck.id)
+                              .length,
+                        ),
+                      )
+                    : Text(
+                        '${strings.deckCardCount(deck.cards.length)} · '
+                        '${strings.reviewQueueCounts(deck.dueCount(DateTime.now()), deck.newCount)}',
+                      ),
+                trailing: deck.inbox
+                    ? const Icon(Icons.inbox_outlined)
+                    : PopupMenuButton<String>(
+                        onSelected: (action) {
+                          if (action == 'archive') {
+                            _archive(deck);
+                          } else if (action == 'move') {
+                            moveDeck(deck);
+                          } else if (action == 'folder') {
+                            _createDeck(folder: true, parentId: deck.id);
+                          } else if (action == 'new') {
+                            _createDeck(parentId: deck.id);
+                          } else if (action == 'edit') {
+                            unawaited(_editDeck(deck));
+                          } else if (action == 'delete') {
+                            unawaited(_deleteDeck(deck));
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          if (!deck.folder)
+                            PopupMenuItem(
+                              value: 'archive',
+                              child: Text(
+                                deck.archived ? 'Restaurar' : 'Arquivar',
+                              ),
+                            ),
+                          if (deck.folder)
+                            const PopupMenuItem(
+                              value: 'folder',
+                              child: Text('Nova subpasta'),
+                            ),
+                          if (deck.folder)
+                            PopupMenuItem(
+                              value: 'new',
+                              child: Text(strings.createFlashcardDeck),
+                            ),
+                          const PopupMenuItem(
+                            value: 'move',
+                            child: Text('Mover'),
+                          ),
+                          PopupMenuItem(
+                            value: 'edit',
+                            child: Text(
+                              deck.folder
+                                  ? "Renomear pasta"
+                                  : strings.editFlashcardDeck,
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: Text(
+                              deck.folder
+                                  ? "Excluir pasta"
+                                  : strings.deleteFlashcardDeck,
+                            ),
+                          ),
+                        ],
+                      ),
+                onTap: () {
+                  if (deck.folder) {
+                    setState(() {
+                      if (!collapsed.add(deck.id)) collapsed.remove(deck.id);
+                    });
+                  } else {
+                    _openDeck(deck);
+                  }
+                },
               ),
             ),
         ],
@@ -571,15 +683,21 @@ class FlashcardDeckPage extends StatefulWidget {
 class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   String query = '';
 
-  Future<void> _options()async{
- final next=await studySettings(context,widget.deck);
- if(next==null||!mounted)return;
- final old=widget.deck.settings;
- widget.deck.settings=next;
- try{await widget.onSave();}catch(e){widget.deck.settings=old;if(mounted)_showError(e);}
- if(mounted)setState((){});
- }
- Future<void> _study() async {
+  Future<void> _options() async {
+    final next = await studySettings(context, widget.deck);
+    if (next == null || !mounted) return;
+    final old = widget.deck.settings;
+    widget.deck.settings = next;
+    try {
+      await widget.onSave();
+    } catch (e) {
+      widget.deck.settings = old;
+      if (mounted) _showError(e);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _study() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -592,8 +710,10 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   Future<void> _editDeckTemplates() async {
     final front = TextEditingController(text: widget.deck.frontTemplate);
     final back = TextEditingController(text: widget.deck.backTemplate);
-    var kind=deckKinds.containsKey(widget.deck.type)?widget.deck.type:'custom';
- final settings=Map.of(widget.deck.settings);
+    var kind = deckKinds.containsKey(widget.deck.type)
+        ? widget.deck.type
+        : 'custom';
+    final settings = Map.of(widget.deck.settings);
     try {
       final accepted = await showDialog<bool>(
         context: context,
@@ -603,8 +723,34 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DropdownButtonFormField<String>(initialValue:kind,decoration:const InputDecoration(labelText:'Tipo de baralho'),items:[for(final e in deckKinds.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>kind=v!),
-                for(final key in ['frontStyle','backStyle'])DropdownButtonFormField<String>(isExpanded:true,initialValue:sideStyles.containsKey(settings[key])?settings[key] as String:'auto',decoration:InputDecoration(labelText:key=='frontStyle'?'Layout da frente':'Layout do verso'),items:[for(final e in sideStyles.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>settings[key]=v),
+                DropdownButtonFormField<String>(
+                  initialValue: kind,
+                  decoration: const InputDecoration(
+                    labelText: 'Tipo de baralho',
+                  ),
+                  items: [
+                    for (final e in deckKinds.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ],
+                  onChanged: (v) => kind = v!,
+                ),
+                for (final key in ['frontStyle', 'backStyle'])
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: sideStyles.containsKey(settings[key])
+                        ? settings[key] as String
+                        : 'auto',
+                    decoration: InputDecoration(
+                      labelText: key == 'frontStyle'
+                          ? 'Layout da frente'
+                          : 'Layout do verso',
+                    ),
+                    items: [
+                      for (final e in sideStyles.entries)
+                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    ],
+                    onChanged: (v) => settings[key] = v,
+                  ),
                 Text(AppLocalizations.of(context)!.templateTokensHelp),
                 TextField(
                   controller: front,
@@ -638,9 +784,11 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         ),
       );
       if (accepted != true) return;
-      final oldKind=widget.deck.type;
- final oldSettings=widget.deck.settings;
- widget.deck..type=kind..settings=settings;
+      final oldKind = widget.deck.type;
+      final oldSettings = widget.deck.settings;
+      widget.deck
+        ..type = kind
+        ..settings = settings;
       final oldFront = widget.deck.frontTemplate;
       final oldBack = widget.deck.backTemplate;
       widget.deck
@@ -650,7 +798,9 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         await widget.onSave();
       } catch (_) {
         widget.deck
-          ..type=oldKind..settings=oldSettings..frontTemplate = oldFront
+          ..type = oldKind
+          ..settings = oldSettings
+          ..frontTemplate = oldFront
           ..backTemplate = oldBack;
         rethrow;
       }
@@ -663,11 +813,20 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     }
   }
 
-  Future<void> _note([BookFlashcard? card])async{
- try{await editNote(context,widget.deck,widget.onSave,card);if(mounted)setState((){});}catch(e){if(mounted)_showError(e);}
- }
- Future<void> _editCard({BookFlashcard? card}) async {
- if(card?.templateId=='fields-v1'){await _note(card);return;}
+  Future<void> _note([BookFlashcard? card]) async {
+    try {
+      await editNote(context, widget.deck, widget.onSave, card);
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) _showError(e);
+    }
+  }
+
+  Future<void> _editCard({BookFlashcard? card}) async {
+    if (card?.templateId == 'fields-v1') {
+      await _note(card);
+      return;
+    }
     final front = TextEditingController(text: card?.front ?? '');
     final back = TextEditingController(text: card?.back ?? '');
     final tags = TextEditingController(text: card?.tags.join(', ') ?? '');
@@ -707,8 +866,23 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                       onChanged: (value) =>
                           setDialogState(() => type = value ?? 'basic'),
                     ),
-                    _CardEditor(front,AppLocalizations.of(context)!.questionLabel,media,'front',()=>setDialogState((){}),helper:type=='cloze'?AppLocalizations.of(context)!.clozeSyntaxHelp:null),
-                    _CardEditor(back,AppLocalizations.of(context)!.answerLabel,media,'back',()=>setDialogState((){})),
+                    _CardEditor(
+                      front,
+                      AppLocalizations.of(context)!.questionLabel,
+                      media,
+                      'front',
+                      () => setDialogState(() {}),
+                      helper: type == 'cloze'
+                          ? AppLocalizations.of(context)!.clozeSyntaxHelp
+                          : null,
+                    ),
+                    _CardEditor(
+                      back,
+                      AppLocalizations.of(context)!.answerLabel,
+                      media,
+                      'back',
+                      () => setDialogState(() {}),
+                    ),
                     TextField(
                       controller: tags,
                       decoration: InputDecoration(
@@ -724,8 +898,17 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                           for (final item in media)
                             InputChip(
                               label: Text(item.name),
-                              onDeleted: () =>
-                                  setDialogState(() {media.remove(item);for(final c in [front,back]){c.text=c.text.replaceAll('<img src="${item.name}">','').replaceAll('[sound:${item.name}]','');}}),
+                              onDeleted: () => setDialogState(() {
+                                media.remove(item);
+                                for (final c in [front, back]) {
+                                  c.text = c.text
+                                      .replaceAll(
+                                        '<img src="${item.name}">',
+                                        '',
+                                      )
+                                      .replaceAll('[sound:${item.name}]', '');
+                                }
+                              }),
                             ),
                           ActionChip(
                             avatar: const Icon(Icons.image_outlined, size: 18),
@@ -956,7 +1139,33 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Column(
               children: [
-                Wrap(children:[OutlinedButton.icon(onPressed:()=>_note(),icon:const Icon(Icons.dynamic_form),label:const Text('Campos')),OutlinedButton.icon(onPressed:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>_Grid(widget.deck,widget.onSave)));if(mounted)setState((){});},icon:const Icon(Icons.table_rows_outlined),label:const Text('Grade')),OutlinedButton.icon(onPressed:_options,icon:const Icon(Icons.tune),label:const Text('Configurar estudo'))]),
+                Wrap(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _note(),
+                      icon: const Icon(Icons.dynamic_form),
+                      label: const Text('Campos'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => _Grid(widget.deck, widget.onSave),
+                          ),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                      icon: const Icon(Icons.table_rows_outlined),
+                      label: const Text('Grade'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _options,
+                      icon: const Icon(Icons.tune),
+                      label: const Text('Configurar estudo'),
+                    ),
+                  ],
+                ),
                 Text(
                   strings.reviewQueueCounts(
                     widget.deck.dueCount(DateTime.now()),
@@ -969,7 +1178,10 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: widget.deck.archived||widget.deck.cards.isEmpty ? null : _study,
+                        onPressed:
+                            widget.deck.archived || widget.deck.cards.isEmpty
+                            ? null
+                            : _study,
                         icon: const Icon(Icons.play_arrow),
                         label: Text(strings.startReview),
                       ),
@@ -1077,13 +1289,14 @@ List<BookFlashcard> parseAnkiText(String input) {
     'colon' => ':',
     'pipe' => '|',
     'space' => ' ',
-    _ => input.contains('\t')
-        ? '\t'
-        : input.contains(';')
-            ? ';'
-            : input.contains(',')
-                ? ','
-                : '\t',
+    _ =>
+      input.contains('\t')
+          ? '\t'
+          : input.contains(';')
+          ? ';'
+          : input.contains(',')
+          ? ','
+          : '\t',
   };
   final tagsDirective = lines
       .where((line) => line.startsWith('#tags'))
@@ -1104,11 +1317,14 @@ List<BookFlashcard> parseAnkiText(String input) {
     final tagField = tagColumn < fields.length && tagColumn >= 2
         ? fields[tagColumn]
         : fields.length > 2
-            ? fields.last
-            : '';
+        ? fields.last
+        : '';
     cards.add(
       BookFlashcard(
-        front: front.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n'),
+        front: front.replaceAll(
+          RegExp(r'<br\s*/?>', caseSensitive: false),
+          '\n',
+        ),
         back: back.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n'),
         type: RegExp(r'\{\{c\d+::').hasMatch(front) ? 'cloze' : 'basic',
         tags: tagField
