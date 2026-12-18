@@ -47,6 +47,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:unseal/unseal.dart' as unseal;
 import 'opds_catalog.dart';
 import 'serial_tasks.dart';
+import 'drive_schedule.dart';
 
 import 'l10n/app_localizations.dart';
 import 'preferences_store.dart';

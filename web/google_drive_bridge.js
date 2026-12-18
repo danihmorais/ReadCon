@@ -2,6 +2,7 @@
   const scope = 'https://www.googleapis.com/auth/drive.appdata';
   const key = 'readcon.google.drive.session';
   let memory;
+  let pending;
 
   function readSession() {
     try {
@@ -22,13 +23,24 @@
     if (saved?.clientId === clientId && saved.token &&
         saved.expiresAt > Date.now() + 60000) return saved.token;
     if (saved?.token) window.readConForgetDriveToken(saved.token);
+    if (pending?.clientId === clientId) return pending.result;
     if (!interactive) return '';
+
+    const result = authorize(clientId);
+    pending = { clientId, result };
+    try {
+      return await result;
+    } finally {
+      if (pending?.result === result) pending = undefined;
+    }
+  };
+
+  async function authorize(clientId) {
 
     const hintKey = 'readcon.google.drive.account.' + clientId;
     let hint;
     try { hint = localStorage.getItem(hintKey); } catch {}
     const oauth = window.google.accounts.oauth2;
-    const started = Date.now();
     const response = await new Promise((resolve, reject) => {
       const client = oauth.initTokenClient({
         client_id: clientId,
@@ -44,7 +56,7 @@
       throw new Error('access_denied');
     }
     const token = response.access_token;
-    const expiresAt = started + Number(response.expires_in) * 1000;
+    const expiresAt = Date.now() + Number(response.expires_in) * 1000;
     if (Number.isFinite(expiresAt) && expiresAt > Date.now() + 60000) {
       memory = { clientId, token, expiresAt };
       try { sessionStorage.setItem(key, JSON.stringify(memory)); } catch {}
@@ -61,5 +73,5 @@
       }
     } catch {}
     return token;
-  };
+  }
 })();

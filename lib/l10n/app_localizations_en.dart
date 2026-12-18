@@ -331,6 +331,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreCopy => 'Restore backup';
 
   @override
+  String get driveInterval => 'Google Drive interval';
+
+  @override
+  String get driveManualOnly => 'Manual only';
+
+  @override
+  String get driveWorking => 'Syncing with Google Drive';
+
+  @override
+  String get drivePending => 'Sync pending. Tap to retry.';
+
+  @override
   String get syncGoogleDrive => 'Sync Google Drive';
 
   @override

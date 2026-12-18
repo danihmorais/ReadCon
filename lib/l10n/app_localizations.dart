@@ -701,6 +701,14 @@ abstract class AppLocalizations {
   /// **'Restaurar cópia'**
   String get restoreCopy;
 
+  String get driveInterval;
+
+  String get driveManualOnly;
+
+  String get driveWorking;
+
+  String get drivePending;
+
   /// No description provided for @syncGoogleDrive.
   ///
   /// In pt, this message translates to:

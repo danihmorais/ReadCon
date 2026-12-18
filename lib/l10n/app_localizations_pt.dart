@@ -332,6 +332,18 @@ class AppLocalizationsPt extends AppLocalizations {
   String get restoreCopy => 'Restaurar cópia';
 
   @override
+  String get driveInterval => 'Intervalo do Google Drive';
+
+  @override
+  String get driveManualOnly => 'Somente manual';
+
+  @override
+  String get driveWorking => 'Sincronizando com o Google Drive';
+
+  @override
+  String get drivePending => 'Sincronização pendente. Toque para tentar de novo.';
+
+  @override
   String get syncGoogleDrive => 'Sincronizar Google Drive';
 
   @override

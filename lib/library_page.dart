@@ -94,6 +94,10 @@ class LibraryPage extends StatefulWidget {
   State<LibraryPage> createState() => _LibraryPageState();
 }
 
+enum _DriveStatus { idle, syncing, done, reconnect, failed }
+
+class _DriveAuthorizationExpired implements Exception {}
+
 class _LibraryPageState extends State<LibraryPage> {
   final List<Book> books = [];
   final _study = FlashcardRepository();
@@ -105,8 +109,12 @@ class _LibraryPageState extends State<LibraryPage> {
   final _localWrites = SerialTasks();
   bool updateAvailable = false;
   bool _installHidden = false;
-  Timer? googleDriveDebounce;
-  bool _driveRenewalShown = false;
+  final _driveSchedule = DriveSchedule();
+  _DriveStatus _driveStatus = _DriveStatus.idle;
+  OverlayEntry? _driveOverlay;
+  Timer? _driveFade;
+  bool _driveQueued = false;
+  bool _driveFollowUp = false;
   Timer? oneDriveDebounce;
   Timer? pwaUpdatePollingTimer;
   Timer? dailyMinutesResetTimer;
@@ -198,7 +206,10 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   void dispose() {
-    googleDriveDebounce?.cancel();
+    _driveSchedule.cancel();
+    _driveFade?.cancel();
+    _driveOverlay?.remove();
+    _driveOverlay?.dispose();
     oneDriveDebounce?.cancel();
     pwaUpdatePollingTimer?.cancel();
     dailyMinutesResetTimer?.cancel();
@@ -297,7 +308,7 @@ class _LibraryPageState extends State<LibraryPage> {
       loading = false;
     });
     if (!_backupBlocked && drivePrefs != null) {
-      _scheduleGoogleDriveSync(drivePrefs);
+      _scheduleGoogleDriveSync(drivePrefs, startup: true);
     }
     if (!loadFailed && kIsWeb) consumeFiles(_receiveDeck);
     if (loadFailed || hasUnreadableRecords) {
@@ -633,6 +644,20 @@ class _LibraryPageState extends State<LibraryPage> {
         ],
       ),
       actions: [
+        if (_driveStatus == _DriveStatus.reconnect ||
+            _driveStatus == _DriveStatus.failed)
+          IconButton(
+            tooltip: _driveStatus == _DriveStatus.reconnect
+                ? _appStrings(context).driveAuthorizationExpired
+                : _appStrings(context).drivePending,
+            icon: Icon(
+              _driveStatus == _DriveStatus.reconnect
+                  ? Icons.cloud_off_outlined
+                  : Icons.sync_problem,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => _syncGoogleDrive(),
+          ),
         if (MediaQuery.sizeOf(context).width < 600)
           PopupMenuButton<String>(
             tooltip: 'Menu',
@@ -650,6 +675,8 @@ class _LibraryPageState extends State<LibraryPage> {
                   _backup();
                 case 'restore':
                   _restore();
+                case 'drive-interval':
+                  _chooseDriveInterval();
                 case 'drive-sync':
                   _syncGoogleDrive();
                 case 'onedrive-sync':
@@ -677,6 +704,7 @@ class _LibraryPageState extends State<LibraryPage> {
               PopupMenuItem(value: 'backup', child: Text(_appStrings(menuContext).exportCopy)),
               PopupMenuItem(value: 'restore', child: Text(_appStrings(menuContext).restoreCopy)),
               PopupMenuItem(value: 'drive-sync', child: Text(_appStrings(menuContext).syncGoogleDrive)),
+              PopupMenuItem(value: 'drive-interval', child: Text(_appStrings(menuContext).driveInterval)),
               PopupMenuItem(value: 'onedrive-sync', child: Text(_appStrings(menuContext).oneDriveSync)),
               PopupMenuItem(value: 'feedback', child: Text(_appStrings(menuContext).sendFeedback)),
               const PopupMenuDivider(),
@@ -715,6 +743,8 @@ class _LibraryPageState extends State<LibraryPage> {
               _backup();
             } else if (v == 'restore') {
               _restore();
+            } else if (v == 'drive-interval') {
+              _chooseDriveInterval();
             } else if (v == 'drive-sync') {
               _syncGoogleDrive();
             } else if (v == 'onedrive-sync') {
@@ -738,6 +768,10 @@ class _LibraryPageState extends State<LibraryPage> {
             PopupMenuItem(
               value: 'drive-sync',
               child: Text(_appStrings(context).syncGoogleDrive),
+            ),
+            PopupMenuItem(
+              value: 'drive-interval',
+              child: Text(_appStrings(context).driveInterval),
             ),
             PopupMenuItem(
               value: 'onedrive-sync',
@@ -1896,15 +1930,99 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  void _scheduleGoogleDriveSync(PreferencesStore prefs) {
-    if (!mounted || !(prefs.getBool('readcon_google_drive_linked') ?? false)) {
-      return;
-    }
-    googleDriveDebounce?.cancel();
-    googleDriveDebounce = Timer(
-      const Duration(seconds: 6),
-      () => _syncGoogleDrive(interactiveAuth: false),
+  Future<void> _chooseDriveInterval() async {
+    final prefs = await PreferencesStore.getInstance();
+    if (!mounted) return;
+    final strings = _appStrings(context);
+    final current = DriveSchedule.seconds(prefs.getInt(DriveSchedule.key));
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: Text(strings.driveInterval),
+        children: [
+          for (final seconds in DriveSchedule.options)
+            ListTile(
+              selected: current == seconds,
+              leading: Icon(current == seconds
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked),
+              title: Text(seconds == 0
+                  ? strings.driveManualOnly
+                  : seconds < 60
+                      ? '$seconds s'
+                      : '${seconds ~/ 60} min'),
+              onTap: () => Navigator.pop(dialog, seconds),
+            ),
+        ],
+      ),
     );
+    if (!mounted || selected == null || selected == current) return;
+    await prefs.setInt(DriveSchedule.key, selected);
+    if (!mounted) return;
+    _driveSchedule.cancel();
+    if (selected == 0 && _driveStatus == _DriveStatus.reconnect) {
+      _showDriveStatus(_DriveStatus.idle);
+    }
+    _scheduleGoogleDriveSync(prefs);
+  }
+
+  void _scheduleGoogleDriveSync(PreferencesStore prefs, {bool startup = false}) {
+    if (!mounted || _backupBlocked ||
+        _driveStatus == _DriveStatus.reconnect ||
+        !(prefs.getBool('readcon_google_drive_linked') ?? false)) return;
+    _driveSchedule.schedule(
+      prefs.getInt(DriveSchedule.key),
+      () => unawaited(_syncGoogleDrive(interactiveAuth: false)),
+      startup: startup,
+    );
+  }
+
+  void _showDriveStatus(_DriveStatus status, {String? label}) {
+    if (!mounted) return;
+    _driveFade?.cancel();
+    _driveOverlay?.remove();
+    _driveOverlay?.dispose();
+    _driveOverlay = null;
+    setState(() => _driveStatus = status);
+    final done = status == _DriveStatus.done;
+    if (!done && status != _DriveStatus.syncing) return;
+    final description = label ?? _appStrings(context).driveWorking;
+    final entry = OverlayEntry(
+      builder: (context) => Positioned(
+        right: 16,
+        bottom: 20,
+        child: IgnorePointer(
+          child: SafeArea(
+            child: Semantics(
+              liveRegion: true,
+              label: description,
+              child: Material(
+                shape: const CircleBorder(),
+                elevation: 3,
+                color: Theme.of(context).colorScheme.surface,
+                child: SizedBox.square(
+                  dimension: 38,
+                  child: Center(
+                    child: done
+                        ? const Icon(Icons.check_rounded, color: Color(0xff16834a))
+                        : const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    _driveOverlay = entry;
+    Overlay.of(context, rootOverlay: true).insert(entry);
+    if (done) {
+      _driveFade = Timer(const Duration(milliseconds: 1600),
+          () => _showDriveStatus(_DriveStatus.idle));
+    }
   }
 
   void _scheduleOneDriveSync(PreferencesStore prefs) {
@@ -1948,9 +2066,13 @@ class _LibraryPageState extends State<LibraryPage> {
         request.headers['Content-Type'] = contentType;
         request.bodyBytes = body;
       }
-      final streamed = await client.send(request);
-      final response = await http.Response.fromStream(streamed);
-      if (response.statusCode == 401) forgetGoogleDriveToken(token);
+      final streamed = await client.send(request).timeout(const Duration(minutes: 2));
+      final response = await http.Response.fromStream(streamed)
+          .timeout(const Duration(minutes: 2));
+      if (response.statusCode == 401) {
+        forgetGoogleDriveToken(token);
+        throw _DriveAuthorizationExpired();
+      }
       return _DriveResponse(
         response.statusCode,
         response.bodyBytes,
@@ -2510,8 +2632,28 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _syncGoogleDrive({bool interactiveAuth = true}) =>
-      _cloudSync.run(() => _syncGoogleDriveNow(interactiveAuth));
+  Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
+    if (!mounted) return;
+    if (_driveQueued) {
+      if (!interactiveAuth) _driveFollowUp = true;
+      return;
+    }
+    _driveQueued = true;
+    _driveSchedule.cancel();
+    try {
+      await _cloudSync.run(() => _syncGoogleDriveNow(interactiveAuth));
+    } finally {
+      _driveQueued = false;
+      if (_driveFollowUp && mounted) {
+        _driveFollowUp = false;
+        final prefs = await PreferencesStore.getInstance();
+        if (prefs.getInt('readcon_local_revision') !=
+            prefs.getInt('readcon_google_drive_synced_revision')) {
+          _scheduleGoogleDriveSync(prefs);
+        }
+      }
+    }
+  }
 
   Future<void> _syncGoogleDriveNow(bool interactiveAuth) async {
     if (!mounted) return;
@@ -2527,29 +2669,18 @@ class _LibraryPageState extends State<LibraryPage> {
       if (clientId.isEmpty) {
         throw StateError(AppLocalizations.of(context)!.driveWebClientMissing);
       }
+      if (!interactiveAuth && prefs.getInt(DriveSchedule.key) == 0) return;
+      if (interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
       final token = await getGoogleDriveToken(clientId, interactiveAuth);
       if (!mounted) return;
       if (token.isEmpty) {
-        if (!interactiveAuth) {
-          if (!_driveRenewalShown) {
-            _driveRenewalShown = true;
-            final strings = AppLocalizations.of(context)!;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(strings.driveAuthorizationExpired),
-                action: SnackBarAction(
-                  label: strings.syncGoogleDrive,
-                  onPressed: () => _syncGoogleDrive(),
-                ),
-              ),
-            );
-          }
-          return;
-        }
+        if (!interactiveAuth) throw _DriveAuthorizationExpired();
         throw StateError(AppLocalizations.of(context)!.driveTapToAuthorize);
       }
-      _driveRenewalShown = false;
-      await prefs.setBool('readcon_google_drive_linked', true);
+      if (!interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
+      if (prefs.getBool('readcon_google_drive_linked') != true) {
+        await prefs.setBool('readcon_google_drive_linked', true);
+      }
       if (!mounted) return;
       final remoteData = await _findGoogleDriveBackup(token);
       if (!mounted) return;
@@ -2578,6 +2709,10 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteExists && (lastTag == null || remoteTag != lastTag);
       var direction = '';
       if (remoteExists && localChanged && remoteChanged) {
+        if (!interactiveAuth) {
+          _showDriveStatus(_DriveStatus.failed);
+          return;
+        }
         direction = await _chooseSyncDirection() ?? 'cancel';
         if (!mounted) return;
       } else if (remoteExists && remoteChanged) {
@@ -2587,14 +2722,13 @@ class _LibraryPageState extends State<LibraryPage> {
       } else {
         direction = 'none';
       }
-      if (direction == 'cancel') return;
+      if (direction == 'cancel') {
+        _showDriveStatus(_DriveStatus.failed);
+        return;
+      }
       if (direction == 'none') {
-        if (mounted && interactiveAuth)
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(AppLocalizations.of(context)!.driveAlreadySynced),
-            ),
-          );
+        _showDriveStatus(_DriveStatus.done,
+            label: _appStrings(context).driveAlreadySynced);
         return;
       }
       if (direction == 'remote') {
@@ -2655,19 +2789,19 @@ class _LibraryPageState extends State<LibraryPage> {
           localRevision + 1,
         );
       }
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              direction == 'remote'
-                  ? AppLocalizations.of(context)!.driveLibraryDownloaded
-                  : AppLocalizations.of(context)!.driveLibraryUploaded,
-            ),
-          ),
-        );
+      if (!mounted) return;
+      final strings = _appStrings(context);
+      _showDriveStatus(_DriveStatus.done,
+          label: direction == 'remote'
+              ? strings.driveLibraryDownloaded
+              : strings.driveLibraryUploaded);
+    } on _DriveAuthorizationExpired {
+      _driveSchedule.cancel();
+      _showDriveStatus(_DriveStatus.reconnect);
     } catch (e) {
       if (mounted) {
-        debugPrint('Google Drive synchronization failed: $e');
+        _showDriveStatus(_DriveStatus.failed);
+        if (!interactiveAuth) return;
         final details = e.toString().toLowerCase();
         final message =
             details.contains('invalid_client') ||
@@ -2676,6 +2810,10 @@ class _LibraryPageState extends State<LibraryPage> {
             : AppLocalizations.of(context)!.driveSyncError(e);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted && _driveStatus == _DriveStatus.syncing) {
+        _showDriveStatus(_DriveStatus.idle);
       }
     }
   }
