@@ -44,3 +44,15 @@ test('sem autorização usa aviso na tela',async()=>{
  await api.tick()
  assert.equal(notices[0].id,'readcon-study')
 })
+test('vibração é opcional e tolera API indisponível',()=>{
+ const pulses=[]
+ const {api,window}=browser({navigator:{vibrate:n=>pulses.push(n)}})
+ api.vibrate()
+ api.write('haptics','on')
+ api.vibrate()
+ window.navigator.vibrate=()=>{throw Error()}
+ api.vibrate()
+ delete window.navigator.vibrate
+ api.vibrate()
+ assert.deepEqual(pulses,[25])
+})

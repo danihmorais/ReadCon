@@ -6,6 +6,7 @@ external _Device? get _device;
 extension type _Device(JSObject _) implements JSObject {
   external String read(String key);
   external bool write(String key, String value);
+  external void vibrate();
   external String permission();
   external JSPromise<JSString> reminder(String time);
 }
@@ -19,3 +20,5 @@ Future<String> setReminder(String time) async {
   if (device == null) return 'error';
   return (await device.reminder(time).toDart).toDart;
 }
+
+void vibrateReview() => _device?.vibrate();

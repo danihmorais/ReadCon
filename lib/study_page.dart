@@ -199,6 +199,7 @@ class _StudyPageState extends State<StudyPage> {
         await widget.onSave();
       }
       if (!mounted) return;
+      vibrateReview();
       setState(() {
         _saving = false;
         run.completedMs += elapsed.inMilliseconds;

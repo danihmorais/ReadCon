@@ -60,7 +60,11 @@
     if (navigator.locks) return navigator.locks.request('readcon-reminder', deliver).catch(deliver)
     return deliver()
   }
-  window.readconDevice = {read, write, permission, reminder, tick}
+  function vibrate() {
+    if (read('haptics') !== 'on') return
+    try { navigator.vibrate?.(25) } catch {}
+  }
+  window.readconDevice = {vibrate, read, write, permission, reminder, tick}
   setInterval(tick, 15000)
   document.addEventListener('visibilitychange', tick)
   window.addEventListener('load', tick)

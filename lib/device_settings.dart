@@ -37,11 +37,27 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
     });
   }
 
+  void toggle(String key, bool enabled) {
+    if (saveDeviceValue(key, enabled ? 'on' : '')) {
+      setState(() {});
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Armazenamento local indisponível.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ExpansionTile(
     leading: const Icon(Icons.devices),
     title: const Text('Neste dispositivo'),
     children: [
+      SwitchListTile(
+        title: const Text('Vibrar ao avaliar'),
+        subtitle: const Text('Em dispositivos compatíveis'),
+        value: deviceValue('haptics') == 'on',
+        onChanged: (v) => toggle('haptics', v),
+      ),
       SwitchListTile(
         title: const Text('Lembrete de estudo'),
         subtitle: Text(
