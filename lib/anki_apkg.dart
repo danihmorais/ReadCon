@@ -459,7 +459,7 @@ String _plainAnkiText(String value) => value
     .trim();
 
 String _ankiEscapeText(String value) => value
-    .replaceAll('&', '&amp;')
+    .replaceAll(RegExp(r'&(?!(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[0-9a-fA-F]+);)'), '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll(RegExp(r'\r\n|\r|\n'), '<br>');
@@ -671,7 +671,7 @@ List<FlashcardDeck> _readAnkiCollection(
       clozeOrdinal: clozeOrdinal,
     );
     final back = _renderAnkiTemplate(
-      template is Map ? template['afmt']?.toString() ?? '{{Back}}' : '{{Back}}',
+      template is Map && template['afmt']!='{{FrontSide}}<hr>{{Back}}' ? template['afmt']?.toString() ?? '{{Back}}' : '{{Back}}',
       namedFields,
       note['tags']?.toString() ?? '',
       frontSide: front,

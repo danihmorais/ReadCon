@@ -62,11 +62,7 @@ class _StudyPageState extends State<StudyPage> {
     for (final entry in values.entries) {
       result = result.replaceAll('{{${entry.key}}}', entry.value);
     }
-    return result
-        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'</(div|p)>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'<[^>]+>'), '')
-        .trim();
+    return result.trim();
   }
 
   Future<void> _rate(FlashcardRating rating) async {
@@ -131,8 +127,8 @@ class _StudyPageState extends State<StudyPage> {
       runSpacing: 8,
       alignment: WrapAlignment.center,
       children: [
-        for (final item in card.media)
-          if (item.data.isNotEmpty && item.mimeType.startsWith('image/'))
+        for (final item in card.media.where((m)=>m.side=='both'||m.side==(_revealed?'back':'front')))
+          if (item.data.isNotEmpty && item.mimeType.startsWith('image/')&&!card.front.contains(item.name)&&!card.back.contains(item.name))
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Image.memory(
@@ -246,14 +242,14 @@ class _StudyPageState extends State<StudyPage> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(
+                                CardContent(
                                   _applyTemplate(
                                     _revealed
                                         ? widget.deck.backTemplate
                                         : widget.deck.frontTemplate,
                                     card,
                                   ),
-                                  textAlign: TextAlign.center,
+                                  card.media,align: TextAlign.center,
                                   style: Theme.of(context)
                                       .textTheme
                                       .headlineSmall?.copyWith(fontSize:widget.deck.option('size',24).toDouble(),color:bg==0?null:Colors.black87),

@@ -696,25 +696,8 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                       onChanged: (value) =>
                           setDialogState(() => type = value ?? 'basic'),
                     ),
-                    TextField(
-                      controller: front,
-                      minLines: 2,
-                      maxLines: 5,
-                      decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context)!.questionLabel,
-                        helperText: type == 'cloze'
-                            ? AppLocalizations.of(context)!.clozeSyntaxHelp
-                            : null,
-                      ),
-                    ),
-                    TextField(
-                      controller: back,
-                      minLines: 2,
-                      maxLines: 5,
-                      decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context)!.answerLabel,
-                      ),
-                    ),
+                    _CardEditor(front,AppLocalizations.of(context)!.questionLabel,media,'front',()=>setDialogState((){}),helper:type=='cloze'?AppLocalizations.of(context)!.clozeSyntaxHelp:null),
+                    _CardEditor(back,AppLocalizations.of(context)!.answerLabel,media,'back',()=>setDialogState((){})),
                     TextField(
                       controller: tags,
                       decoration: InputDecoration(
@@ -731,7 +714,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                             InputChip(
                               label: Text(item.name),
                               onDeleted: () =>
-                                  setDialogState(() => media.remove(item)),
+                                  setDialogState(() {media.remove(item);for(final c in [front,back]){c.text=c.text.replaceAll('<img src="${item.name}">','').replaceAll('[sound:${item.name}]','');}}),
                             ),
                           ActionChip(
                             avatar: const Icon(Icons.image_outlined, size: 18),

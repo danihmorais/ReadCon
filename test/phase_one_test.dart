@@ -62,4 +62,19 @@ void main() {
     copies.first.tags.clear();
     expect(rows.first.tags, ['red']);
   });
+  test('rich fields survive consecutive Anki exports', () async {
+    final d = FlashcardDeck(
+      name: 'Teste',
+      cards: [
+        BookFlashcard(
+          front: '<b>Oi</b> &amp; <i>você</i>',
+          back: '<ul><li>ok</li></ul>',
+        ),
+      ],
+    );
+    final first = await parseAnkiApkg(await buildAnkiApkg([d]));
+    final next = await parseAnkiApkg(await buildAnkiApkg(first));
+    expect(next.single.cards.single.front, d.cards.single.front);
+    expect(next.single.cards.single.back, d.cards.single.back);
+  });
 }

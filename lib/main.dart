@@ -1,3 +1,5 @@
+import 'package:html/parser.dart' as html;
+import 'package:html/dom.dart' as dom;
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
@@ -53,6 +55,7 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'card_content.dart';
 part 'card_grid.dart';
 part 'study_options.dart';
 part 'deck_tree.dart';
