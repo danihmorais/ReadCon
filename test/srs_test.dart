@@ -201,4 +201,31 @@ void main() {
     expect(d.studiedCards(now.subtract(const Duration(days: 1))), 1);
     expect(StudyStats([d], now.add(const Duration(days: 1))).streak, 0);
   });
+  test('daily logs include retries and exclude first exposure from recall', () {
+    final now = DateTime(2026, 1, 1, 12);
+    final d = FlashcardDeck(
+      name: 'D',
+      settings: {'goal': 2},
+      cards: [BookFlashcard(front: 'X', back: 'Y')],
+    );
+    for (final grade in [
+      FlashcardRating.good,
+      FlashcardRating.again,
+      FlashcardRating.hard,
+    ]) {
+      d.review(
+        d.cards.single,
+        grade,
+        now,
+        duration: const Duration(seconds: 30),
+      );
+    }
+    final stats = StudyStats([d], now);
+    final row = stats.days.values.single;
+    expect(row.grades, [1, 1, 1, 0]);
+    expect(row.reviews, 3);
+    expect(row.minutes, 1.5);
+    expect(row.retention, 50);
+    expect(stats.completion(row), 50);
+  });
 }

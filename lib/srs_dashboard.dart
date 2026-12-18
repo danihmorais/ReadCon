@@ -24,10 +24,10 @@ List<int> forecast(Iterable<FlashcardDeck> decks, DateTime now) {
 class _Bars extends StatelessWidget {
   const _Bars(this.labels, this.values);
   final List<String> labels;
-  final List<int> values;
+  final List<num> values;
   @override
   Widget build(BuildContext context) {
-    final peak = values.fold<int>(1, math.max);
+    final peak = values.fold<num>(1, math.max);
     return Column(
       children: [
         for (final (i, n) in values.indexed)
@@ -38,14 +38,21 @@ class _Bars extends StatelessWidget {
                 SizedBox(width: 82, child: Text(labels[i])),
                 Expanded(
                   child: LinearProgressIndicator(
-                    value: n / peak,
+                    value: math.max(0, n) / peak,
                     minHeight: 10,
                     borderRadius: BorderRadius.circular(6),
                   ),
                 ),
                 SizedBox(
                   width: 55,
-                  child: Text('$n', textAlign: TextAlign.end),
+                  child: Text(
+                    n < 0
+                        ? '—'
+                        : n is int
+                        ? '$n'
+                        : n.toStringAsFixed(1),
+                    textAlign: TextAlign.end,
+                  ),
                 ),
               ],
             ),
@@ -63,12 +70,49 @@ class StudyDashboard extends StatelessWidget {
     final now = DateTime.now();
     final today = studyDay(now);
     final load = forecast(decks, now);
+    final stats = StudyStats(decks, now);
+    final dates = [
+      for (int i = 6; i >= 0; i--) today.subtract(Duration(days: i)),
+    ];
+    final rows = [for (final d in dates) stats.days[d] ?? StudyDayStats()];
+    final labels = dates.map(_dateLabel).toList();
+    final strings = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(title: const Text('Estudo')),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          Text(StudyStats(decks, now).summary),
+          Text(stats.summary),
+          const SizedBox(height: 16),
+          Text('Últimos 7 dias', style: Theme.of(context).textTheme.titleLarge),
+          const Text(
+            'Retenção exclui a primeira apresentação identificada. A conclusão usa as metas atuais. Traço indica ausência de dados.',
+          ),
+          for (final metric in <String, List<num>>{
+            'Revisões': [for (final r in rows) r.reviews],
+            'Minutos': [for (final r in rows) r.minutes],
+            'Retenção (%)': [for (final r in rows) r.retention ?? -1],
+            'Meta concluída (%)': [
+              for (final r in rows) stats.completion(r) ?? -1,
+            ],
+          }.entries)
+            ExpansionTile(
+              title: Text(metric.key),
+              children: [_Bars(labels, metric.value)],
+            ),
+          ExpansionTile(
+            title: const Text('Notas'),
+            children: [
+              _Bars(
+                [strings.again, strings.hard, strings.good, strings.easy],
+                [
+                  for (var i = 0; i < 4; i++)
+                    rows.fold<int>(0, (a, r) => a + r.grades[i]),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
           Text(
             'Próximos 30 dias',
             style: Theme.of(context).textTheme.titleLarge,
