@@ -37,7 +37,7 @@ jobs:
       - name: Validar sintaxe do Worker de feedback
         run: node --input-type=module --check < cloudflare/feedback-worker/src/index.js
       - name: Testar chaves do GitHub App e cache da PWA
-        run: node --test cloudflare/feedback-worker/test/*.test.js test/card_cache.test.mjs test/platform.test.mjs
+        run: node --test cloudflare/feedback-worker/test/*.test.js test/*.test.mjs
       - name: Executar todos os testes do ReadCon
         run: flutter test --no-pub --reporter expanded
         timeout-minutes: 12

@@ -1081,10 +1081,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final text = find.byType(SelectableText).first;
-    await tester.longPressAt(
+    final gesture = await tester.startGesture(
       tester.getRect(text).topLeft + const Offset(12, 12),
     );
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 1));
+    expect(book.highlights, isEmpty);
+    await gesture.up();
+    await tester.pump();
+    expect(book.highlights, hasLength(1));
     await tester.pumpAndSettle();
 
     expect(book.highlights, hasLength(1));
@@ -1532,6 +1536,15 @@ void main() {
     );
     final start = readerArea.topLeft + center + const Offset(0, -30);
     final end = readerArea.topLeft + center + const Offset(0, 30);
+    final preview = await tester.startGesture(start);
+    await preview.moveTo(end);
+    await tester.pump();
+    expect(find.text('texto'), findsNothing);
+    expect(book.textAnnotations, hasLength(1));
+    await preview.cancel();
+    await tester.pump();
+    expect(find.text('texto'), findsOneWidget);
+    expect(book.markups, hasLength(1));
     await tester.dragFrom(start, end - start);
     await tester.pumpAndSettle();
 
