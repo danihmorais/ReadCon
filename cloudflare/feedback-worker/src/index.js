@@ -1,5 +1,5 @@
-const MAX_REQUEST_BYTES = 6 * 1024 * 1024;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 7 * 1024 * 1024;
 const MAX_DESCRIPTION_LENGTH = 4000;
 const API_VERSION = "2026-03-10";
 const CATEGORIES = {
@@ -36,8 +36,18 @@ function identifyImage(bytes) {
   return null;
 }
 
+function plainText(value) {
+  return value.replaceAll("@", "＠").replaceAll("#", "＃");
+}
+
+function literalBlock(value) {
+  const text = plainText(value);
+  const fence = "`".repeat(1 + Math.max(2, ...(text.match(/`+/gu) || []).map(run => run.length)));
+  return [fence, text, fence].join("\n");
+}
+
 function safeTitle(category, description) {
-  const firstLine = description.split(/\r?\n/u, 1)[0].replace(/\s+/gu, " ").trim().slice(0, 72);
+  const firstLine = plainText(description).replaceAll("://", "：//").split(/\r?\n/u, 1)[0].replace(/\s+/gu, " ").trim().slice(0, 72);
   return "[Feedback] " + CATEGORIES[category] + ": " + (firstLine || "Novo relato");
 }
 
@@ -238,9 +248,11 @@ function escapeHtml(value) {
 }
 
 function createImageArtifactHtml(description, image, bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  const encoded = btoa(binary);
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 24576) {
+    chunks.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))));
+  }
+  const encoded = chunks.join("");
   return [
     "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">",
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
@@ -251,6 +263,35 @@ function createImageArtifactHtml(description, image, bytes) {
     "<img alt=\"Captura de tela enviada pelo usuário\" src=\"data:" + image.contentType + ";base64," + encoded + "\">",
     "</body></html>",
   ].join("");
+}
+
+async function readForm(request) {
+  const reader = request.body.getReader();
+  let buffer = new Uint8Array(65536);
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const next = size + value.byteLength;
+      if (next > MAX_REQUEST_BYTES) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      if (next > buffer.length) {
+        const expanded = new Uint8Array(Math.max(next, Math.min(MAX_REQUEST_BYTES, buffer.length * 2)));
+        expanded.set(buffer);
+        buffer = expanded;
+      }
+      buffer.set(value, size);
+      size = next;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return new Response(buffer.subarray(0, size), {
+    headers: { "Content-Type": request.headers.get("Content-Type") },
+  }).formData();
 }
 
 async function createFeedbackIssue(request, env) {
@@ -267,7 +308,10 @@ async function createFeedbackIssue(request, env) {
 
   let form;
   try {
-    form = await request.formData();
+    form = await readForm(request);
+    if (!form) {
+      return jsonResponse({ error: "request_too_large" }, 413, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
+    }
   } catch {
     return jsonResponse({ error: "invalid_form" }, 400, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
   }
@@ -302,9 +346,12 @@ async function createFeedbackIssue(request, env) {
 
   const userAgent = String(request.headers.get("User-Agent") || "Desconhecido").slice(0, 240);
   const issueBody = [
-    "## Tipo", CATEGORIES[category], "", "## Relato", description, "",
-    "## Ambiente", "- Aplicativo: ReadCon " + appVersion,
-    "- Plataforma: " + platform, "- Navegador: " + userAgent, "",
+    "## Tipo", CATEGORIES[category], "", "## Relato", "", literalBlock(description), "",
+    "## Ambiente", "", literalBlock([
+      "Aplicativo: ReadCon " + appVersion,
+      "Plataforma: " + platform,
+      "Navegador: " + userAgent,
+    ].join("\n")), "",
     image ? "A captura de tela foi anexada à Issue como artefato HTML." : "Nenhuma captura de tela foi anexada.",
     "", "---", "Enviado pelo formulário interno de feedback do ReadCon.",
   ].join("\n");

@@ -3032,7 +3032,7 @@ abstract class AppLocalizations {
   /// No description provided for @feedbackScreenshotTooLarge.
   ///
   /// In pt, this message translates to:
-  /// **'A imagem deve ter no máximo 5 MB.'**
+  /// **'A imagem deve ter no máximo 7 MB.'**
   String get feedbackScreenshotTooLarge;
 
   /// No description provided for @feedbackScreenshotUnsupported.

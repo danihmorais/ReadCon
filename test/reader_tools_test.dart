@@ -12,6 +12,12 @@ void main() {
     expect(findTextOccurrences('Casa, casa e CASAMENTO', 'casa'), [0, 6, 13]);
   });
 
+  test('findTextOccurrences uses original UTF-16 offsets and literal text', () {
+    expect(findTextOccurrences('İ😀A.B İa.b', 'a.b'), [3, 8]);
+    expect(findTextOccurrences('İaXb', 'a.b'), isEmpty);
+    expect(findTextOccurrences('😀😀😀', '😀😀'), [0, 2]);
+  });
+
   test('findTextOccurrences includes overlapping matches', () {
     expect(findTextOccurrences('banana banana', 'ana'), [1, 3, 8, 10]);
   });

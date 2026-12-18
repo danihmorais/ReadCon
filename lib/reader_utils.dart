@@ -109,16 +109,12 @@ int compareSemanticVersions(String left, String right) {
 }
 
 List<int> findTextOccurrences(String source, String query) {
-  final needle = query.trim().toLowerCase();
+  final needle = query.trim();
   if (needle.isEmpty) return const [];
-  final searchable = source.toLowerCase();
-  final matches = <int>[];
-  var cursor = 0;
-  while (cursor <= searchable.length - needle.length) {
-    final position = searchable.indexOf(needle, cursor);
-    if (position < 0) break;
-    matches.add(position);
-    cursor = position + 1;
-  }
-  return matches;
+  final pattern = RegExp(
+    '(?=${RegExp.escape(needle)})',
+    caseSensitive: false,
+    unicode: true,
+  );
+  return [for (final match in pattern.allMatches(source)) match.start];
 }
