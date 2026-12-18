@@ -979,7 +979,7 @@
     }
   },
   "feedbackDescriptionRequired": "Enter a comment with at least 10 characters.",
-  "feedbackScreenshotTooLarge": "The image must be 5 MB or smaller.",
+  "feedbackScreenshotTooLarge": "The image must be 7 MB or smaller.",
   "feedbackScreenshotUnsupported": "Use a PNG, JPG, or WebP image.",
   "oneDriveSync": "Sync OneDrive",
   "oneDriveClientMissing": "Web sync requires MICROSOFT_OAUTH_WEB_CLIENT_ID in the repository variables.",

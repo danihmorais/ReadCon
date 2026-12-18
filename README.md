@@ -143,7 +143,7 @@ Como o ReadCon é publicado como PWA estático no GitHub Pages, as credenciais d
 5. Copie a URL publicada e cadastre-a como Repository Variable `READCON_FEEDBACK_ENDPOINT`, acrescentando `/feedback` ao final. Exemplo: `https://readcon-feedback.<conta>.workers.dev/feedback`.
 6. Execute o workflow **ReadCon PWA — Deploy** para publicar a versão que contém o formulário.
 
-O Worker valida PNG/JPG/WebP de até 5 MB, limita envios por endereço de origem, cria uma issue e, quando há imagem, cria um artefato HTML incorporado à issue. O artefato contém a imagem e pode ser visualizado pela seção Artifacts da issue. O token de instalação é gerado temporariamente pelo Worker; a chave privada nunca é enviada ao navegador.
+O Worker valida PNG/JPG/WebP de até 7 MB, limita envios por endereço de origem, cria uma issue e, quando há imagem, cria um artefato HTML incorporado à issue. O artefato contém a imagem e pode ser visualizado pela seção Artifacts da issue. O token de instalação é gerado temporariamente pelo Worker; a chave privada nunca é enviada ao navegador.
 
 ## Desenvolvimento
 

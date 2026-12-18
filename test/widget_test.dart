@@ -543,17 +543,40 @@ void main() {
     expect(find.text('Toolbar shortcuts'), findsOneWidget);
   });
 
-  testWidgets('ReadCon ignores corrupted stored book entries on startup', (
+  test('books accept missing optional fields and reject malformed ones', () {
+    final legacy = {'name': 'Livro', 'ext': 'txt', 'storageId': 'original'};
+    final book = Book.fromJson(legacy);
+    expect(book.audioNotes, isEmpty);
+    expect(book.progress, 0);
+    expect(book.storageId, 'original');
+    expect(
+      () => Book.fromJson({...legacy, 'audioNotes': 'invalid'}),
+      throwsA(isA<TypeError>()),
+    );
+  });
+
+  testWidgets('ReadCon preserves unreadable book entries across saves', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({
-      'books': ['{not-valid-json'],
+      'books': ['{not-valid-json', '  {"name": 3}  '],
     });
     await tester.pumpWidget(const ReadConApp());
     await tester.pumpAndSettle();
 
     expect(find.text('Minha biblioteca'), findsOneWidget);
     expect(find.text('0 livros'), findsOneWidget);
+    expect(find.textContaining('Alguns livros não puderam'), findsWidgets);
+
+    await tester.tap(find.byIcon(Icons.track_changes));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '35');
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await tester.tap(find.text(strings.saveButton));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('goal'), 35);
+    expect(prefs.getStringList('books'), ['{not-valid-json', '  {"name": 3}  ']);
   });
 
   testWidgets('reader tool picker exposes the native markup tools', (

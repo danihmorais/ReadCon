@@ -845,34 +845,34 @@ class Book {
     ext: j['ext'],
     storageId: j['storageId'],
     pdfOutputStorageId: j['pdfOutputStorageId'],
-    images: (j['images'] as List)
-        .map((e) => BookImage.fromJson(Map<String, dynamic>.from(e)))
+    images: (j['images'] as List?)
+        ?.map((e) => BookImage.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
-    textAnnotations: (j['textAnnotations'] as List)
-        .map((e) => BookTextAnnotation.fromJson(Map<String, dynamic>.from(e)))
+    textAnnotations: (j['textAnnotations'] as List?)
+        ?.map((e) => BookTextAnnotation.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
-    audioNotes: (j['audioNotes'] as List)
-        .map((e) => BookAudioNote.fromJson(Map<String, dynamic>.from(e)))
+    audioNotes: (j['audioNotes'] as List?)
+        ?.map((e) => BookAudioNote.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
-    progress: (j['progress'] as num).toDouble(),
+    progress: (j['progress'] as num?)?.toDouble() ?? 0,
     currentPage: (j['currentPage'] as num?)?.toInt(),
-    note: j['note'] as String,
-    highlights: (j['highlights'] as List)
-        .map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h)))
+    note: j['note'] as String? ?? '',
+    highlights: (j['highlights'] as List?)
+        ?.map((h) => BookHighlight.fromJson(Map<String, dynamic>.from(h)))
         .toList(),
-    flashcards: (j['flashcards'] as List)
-        .map((c) => BookFlashcard.fromJson(Map<String, dynamic>.from(c)))
+    flashcards: (j['flashcards'] as List?)
+        ?.map((c) => BookFlashcard.fromJson(Map<String, dynamic>.from(c)))
         .toList(),
-    inkStrokes: (j['inkStrokes'] as List)
-        .map((s) => InkStroke.fromJson(Map<String, dynamic>.from(s)))
+    inkStrokes: (j['inkStrokes'] as List?)
+        ?.map((s) => InkStroke.fromJson(Map<String, dynamic>.from(s)))
         .toList(),
-    markups: (j['markups'] as List)
-        .map((markup) => BookMarkup.fromJson(Map<String, dynamic>.from(markup)))
+    markups: (j['markups'] as List?)
+        ?.map((markup) => BookMarkup.fromJson(Map<String, dynamic>.from(markup)))
         .toList(),
-    bookmarks: (j['bookmarks'] as List)
-        .map((page) => (page as num).toInt())
+    bookmarks: (j['bookmarks'] as List?)
+        ?.map((page) => (page as num).toInt())
         .toList(),
-    calibrationScales: (j['calibrationScales'] as Map).map(
+    calibrationScales: (j['calibrationScales'] as Map?)?.map(
       (page, scale) =>
           MapEntry(int.parse(page.toString()), (scale as num).toDouble()),
     ),

@@ -117,7 +117,10 @@ class _LibraryPageState extends State<LibraryPage> {
   int minutes = 0;
   final Map<String, int> readingMinutesByDay = {};
   List<String> get _unreadableDeckEntries => _study.unreadable;
+  final _unreadableBookEntries = <String>[];
   bool _libraryLoadFailed = false;
+  bool get _backupBlocked =>
+      _libraryLoadFailed || _unreadableBookEntries.isNotEmpty;
   String? _loadWarning;
   String searchQuery = '';
 
@@ -174,6 +177,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final prefs = await PreferencesStore.getInstance();
     final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
     await prefs.setInt('readcon_local_revision', revision);
+    if (_backupBlocked) return;
     _scheduleGoogleDriveSync(prefs);
     _scheduleOneDriveSync(prefs);
   }
@@ -226,6 +230,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final loadedCatalogs = <String>[];
     final loadedReadingDays = <String>{};
     final loadedMinutesByDay = <String, int>{};
+    final unreadableBooks = <String>[];
     final unreadableDecks = <String>[];
     var loadedMinutes = 0;
     var loadedGoal = 20;
@@ -241,12 +246,13 @@ class _LibraryPageState extends State<LibraryPage> {
             throw const FormatException('Invalid book record.');
           }
           loadedBooks.add(Book.fromJson(Map<String, dynamic>.from(decoded)));
-        } catch (error) {
-          debugPrint('Skipping an invalid book record: $error');
+        } catch (_) {
+          unreadableBooks.add(item);
         }
       }
       loadedFlashcardDecks = _study.load(prefs, unreadableDecks);
-      hasUnreadableRecords = hasUnreadableRecords || unreadableDecks.isNotEmpty;
+      hasUnreadableRecords =
+          unreadableBooks.isNotEmpty || unreadableDecks.isNotEmpty;
       loadedCatalogs.addAll(prefs.getStringList('catalogs') ?? []);
       loadedReadingDays.addAll(prefs.getStringList('readingDays') ?? []);
       loadedMinutes = prefs.getInt('minutes') ?? 0;
@@ -269,6 +275,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!mounted) return;
     setState(() {
       books.addAll(loadedBooks);
+      _unreadableBookEntries.addAll(unreadableBooks);
       flashcardDecks.addAll(withInbox(loadedFlashcardDecks));
       catalogs.addAll(loadedCatalogs);
       readingDays.addAll(loadedReadingDays);
@@ -279,6 +286,8 @@ class _LibraryPageState extends State<LibraryPage> {
       _libraryLoadFailed = loadFailed;
       _loadWarning = loadFailed
           ? 'Não foi possível carregar toda a biblioteca. As gravações foram bloqueadas para evitar perda de dados.'
+          : unreadableBooks.isNotEmpty
+          ? 'Alguns livros não puderam ser lidos. Os registros originais foram preservados. A exportação e a sincronização estão bloqueadas até a recuperação dos livros.'
           : hasUnreadableRecords
           ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações. Exporte uma cópia de segurança antes de tentar recuperá-los.'
           : null;
@@ -313,6 +322,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final p = await PreferencesStore.getInstance();
     await p.setStringList('books', [
       ...books.map((book) => jsonEncode(book.toJson())),
+      ..._unreadableBookEntries,
     ]);
     await _study.save(p);
     await p.setInt('readcon_document_storage_version', 2);
@@ -326,7 +336,7 @@ class _LibraryPageState extends State<LibraryPage> {
     await p.setInt('goal', dailyGoal > 0 ? dailyGoal : 20);
     final revision = (p.getInt('readcon_local_revision') ?? 0) + 1;
     await p.setInt('readcon_local_revision', revision);
-    if (scheduleSync) {
+    if (scheduleSync && !_backupBlocked) {
       _scheduleGoogleDriveSync(p);
       _scheduleOneDriveSync(p);
     }
@@ -1468,7 +1478,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _backup() async {
-    if (_libraryLoadFailed) {
+    if (_backupBlocked) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -1559,6 +1569,7 @@ class _LibraryPageState extends State<LibraryPage> {
         _unreadableDeckEntries
           ..clear()
           ..addAll(restoredUnreadableDecks);
+        _unreadableBookEntries.clear();
         _libraryLoadFailed = false;
         _loadWarning = restoredUnreadableDecks.isNotEmpty
             ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
@@ -2296,7 +2307,7 @@ class _LibraryPageState extends State<LibraryPage> {
                             }
                             final imageBytes = await file.readAsBytes();
                             if (!mounted || !dialogContext.mounted) return;
-                            if (imageBytes.length > 5 * 1024 * 1024) {
+                            if (imageBytes.length > 7 * 1024 * 1024) {
                               setDialogState(() {
                                 formError = AppLocalizations.of(context)!
                                     .feedbackScreenshotTooLarge;
@@ -2568,6 +2579,11 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _syncGoogleDriveNow(bool interactiveAuth) async {
     if (!mounted) return;
     try {
+      if (_backupBlocked) {
+        throw StateError(
+          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
+        );
+      }
       final prefs = await PreferencesStore.getInstance();
       if (!mounted) return;
       await prefs.remove('readcon_google_drive_client_id');
@@ -2624,11 +2640,6 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           );
         return;
-      }
-      if (_libraryLoadFailed) {
-        throw StateError(
-          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
-        );
       }
       if (direction == 'remote') {
         final fileId = remoteData!['id']?.toString();
@@ -2867,6 +2878,11 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _syncOneDriveNow(bool interactiveAuth) async {
     if (!mounted) return;
     try {
+      if (_backupBlocked) {
+        throw StateError(
+          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
+        );
+      }
       final prefs = await PreferencesStore.getInstance();
       if (!mounted) return;
       final token = await _getOneDriveAccessToken(
@@ -2928,11 +2944,6 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         }
         return;
-      }
-      if (_libraryLoadFailed) {
-        throw StateError(
-          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
-        );
       }
 
       if (direction == 'remote') {

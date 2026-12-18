@@ -1724,7 +1724,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter a comment with at least 10 characters.';
 
   @override
-  String get feedbackScreenshotTooLarge => 'The image must be 5 MB or smaller.';
+  String get feedbackScreenshotTooLarge => 'The image must be 7 MB or smaller.';
 
   @override
   String get feedbackScreenshotUnsupported => 'Use a PNG, JPG, or WebP image.';

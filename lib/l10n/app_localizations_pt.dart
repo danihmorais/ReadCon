@@ -1732,7 +1732,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Escreva um comentário com pelo menos 10 caracteres.';
 
   @override
-  String get feedbackScreenshotTooLarge => 'A imagem deve ter no máximo 5 MB.';
+  String get feedbackScreenshotTooLarge => 'A imagem deve ter no máximo 7 MB.';
 
   @override
   String get feedbackScreenshotUnsupported =>
