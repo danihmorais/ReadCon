@@ -64,44 +64,6 @@ extension type _BrowserPointer(JSObject _) implements JSObject {
   external void preventDefault();
 }
 
-void Function() observePenEvents(PenObserver record) {
-  const types = [
-    'pointerdown',
-    'pointermove',
-    'pointerrawupdate',
-    'pointerup',
-    'pointercancel',
-    'mousedown',
-    'mousemove',
-    'mouseup',
-    'contextmenu',
-    'auxclick',
-  ];
-  final listener = ((_BrowserPointer event) {
-    final kind = event.pointerType;
-    final inside = record(
-      event.clientX,
-      event.clientY,
-      event.type,
-      kind == null || kind.isEmpty ? 'mouse' : kind,
-      event.button,
-      event.buttons,
-      event.pressure,
-    );
-    if (inside && event.type == 'contextmenu') event.preventDefault();
-  }).toJS;
-  for (final type in types) {
-    _listenPointer(type, listener, true);
-  }
-  return () {
-    for (final type in types) {
-      _unlistenPointer(type, listener, true);
-    }
-  };
-}
-
-// Flutter Web can normalize a non-contact move with buttons=1 to buttons=0.
-// Read the original pen events in capture, before Flutter dispatches the down.
 void Function() observePenHover(PenHoverButton shortcut) {
   const types = [
     'pointermove',
@@ -110,7 +72,6 @@ void Function() observePenHover(PenHoverButton shortcut) {
     'pointerup',
     'pointercancel',
     'pointerout',
-    'mousedown',
     'mousemove',
     'mouseup',
     'contextmenu',
@@ -132,7 +93,7 @@ void Function() observePenHover(PenHoverButton shortcut) {
       event.clientY,
     );
   }).toJS;
-  final blur = (() => shortcut.reset()).toJS;
+  final blur = (() => shortcut.finish()).toJS;
   for (final type in types) {
     _listenPointer(type, listener, true);
   }

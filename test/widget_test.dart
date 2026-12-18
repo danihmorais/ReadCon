@@ -914,43 +914,12 @@ void main() {
 
     await tester.tap(find.byType(PopupMenuButton<String>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(strings.penDiagnostics));
+    expect(find.text(strings.penDiagnostics), findsNothing);
+    await tester.tapAt(const Offset(1, 1));
     await tester.pumpAndSettle();
-    final box = find.byKey(const ValueKey('pen-test'));
-    final testPen = await tester.startGesture(tester.getCenter(box), kind: PointerDeviceKind.stylus);
-    await testPen.up();
-    await tester.pumpAndSettle();
-    expect(find.textContaining('stylus · up · buttons=0'), findsOneWidget);
-    expect(find.textContaining('Flutter · buttons: 1, 0'), findsOneWidget);
-    expect(find.text(strings.penFallback), findsNothing);
-    await tester.tap(find.text(strings.penPressed));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Flutter · buttons: —'), findsOneWidget);
-    final secondPen = await tester.startGesture(
-      tester.getCenter(box),
-      kind: PointerDeviceKind.stylus,
-      buttons: 3,
-    );
-    await secondPen.up();
-    await tester.pumpAndSettle();
-    expect(find.textContaining(strings.penDifference), findsOneWidget);
-    await tester.tap(find.text(strings.penBaseline));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Flutter · buttons: 1, 0'), findsOneWidget);
-    await tester.tap(find.byTooltip(strings.penReset));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Flutter · buttons: —'), findsOneWidget);
-    await tester.tap(box);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(strings.penFallback));
-    await tester.pumpAndSettle();
-    await tester.dragFrom(start, const Offset(70, 10));
-    await tester.pumpAndSettle();
-    expect(book.markups.single.kind, 'ink');
-    expect(book.inkStrokes, hasLength(1));
   });
 
-  testWidgets('S Pen hover shortcut erases one stroke then returns to ink', (
+  testWidgets('S Pen erases in the air then returns to ink', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({'readcon_stylus_highlighter': true});
@@ -994,12 +963,11 @@ void main() {
     state.penHover.observe('pointerrawupdate', -1, 1, 0.0, start.dx, start.dy);
     state.penHover.observe('pointermove', -1, 1, 0.0, start.dx, start.dy);
     await tester.pump();
-    state.penHover.observe('pointerdown', 0, 1, .4, start.dx, start.dy);
-    final pen = await tester.startGesture(start, kind: PointerDeviceKind.stylus);
-    state.penHover.observe('pointermove', -1, 1, .5, end.dx, end.dy);
-    await pen.moveTo(end);
-    await pen.up();
-    state.penHover.observe('pointerup', 0, 0, 0.0, end.dx, end.dy);
+    expect(state.penHover.tracking, isTrue);
+    state.penHover.observe('pointermove', -1, 1, 0.0, end.dx, end.dy);
+    await tester.pump();
+    state.penHover.observe('pointermove', -1, 0, 0.0, end.dx, end.dy);
+    expect(state.penHover.tracking, isFalse);
     await tester.pumpAndSettle();
     expect(book.inkStrokes, isEmpty);
     expect(book.markups, isEmpty);

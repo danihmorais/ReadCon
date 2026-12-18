@@ -171,11 +171,7 @@ O deploy é realizado pelo workflow **ReadCon PWA — Deploy**, que publica a ap
 
 ## Como testar a S Pen na PWA
 
-No **Modo Caneta**, aproxime a ponta, aperte o botão lateral e mova a caneta levemente no ar. Quando aparecer o anel laranja, encoste a ponta mantendo o botão pressionado. A ação configurada em **Ação do botão da caneta** (borracha por padrão) vale até levantar a ponta. Solte o botão para voltar a escrever. Se soltar antes de tocar, o sinal de repouso cancela o atalho. Após dois segundos sem sinal, mova a caneta novamente. O atalho não interfere na seleção nem no realce de texto.
-
-1. Abra um livro e escolha **Diagnóstico da caneta** no menu do leitor. Aproxime a ponta, faça um traço e repita com o botão lateral pressionado. O quadro mostra os eventos recebidos pelo Flutter e não salva anotações.
-2. Se aparecer `stylus`, feche o diagnóstico e ative **Modo Caneta**. Escreva, apoie a mão durante o traço e depois use o dedo para mudar de página. Verifique se o traço continua no lugar ao reabrir o livro.
-3. Se a ponta aparecer como `touch` ou `mouse`, escolha **Escrever também com toque e mouse**. Essa opção desativa o Modo Caneta e seleciona a ferramenta Caneta. Nesse caso, o dedo também desenha e a rejeição de palma fica indisponível.
+No **Modo Caneta**, aproxime a ponta da tela, mantenha o botão lateral pressionado e mova a caneta no ar, sem encostar. O anel laranja acompanha a ação escolhida em **Ação do botão da caneta** (borracha por padrão). Solte o botão para concluir. A seleção e o realce de texto mantêm seus gestos próprios.
 
 Na escrita livre do Modo Caneta, a pressão e a inclinação modulam a espessura. O cursor de proximidade aparece ao receber eventos `hover`. Valores constantes de pressão, inclinação ou botões podem indicar que o navegador não diferencia esses sinais.
 
