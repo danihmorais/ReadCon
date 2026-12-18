@@ -161,4 +161,24 @@ void main() {
     ).select(decks, DateTime.now());
     expect(q.map((t) => t.card!.front), ['A', 'B', 'C']);
   });
+  test('saved quick filter selects only oldest due eligible cards', () {
+    final now = DateTime(2026);
+    final d = FlashcardDeck(
+      name: 'A',
+      cards: [
+        BookFlashcard(front: 'new', back: ''),
+        for (final i in [0, 2, 1, -1, 3])
+          BookFlashcard(
+            front: '$i',
+            back: '',
+            reviewCount: 1,
+            dueAt: now.subtract(Duration(days: i)),
+            suspended: i == 3,
+          ),
+      ],
+    );
+    final filter = StudyFilter({d.id}, '', 2);
+    final saved = StudyFilter.read(jsonDecode(jsonEncode(filter)));
+    expect(saved.select([d], now).map((t) => t.card!.front), ['2', '1']);
+  });
 }
