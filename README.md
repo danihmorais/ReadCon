@@ -169,6 +169,14 @@ flutter build web --release --base-href /ReadCon/app/ --web-content-hash
 
 O deploy é realizado pelo workflow **ReadCon PWA — Deploy**, que publica a aplicação em `docs/app` e preserva o site institucional.
 
+## Como testar a S Pen na PWA
+
+1. Abra um livro e escolha **Diagnóstico da caneta** no menu do leitor. Aproxime a ponta, faça um traço e repita com o botão lateral pressionado. O quadro mostra os eventos recebidos pelo Flutter e não salva anotações.
+2. Se aparecer `stylus`, feche o diagnóstico e ative **Modo Caneta**. Escreva, apoie a mão durante o traço e depois use o dedo para mudar de página. Verifique se o traço continua no lugar ao reabrir o livro.
+3. Se a ponta aparecer como `touch` ou `mouse`, escolha **Escrever também com toque e mouse**. Essa opção desativa o Modo Caneta e seleciona a ferramenta Caneta. Nesse caso, o dedo também desenha e a rejeição de palma fica indisponível.
+
+Na escrita livre do Modo Caneta, a pressão e a inclinação modulam a espessura. O cursor de proximidade aparece ao receber eventos `hover`. Valores constantes de pressão, inclinação ou botões podem indicar que o navegador não diferencia esses sinais.
+
 ## Limitações conhecidas da plataforma Web
 
 - OCR é processado no navegador. A primeira utilização de cada idioma exige baixar seu modelo; depois, o cache local permite reutilizá-lo.

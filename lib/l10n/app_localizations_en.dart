@@ -141,7 +141,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markupStrokeWidth => 'Stroke width';
 
   @override
-  String get stylusButtonTool => 'S Pen button action';
+  String get stylusButtonTool => 'Pen button action';
 
   @override
   String get clearAllMarkupsConfirmation =>
@@ -589,10 +589,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stylusModeEnabled =>
-      'Freehand writing is on. Use the S Pen on the page; tap with a finger to turn the page.';
+      'Pen mode on. Write with the pen and navigate with a finger.';
 
   @override
-  String get stylusModeDisabled => 'Freehand writing is off.';
+  String get stylusModeDisabled => 'Pen mode off.';
 
   @override
   String get textInsertionTapHint =>
@@ -1622,7 +1622,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resumeReading => 'Resume reading';
 
   @override
-  String get stylusModeLabel => 'S Pen/Stylus mode';
+  String get penFallback => 'Write with touch and mouse too';
+
+  @override
+  String get penDiagnostics => 'Pen diagnostics';
+
+  @override
+  String get penDiagnosticsHint =>
+      'Hover, write inside the box and try the side button. The stylus type means the reader recognized your pen.';
+
+  @override
+  String get stylusModeLabel => 'Pen mode';
 
   @override
   String get selectTextToHighlight =>

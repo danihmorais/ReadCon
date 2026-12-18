@@ -561,21 +561,26 @@ class InkStroke {
     required this.points,
     this.color = 0xff202020,
     this.width = 3,
+    this.widthFactors = const [],
   });
   final int page;
   final List<Offset> points;
   final int color;
   final double width;
+  final List<double> widthFactors;
   Map<String, dynamic> toJson() => {
     'page': page,
     'color': color,
     'width': width,
+    if (widthFactors.isNotEmpty) 'widthFactors': widthFactors,
     'points': points.map((p) => [p.dx, p.dy]).toList(),
   };
   factory InkStroke.fromJson(Map<String, dynamic> j) => InkStroke(
     page: j['page'],
     color: j['color'] ?? 0x66ffeb3b,
     width: (j['width'] as num?)?.toDouble() ?? 23,
+    widthFactors: (j['widthFactors'] as List?)
+        ?.map((value) => (value as num).toDouble()).toList() ?? const [],
     points: (j['points'] as List)
         .map((p) => Offset((p[0] as num).toDouble(), (p[1] as num).toDouble()))
         .toList(),

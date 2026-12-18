@@ -858,6 +858,80 @@ void main() {
     expect(book.inkStrokes, isEmpty);
   });
 
+  testWidgets('S Pen ignores palm contact and recovers after cancellation', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode(List.filled(8000, 'texto').join(' '))),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    final stylusModeButton = find.text(strings.stylusModeLabel);
+    await tester.ensureVisible(stylusModeButton);
+    await tester.tap(stylusModeButton);
+    await tester.pumpAndSettle();
+
+    final pageRect = tester.getRect(find.byType(PageView));
+    final start = pageRect.center;
+    final first = await tester.startGesture(start, kind: PointerDeviceKind.stylus);
+    await first.moveBy(const Offset(30, 5));
+    await first.cancel();
+    expect(book.inkStrokes, isEmpty);
+    final palm = await tester.startGesture(start + const Offset(40, 50));
+    final pen = await tester.startGesture(start, kind: PointerDeviceKind.stylus);
+    await tester.pump();
+    await palm.up();
+    await tester.tapAt(start + const Offset(70, 20));
+    await pen.moveBy(const Offset(50, 15));
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(book.currentPage, isNot(2));
+    expect(book.inkStrokes.single.points.length, 2);
+    expect(book.inkStrokes.single.page, 0);
+    final saved = InkStroke.fromJson(book.inkStrokes.single.toJson());
+    expect(saved.widthFactors, book.inkStrokes.single.widthFactors);
+    expect(saved.points, book.inkStrokes.single.points);
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.penDiagnostics));
+    await tester.pumpAndSettle();
+    final box = find.byKey(const ValueKey('pen-test'));
+    final testPen = await tester.startGesture(tester.getCenter(box), kind: PointerDeviceKind.stylus);
+    await testPen.up();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('stylus · up'), findsOneWidget);
+    expect(find.text(strings.penFallback), findsNothing);
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.penFallback));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(start, const Offset(70, 10));
+    await tester.pumpAndSettle();
+    expect(book.markups.single.kind, 'ink');
+    expect(book.inkStrokes, hasLength(1));
+  });
+
   testWidgets('S Pen primary button activates the configured eraser', (
     tester,
   ) async {
@@ -1081,6 +1155,15 @@ void main() {
     await tester.pumpAndSettle();
 
     final text = find.byType(SelectableText).first;
+    final pen = await tester.startGesture(
+      tester.getCenter(text),
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveBy(const Offset(24, 8));
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, hasLength(1));
+    expect(book.highlights, isEmpty);
     final gesture = await tester.startGesture(
       tester.getRect(text).topLeft + const Offset(12, 12),
     );

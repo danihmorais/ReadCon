@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
-    show kPrimaryStylusButton, kSecondaryStylusButton;
+    show PointerMoveEvent, kPrimaryStylusButton, kSecondaryStylusButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
@@ -137,6 +137,30 @@ void main() {
   test('every reader tool uses a distinct icon', () {
     final icons = ReaderTool.values.map((tool) => tool.icon).toList();
     expect(icons.toSet(), hasLength(icons.length));
+  });
+
+  test('pen thickness reacts to pressure and tilt with a neutral fallback', () {
+    double factor(double pressure, double tilt) => penWidthFactor(
+      PointerMoveEvent(
+        kind: PointerDeviceKind.stylus,
+        pressureMin: 0,
+        pressure: pressure,
+        tilt: tilt,
+      ),
+    );
+    expect(factor(0, 0), 1);
+    expect(factor(.5, 0), 1);
+    expect(factor(.8, 0), greaterThan(factor(.2, 0)));
+    expect(factor(.5, -.6), greaterThan(factor(.5, 0)));
+    final legacy = InkStroke.fromJson({'page': 1, 'points': [[0, 0]]});
+    expect(legacy.widthFactors, isEmpty);
+    expect(legacy.toJson(), isNot(contains('widthFactors')));
+    final stroke = InkStroke(
+      page: 2,
+      points: const [Offset.zero, Offset(1, 1)],
+      widthFactors: const [.75, 1.25],
+    );
+    expect(InkStroke.fromJson(stroke.toJson()).widthFactors, [.75, 1.25]);
   });
 
   test('S Pen mode keeps selected markup tools exclusive to the stylus', () {

@@ -12,7 +12,7 @@ import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
-    show kPrimaryStylusButton, kSecondaryStylusButton;
+    show EagerGestureRecognizer, PointerHoverEvent, kPrimaryStylusButton, kSecondaryStylusButton;
 import 'package:flutter/services.dart' as keys;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
@@ -94,6 +94,7 @@ part 'study_page.dart';
 part 'flashcards_page.dart';
 part 'anki_apkg.dart';
 part 'reader_painters.dart';
+part 'reader_pen.dart';
 
 const googleDriveWebClientId = String.fromEnvironment(
   'GOOGLE_OAUTH_WEB_CLIENT_ID',

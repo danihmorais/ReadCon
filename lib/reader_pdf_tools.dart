@@ -118,36 +118,8 @@ extension _ReaderPdfTools on _ReaderPageState {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     for (final stroke in strokes) {
-      if (stroke.points.isEmpty) continue;
-      final paint = Paint()
-        ..color = Color(stroke.color)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke.width * (pageWidth / 400) * scale
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      if (stroke.points.length == 1) {
-        canvas.drawCircle(
-          Offset(
-            stroke.points.first.dx * pageWidth * scale,
-            stroke.points.first.dy * pageHeight * scale,
-          ),
-          paint.strokeWidth / 2,
-          paint..style = PaintingStyle.fill,
-        );
-      } else {
-        final path = Path()
-          ..moveTo(
-            stroke.points.first.dx * pageWidth * scale,
-            stroke.points.first.dy * pageHeight * scale,
-          );
-        for (final point in stroke.points.skip(1)) {
-          path.lineTo(
-            point.dx * pageWidth * scale,
-            point.dy * pageHeight * scale,
-          );
-        }
-        canvas.drawPath(path, paint);
-      }
+      _paintInk(canvas, stroke, Size(pageWidth * scale, pageHeight * scale),
+          pageWidth / 400 * scale);
     }
     final image = await recorder.endRecording().toImage(
       (pageWidth * scale).ceil(),

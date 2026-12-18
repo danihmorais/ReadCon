@@ -77,6 +77,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   List<PdfHighlightBox> selectedPdfBoxes = [];
   double speechRate = .48;
   Timer? sleepTimer;
+  final _inkRepaint = ValueNotifier<int>(0);
+  List<double> _inkWidths = [];
   int? inkPointerId;
   int inkPage = 0;
   List<Offset>? activeInkPoints;
@@ -291,6 +293,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _inkRepaint.dispose();
     WidgetsBinding.instance.removeObserver(this);
     readingTimer?.cancel();
     sleepTimer?.cancel();
@@ -836,12 +839,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _eraserHits.clear();
       activeMarkupPoints = null;
       activeMarkupPage = null;
+      fingerPointerId = null;
+      fingerDownPosition = null;
+      activeInkPoints = null;
+      inkPointerId = null;
       stylusMode = !stylusMode;
       if (stylusMode) {
         insertTextMode = false;
         _clearTextSelection();
-        activeInkPoints = null;
-        inkPointerId = null;
       }
     });
     final prefs = await PreferencesStore.getInstance();
@@ -971,10 +976,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       insertTextMode ||
       (activeTool != null && _usesMarkupGestures(activeTool!));
 
+  bool _rejectPalm(PointerEvent event) =>
+      stylusMode && event.kind == PointerDeviceKind.touch &&
+      (inkPointerId != null || _activeMarkupPointerId != null || event.radiusMajor >= 30);
+
+  void _sampleInk(PointerEvent event, Size area) {
+    final point = _normalizedMarkupPoint(event.localPosition, area, inkPage);
+    final points = activeInkPoints!;
+    if (points.isNotEmpty && (points.last - point).distance < .0015) return;
+    points.add(point);
+    _inkWidths.add(event is PointerUpEvent ? _inkWidths.last : penWidthFactor(event));
+  }
+
   void _pointerDown(PointerDownEvent event, Size area, {int? pageNumber}) {
-    if (_activeMarkupPointerId != null) return;
+    if (_activeMarkupPointerId != null || inkPointerId != null || _rejectPalm(event)) return;
+    if (_isStylus(event)) {
+      fingerPointerId = null;
+      fingerDownPosition = null;
+    }
     if (_beginStylusButtonMarkup(event, area, pageNumber: pageNumber)) return;
     if (activeTool != null &&
+        !(stylusMode && activeTool == ReaderTool.ink) &&
         _usesMarkupGestures(activeTool!) &&
         shouldRouteMarkupToolPointer(event.kind, stylusMode: stylusMode)) {
       _activeMarkupPointerId = event.pointer;
@@ -995,24 +1017,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     if (insertTextMode) return;
-    if (stylusMode &&
-        !isNativeTextSelectionTool(activeTool) &&
-        _isStylus(event)) {
+    if (stylusMode && _isStylus(event)) {
       inkPointerId = event.pointer;
-      inkPage =
-          pageNumber ??
-          (widget.book.ext == 'cbz'
-              ? comicPageIndex
-              : _virtualPageAt(event.localPosition, area));
-      final y = pageNumber == null && widget.book.ext != 'cbz'
-          ? _virtualPageY(event.localPosition, area, inkPage)
-          : event.localPosition.dy;
-      activeInkPoints = [
-        Offset(
-          (event.localPosition.dx / area.width).clamp(0.0, 1.0).toDouble(),
-          (y / area.height).clamp(0.0, 1.0).toDouble(),
-        ),
-      ];
+      inkPage = pageNumber ?? _virtualPageAt(event.localPosition, area);
+      activeInkPoints = [];
+      _inkWidths = [];
+      _sampleInk(event, area);
       setState(() {});
       return;
     }
@@ -1024,7 +1034,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _pointerMove(PointerMoveEvent event, Size area) {
     if (_activeMarkupPointerId == null &&
-        _beginStylusButtonMarkup(event, area)) {
+        (inkPointerId == null || inkPointerId == event.pointer) &&
+        _beginStylusButtonMarkup(event, area,
+            pageNumber: inkPointerId == null ? null : inkPage)) {
       return;
     }
     if (event.pointer == _activeMarkupPointerId &&
@@ -1054,22 +1066,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       setState(() {});
       return;
     }
-    if (stylusMode &&
-        !isNativeTextSelectionTool(activeTool) &&
-        _isStylus(event) &&
-        event.pointer == inkPointerId &&
-        activeInkPoints != null) {
-      final y = widget.book.ext == 'pdf' || widget.book.ext == 'cbz'
-          ? event.localPosition.dy
-          : _virtualPageY(event.localPosition, area, inkPage);
-      activeInkPoints!.add(
-        Offset(
-          (event.localPosition.dx / area.width).clamp(0.0, 1.0).toDouble(),
-          (y / area.height).clamp(0.0, 1.0).toDouble(),
-        ),
-      );
-      setState(() {});
-      return;
+    if (event.pointer == inkPointerId && activeInkPoints != null) {
+      _sampleInk(event, area);
+      _inkRepaint.value++;
     }
   }
 
@@ -1121,11 +1120,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
 
-    if (stylusMode &&
-        !isNativeTextSelectionTool(activeTool) &&
-        _isStylus(event) &&
-        event.pointer == inkPointerId &&
-        activeInkPoints != null) {
+    if (event.pointer == inkPointerId && activeInkPoints != null) {
+      _sampleInk(event, area);
       final modeler = InkStrokeModeler();
       for (final point in activeInkPoints!) {
         modeler.addPoint(point);
@@ -1133,6 +1129,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final stroke = InkStroke(
         page: inkPage,
         points: modeler.optimizedPath,
+        widthFactors: _inkWidths.any((w) => w != 1) ? _inkWidths : const [],
         color: widget.preferences.readerMarkupColor,
         width: widget.preferences.readerMarkupWidth,
       );
@@ -1257,7 +1254,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Offset _normalizedMarkupPoint(Offset position, Size area, [int? pageNumber]) {
     var y = position.dy;
-    if (widget.book.ext != 'pdf' && widget.book.ext != 'cbz') {
+    if (!_usesHorizontalTextFlow && widget.book.ext != 'pdf' && widget.book.ext != 'cbz') {
       final page =
           pageNumber ?? activeMarkupPage ?? _virtualPageAt(position, area);
       final documentY = (_readerScrollPosition?.pixels ?? 0.0) + position.dy;
@@ -1534,6 +1531,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       activeTool = tool;
       insertTextMode = false;
       activeInkPoints = null;
+      inkPointerId = null;
+      _activeMarkupPointerId = null;
+      _activeMarkupPointerTool = null;
+      activeMarkupPage = null;
       _eraserHits.clear();
       activeMarkupPoints = null;
       selectedMarkupIndex = null;
@@ -1799,6 +1800,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   ],
                 ),
               ),
+              PopupMenuItem(
+                value: 'pen-test',
+                child: Text(strings.penDiagnostics),
+              ),
               if (stylusMode)
                 PopupMenuItem(
                   value: 'undo-ink',
@@ -1827,6 +1832,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ),
             ],
             onSelected: (v) async {
+              if (v == 'pen-test') {
+                final fallback = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => const _PenDiagnostics(),
+                );
+                if (fallback == true && mounted) {
+                  if (stylusMode) await _toggleStylusMode();
+                  if (mounted) await _activateTool(ReaderTool.ink);
+                }
+                return;
+              }
               if (v == 'stylus') {
                 await _toggleStylusMode();
                 return;
@@ -1967,7 +1983,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       final pageHasText = pageText.isNotEmpty;
                       final pageHasImages = pageImages.isNotEmpty;
                       final acceptsPointerInput = _capturesMarkupPointers;
-                      if (!acceptsPointerInput &&
+                      if (!acceptsPointerInput && !stylusMode &&
                           !pageHasMarkups &&
                           !pageHasInk &&
                           !pageHasText &&
@@ -2016,6 +2032,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 IgnorePointer(
                                   child: CustomPaint(
                                     painter: _InkPainter(
+                                      repaint: inkPage == page.pageNumber && activeInkPoints != null ? _inkRepaint : null,
                                       strokes: pageInk,
                                       page: page.pageNumber,
                                       active:
@@ -2025,6 +2042,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                           : InkStroke(
                                               page: inkPage,
                                               points: activeInkPoints!,
+                                              widthFactors: _inkWidths,
                                               color: widget
                                                   .preferences
                                                   .readerMarkupColor,
@@ -2082,25 +2100,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     index: entry.key,
                                   ),
                                 ),
-                                if (acceptsPointerInput)
+                                if (_capturesMarkupPointers || stylusMode)
                                   Positioned.fill(
-                                    child: Listener(
-                                      behavior: HitTestBehavior.opaque,
-                                      onPointerDown: (event) => _pointerDown(
-                                        event,
-                                        area,
-                                        pageNumber: page.pageNumber,
-                                      ),
-                                      onPointerMove: (event) =>
-                                          _pointerMove(event, area),
-                                      onPointerUp: (event) => _pointerUp(
-                                        event,
-                                        area,
-                                        pageNumber: page.pageNumber,
-                                      ),
-                                      onPointerCancel: _pointerCancel,
-                                      child: const SizedBox.expand(),
-                                    ),
+                                    child: _PenSurface(reader: this, area: area, page: page.pageNumber),
                                   ),
                                 ...pageMarkups
                                     .where(
@@ -2300,6 +2302,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               child: IgnorePointer(
                                 child: CustomPaint(
                                   painter: _InkPainter(
+                                    repaint: inkPage == index && activeInkPoints != null ? _inkRepaint : null,
                                     strokes: _visibleItems(widget.book.inkStrokes),
                                     page: index,
                                     active:
@@ -2309,6 +2312,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                         : InkStroke(
                                             page: inkPage,
                                             points: activeInkPoints!,
+                                            widthFactors: _inkWidths,
                                             color: widget
                                                 .preferences
                                                 .readerMarkupColor,
@@ -2359,25 +2363,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                               ),
                             ),
-                            if (_capturesMarkupPointers)
+                            if (_capturesMarkupPointers || stylusMode)
                               Positioned.fill(
-                                child: Listener(
-                                  behavior: HitTestBehavior.opaque,
-                                  onPointerDown: (event) => _pointerDown(
-                                    event,
-                                    area,
-                                    pageNumber: index,
-                                  ),
-                                  onPointerMove: (event) =>
-                                      _pointerMove(event, area),
-                                  onPointerUp: (event) => _pointerUp(
-                                    event,
-                                    area,
-                                    pageNumber: index,
-                                  ),
-                                  onPointerCancel: _pointerCancel,
-                                  child: const SizedBox.expand(),
-                                ),
+                                child: _PenSurface(reader: this, area: area, page: index),
                               ),
                             ..._visibleItems(widget.book.markups)
                                 .where(
@@ -2453,6 +2441,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             child: IgnorePointer(
                               child: CustomPaint(
                                 painter: _InkPainter(
+                                  repaint: inkPage == index && activeInkPoints != null ? _inkRepaint : null,
                                   strokes: _visibleItems(widget.book.inkStrokes),
                                   page: index,
                                   active:
@@ -2462,6 +2451,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       : InkStroke(
                                           page: inkPage,
                                           points: activeInkPoints!,
+                                          widthFactors: _inkWidths,
                                           color: widget
                                               .preferences
                                               .readerMarkupColor,
@@ -2512,25 +2502,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               ),
                             ),
                           ),
-                          if (acceptsPointerInput)
+                          if (_capturesMarkupPointers || stylusMode)
                             Positioned.fill(
-                              child: Listener(
-                                behavior: HitTestBehavior.opaque,
-                                onPointerDown: (event) => _pointerDown(
-                                  event,
-                                  area,
-                                  pageNumber: index,
-                                ),
-                                onPointerMove: (event) =>
-                                    _pointerMove(event, area),
-                                  onPointerUp: (event) => _pointerUp(
-                                    event,
-                                    area,
-                                    pageNumber: index,
-                                  ),
-                                onPointerCancel: _pointerCancel,
-                                child: const SizedBox.expand(),
-                              ),
+                              child: _PenSurface(reader: this, area: area, page: index),
                             ),
                           ..._visibleItems(widget.book.markups)
                               .where(
@@ -2661,12 +2635,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 child: IgnorePointer(
                                   child: CustomPaint(
                                     painter: _VirtualPageInkPainter(
+                                      repaint: activeInkPoints == null ? null : _inkRepaint,
                                       strokes: _visibleItems(widget.book.inkStrokes),
                                       active: activeInkPoints == null
                                           ? null
                                           : InkStroke(
                                               page: inkPage,
                                               points: activeInkPoints!,
+                                              widthFactors: _inkWidths,
                                               color: widget
                                                   .preferences
                                                   .readerMarkupColor,
@@ -2732,16 +2708,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         },
                       ),
                     ),
-                  if (!_usesHorizontalTextFlow && _capturesMarkupPointers)
+                  if (!_usesHorizontalTextFlow && (_capturesMarkupPointers || stylusMode))
                     Positioned.fill(
-                      child: Listener(
-                        behavior: HitTestBehavior.opaque,
-                        onPointerDown: (event) => _pointerDown(event, area),
-                        onPointerMove: (event) => _pointerMove(event, area),
-                        onPointerUp: (event) => _pointerUp(event, area),
-                        onPointerCancel: _pointerCancel,
-                        child: const SizedBox.expand(),
-                      ),
+                      child: _PenSurface(reader: this, area: area),
                     ),
                   if (!_usesHorizontalTextFlow)
                     Positioned.fill(

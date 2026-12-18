@@ -344,7 +344,7 @@ abstract class AppLocalizations {
   /// No description provided for @stylusButtonTool.
   ///
   /// In pt, this message translates to:
-  /// **'Ação do botão da S Pen'**
+  /// **'Ação do botão da caneta'**
   String get stylusButtonTool;
 
   /// No description provided for @clearAllMarkupsConfirmation.
@@ -1124,13 +1124,13 @@ abstract class AppLocalizations {
   /// No description provided for @stylusModeEnabled.
   ///
   /// In pt, this message translates to:
-  /// **'Escrita livre ativada. Use a S Pen sobre a página; toque com o dedo para virar.'**
+  /// **'Modo Caneta ativado. Escreva com a caneta e navegue com o dedo.'**
   String get stylusModeEnabled;
 
   /// No description provided for @stylusModeDisabled.
   ///
   /// In pt, this message translates to:
-  /// **'Escrita livre desativada.'**
+  /// **'Modo Caneta desativado.'**
   String get stylusModeDisabled;
 
   /// No description provided for @textInsertionTapHint.
@@ -2855,10 +2855,28 @@ abstract class AppLocalizations {
   /// **'Retomar leitura'**
   String get resumeReading;
 
+  /// No description provided for @penFallback.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escrever também com toque e mouse'**
+  String get penFallback;
+
+  /// No description provided for @penDiagnostics.
+  ///
+  /// In pt, this message translates to:
+  /// **'Diagnóstico da caneta'**
+  String get penDiagnostics;
+
+  /// No description provided for @penDiagnosticsHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aproxime a caneta, escreva no quadro e teste o botão lateral. O tipo stylus indica que o leitor reconheceu a caneta.'**
+  String get penDiagnosticsHint;
+
   /// No description provided for @stylusModeLabel.
   ///
   /// In pt, this message translates to:
-  /// **'Modo S Pen/Stylus'**
+  /// **'Modo Caneta'**
   String get stylusModeLabel;
 
   /// No description provided for @selectTextToHighlight.

@@ -1,7 +1,57 @@
 part of 'main.dart';
 
+void _paintInk(
+  Canvas canvas,
+  InkStroke stroke,
+  Size size,
+  double scale, {
+  double top = 0,
+}) {
+  if (stroke.points.isEmpty) return;
+  Offset position(Offset p) =>
+      Offset(p.dx * size.width, top + p.dy * size.height);
+  final base = stroke.width * scale;
+  final paint = Paint()
+    ..color = Color(stroke.color)
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..strokeWidth = base;
+  final factors = stroke.widthFactors;
+  final variable = factors.length == stroke.points.length;
+  var previous = position(stroke.points.first);
+  if (stroke.points.length == 1) {
+    canvas.drawCircle(
+      previous,
+      base * (variable ? factors.first : 1) / 2,
+      paint,
+    );
+    return;
+  }
+  paint.style = PaintingStyle.stroke;
+  if (!variable) {
+    final path = Path()..moveTo(previous.dx, previous.dy);
+    for (final point in stroke.points.skip(1)) {
+      final next = position(point);
+      path.lineTo(next.dx, next.dy);
+    }
+    canvas.drawPath(path, paint);
+    return;
+  }
+  for (var i = 1; i < stroke.points.length; i++) {
+    final next = position(stroke.points[i]);
+    paint.strokeWidth = base * (factors[i - 1] + factors[i]) / 2;
+    canvas.drawLine(previous, next, paint);
+    previous = next;
+  }
+}
+
 class _InkPainter extends CustomPainter {
-  _InkPainter({required this.strokes, required this.page, this.active});
+  _InkPainter({
+    super.repaint,
+    required this.strokes,
+    required this.page,
+    this.active,
+  });
   final List<InkStroke> strokes;
   final int page;
   final InkStroke? active;
@@ -9,33 +59,7 @@ class _InkPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final visible = [...strokes.where((s) => s.page == page), ?active];
     for (final stroke in visible) {
-      if (stroke.points.isEmpty) continue;
-      final paint = Paint()
-        ..color = Color(stroke.color)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke.width * (size.width / 400).clamp(.7, 1.5)
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      if (stroke.points.length == 1) {
-        canvas.drawCircle(
-          Offset(
-            stroke.points.first.dx * size.width,
-            stroke.points.first.dy * size.height,
-          ),
-          paint.strokeWidth / 2,
-          paint..style = PaintingStyle.fill,
-        );
-        continue;
-      }
-      final path = Path()
-        ..moveTo(
-          stroke.points.first.dx * size.width,
-          stroke.points.first.dy * size.height,
-        );
-      for (final point in stroke.points.skip(1)) {
-        path.lineTo(point.dx * size.width, point.dy * size.height);
-      }
-      canvas.drawPath(path, paint);
+      _paintInk(canvas, stroke, size, (size.width / 400).clamp(.7, 1.5));
     }
   }
 
@@ -475,6 +499,7 @@ class _VirtualPageMarkupPainter extends CustomPainter {
 
 class _VirtualPageInkPainter extends CustomPainter {
   _VirtualPageInkPainter({
+    super.repaint,
     required this.strokes,
     required this.firstPage,
     required this.pageHeight,
@@ -498,34 +523,13 @@ class _VirtualPageInkPainter extends CustomPainter {
       ?active,
     ];
     for (final stroke in visible) {
-      if (stroke.points.isEmpty) continue;
-      final yOffset = (stroke.page - firstPage) * pageHeight - pageOffset;
-      final paint = Paint()
-        ..color = Color(stroke.color)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke.width * (size.width / 400).clamp(.7, 1.5)
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      Offset pointPosition(Offset point) =>
-          Offset(point.dx * size.width, yOffset + point.dy * pageHeight);
-      if (stroke.points.length == 1) {
-        canvas.drawCircle(
-          pointPosition(stroke.points.first),
-          paint.strokeWidth / 2,
-          paint..style = PaintingStyle.fill,
-        );
-      } else {
-        final path = Path()
-          ..moveTo(
-            pointPosition(stroke.points.first).dx,
-            pointPosition(stroke.points.first).dy,
-          );
-        for (final point in stroke.points.skip(1)) {
-          final position = pointPosition(point);
-          path.lineTo(position.dx, position.dy);
-        }
-        canvas.drawPath(path, paint);
-      }
+      _paintInk(
+        canvas,
+        stroke,
+        Size(size.width, pageHeight),
+        (size.width / 400).clamp(.7, 1.5),
+        top: (stroke.page - firstPage) * pageHeight - pageOffset,
+      );
     }
   }
 

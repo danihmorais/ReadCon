@@ -141,7 +141,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get markupStrokeWidth => 'Espessura do traço';
 
   @override
-  String get stylusButtonTool => 'Ação do botão da S Pen';
+  String get stylusButtonTool => 'Ação do botão da caneta';
 
   @override
   String get clearAllMarkupsConfirmation =>
@@ -589,10 +589,10 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get stylusModeEnabled =>
-      'Escrita livre ativada. Use a S Pen sobre a página; toque com o dedo para virar.';
+      'Modo Caneta ativado. Escreva com a caneta e navegue com o dedo.';
 
   @override
-  String get stylusModeDisabled => 'Escrita livre desativada.';
+  String get stylusModeDisabled => 'Modo Caneta desativado.';
 
   @override
   String get textInsertionTapHint =>
@@ -1630,7 +1630,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String get resumeReading => 'Retomar leitura';
 
   @override
-  String get stylusModeLabel => 'Modo S Pen/Stylus';
+  String get penFallback => 'Escrever também com toque e mouse';
+
+  @override
+  String get penDiagnostics => 'Diagnóstico da caneta';
+
+  @override
+  String get penDiagnosticsHint =>
+      'Aproxime a caneta, escreva no quadro e teste o botão lateral. O tipo stylus indica que o leitor reconheceu a caneta.';
+
+  @override
+  String get stylusModeLabel => 'Modo Caneta';
 
   @override
   String get selectTextToHighlight =>
