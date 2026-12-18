@@ -95,6 +95,16 @@ Não há alarme garantido com a PWA fechada ou suspensa. O [Periodic Background 
 
 A matriz descreve os caminhos previstos conforme as APIs disponíveis. Para testar, agende o minuto seguinte com o app aberto, abra uma segunda aba e confira o aviso. Depois compartilhe um baralho e abra o arquivo com a PWA instalada. Consulte as referências de [notificações](https://developer.mozilla.org/en-US/docs/Web/API/Notifications_API), [vibração](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate), [compartilhamento](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share), [arquivos](https://developer.chrome.com/docs/capabilities/web-apis/file-handling) e [comunicação entre abas](https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel).
 
+### Sincronização com Google Drive
+
+Use **Sincronizar Google Drive** para conectar a conta ou sincronizar na hora. Em **Intervalo do Google Drive**, escolha 6 ou 30 segundos, 1, 5, 15, 30 ou 60 minutos, ou **Somente manual**. A escolha vale para este dispositivo. O padrão é 1 minuto a partir da primeira alteração. Novas edições entram no mesmo envio sem reiniciar a contagem. Com sincronização automática, o app também verifica a nuvem 6 segundos após abrir a biblioteca. A PWA precisa estar em execução.
+
+Com a [renovação via Cloudflare](cloudflare/drive-worker/README.md) ativada, autorize o acesso uma vez em **Sincronizar Google Drive** quando a sessão anterior vencer. O ReadCon pede outro token ao servidor quando necessário, inclusive após reiniciar. Em **Intervalo do Google Drive**, use **Desconectar Google Drive neste dispositivo** para excluir a sessão de renovação. Isso não apaga o backup nem revoga as outras sessões.
+
+Ao fechar e reabrir a PWA no mesmo perfil e endereço, o ReadCon reutiliza a autorização do Drive até um minuto antes do vencimento. O token fica cifrado no IndexedDB com uma chave não exportável do navegador. Scripts executados na mesma origem ainda podem usar essa chave. Em dispositivos compartilhados, use um perfil separado. Se o armazenamento persistente estiver indisponível, a autorização pode durar apenas até fechar a janela.
+
+O círculo indica atividade e o check verde confirma a sincronização. Se aparecer uma nuvem riscada na biblioteca, toque nela para renovar a autorização e sincronizar as alterações locais. O Google pode pedir confirmação. A sincronização automática fica pausada até a reconexão. Se aparecer o ícone de erro, toque nele para tentar novamente ou resolver um conflito entre versões.
+
 ### Configurar a sincronização com OneDrive
 
 A integração oferece suporte a **contas Microsoft pessoais e corporativas/escolares**. Na primeira sincronização, ela cria a pasta `ReadCon` na raiz do OneDrive do usuário e armazena nela o arquivo `ReadCon-backup.json`. A permissão delegada `Files.ReadWrite` permite ao aplicativo ler, criar, atualizar e excluir arquivos do próprio usuário no OneDrive; ela não fica restrita à pasta `ReadCon`. Apesar disso, o código de sincronização consulta e modifica somente `ReadCon/ReadCon-backup.json`, sem listar ou alterar os demais arquivos. Essa permissão é compatível com contas pessoais e corporativas/escolares.
