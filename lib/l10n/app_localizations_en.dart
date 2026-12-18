@@ -195,7 +195,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get textAndReview => 'Text and review';
 
   @override
-  String get externalSearch => 'External search';
+  String get externalSearch => 'Search with…';
 
   @override
   String get toolSearchWithGoogle => 'Search with Google';

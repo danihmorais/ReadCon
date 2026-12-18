@@ -68,11 +68,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int _pdfSelectionRequestId = 0;
   Timer? _textMarkupSaveTimer;
   Timer? _pdfTextMarkupSaveTimer;
-  Timer? _externalSearchTimer;
-  dynamic _pendingExternalSearchWindow;
-  ReaderTool? _pendingExternalSearchTool;
-  String? _pendingExternalSearchQuery;
-  bool _pendingExternalSearchWindowAttempted = false;
   String? _lastSavedPdfTextMarkupKey;
   double? _pageNavigationPreview;
   String selectedText = '';
@@ -300,7 +295,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     sleepTimer?.cancel();
     _textMarkupSaveTimer?.cancel();
     _pdfTextMarkupSaveTimer?.cancel();
-    _cancelPendingExternalSearch();
     final savePdfProgress = _pdfProgressSaveTimer?.isActive ?? false;
     _pdfProgressSaveTimer?.cancel();
     if (savePdfProgress) _persistPdfReadingPosition();
@@ -1418,7 +1412,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _textMarkupSaveTimer?.cancel();
       _pdfTextMarkupSaveTimer?.cancel();
       _pdfSelectionRequestId++;
-      _cancelPendingExternalSearch();
     }
     if (selectedImageIndex != null) {
       setState(() => selectedImageIndex = null);
@@ -1438,7 +1431,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
       return;
     }
-    if (isTextMarkupTool(tool) || isExternalSearchTool(tool)) {
+    if (isTextMarkupTool(tool)) {
       _textMarkupSaveTimer?.cancel();
       _pdfTextMarkupSaveTimer?.cancel();
       setState(() {
@@ -1547,7 +1540,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     });
   }
 
+  String get _searchSelection => selectedTextIsOcr ? '' : selectedText.trim();
+
   Future<void> _openToolPicker() async {
+    final query = _searchSelection;
     final strings = _appStrings(context);
     final tool = await showModalBottomSheet<ReaderTool>(
       context: context,
@@ -1605,13 +1601,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ReaderTool.markupLibrary,
                   ],
                 ),
-                (
-                  strings.externalSearch,
-                  [
-                    ReaderTool.searchGoogle,
-                    ReaderTool.searchChatGpt,
-                  ],
-                ),
+                if (query.isNotEmpty)
+                  (strings.externalSearch, externalSearchActions),
                 (
                   strings.insert,
                   [
@@ -1664,7 +1655,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             color: Theme.of(sheetContext).colorScheme.primary,
                           )
                         : null,
-                    onTap: () => Navigator.pop(sheetContext, tool),
+                    onTap: () {
+                      if (isExternalSearchTool(tool)) {
+                        Navigator.pop(sheetContext);
+                        unawaited(_launchExternalTextSearch(tool, query));
+                      } else {
+                        Navigator.pop(sheetContext, tool);
+                      }
+                    },
                   ),
                 ),
               ],
@@ -2116,10 +2114,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         final requestId = ++_pdfSelectionRequestId;
                         if (!selection.hasSelectedText) {
                           _pdfTextMarkupSaveTimer?.cancel();
-                          if (isExternalSearchTool(activeTool) ||
-                              _pendingExternalSearchWindow != null) {
-                            _cancelPendingExternalSearch();
-                          }
                           if (mounted) {
                             setState(() {
                               selectedText = '';
@@ -2129,9 +2123,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           }
                           return;
                         }
-                        final selectionTool = activeTool;
-                        if (isExternalSearchTool(selectionTool)) {
-                          _prepareExternalSearchWindow(selectionTool!);
+                        if (mounted && selectedText.isNotEmpty) {
+                          setState(() => selectedText = '');
                         }
                         try {
                           final quote = (await selection.getSelectedText())
@@ -2165,8 +2158,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               );
                             }
                           }
-                            if (mounted &&
-                                requestId == _pdfSelectionRequestId) {
+                          if (mounted && requestId == _pdfSelectionRequestId) {
                             setState(() {
                               selectedText = quote;
                               selectedPdfBoxes = boxes;
@@ -2179,8 +2171,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 quote,
                                 boxes,
                               );
-                            } else if (isExternalSearchTool(selectedTool)) {
-                              _queueExternalTextSearch(selectedTool!, quote);
                             }
                           }
                         } catch (error) {
@@ -2188,7 +2178,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               !context.mounted ||
                               requestId != _pdfSelectionRequestId)
                             return;
-                          _cancelPendingExternalSearch();
                           debugPrint(
                             'Could not read the selected PDF text: $error',
                           );
@@ -2833,17 +2822,33 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
+                    if (_searchSelection.isNotEmpty)
+                      _searchMenu(_searchSelection),
+                    if (_canHighlightSelection &&
+                        activeTool != ReaderTool.textHighlight)
+                      TextButton.icon(
+                        onPressed: _addHighlight,
+                        icon: const Icon(Icons.edit_note),
+                        label: Text(strings.highlight),
+                      ),
                     for (final tool in ReaderTool.values)
-                      if (tool != ReaderTool.text &&
+                      if ((!isExternalSearchTool(tool) ||
+                              _searchSelection.isNotEmpty) &&
+                          tool != ReaderTool.text &&
                           tool != ReaderTool.eraser &&
                           tool != ReaderTool.signature &&
-                            tool != ReaderTool.textCleaner &&
+                          tool != ReaderTool.textCleaner &&
                           widget.preferences.favoriteReaderTools.contains(
                             tool.name,
                           ))
                         IconButton(
                           tooltip: tool.localizedLabel(strings),
-                          onPressed: () => _activateTool(tool),
+                          onPressed: isExternalSearchTool(tool)
+                              ? () => _launchExternalTextSearch(
+                                  tool,
+                                  _searchSelection,
+                                )
+                              : () => _activateTool(tool),
                           style: IconButton.styleFrom(
                             backgroundColor: _isToolActive(tool)
                                   ? Theme.of(context)
@@ -2871,13 +2876,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           _editTextAnnotation(selectedTextAnnotationIndex!),
                         ),
                         icon: const Icon(Icons.edit_outlined),
-                      ),
-                    if (_canHighlightSelection &&
-                        activeTool != ReaderTool.textHighlight)
-                      TextButton.icon(
-                        onPressed: _addHighlight,
-                        icon: const Icon(Icons.edit_note),
-                        label: Text(strings.highlight),
                       ),
                     if (selectedText.isNotEmpty)
                       IconButton(
@@ -2942,110 +2940,59 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  dynamic _prepareExternalSearchWindow(ReaderTool tool) {
-    if (_pendingExternalSearchTool == tool &&
-        _pendingExternalSearchWindowAttempted) {
-      return _pendingExternalSearchWindow;
-    }
-    _cancelPendingExternalSearch();
-    _pendingExternalSearchTool = tool;
-    _pendingExternalSearchWindowAttempted = true;
-    _pendingExternalSearchWindow =
-        reader_search_window.openExternalSearchWindow();
-    return _pendingExternalSearchWindow;
-  }
-
-  void _queueExternalTextSearch(ReaderTool tool, String selectedText) {
-    final query = selectedText.trim();
-    if (query.isEmpty) {
-      _cancelPendingExternalSearch();
-      return;
-    }
-    if (_pendingExternalSearchTool != tool) {
-      _prepareExternalSearchWindow(tool);
-    }
-    _pendingExternalSearchQuery = query;
-    _externalSearchTimer?.cancel();
-    _externalSearchTimer = Timer(const Duration(milliseconds: 400), () {
-      _externalSearchTimer = null;
-      final pendingTool = _pendingExternalSearchTool;
-      final pendingQuery = _pendingExternalSearchQuery;
-      final searchWindow = _pendingExternalSearchWindow;
-      _pendingExternalSearchTool = null;
-      _pendingExternalSearchQuery = null;
-      _pendingExternalSearchWindow = null;
-      _pendingExternalSearchWindowAttempted = false;
-      if (!mounted ||
-          pendingTool == null ||
-          pendingQuery == null ||
-          activeTool != pendingTool) {
-        reader_search_window.closeExternalSearchWindow(searchWindow);
-        return;
-      }
-      unawaited(
-        _launchExternalTextSearch(
-          pendingTool,
-          pendingQuery,
-          searchWindow,
+  Widget _searchMenu(String query) {
+    final strings = _appStrings(context);
+    return TextFieldTapRegion(
+      child: PopupMenuButton<ReaderTool>(
+        tooltip: strings.externalSearch,
+        itemBuilder: (_) => [
+          for (final tool in externalSearchActions)
+            PopupMenuItem(
+              value: tool,
+              onTap: () => unawaited(_launchExternalTextSearch(tool, query)),
+              child: Row(
+                children: [
+                  Icon(tool.icon),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(tool.localizedLabel(strings))),
+                ],
+              ),
+            ),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.search),
+              const SizedBox(width: 4),
+              Text(strings.externalSearch),
+            ],
+          ),
         ),
-      );
-    });
-  }
-
-  void _cancelPendingExternalSearch() {
-    _externalSearchTimer?.cancel();
-    _externalSearchTimer = null;
-    reader_search_window.closeExternalSearchWindow(
-      _pendingExternalSearchWindow,
+      ),
     );
-    _pendingExternalSearchWindow = null;
-    _pendingExternalSearchTool = null;
-    _pendingExternalSearchQuery = null;
-    _pendingExternalSearchWindowAttempted = false;
   }
 
-  Future<void> _launchExternalTextSearch(
-    ReaderTool tool,
-    String selectedText,
-    dynamic searchWindow,
-  ) async {
-    final uri = externalSearchUri(tool, selectedText);
-    if (reader_search_window.navigateExternalSearchWindow(
-      searchWindow,
-      uri.toString(),
-    )) {
-      return;
-    }
-    reader_search_window.closeExternalSearchWindow(searchWindow);
+  Future<void> _launchExternalTextSearch(ReaderTool tool, String query) async {
+    if (query.isEmpty) return;
+    final uri = externalSearchUri(tool, query);
     try {
-      final launched = await launchUrl(uri);
-      if (!launched && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.browserPopupBlockedHint,
-            ),
-            action: SnackBarAction(
-              label: AppLocalizations.of(context)!.openButton,
-              onPressed: () => unawaited(launchUrl(uri)),
-            ),
-          ),
-        );
-      }
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context)!.browserPopupBlockedHint,
-          ),
-          action: SnackBarAction(
-            label: AppLocalizations.of(context)!.openButton,
-            onPressed: () => unawaited(launchUrl(uri)),
-          ),
-        ),
-      );
+      if (await openLibraryLink(uri)) return;
+    } catch (error) {
+      debugPrint('External search failed: $error');
     }
+    if (!mounted) return;
+    final strings = _appStrings(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(strings.browserPopupBlockedHint),
+        action: SnackBarAction(
+          label: strings.openButton,
+          onPressed: () => unawaited(launchUrl(uri)),
+        ),
+      ),
+    );
   }
 
   Widget _selectableTextRange(TextRange range) => SelectableText.rich(
@@ -3076,9 +3023,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           end <= text.length) {
         final quote = text.substring(start, end).trim();
         final selectedTool = activeTool;
-        if (isExternalSearchTool(selectedTool)) {
-          _prepareExternalSearchWindow(selectedTool!);
-        }
         setState(() {
           selectionStart = start;
           selectionEnd = end;
@@ -3087,14 +3031,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         });
         if (isTextMarkupTool(selectedTool)) {
           _queueTextSelectionMarkup(selectedTool!, quote, start, end);
-        } else if (isExternalSearchTool(selectedTool)) {
-          _queueExternalTextSearch(selectedTool!, quote);
         }
       } else if (selection.isCollapsed) {
         _textMarkupSaveTimer?.cancel();
-        if (isExternalSearchTool(activeTool)) {
-          _cancelPendingExternalSearch();
-        }
         if (selectedText.isNotEmpty) setState(_clearTextSelection);
       }
     },
@@ -4315,26 +4254,37 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         selectedText = recognizedComicText;
         selectedTextIsOcr = recognizedComicText.isNotEmpty;
       });
+      var query = '';
       await showDialog<void>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(AppLocalizations.of(context)!.recognizedTextTitle),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: SelectableText(
-                recognizedText.isEmpty
-                    ? AppLocalizations.of(context)!.noTextRecognized
-                    : recognizedText,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: Text(_appStrings(context).recognizedTextTitle),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  recognizedText.isEmpty
+                      ? _appStrings(context).noTextRecognized
+                      : recognizedText,
+                  onSelectionChanged: (selection, _) {
+                    final next = selection.isValid && !selection.isCollapsed &&
+                            selection.end <= recognizedText.length
+                        ? selection.textInside(recognizedText).trim()
+                        : '';
+                    if (query != next) update(() => query = next);
+                  },
+                ),
               ),
             ),
+            actions: [
+              if (query.isNotEmpty) _searchMenu(query),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(_appStrings(context).close),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(AppLocalizations.of(context)!.close),
-            ),
-          ],
         ),
       );
     } catch (error) {

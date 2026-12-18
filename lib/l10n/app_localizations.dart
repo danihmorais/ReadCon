@@ -446,7 +446,7 @@ abstract class AppLocalizations {
   /// No description provided for @externalSearch.
   ///
   /// In pt, this message translates to:
-  /// **'Pesquisa externa'**
+  /// **'Pesquisar com…'**
   String get externalSearch;
 
   /// No description provided for @toolSearchWithGoogle.

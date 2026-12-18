@@ -750,6 +750,82 @@ void main() {
     expect(book.markups, isEmpty);
   });
 
+  testWidgets(
+    'search waits for a provider and uses the complete final selection',
+    (tester) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      SharedPreferences.setMockInitialValues({});
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final searches = <Uri>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        searches.add(Uri.parse(call.arguments['url'] as String));
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      const content = 'Texto com acentos, preço & prazo?';
+      final book = Book(
+        name: 'Leitura.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(tester, utf8.encode(content)),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+
+      final menu = find.text(strings.externalSearch);
+      expect(menu, findsNothing);
+      final select = tester
+          .widget<SelectableText>(find.byType(SelectableText).first)
+          .onSelectionChanged!;
+      final rect = tester.getRect(find.byType(SelectableText).first);
+      await tester.longPressAt(rect.topLeft + const Offset(12, 12));
+      await tester.pump(const Duration(seconds: 1));
+      expect(menu, findsOneWidget);
+      select(
+        TextSelection(baseOffset: content.length, extentOffset: 0),
+        SelectionChangedCause.drag,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(searches, isEmpty);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(searches, isEmpty);
+      await tester.tap(find.text(strings.toolSearchWithGoogle));
+      await tester.pumpAndSettle();
+      expect(searches.single.host, 'www.google.com');
+      expect(searches.single.queryParameters['q'], content);
+
+      select(
+        const TextSelection(baseOffset: 6, extentOffset: 17),
+        SelectionChangedCause.drag,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(searches, hasLength(1));
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.toolSearchWithChatGpt));
+      await tester.pumpAndSettle();
+      expect(searches, hasLength(2));
+      expect(searches.last.host, 'chatgpt.com');
+      expect(searches.last.queryParameters['q'], content.substring(6, 17));
+      select(
+        const TextSelection.collapsed(offset: 0),
+        SelectionChangedCause.tap,
+      );
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
+    },
+  );
+
   testWidgets('text selection exposes the highlight action', (tester) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});

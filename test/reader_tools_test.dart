@@ -73,12 +73,12 @@ void main() {
     expect(isTextMarkupTool(ReaderTool.rectangle), isFalse);
   });
 
-  test('external search tools preserve native text selection', () {
+  test('external searches are actions, not selection modes', () {
     expect(isExternalSearchTool(ReaderTool.searchGoogle), isTrue);
     expect(isExternalSearchTool(ReaderTool.searchChatGpt), isTrue);
     expect(isExternalSearchTool(ReaderTool.textHighlight), isFalse);
-    expect(isNativeTextSelectionTool(ReaderTool.searchGoogle), isTrue);
-    expect(isNativeTextSelectionTool(ReaderTool.searchChatGpt), isTrue);
+    expect(isNativeTextSelectionTool(ReaderTool.searchGoogle), isFalse);
+    expect(isNativeTextSelectionTool(ReaderTool.searchChatGpt), isFalse);
     expect(isNativeTextSelectionTool(ReaderTool.textSelect), isTrue);
   });
 
