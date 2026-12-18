@@ -369,7 +369,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       final bytes = await buildAnkiApkg(widget.decks);
       await FilePicker.saveFile(
         fileName: 'readcon.apkg',
-        mimeType: 'application/zip',
+        mimeType: 'application/octet-stream',
         bytes: bytes,
       );
     } catch (error) {
