@@ -129,7 +129,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     penHover = PenHoverButton(
       _canUseHoverButton,
       (ready) => _hoverReady.value = ready,
-      onHover: (x,y) => _hoverAt(Offset(x,y)),
       onDrag: _shortcutDrag,
     );
     _stopPenHover = observePenHover(penHover);
@@ -959,8 +958,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     Size area, {
     int? pageNumber,
   }) {
-    final fromHover = event is PointerDownEvent && _isStylus(event) && penHover.consume();
-    if (_activeMarkupPointerId != null || (!fromHover && !_isStylusButtonPressed(event))) {
+    if (_activeMarkupPointerId != null || !_isStylusButtonPressed(event)) {
       return false;
     }
     final tool = readerToolFromName(widget.preferences.stylusButtonTool);
@@ -1824,10 +1822,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   ],
                 ),
               ),
-              PopupMenuItem(
-                value: 'pen-test',
-                child: Text(strings.penDiagnostics),
-              ),
               if (stylusMode)
                 PopupMenuItem(
                   value: 'undo-ink',
@@ -1856,17 +1850,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ),
             ],
             onSelected: (v) async {
-              if (v == 'pen-test') {
-                final fallback = await showDialog<bool>(
-                  context: context,
-                  builder: (_) => const _PenDiagnostics(),
-                );
-                if (fallback == true && mounted) {
-                  if (stylusMode) await _toggleStylusMode();
-                  if (mounted) await _activateTool(ReaderTool.ink);
-                }
-                return;
-              }
               if (v == 'stylus') {
                 await _toggleStylusMode();
                 return;
