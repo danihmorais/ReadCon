@@ -331,6 +331,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreCopy => 'Restore backup';
 
   @override
+  String get driveDisconnect => 'Disconnect Google Drive on this device';
+
+  @override
   String get driveInterval => 'Google Drive interval';
 
   @override

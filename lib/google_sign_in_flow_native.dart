@@ -23,3 +23,8 @@ Future<String> getGoogleDriveToken(String clientId, bool interactive) async {
 void forgetGoogleDriveToken(String token) {
   _account = null;
 }
+
+Future<void> disconnectGoogleDrive(String clientId) async {
+  _account = null;
+  if (_initialization != null) await GoogleSignIn.instance.signOut();
+}

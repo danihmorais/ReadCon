@@ -1953,10 +1953,35 @@ class _LibraryPageState extends State<LibraryPage> {
                       : '${seconds ~/ 60} min'),
               onTap: () => Navigator.pop(dialog, seconds),
             ),
+          if (prefs.getBool('readcon_google_drive_linked') == true)
+            ListTile(
+              leading: const Icon(Icons.link_off),
+              title: Text(strings.driveDisconnect),
+              onTap: () => Navigator.pop(dialog, -1),
+            ),
         ],
       ),
     );
     if (!mounted || selected == null || selected == current) return;
+    if (selected == -1) {
+      _driveSchedule.cancel();
+      await _cloudSync.run(() async {
+        try {
+          await disconnectGoogleDrive(googleDriveWebClientId.trim());
+          await prefs.setBool('readcon_google_drive_linked', false);
+          await prefs.remove('readcon_google_drive_checksum');
+          await prefs.remove('readcon_google_drive_synced_revision');
+          _driveSchedule.cancel();
+          _showDriveStatus(_DriveStatus.idle);
+        } catch (error) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(strings.driveSyncError(error))),
+          );
+        }
+      });
+      return;
+    }
     await prefs.setInt(DriveSchedule.key, selected);
     if (!mounted) return;
     _driveSchedule.cancel();
@@ -2655,7 +2680,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _syncGoogleDriveNow(bool interactiveAuth) async {
+  Future<void> _syncGoogleDriveNow(bool interactiveAuth, {bool retry = false}) async {
     if (!mounted) return;
     try {
       if (_backupBlocked) {
@@ -2669,12 +2694,14 @@ class _LibraryPageState extends State<LibraryPage> {
       if (clientId.isEmpty) {
         throw StateError(AppLocalizations.of(context)!.driveWebClientMissing);
       }
-      if (!interactiveAuth && prefs.getInt(DriveSchedule.key) == 0) return;
+      if (!interactiveAuth &&
+          (prefs.getInt(DriveSchedule.key) == 0 ||
+              prefs.getBool('readcon_google_drive_linked') != true)) return;
       if (interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
-      final token = await getGoogleDriveToken(clientId, interactiveAuth);
+      final token = await getGoogleDriveToken(clientId, interactiveAuth && !retry);
       if (!mounted) return;
       if (token.isEmpty) {
-        if (!interactiveAuth) throw _DriveAuthorizationExpired();
+        if (!interactiveAuth || retry) throw _DriveAuthorizationExpired();
         throw StateError(AppLocalizations.of(context)!.driveTapToAuthorize);
       }
       if (!interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
@@ -2796,6 +2823,10 @@ class _LibraryPageState extends State<LibraryPage> {
               ? strings.driveLibraryDownloaded
               : strings.driveLibraryUploaded);
     } on _DriveAuthorizationExpired {
+      if (!retry && mounted && _driveStatus == _DriveStatus.syncing) {
+        await _syncGoogleDriveNow(interactiveAuth, retry: true);
+        return;
+      }
       _driveSchedule.cancel();
       _showDriveStatus(_DriveStatus.reconnect);
     } catch (e) {

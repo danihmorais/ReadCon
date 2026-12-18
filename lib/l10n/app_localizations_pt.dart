@@ -332,6 +332,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get restoreCopy => 'Restaurar cópia';
 
   @override
+  String get driveDisconnect => 'Desconectar Google Drive neste dispositivo';
+
+  @override
   String get driveInterval => 'Intervalo do Google Drive';
 
   @override

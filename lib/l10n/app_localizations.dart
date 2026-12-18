@@ -701,6 +701,8 @@ abstract class AppLocalizations {
   /// **'Restaurar cópia'**
   String get restoreCopy;
 
+  String get driveDisconnect;
+
   String get driveInterval;
 
   String get driveManualOnly;
