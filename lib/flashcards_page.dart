@@ -687,11 +687,16 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     final next = await studySettings(context, widget.deck);
     if (next == null || !mounted) return;
     final old = widget.deck.settings;
+    final previous = [for (final c in widget.deck.cards) c.fsrsState];
     widget.deck.settings = next;
+    widget.deck.migrateSchedules(DateTime.now());
     try {
       await widget.onSave();
     } catch (e) {
       widget.deck.settings = old;
+      for (final (i, card) in widget.deck.cards.indexed) {
+        card.fsrsState = previous[i];
+      }
       if (mounted) _showError(e);
     }
     if (mounted) setState(() {});

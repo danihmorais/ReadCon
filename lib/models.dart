@@ -272,12 +272,25 @@ class BookFlashcard {
     FlashcardRating rating,
     DateTime now, {
     Duration duration = Duration.zero,
+    fs.Scheduler? scheduler,
   }) {
     final before = _reviewState();
     final wasNew = isNew;
     var delay = Duration.zero;
     final isLearning = !wasNew && intervalDays == 0 && dueAt != null;
-    if (wasNew || isLearning) {
+    if (scheduler != null) {
+      final memory = memoryFor(this, now);
+      final next = scheduler.reviewCard(
+        memory, fs.Rating.values[rating.index],
+        reviewDateTime: now.toUtc(), reviewDuration: duration.inMilliseconds,
+      ).card;
+      if (rating == FlashcardRating.again && memory.state == fs.State.review) {
+        lapses++;
+      }
+      delay = next.due.difference(now);
+      intervalDays = delay.inDays;
+      fsrsState = next.toMap();
+    } else if (wasNew || isLearning) {
       switch (rating) {
         case FlashcardRating.again:
           delay = const Duration(minutes: 1);
@@ -317,6 +330,7 @@ class BookFlashcard {
           delay = Duration(days: intervalDays);
       }
     }
+    if (scheduler == null) fsrsState = null;
     dueAt = now.add(delay);
     reviewCount++;
     lastReviewedAt = now;

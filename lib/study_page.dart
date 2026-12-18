@@ -78,7 +78,7 @@ class _StudyPageState extends State<StudyPage> {
     final before = BookFlashcard.fromJson(card.toJson());
     setState(() => _saving = true);
     _timer.stop();
-    card.scheduleReview(rating, DateTime.now(), duration: _timer.elapsed);
+    widget.deck.review(card, rating, DateTime.now(), duration: _timer.elapsed);
     try {
       await widget.onSave();
       if (!mounted) return;

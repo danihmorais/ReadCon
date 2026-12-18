@@ -49,6 +49,31 @@ Future<Map<String, Object?>?> studySettings(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                DropdownButtonFormField<String>(
+                  initialValue: deck.usesFsrs ? 'fsrs' : 'sm2',
+                  decoration: const InputDecoration(labelText: 'Agendamento'),
+                  items: const [
+                    DropdownMenuItem(value: 'sm2', child: Text('SM-2')),
+                    DropdownMenuItem(value: 'fsrs', child: Text('FSRS')),
+                  ],
+                  onChanged: (v) => update(() => draft['algorithm'] = v),
+                ),
+                if (draft['algorithm'] == 'fsrs') ...[
+                  Text(
+                    'Retenção desejada: ${draft['retention'] ?? deck.targetRetention}%',
+                  ),
+                  Slider(
+                    min: 70,
+                    max: 99,
+                    divisions: 29,
+                    value:
+                        ((draft['retention'] as num?) ?? deck.targetRetention)
+                            .clamp(70, 99)
+                            .toDouble(),
+                    onChanged: (v) =>
+                        update(() => draft['retention'] = v.round()),
+                  ),
+                ],
                 for (final entry in {
                   'limit': 'Cartões por sessão (0 = padrão)',
                   'goal': 'Meta diária (0 = desativada)',
