@@ -962,7 +962,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Column(
               children: [
-                OutlinedButton.icon(onPressed:_options,icon:const Icon(Icons.tune),label:const Text('Configurar estudo')),
+                Wrap(children:[OutlinedButton.icon(onPressed:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>_Grid(widget.deck,widget.onSave)));if(mounted)setState((){});},icon:const Icon(Icons.table_rows_outlined),label:const Text('Grade')),OutlinedButton.icon(onPressed:_options,icon:const Icon(Icons.tune),label:const Text('Configurar estudo'))]),
                 Text(
                   strings.reviewQueueCounts(
                     widget.deck.dueCount(DateTime.now()),

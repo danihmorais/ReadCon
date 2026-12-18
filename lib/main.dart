@@ -53,6 +53,7 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'card_grid.dart';
 part 'study_options.dart';
 part 'deck_tree.dart';
 part 'study_schema.dart';

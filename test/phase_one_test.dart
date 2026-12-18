@@ -47,4 +47,19 @@ void main() {
       expect(a.cards.single, card);
     },
   );
+  test('grid filters and copies 150 independent cards', () {
+    final d = FlashcardDeck(
+      name: 'A',
+      cards: List.generate(
+        150,
+        (i) => BookFlashcard(front: 'item $i', back: 'v', tags: ['red']),
+      ),
+    );
+    final rows = gridCards(d, 'red item', 0, false);
+    expect(rows.length, 150);
+    final copies = rows.map(duplicateCard).toList();
+    expect({...rows, ...copies}.map((c) => c.id).toSet().length, 300);
+    copies.first.tags.clear();
+    expect(rows.first.tags, ['red']);
+  });
 }
