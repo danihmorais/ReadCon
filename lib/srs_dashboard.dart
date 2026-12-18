@@ -83,6 +83,7 @@ class StudyDashboard extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         children: [
           Text(stats.summary),
+          _Calendar(stats),
           const SizedBox(height: 16),
           Text('Últimos 7 dias', style: Theme.of(context).textTheme.titleLarge),
           const Text(

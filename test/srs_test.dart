@@ -228,4 +228,45 @@ void main() {
     expect(row.retention, 50);
     expect(stats.completion(row), 50);
   });
+  test(
+    'FSRS week links logs, calendar and scheduled workload across years',
+    () {
+      final d = FlashcardDeck(name: 'D', settings: {'algorithm': 'fsrs'});
+      final start = DateTime(2025, 12, 28, 12);
+      for (int i = 0; i < 7; i++) {
+        final now = start.add(Duration(days: i));
+        d.cards.add(BookFlashcard(front: '$i', back: 'B'));
+        for (final c in d.cards.where((c) => c.isDue(now))) {
+          d.review(c, FlashcardRating.good, now);
+        }
+      }
+      final end = start.add(const Duration(days: 6));
+      final stats = StudyStats([d], end);
+      expect(stats.streak, 7);
+      expect(
+        stats.days.values.fold<int>(0, (n, r) => n + r.reviews),
+        d.cards.fold<int>(0, (n, c) => n + c.reviewCount),
+      );
+      expect(
+        [
+          ...calendarCells(2025),
+          ...calendarCells(2026),
+        ].where(stats.days.containsKey).length,
+        7,
+      );
+      expect(calendarCells(2024, 2).whereType<DateTime>().length, 29);
+      final load = forecast([d], end);
+      for (final (i, n) in load.indexed) {
+        expect(
+          n,
+          d.cards
+              .where(
+                (c) => studyDay(c.dueAt!) == stats.today.add(Duration(days: i)),
+              )
+              .length,
+        );
+      }
+      expect(load.reduce((a, b) => a + b), 7);
+    },
+  );
 }
