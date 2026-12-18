@@ -30,15 +30,16 @@ bool isTransientMeasurementTool(ReaderTool tool) => {
   ReaderTool.rectangleArea,
 }.contains(tool);
 
-bool isExternalSearchTool(ReaderTool? tool) => {
+const externalSearchActions = [
   ReaderTool.searchGoogle,
   ReaderTool.searchChatGpt,
-}.contains(tool);
+];
+
+bool isExternalSearchTool(ReaderTool? tool) =>
+    externalSearchActions.contains(tool);
 
 bool isNativeTextSelectionTool(ReaderTool? tool) =>
-    tool == ReaderTool.textSelect ||
-    isTextMarkupTool(tool) ||
-    isExternalSearchTool(tool);
+    tool == ReaderTool.textSelect || isTextMarkupTool(tool);
 
 Uri externalSearchUri(ReaderTool tool, String selectedText) {
   final query = selectedText.trim();

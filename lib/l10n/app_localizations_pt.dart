@@ -195,7 +195,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get textAndReview => 'Texto e revisão';
 
   @override
-  String get externalSearch => 'Pesquisa externa';
+  String get externalSearch => 'Pesquisar com…';
 
   @override
   String get toolSearchWithGoogle => 'Pesquisar com o Google';
