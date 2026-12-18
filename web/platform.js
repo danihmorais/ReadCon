@@ -118,7 +118,14 @@
       return pending
     })
   }
-  window.readconDevice = {consume, share, vibrate, read, write, permission, reminder, tick}
+  function recordReview(finished) {
+    if (read('rating') === 'shown') return false
+    const count = Math.min(10, (Number(read('rating')) || 0) + 1)
+    if (finished && count === 10) return write('rating', 'shown')
+    write('rating', String(count))
+    return false
+  }
+  window.readconDevice = {recordReview, consume, share, vibrate, read, write, permission, reminder, tick}
   setInterval(tick, 15000)
   document.addEventListener('visibilitychange', tick)
   window.addEventListener('load', tick)

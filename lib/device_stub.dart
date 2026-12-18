@@ -8,3 +8,4 @@ void vibrateReview() {}
 
 Future<String> shareCsv(String name, String csv) async => 'download';
 void consumeFiles(Future<void> Function(String, Uint8List) receive) {}
+bool recordDeviceReview(bool finished) => false;

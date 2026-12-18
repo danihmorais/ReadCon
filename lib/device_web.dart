@@ -8,6 +8,7 @@ extension type _Device(JSObject _) implements JSObject {
   external String read(String key);
   external bool write(String key, String value);
   external void vibrate();
+  external bool recordReview(bool finished);
   external JSPromise<JSString> share(String name, String csv);
   external void consume(JSFunction handler);
   external String permission();
@@ -40,3 +41,6 @@ void consumeFiles(Future<void> Function(String, Uint8List) receive) {
     ).toJS).toJS,
   );
 }
+
+bool recordDeviceReview(bool finished) =>
+    _device?.recordReview(finished) ?? false;

@@ -100,3 +100,17 @@ test('sem notificações uma aba oculta deixa o lembrete para a visível',async(
  await api.tick()
  assert.equal(notices.length,1)
 })
+test('convite somente no primeiro resumo elegível, inclusive após reabrir',()=>{
+ const {api,window}=browser()
+ for(let i=1;i<=9;i++) assert.equal(api.recordReview(true),false)
+ assert.equal(api.recordReview(false),false)
+ assert.equal(api.recordReview(true),true)
+ const reopened=browser({localStorage:window.localStorage})
+ assert.equal(reopened.api.recordReview(true),false)
+})
+test('armazenamento bloqueado não interrompe a revisão',async()=>{
+ const {api}=browser({localStorage:null})
+ assert.equal(api.recordReview(true),false)
+ assert.equal(await api.reminder('10:00'),'error')
+ api.vibrate()
+})

@@ -68,6 +68,33 @@ O backup JSON preserva os campos e o histórico. O APKG transfere o conteúdo re
 
 Para validar, importe um APKG em um perfil de teste, mova o baralho para uma subpasta, aplique negrito e imagem, exporte e reimporte. Compare a frente, o verso, as tags e a mídia. A suíte `test/phase_one_test.dart` verifica os dados dos itens 1.1 a 1.11.
 
+### Recursos da PWA por navegador
+
+Em **Aparência → Neste dispositivo**, configure o lembrete diário, a vibração e a abertura de links. Em janelas com pelo menos 1024 pixels lógicos, também é possível ocultar atalhos da barra lateral e ferramentas do editor de cartões. Os três destinos de navegação continuam acessíveis. As escolhas ficam no armazenamento local do navegador, fora do backup sincronizado.
+
+| Recurso | Chrome e Edge no desktop | Chrome no Android | Safari no iPhone e iPad | Firefox no desktop |
+| --- | --- | --- | --- | --- |
+| Lembrete com app aberto | Notificação com permissão ou aviso na tela | Notificação via service worker com permissão ou aviso na tela | Conte com o aviso na tela. Notificações dependem de instalação e permissão | Notificação com permissão ou aviso na tela |
+| Vibração ao avaliar | Depende do hardware e da API | Pulso de 25 ms se permitido | Sem vibração | Sem vibração quando a API estiver ausente |
+| Compartilhar CSV | Folha do sistema se aceitar CSV, senão download | Folha do sistema se aceitar CSV, senão download | Folha do sistema se aceitar CSV, senão download | Download quando o compartilhamento de arquivos não estiver disponível |
+| Abrir APKG ou CSV pelo sistema | PWA instalada com associação autorizada e suporte a file handlers | Importação manual | Importação manual | Importação manual |
+| Janela separada | Opcional | Pode abrir uma aba | Pode abrir uma aba | Opcional |
+| Aviso de outra aba | Sim | Sim | Sim, no mesmo armazenamento | Sim |
+| Barras personalizadas | A partir de 1024 px | Conforme a largura | Conforme a largura | A partir de 1024 px |
+| Convite para avaliar | Sim | Sim | Sim | Sim |
+
+- **Lembretes.** A PWA verifica o horário local a cada 15 segundos enquanto o navegador executa a página. Há tolerância de até 15 minutos ao retornar. O aviso ocorre no máximo uma vez por dia. Ao tocar na notificação, o service worker tenta focar ou abrir o app. Sem autorização, o aviso aparece na página visível.
+- **Arquivos.** Abra um baralho e use **Compartilhar CSV** para enviar frente, verso e tags. Use APKG para mídias ou backup JSON para preservar o histórico. Abrir um CSV pelo sistema cria um baralho com o nome do arquivo. Nomes repetidos recebem um número. A associação depende da instalação e da escolha do usuário no sistema operacional.
+- **Links.** A abertura padrão continua pelo `url_launcher`. A opção de janela separada atende links HTTP e HTTPS em anotações e catálogos. Se bloqueada, volta ao comportamento padrão. Os logins continuam nas interfaces oficiais do Google e da Microsoft.
+- **Abas.** O aviso usa BroadcastChannel ou eventos de armazenamento entre abas da mesma origem. Não bloqueia gravações nem mescla dados. Mantenha apenas uma aba para editar.
+- **Avaliação.** Após dez respostas salvas neste navegador, o próximo resumo oferece uma vez o link do repositório. É possível dispensá-lo sem sair da sessão.
+
+#### Fora de escopo
+
+Não há alarme garantido com a PWA fechada ou suspensa. O [Periodic Background Sync](https://developer.chrome.com/docs/capabilities/periodic-background-sync) depende da política do navegador. [Push](https://developer.mozilla.org/en-US/docs/Web/API/Push_API) exigiria infraestrutura de envio. No [iOS e iPadOS](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), instalar na tela inicial não garante agendamento em segundo plano. A PWA não solicita assinaturas push.
+
+A matriz descreve os caminhos previstos conforme as APIs disponíveis. Para testar, agende o minuto seguinte com o app aberto, abra uma segunda aba e confira o aviso. Depois compartilhe um baralho e abra o arquivo com a PWA instalada. Consulte as referências de [notificações](https://developer.mozilla.org/en-US/docs/Web/API/Notifications_API), [vibração](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate), [compartilhamento](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share), [arquivos](https://developer.chrome.com/docs/capabilities/web-apis/file-handling) e [comunicação entre abas](https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel).
+
 ### Configurar a sincronização com OneDrive
 
 A integração oferece suporte a **contas Microsoft pessoais e corporativas/escolares**. Na primeira sincronização, ela cria a pasta `ReadCon` na raiz do OneDrive do usuário e armazena nela o arquivo `ReadCon-backup.json`. A permissão delegada `Files.ReadWrite` permite ao aplicativo ler, criar, atualizar e excluir arquivos do próprio usuário no OneDrive; ela não fica restrita à pasta `ReadCon`. Apesar disso, o código de sincronização consulta e modifica somente `ReadCon/ReadCon-backup.json`, sem listar ou alterar os demais arquivos. Essa permissão é compatível com contas pessoais e corporativas/escolares.
@@ -136,7 +163,7 @@ cp -R node_modules/tesseract.js-core/. web/tesseract/
 flutter analyze
 flutter test
 bash tool/test_cards_web.sh
-node --test test/card_cache.test.mjs
+node --test test/card_cache.test.mjs test/platform.test.mjs
 flutter build web --release --base-href /ReadCon/app/ --web-content-hash
 ```
 
@@ -145,8 +172,8 @@ O deploy é realizado pelo workflow **ReadCon PWA — Deploy**, que publica a ap
 ## Limitações conhecidas da plataforma Web
 
 - OCR é processado no navegador. A primeira utilização de cada idioma exige baixar seu modelo; depois, o cache local permite reutilizá-lo.
-- Lembretes diários agendados não fazem parte do ReadCon PWA.
-- A importação por arquivo funciona pelo seletor do navegador; os sites externos precisam permitir requisições CORS para captura de URLs e catálogos.
+- O lembrete diário depende da PWA aberta. A suspensão da página pode atrasar ou impedir o aviso.
+- O seletor de arquivos continua disponível sem associação à PWA. A captura de URLs e catálogos depende das permissões CORS dos sites externos.
 - A síntese de voz utiliza as vozes disponibilizadas pelo navegador e pelo sistema operacional.
 - O botão lateral da S Pen depende dos eventos Pointer Events fornecidos pelo navegador. O ReadCon reconhece os estados padronizados de botões de caneta quando são expostos pelo navegador. Algumas versões de Chrome/Android WebView em dispositivos Samsung descartam esse estado antes de entregá-lo à PWA; nesses casos, o aplicativo não consegue recuperar a informação nem acessar o evento nativo do Android. O suporte passa a funcionar sem alterações no ReadCon quando o navegador disponibiliza o evento corretamente.
 - O armazenamento local é isolado por origem e navegador. A sincronização entre dispositivos depende de backup ou das integrações opcionais com Google Drive e OneDrive.
