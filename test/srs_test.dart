@@ -269,4 +269,27 @@ void main() {
       expect(load.reduce((a, b) => a + b), 7);
     },
   );
+  test(
+    'milestone dates are stable after backup and removal of log entries',
+    () {
+      final d = FlashcardDeck(
+        name: 'D',
+        cards: [BookFlashcard(front: 'x', back: 'y')],
+      );
+      for (int i = 1; i <= 8; i++) {
+        d.review(
+          d.cards.single,
+          FlashcardRating.good,
+          DateTime(2026, 1, i, 12),
+        );
+      }
+      final now = DateTime(2026, 2);
+      final unlocked = studyAwards(d, now);
+      expect(unlocked, {'r1': '2026-01-01', 's7': '2026-01-07'});
+      d.settings['awards'] = unlocked;
+      final copy = FlashcardDeck.fromJson(jsonDecode(jsonEncode(d.toJson())))
+        ..cards.clear();
+      expect(studyAwards(copy, now), unlocked);
+    },
+  );
 }

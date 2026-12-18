@@ -142,8 +142,12 @@ class _StudyPageState extends State<StudyPage> {
     final before = BookFlashcard.fromJson(card.toJson());
     setState(() => _saving = true);
     _timer.stop();
-    _deck.review(card, rating, DateTime.now(), duration: elapsed);
+    final deck = _deck;
+    final old = deck.settings;
+    final now = DateTime.now();
     try {
+      deck.review(card, rating, now, duration: elapsed);
+      deck.settings = {...old, 'awards': studyAwards(deck, now)};
       await widget.onSave();
       if (!mounted) return;
       setState(() {
@@ -164,7 +168,8 @@ class _StudyPageState extends State<StudyPage> {
       });
       _persist();
     } catch (error) {
-      _deck.cards[cardIndex] = before;
+      deck.settings = old;
+      deck.cards[cardIndex] = before;
       if (mounted) {
         _timer.start();
         setState(() => _saving = false);

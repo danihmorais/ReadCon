@@ -83,6 +83,14 @@ class StudyDashboard extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         children: [
           Text(stats.summary),
+          ListTile(
+            title: const Text('Conquistas'),
+            leading: const Icon(Icons.emoji_events_outlined),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => _AwardsPage(decks)),
+            ),
+          ),
           _Calendar(stats),
           const SizedBox(height: 16),
           Text('Últimos 7 dias', style: Theme.of(context).textTheme.titleLarge),
