@@ -80,4 +80,22 @@ void main() {
   test('math delimiters survive mixed text', () {
     expect(texPattern.allMatches(r'a \(x^2\) b $$y$$ \[z\]').length, 3);
   });
+  test(
+    'three field model regenerates both directions and validates placeholders',
+    () {
+      final note = CardNote.read(null)..reverse = true;
+      for (final f in note.fields) {
+        f.value = f.name;
+      }
+      final pair = note.generate([]);
+      expect(pair.length, 2);
+      expect(pair.first.front, pair.last.back);
+      expect(pair.first.fields!['@group'], pair.last.fields!['@group']);
+      final draft = CardNote.read(pair.first.fields);
+      draft.fields.first.value = 'new';
+      expect(draft.generate([]).last.back, 'new');
+      draft.question = '{{missing}}';
+      expect(() => draft.generate([]), throwsFormatException);
+    },
+  );
 }

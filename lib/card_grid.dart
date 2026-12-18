@@ -35,6 +35,8 @@ List<BookFlashcard> gridCards(
 
 BookFlashcard duplicateCard(BookFlashcard card) => BookFlashcard.fromJson({
   ...card.toJson(),
+  if (card.templateId == 'fields-v1')
+    'fields': {...card.fields!, '@group': _newFlashcardId()},
   'id': null,
   'createdAt': null,
   'updatedAt': null,

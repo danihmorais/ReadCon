@@ -656,7 +656,11 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     }
   }
 
-  Future<void> _editCard({BookFlashcard? card}) async {
+  Future<void> _note([BookFlashcard? card])async{
+ try{await editNote(context,widget.deck,widget.onSave,card);if(mounted)setState((){});}catch(e){if(mounted)_showError(e);}
+ }
+ Future<void> _editCard({BookFlashcard? card}) async {
+ if(card?.templateId=='fields-v1'){await _note(card);return;}
     final front = TextEditingController(text: card?.front ?? '');
     final back = TextEditingController(text: card?.back ?? '');
     final tags = TextEditingController(text: card?.tags.join(', ') ?? '');
@@ -945,7 +949,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Column(
               children: [
-                Wrap(children:[OutlinedButton.icon(onPressed:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>_Grid(widget.deck,widget.onSave)));if(mounted)setState((){});},icon:const Icon(Icons.table_rows_outlined),label:const Text('Grade')),OutlinedButton.icon(onPressed:_options,icon:const Icon(Icons.tune),label:const Text('Configurar estudo'))]),
+                Wrap(children:[OutlinedButton.icon(onPressed:()=>_note(),icon:const Icon(Icons.dynamic_form),label:const Text('Campos')),OutlinedButton.icon(onPressed:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>_Grid(widget.deck,widget.onSave)));if(mounted)setState((){});},icon:const Icon(Icons.table_rows_outlined),label:const Text('Grade')),OutlinedButton.icon(onPressed:_options,icon:const Icon(Icons.tune),label:const Text('Configurar estudo'))]),
                 Text(
                   strings.reviewQueueCounts(
                     widget.deck.dueCount(DateTime.now()),
