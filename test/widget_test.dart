@@ -570,7 +570,11 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.track_changes));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '35');
+    final goalField = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(goalField, '35');
     final strings = lookupAppLocalizations(const Locale('pt'));
     await tester.tap(find.text(strings.saveButton));
     await tester.pumpAndSettle();

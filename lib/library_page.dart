@@ -1609,50 +1609,49 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _goal() async {
-    final c = TextEditingController(text: '$dailyGoal');
+    var goal = '$dailyGoal';
     var invalid = false;
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (d) => StatefulBuilder(
-          builder: (d, setDialogState) => AlertDialog(
-            title: Text(AppLocalizations.of(context)!.dailyReadingGoalTitle),
-            content: TextField(
-              controller: c,
-              keyboardType: TextInputType.number,
-              onChanged: (_) => setDialogState(() => invalid = false),
-              decoration: InputDecoration(
-                suffixText: AppLocalizations.of(context)!.minutesSuffix,
-                errorText: invalid
-                    ? 'Informe um número inteiro maior que zero.'
-                    : null,
-              ),
+    await showDialog<void>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setDialogState) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.dailyReadingGoalTitle),
+          content: TextFormField(
+            initialValue: goal,
+            keyboardType: TextInputType.number,
+            onChanged: (value) {
+              goal = value;
+              if (invalid) setDialogState(() => invalid = false);
+            },
+            decoration: InputDecoration(
+              suffixText: AppLocalizations.of(context)!.minutesSuffix,
+              errorText: invalid
+                  ? 'Informe um número inteiro maior que zero.'
+                  : null,
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(d),
-                child: Text(AppLocalizations.of(context)!.cancel),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final value = int.tryParse(c.text.trim());
-                  if (value == null || value <= 0) {
-                    setDialogState(() => invalid = true);
-                    return;
-                  }
-                  setState(() => dailyGoal = value);
-                  unawaited(_save());
-                  Navigator.pop(d);
-                },
-                child: Text(AppLocalizations.of(context)!.saveButton),
-              ),
-            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            FilledButton(
+              onPressed: () {
+                final value = int.tryParse(goal.trim());
+                if (value == null || value <= 0) {
+                  setDialogState(() => invalid = true);
+                  return;
+                }
+                setState(() => dailyGoal = value);
+                unawaited(_save());
+                Navigator.pop(d);
+              },
+              child: Text(AppLocalizations.of(context)!.saveButton),
+            ),
+          ],
         ),
-      );
-    } finally {
-      c.dispose();
-    }
+      ),
+    );
   }
 
   void _stats() {
