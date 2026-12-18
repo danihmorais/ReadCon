@@ -144,4 +144,21 @@ void main() {
       }
     }
   });
+  test('cross-deck queue keeps origin even with identical card ids', () {
+    final decks = [
+      for (final n in ['A', 'B', 'C', 'D'])
+        FlashcardDeck(
+          name: n,
+          cards: [
+            BookFlashcard(id: 'x', front: n, back: 'B', tags: ['Bio']),
+            BookFlashcard(front: 'Q', back: 'B'),
+          ],
+        ),
+    ];
+    final q = StudyFilter(
+      decks.take(3).map((d) => d.id).toSet(),
+      ' bio,other',
+    ).select(decks, DateTime.now());
+    expect(q.map((t) => t.card!.front), ['A', 'B', 'C']);
+  });
 }

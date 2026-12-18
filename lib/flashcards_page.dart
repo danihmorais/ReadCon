@@ -487,16 +487,31 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(strings.flashcardReviewsCount(_reviewCount)),
-                  TextButton.icon(
-                    icon: const Icon(Icons.storage),
-                    label: const Text('Armazenamento'),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => _StoragePage(widget.decks),
+                  Wrap(children: [
+                    TextButton.icon(
+                      icon: const Icon(Icons.layers_outlined),
+                      label: const Text('Revisão combinada'),
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => _StudyLibrary(widget.decks, widget.onSave),
+                          ),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.storage),
+                      label: const Text('Armazenamento'),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => _StoragePage(widget.decks),
+                        ),
                       ),
                     ),
-                  ),
+                  ]),
                 ],
               ),
             ),
