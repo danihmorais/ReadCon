@@ -11,7 +11,7 @@ GOOGLE_CLIENT_ID = "REPLACE_WITH_WEB_CLIENT_ID"
 [[d1_databases]]
 binding = "DB"
 database_name = "readcon-drive"
-database_id = "23954004-9f65-42f9-aea0-d73827cb6f14"
+database_id = "REPLACE_WITH_DATABASE_ID"
 
 [triggers]
 crons = ["17 3 * * *"]
