@@ -165,6 +165,7 @@ class _StudyPageState extends State<StudyPage> {
 
   @override
   Widget build(BuildContext context) {
+    final layout=widget.deck.layout(_revealed);
     final bg=widget.deck.option('background');
     final goal=widget.deck.option('goal');
     final strings = AppLocalizations.of(context)!;
@@ -242,18 +243,18 @@ class _StudyPageState extends State<StudyPage> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                CardContent(
+                                SizedBox(width:double.infinity,child:CardContent(
                                   _applyTemplate(
                                     _revealed
                                         ? widget.deck.backTemplate
                                         : widget.deck.frontTemplate,
                                     card,
                                   ),
-                                  card.media,align: TextAlign.center,
+                                  card.media,align: ['code','left'].contains(layout)?TextAlign.start:TextAlign.center,
                                   style: Theme.of(context)
                                       .textTheme
-                                      .headlineSmall?.copyWith(fontSize:widget.deck.option('size',24).toDouble(),color:bg==0?null:Colors.black87),
-                                ),
+                                      .headlineSmall?.copyWith(fontSize:widget.deck.option('size',24)*(layout=='large'?1.5:1.0),fontFamily:layout=='code'?'monospace':null,fontWeight:layout=='large'?FontWeight.bold:null,color:bg==0?null:Colors.black87),
+                                )),
                                 const SizedBox(height: 20),
                                 if(card.templateId=='fields-v1')for(final field in CardNote.read(card.fields).fields)...[
                                 if(field.interactive)_Exercise(field,_revealed,key:ValueKey((card.id,_index,field.name))),

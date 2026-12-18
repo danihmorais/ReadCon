@@ -136,4 +136,18 @@ void main() {
       c.media.single.toJson(),
     );
   });
+  test(
+    'deck layout can override only one side without changing card content',
+    () {
+      final d = FlashcardDeck(
+        name: 'Lang',
+        type: 'language',
+        settings: {'backStyle': 'code'},
+        cards: [BookFlashcard(front: 'a', back: 'b')],
+      );
+      expect(d.layout(false), 'large');
+      expect(FlashcardDeck.fromJson(d.toJson()).layout(true), 'code');
+      expect(d.cards.first.back, 'b');
+    },
+  );
 }

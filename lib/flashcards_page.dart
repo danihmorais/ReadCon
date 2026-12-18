@@ -592,6 +592,8 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   Future<void> _editDeckTemplates() async {
     final front = TextEditingController(text: widget.deck.frontTemplate);
     final back = TextEditingController(text: widget.deck.backTemplate);
+    var kind=deckKinds.containsKey(widget.deck.type)?widget.deck.type:'custom';
+ final settings=Map.of(widget.deck.settings);
     try {
       final accepted = await showDialog<bool>(
         context: context,
@@ -601,6 +603,8 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                DropdownButtonFormField<String>(initialValue:kind,decoration:const InputDecoration(labelText:'Tipo de baralho'),items:[for(final e in deckKinds.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>kind=v!),
+                for(final key in ['frontStyle','backStyle'])DropdownButtonFormField<String>(isExpanded:true,initialValue:sideStyles.containsKey(settings[key])?settings[key] as String:'auto',decoration:InputDecoration(labelText:key=='frontStyle'?'Layout da frente':'Layout do verso'),items:[for(final e in sideStyles.entries)DropdownMenuItem(value:e.key,child:Text(e.value))],onChanged:(v)=>settings[key]=v),
                 Text(AppLocalizations.of(context)!.templateTokensHelp),
                 TextField(
                   controller: front,
@@ -634,6 +638,9 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         ),
       );
       if (accepted != true) return;
+      final oldKind=widget.deck.type;
+ final oldSettings=widget.deck.settings;
+ widget.deck..type=kind..settings=settings;
       final oldFront = widget.deck.frontTemplate;
       final oldBack = widget.deck.backTemplate;
       widget.deck
@@ -643,7 +650,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         await widget.onSave();
       } catch (_) {
         widget.deck
-          ..frontTemplate = oldFront
+          ..type=oldKind..settings=oldSettings..frontTemplate = oldFront
           ..backTemplate = oldBack;
         rethrow;
       }
