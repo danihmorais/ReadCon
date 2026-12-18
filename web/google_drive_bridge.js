@@ -178,7 +178,43 @@ function createDriveBridge(microsoft) {
     return response.json();
   }
 
-  async function connect(clientId) {
+  function browserChoice(target, start, fallback, cancel) {
+    const dialog = document.createElement('dialog');
+    const title = document.createElement('h2');
+    const message = document.createElement('p');
+    const chrome = document.createElement('a');
+    const here = document.createElement('button');
+    const close = document.createElement('button');
+    title.textContent = microsoft ? 'Conectar ao OneDrive' : 'Conectar ao Google Drive';
+    dialog.setAttribute('aria-label', title.textContent);
+    dialog.style.cssText = 'width:min(320px,80vw);padding:20px;border:none;border-radius:18px;font:16px/1.4 system-ui;box-shadow:0 8px 36px #0004';
+    title.style.cssText = 'font-size:20px;margin:0';
+    message.setAttribute('role', 'status');
+    message.textContent = 'Se você já entrou na sua conta no Chrome, pode usar essa sessão. Depois, volte ao ReadCon.';
+    chrome.textContent = 'Continuar no Chrome';
+    chrome.href = target.replace(/^https:/, 'googlechromes:');
+    chrome.referrerPolicy = 'no-referrer';
+    chrome.onclick = () => {
+      start();
+      message.textContent = 'Conclua o login no Chrome e volte ao ReadCon. Se o Chrome não abrir, continue na janela atual.';
+    };
+    here.textContent = 'Continuar na janela atual';
+    here.onclick = fallback;
+    close.textContent = 'Cancelar';
+    dialog.oncancel = close.onclick = cancel;
+    for (const item of [chrome, here, close]) {
+      item.style.cssText = 'display:block;box-sizing:border-box;width:100%;padding:12px 4px;margin-top:8px;border:none;border-radius:10px;font:600 16px system-ui;text-align:center;text-decoration:none;cursor:pointer';
+    }
+    chrome.style.background = '#173b68';
+    chrome.style.color = 'white';
+    close.style.background = 'transparent';
+    dialog.append(title, message, chrome, here, close);
+    document.body.append(dialog);
+    dialog.showModal();
+    return dialog;
+  }
+
+  async function connect(clientId, offerChrome = true) {
     const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     const proof = standalone ? nonce() : null;
     const state = proof ? 's.' + encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof))) : nonce();
@@ -196,9 +232,10 @@ function createDriveBridge(microsoft) {
     const target = (microsoft
       ? 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?'
       : 'https://accounts.google.com/o/oauth2/v2/auth?') + params;
-    const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
-      standalone;
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const choose = offerChrome && standalone && ios && typeof HTMLDialogElement === 'function';
+    const mobile = ios || /Android/i.test(navigator.userAgent) || standalone;
     let popup;
     let channel;
     if (!mobile && typeof BroadcastChannel === 'function') {
@@ -209,21 +246,22 @@ function createDriveBridge(microsoft) {
     }
     if (!popup || popup.closed) {
       channel?.close();
-      sessionStorage.setItem('readcon.oauth.pending', JSON.stringify({
+      if (!choose) sessionStorage.setItem('readcon.oauth.pending', JSON.stringify({
         state, verifier, clientId, provider, endpoint, callback: callback.pathname,
         expires: Date.now() + 600000,
       }));
+      let dialog;
       try {
         const code = await new Promise((resolve, reject) => {
           let checking = false;
           let poll;
           const controller = new AbortController();
           const options = {signal: controller.signal};
-          const finish = code => {
+          const finish = (code, fallback = false) => {
             controller.abort();
             clearTimeout(timeout);
             clearInterval(poll);
-            if (code) resolve(code);
+            if (code || fallback) resolve(code);
             else reject(new Error('authorization_cancelled'));
           };
           const timeout = setTimeout(() => finish(null), 600000);
@@ -234,29 +272,37 @@ function createDriveBridge(microsoft) {
               for (let i = 0; i < 4 && !controller.signal.aborted; i++) {
                 const result = await request('/claim', clientId, {proof});
                 if (result.ready) return finish(result.code);
-                if (!event) return;
+                if (choose || !event) return;
                 await new Promise(done => setTimeout(done, 750));
               }
               if (!document.hidden) finish(null);
             } catch {
-              finish(null);
+              if (!choose) finish(null);
             } finally {
               checking = false;
             }
           };
-          if (proof) {
+          const start = () => {
+            if (poll) return;
             poll = setInterval(check, 5000);
             window.addEventListener('focus', check, options);
             document.addEventListener('visibilitychange', check, options);
+          };
+          if (choose) {
+            dialog = browserChoice(target, start, () => finish(null, true), () => finish(null));
+            return;
           }
+          if (proof) start();
           window.addEventListener('pageshow', event => {
             if (event.persisted) finish(null);
           }, options);
           location.assign(target);
         });
+        if (!code) return connect(clientId, false);
         return request('/exchange', clientId, {code, verifier});
       } finally {
-        sessionStorage.removeItem('readcon.oauth.pending');
+        dialog?.remove();
+        if (!choose) sessionStorage.removeItem('readcon.oauth.pending');
       }
     }
     let timer;

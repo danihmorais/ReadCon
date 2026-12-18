@@ -16,7 +16,7 @@ for (const microsoft of [false, true]) {
     {timeout: 30000}, t => exercise(t, microsoft));
 }
 
-for (const mode of ['blocked', 'standalone', 'iPhone', 'Android', 'mismatch', 'expired', 'denied']) {
+for (const mode of ['chrome', 'fallback', 'cancel', 'blocked', 'standalone', 'iPhone', 'Android', 'mismatch', 'expired', 'denied']) {
   for (const microsoft of [true, false]) {
     test((microsoft ? 'OneDrive' : 'Google') + ' redirect ' + mode,
       {timeout: 20000}, t => exercise(t, microsoft, mode));
@@ -40,8 +40,10 @@ async function exercise(t, microsoft, mode) {
   };
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
   t.after(async () => { await browser.close(); db.close(); });
-  const mobile = ['iPhone', 'Android'].includes(mode);
-  const context = await browser.newContext(mobile ? {userAgent: 'Mozilla/5.0 ' + mode} : {});
+  const installed = ['chrome', 'fallback', 'cancel'].includes(mode);
+  const mobile = installed || ['iPhone', 'Android'].includes(mode);
+  let chromeUrl;
+  const context = await browser.newContext(mobile ? {userAgent: 'Mozilla/5.0 ' + (installed ? 'iPhone' : mode)} : {});
   const page = await context.newPage();
   let challenge;
   let count = 0;
@@ -97,8 +99,12 @@ async function exercise(t, microsoft, mode) {
         ...(mode === 'denied' ? {error: 'access_denied'} : {code: 'example-code'}),
         state: mode === 'mismatch' ? 'x'.repeat(43) : q.get('state'),
       });
-      if (mode === 'standalone') {
-        await route.fulfill({status: 204});
+      if (mode === 'fallback') {
+        assert.notEqual(q.get('state'), chromeUrl.searchParams.get('state'));
+        assert.notEqual(challenge, chromeUrl.searchParams.get('code_challenge'));
+      }
+      if (mode === 'standalone' || mode === 'chrome') {
+        await route.fulfill({status: mode === 'chrome' ? 200 : 204});
         const external = await context.newPage();
         await external.goto(callback.href);
         await external.waitForFunction(() => document.querySelector('p').textContent.startsWith('Volte'));
@@ -138,8 +144,49 @@ async function exercise(t, microsoft, mode) {
     (ms ? readConOneDriveAcquireToken : readConDriveToken)('client', i), [microsoft, interactive]);
   const row = () => db.prepare('SELECT * FROM sessions').get();
   await open(0);
+  if (installed) await page.evaluate(() => {
+    navigator.standalone = true;
+    document.addEventListener('click', event => {
+      if (event.target.protocol === 'googlechromes:') event.preventDefault();
+    });
+  });
   assert.equal(await token(false), '');
-  if (mode === 'standalone') {
+  assert.equal(await page.locator('dialog').count(), 0);
+  let login;
+  if (installed) {
+    login = token(true);
+    const link = page.getByRole('link', {name: 'Continuar no Chrome'});
+    chromeUrl = new URL(await link.getAttribute('href', {timeout: 3000}));
+    assert.equal(chromeUrl.protocol, 'googlechromes:');
+    assert.equal(chromeUrl.hostname, microsoft ? 'login.microsoftonline.com' : 'accounts.google.com');
+    assert.match(chromeUrl.searchParams.get('state'), /^s[.][a-zA-Z0-9_-]{43}$/);
+    for (const key of ['proof', 'code_verifier', 'client_secret', 'access_token']) {
+      assert.equal(chromeUrl.searchParams.has(key), false);
+    }
+    await link.click();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('readcon.oauth.pending')), null);
+    if (mode === 'cancel') {
+      const cancelled = assert.rejects(login, /authorization_cancelled/);
+      await page.getByText('Cancelar').click();
+      await cancelled;
+      assert.equal(await page.locator('dialog').count(), 0);
+      assert.equal(row(), undefined);
+      return;
+    }
+    if (mode === 'chrome') {
+      const chrome = await context.newPage();
+      await chrome.goto(chromeUrl.href.replace(/^googlechromes:/, 'https:'));
+    } else {
+      const navigation = login.catch(error => assert.match(error.message, /context was destroyed/));
+      const returned = page.waitForRequest(origin + '/app/');
+      await page.getByText('Continuar na janela atual', {exact: true}).click();
+      await returned;
+      await navigation;
+      await page.waitForURL(origin + '/app/');
+      await inject(0);
+      login = null;
+    }
+  } else if (mode === 'standalone') {
     await page.evaluate(() => {
       window.navigator.standalone = true;
       window.open = () => { throw new Error('unexpected popup'); };
@@ -176,7 +223,8 @@ async function exercise(t, microsoft, mode) {
       return;
     }
   }
-  assert.equal(await token(true), 'access-1');
+  assert.equal(await (login ?? token(true)), 'access-1');
+  assert.equal(await page.locator('dialog').count(), 0);
   assert.equal(await page.evaluate(() => readConReturningDrive()), '');
   assert.ok(verified);
   assert.ok(!row().ciphertext.includes('private-grant'));
