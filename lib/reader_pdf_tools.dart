@@ -2,6 +2,72 @@
 
 part of 'main.dart';
 
+extension PdfBoxGeometry on PdfHighlightBox {
+  PdfMarkupQuad get normalizedQuad {
+    final x1 = left / pageWidth;
+    final x2 = right / pageWidth;
+    final y1 = (pageHeight - top) / pageHeight;
+    final y2 = (pageHeight - bottom) / pageHeight;
+    return PdfMarkupQuad([
+      Offset(x1, y1),
+      Offset(x2, y1),
+      Offset(x2, y2),
+      Offset(x1, y2),
+    ]);
+  }
+}
+
+Iterable<PdfHighlightBox> unmarkedPdfBoxes(
+  Iterable<BookMarkup> markups,
+  Iterable<PdfHighlightBox> boxes,
+  String kind,
+  String quote,
+) sync* {
+  final occupied = {
+    for (final mark in markups)
+      if (mark.kind == kind && mark.text == quote)
+        for (final quad in mark.quads)
+          (mark.page, quad.points.first, quad.points[2]),
+  };
+  for (final box in boxes) {
+    final points = box.normalizedQuad.points;
+    if (occupied.add((box.page, points.first, points[2]))) yield box;
+  }
+}
+
+extension ReaderPdfStorage on Book {
+  Future<Uint8List> readPdfSource() => DocumentStorage.readAll(storageId);
+
+  Future<void> savePdfOutput(Uint8List bytes, Future<void> Function() save) async {
+    final previous = pdfOutputStorageId;
+    final next = DocumentStorage.createId();
+    await DocumentStorage.writeBytes(next, bytes);
+    pdfOutputStorageId = next;
+    try {
+      await save();
+    } catch (_) {
+      pdfOutputStorageId = previous;
+      try {
+        final prefs = await PreferencesStore.getInstance();
+        final books = prefs.getStringList('books') ?? const <String>[];
+        if (!books.any((entry) => entry.contains(next))) {
+          await DocumentStorage.delete(next);
+        }
+      } catch (error) {
+        debugPrint('Failed to check uncommitted PDF output: $error');
+      }
+      rethrow;
+    }
+    if (previous != null && previous != storageId) {
+      try {
+        await DocumentStorage.delete(previous);
+      } catch (error) {
+        debugPrint('Failed to remove previous PDF output: $error');
+      }
+    }
+  }
+}
+
 extension _ReaderPdfTools on _ReaderPageState {
   Future<void> _captureSnapshot() async {
     final strings = _appStrings(context);
@@ -273,9 +339,7 @@ extension _ReaderPdfTools on _ReaderPageState {
 
   Future<void> _rebuildPdfOnce() async {
     if (!mounted) return;
-    final source = await DocumentStorage.readAll(
-      widget.book.pdfOutputStorageId ?? widget.book.storageId,
-    );
+    final source = await widget.book.readPdfSource();
     final pdf = pdfm.Pdf();
     final output = pdfm.MemorySink();
     final groups = <String, List<PdfHighlightBox>>{};
@@ -410,36 +474,8 @@ extension _ReaderPdfTools on _ReaderPageState {
           }
         }
       });
-      final outputBytes = output.takeBytes();
-      final outputStorageId =
-          widget.book.pdfOutputStorageId ?? DocumentStorage.createId();
-      await DocumentStorage.writeBytes(outputStorageId, outputBytes);
-      widget.book.pdfOutputStorageId = outputStorageId;
-      await widget.onSave();
-      if (!mounted) return;
-
-      final currentPage = pdfController.pageNumber ?? 1;
-      final nextController = PdfViewerController();
-      void restorePage() {
-        if (!nextController.isReady) return;
-        nextController.removeListener(restorePage);
-        if (mounted)
-          nextController.goToPage(
-            pageNumber: currentPage.clamp(1, nextController.pageCount),
-          );
-      }
-
-      nextController.addListener(restorePage);
-      pdfTextSearcher.removeListener(_onPdfSearchChanged);
-      pdfTextSearcher.dispose();
-      final nextSearcher = PdfTextSearcher(nextController)
-        ..addListener(_onPdfSearchChanged);
-      _setReaderState(() {
-        pdfRevision++;
-        pdfController = nextController;
-        pdfTextSearcher = nextSearcher;
-        activeSearchQuery = '';
-      });
+      await widget.book.savePdfOutput(output.takeBytes(), widget.onSave);
+      if (mounted) _setReaderState(() {});
     } finally {
       await pdf.dispose();
     }

@@ -45,6 +45,65 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
 
+  test('successive PDF edits always start from the original bytes', () async {
+    final book = Book(
+      name: 'Leitura.pdf',
+      ext: 'pdf',
+      storageId: DocumentStorage.createId(),
+    );
+    SharedPreferences.setMockInitialValues({});
+    final original = Uint8List.fromList([1, 2]);
+    await DocumentStorage.writeBytes(book.storageId, original);
+    await book.savePdfOutput(Uint8List.fromList([1, 2, 3]), () async {});
+    final first = book.pdfOutputStorageId!;
+    expect(await book.readPdfSource(), original);
+    late String failedOutput;
+    await expectLater(
+      book.savePdfOutput(original, () async {
+        failedOutput = book.pdfOutputStorageId!;
+        throw StateError('save');
+      }),
+      throwsStateError,
+    );
+    expect(book.pdfOutputStorageId, first);
+    await expectLater(DocumentStorage.length(failedOutput), throwsStateError);
+    expect(await DocumentStorage.readAll(first), [1, 2, 3]);
+    await book.savePdfOutput(await book.readPdfSource(), () async {});
+    expect(await DocumentStorage.readAll(book.pdfOutputStorageId!), original);
+    expect(await book.readPdfSource(), original);
+    await expectLater(DocumentStorage.length(first), throwsStateError);
+  });
+
+  test('erased PDF fragments can be marked again without duplicating others', () {
+    PdfHighlightBox box(int page) => PdfHighlightBox(
+      page: page,
+      pageWidth: 100,
+      pageHeight: 200,
+      left: 10,
+      right: 20,
+      top: 70,
+      bottom: 50,
+    );
+    final boxes = [box(1), box(2)];
+    final marks = [
+      for (final fragment in boxes)
+        BookMarkup(
+          page: fragment.page,
+          kind: 'underline',
+          text: 'texto',
+          points: const [],
+          quads: [fragment.normalizedQuad],
+        ),
+    ];
+    Iterable<PdfHighlightBox> missing() =>
+        unmarkedPdfBoxes(marks, boxes, 'underline', 'texto');
+    expect(missing(), isEmpty);
+    marks.removeLast();
+    expect(missing(), [boxes.last]);
+    marks.clear();
+    expect(missing(), boxes);
+  });
+
   test('PDF highlight geometry survives serialization', () {
     final highlight = BookHighlight(
       start: 0,
@@ -595,6 +654,87 @@ void main() {
         .colorScheme
         .primaryContainer;
     expect(button.style?.backgroundColor?.resolve({}), selectedColor);
+  });
+
+  testWidgets('recalibrating the same line preserves the scale', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Texto')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.vertical,
+            favoriteReaderTools: ['calibration'],
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+
+    await tester.tap(find.byTooltip(ReaderTool.calibration.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+    final center = tester.getCenter(find.byType(ListView).first);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      await tester.dragFrom(center, const Offset(100, 0));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '25');
+      await tester.tap(find.text(strings.calibrate));
+      await tester.pumpAndSettle();
+      expect(book.calibrationScales[0], closeTo(.25, .001));
+    }
+  });
+
+  testWidgets('vertical bookmark follows the reader viewport', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode(List.filled(8000, 'texto').join(' '))),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.vertical,
+            favoriteReaderTools: ['bookmark'],
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+
+    await tester.tap(find.byTooltip(strings.nextPage));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(ReaderTool.bookmark.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+
+    expect(book.bookmarks, [1]);
   });
 
   testWidgets('text reader paginates horizontally with quick page navigation', (

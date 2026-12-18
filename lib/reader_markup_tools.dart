@@ -270,12 +270,13 @@ extension _ReaderMarkupTools on _ReaderPageState {
     ReaderTool tool,
     List<Offset> points,
     int page,
-    Size pageArea,
-  ) {
+    Size pageArea, {
+    bool applyCalibration = true,
+  }) {
     double distance(Offset a, Offset b) => (b - a).distance;
     if (points.length < 2) return 0;
     final size = _markupPageSize(page, pageArea);
-    final scale = widget.book.calibrationScales[page] ?? 1;
+    final scale = applyCalibration ? widget.book.calibrationScales[page] ?? 1 : 1;
     final pagePoints = points
         .map(
           (point) => Offset(
@@ -332,8 +333,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
       points,
       page,
       pageArea,
+      applyCalibration: false,
     );
-    if (distance <= 0) {
+    if (!distance.isFinite || distance <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(AppLocalizations.of(context)!.drawLineToCalibrate),
@@ -341,13 +343,13 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
       return;
     }
-    final controller = TextEditingController();
+    var input = '';
     final rawValue = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.calibratePageScale),
         content: TextField(
-          controller: controller,
+          onChanged: (text) => input = text,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
@@ -361,16 +363,15 @@ extension _ReaderMarkupTools on _ReaderPageState {
             child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            onPressed: () => Navigator.pop(dialogContext, input),
             child: Text(AppLocalizations.of(context)!.calibrate),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (rawValue == null || !mounted) return;
     final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
-    if (value == null || value <= 0) {
+    if (value == null || !value.isFinite || value <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(AppLocalizations.of(context)!.positiveDistanceRequired),
@@ -411,13 +412,13 @@ extension _ReaderMarkupTools on _ReaderPageState {
   }
 
   Future<double?> _askMeasurementDepth() async {
-    final controller = TextEditingController();
+    var input = '';
     final rawValue = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.volumeDepthTitle),
         content: TextField(
-          controller: controller,
+          onChanged: (text) => input = text,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
@@ -430,16 +431,15 @@ extension _ReaderMarkupTools on _ReaderPageState {
             child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            onPressed: () => Navigator.pop(dialogContext, input),
             child: Text(AppLocalizations.of(context)!.calculateButton),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (rawValue == null || !mounted) return null;
     final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
-    if (value == null || value <= 0) {
+    if (value == null || !value.isFinite || value <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(AppLocalizations.of(context)!.positiveDepthRequired),
@@ -1187,49 +1187,24 @@ extension _ReaderMarkupTools on _ReaderPageState {
         selectedBoxes.isEmpty) {
       return;
     }
-    final key = _pdfTextMarkupKey(tool, selectedQuote, selectedBoxes);
-    if (key == _lastSavedPdfTextMarkupKey) return;
     final added = <BookMarkup>[];
-    for (final box in selectedBoxes) {
+    for (final box in unmarkedPdfBoxes(
+      widget.book.markups,
+      selectedBoxes,
+      tool.name,
+      selectedQuote,
+    )) {
       if (box.page < 1 || box.page > pdfController.pages.length) continue;
-      final page = pdfController.pages[box.page - 1];
+      final quad = box.normalizedQuad;
       added.add(
         BookMarkup(
           page: box.page,
           kind: tool.name,
-          points: [
-            Offset(
-              box.left / page.width,
-              (page.height - box.top) / page.height,
-            ),
-            Offset(
-              box.right / page.width,
-              (page.height - box.bottom) / page.height,
-            ),
-          ],
+          points: [quad.points.first, quad.points[2]],
           color: widget.preferences.readerMarkupColor,
           width: widget.preferences.readerMarkupWidth,
           text: selectedQuote,
-          quads: [
-            PdfMarkupQuad([
-              Offset(
-                box.left / page.width,
-                (page.height - box.top) / page.height,
-              ),
-              Offset(
-                box.right / page.width,
-                (page.height - box.top) / page.height,
-              ),
-              Offset(
-                box.right / page.width,
-                (page.height - box.bottom) / page.height,
-              ),
-              Offset(
-                box.left / page.width,
-                (page.height - box.bottom) / page.height,
-              ),
-            ]),
-          ],
+          quads: [quad],
         ),
       );
     }
@@ -1243,7 +1218,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
       await pdfController.textSelectionDelegate.clearTextSelection();
       if (mounted) _setReaderState(_clearTextSelection);
       await _persistReaderChanges();
-      _lastSavedPdfTextMarkupKey = key;
       if (mounted) _setReaderState(() {});
     } catch (error) {
       widget.book.markups.removeWhere(added.contains);
@@ -1263,7 +1237,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
   Future<void> _clearCurrentTextMarkups() async {
     final currentPage = widget.book.ext == 'pdf'
         ? pdfController.pageNumber ?? 1
-        : _currentInkPage(MediaQuery.sizeOf(context));
+        : _currentInkPage;
     final removed = widget.book.markups
         .where(
           (markup) =>

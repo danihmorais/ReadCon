@@ -35,7 +35,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ReaderTool? activeTool;
   final GlobalKey _snapshotBoundaryKey = GlobalKey();
   final GlobalKey _selectedPdfImageKey = GlobalKey();
-  int pdfRevision = 0;
   Future<void>? _pdfRebuildInFlight;
   bool _pdfRebuildRequested = false;
   Timer? _pdfProgressSaveTimer;
@@ -68,7 +67,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int _pdfSelectionRequestId = 0;
   Timer? _textMarkupSaveTimer;
   Timer? _pdfTextMarkupSaveTimer;
-  String? _lastSavedPdfTextMarkupKey;
   double? _pageNavigationPreview;
   String selectedText = '';
   List<PdfHighlightBox> selectedPdfBoxes = [];
@@ -140,16 +138,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _loadDocument() async {
     try {
       final isPdf = widget.book.ext == 'pdf';
-      final pdfStorageId =
-          widget.book.pdfOutputStorageId ?? widget.book.storageId;
       final loadedBytes = isPdf
           ? Uint8List(0)
           : await DocumentStorage.readAll(widget.book.storageId);
       final loadedPdfBytes = isPdf && kIsWeb
-          ? await DocumentStorage.readAll(pdfStorageId)
+          ? await widget.book.readPdfSource()
           : null;
       final loadedPdfFileSize = isPdf
-          ? await DocumentStorage.length(pdfStorageId)
+          ? await DocumentStorage.length(widget.book.storageId)
           : 0;
       var loadedText = isPdf
           ? ''
@@ -843,7 +839,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _undoInkStroke() async {
-    final page = _currentInkPage(MediaQuery.sizeOf(context));
+    final page = _currentInkPage;
     final index = widget.book.inkStrokes.lastIndexWhere(
       (stroke) => stroke.page == page,
     );
@@ -872,7 +868,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ScrollPosition? get _readerScrollPosition =>
       scroll.hasClients ? scroll.positions.first : null;
 
-  int _currentInkPage(Size size) {
+  int get _currentInkPage {
     if (widget.book.ext == 'cbz') return comicPageIndex;
     if (_usesHorizontalTextFlow && comicController.hasClients) {
       return (comicController.page ?? 0).round();
@@ -884,10 +880,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         return 1;
       }
     }
-    final position = _readerScrollPosition;
-    return position != null && size.height > 0
-        ? (position.pixels / size.height).floor()
-        : 0;
+    return _readingPageIndex;
   }
 
   int _virtualPageAt(Offset position, Size area) {
@@ -1267,25 +1260,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           kind: kind,
           points: const [],
           quads: [
-            for (final box in entry.value)
-              PdfMarkupQuad([
-                Offset(
-                  box.left / box.pageWidth,
-                  (box.pageHeight - box.top) / box.pageHeight,
-                ),
-                Offset(
-                  box.right / box.pageWidth,
-                  (box.pageHeight - box.top) / box.pageHeight,
-                ),
-                Offset(
-                  box.right / box.pageWidth,
-                  (box.pageHeight - box.bottom) / box.pageHeight,
-                ),
-                Offset(
-                  box.left / box.pageWidth,
-                  (box.pageHeight - box.bottom) / box.pageHeight,
-                ),
-              ]),
+            for (final box in entry.value) box.normalizedQuad,
           ],
           color: color,
           fillColor: color,
@@ -1306,13 +1281,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
     }
     final selectedTool = isTextMarkupTool(activeTool) ? activeTool : null;
-    if (selectedTool != null &&
-        selectedPdfBoxes.isNotEmpty &&
-        _pdfTextMarkupKey(selectedTool, selectedText, selectedPdfBoxes) !=
-            _lastSavedPdfTextMarkupKey) {
+    if (selectedTool != null && selectedPdfBoxes.isNotEmpty) {
       markups.addAll(
         _pdfTextHighlightMarkups(
-          selectedPdfBoxes,
+          unmarkedPdfBoxes(
+            widget.book.markups,
+            selectedPdfBoxes,
+            selectedTool.name,
+            selectedText,
+          ),
           color: widget.preferences.readerMarkupColor,
           text: selectedText,
           kind: selectedTool.name,
@@ -1321,17 +1298,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     return markups;
   }
-
-  String _pdfTextMarkupKey(
-    ReaderTool tool,
-    String quote,
-    List<PdfHighlightBox> boxes,
-  ) => [
-    tool.name,
-    quote,
-    for (final box in boxes)
-      '${box.page}:${box.left},${box.top},${box.right},${box.bottom}',
-  ].join('|');
 
   void _queueTextSelectionMarkup(
     ReaderTool tool,
@@ -1453,7 +1419,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ? (pdfController.pageNumber ?? 1)
           : widget.book.ext == 'cbz'
           ? comicPageIndex
-          : _currentInkPage(MediaQuery.sizeOf(context));
+          : _currentInkPage;
       final wasBookmarked = widget.book.bookmarks.contains(page);
       if (wasBookmarked) {
         widget.book.bookmarks.remove(page);
@@ -2112,8 +2078,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     textSelectionParams: PdfTextSelectionParams(
                       onTextSelectionChange: (selection) async {
                         final requestId = ++_pdfSelectionRequestId;
+                        _pdfTextMarkupSaveTimer?.cancel();
                         if (!selection.hasSelectedText) {
-                          _pdfTextMarkupSaveTimer?.cancel();
                           if (mounted) {
                             setState(() {
                               selectedText = '';
@@ -2124,7 +2090,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           return;
                         }
                         if (mounted && selectedText.isNotEmpty) {
-                          setState(() => selectedText = '');
+                          setState(() {
+                            selectedText = '';
+                            selectedPdfBoxes = [];
+                          });
                         }
                         try {
                           final quote = (await selection.getSelectedText())
@@ -2201,9 +2170,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ? (kIsWeb
                     ? PdfViewer.data(
                         _loadedPdfBytes!,
-                        sourceName:
-                            '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-$pdfRevision',
-                        key: ValueKey<int>(pdfRevision),
+                        sourceName: widget.book.storageId,
                         controller: pdfController,
                         params: pdfViewerParams,
                       )
@@ -2211,15 +2178,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         fileSize: _pdfFileSize,
                         read: (buffer, position, size) =>
                             DocumentStorage.readRange(
-                              widget.book.pdfOutputStorageId ??
-                                  widget.book.storageId,
+                              widget.book.storageId,
                               buffer,
                               position,
                               size,
                             ),
-                        key: ValueKey<int>(pdfRevision),
-                        sourceName:
-                            '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-$pdfRevision',
+                        sourceName: widget.book.storageId,
                         controller: pdfController,
                         params: pdfViewerParams,
                       ))
