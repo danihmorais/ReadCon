@@ -1,6 +1,7 @@
 import 'card_render_stub.dart' if (dart.library.js_interop) 'card_render_web.dart';
 import 'package:html/parser.dart' as html;
 import 'package:html/dom.dart' as dom;
+import 'package:fsrs/fsrs.dart' as fs;
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
@@ -10,6 +11,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
     show kPrimaryStylusButton, kSecondaryStylusButton;
+import 'package:flutter/services.dart' as keys;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import 'package:flutter/rendering.dart';
@@ -56,6 +58,15 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'srs_course.dart';
+part 'srs_awards.dart';
+part 'srs_calendar.dart';
+part 'srs_stats.dart';
+part 'srs_library.dart';
+part 'srs_controls.dart';
+part 'srs_session.dart';
+part 'srs_dashboard.dart';
+part 'srs_scheduler.dart';
 part 'deck_storage.dart';
 part 'deck_layout.dart';
 part 'card_capture.dart';

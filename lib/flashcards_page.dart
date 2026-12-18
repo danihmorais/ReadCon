@@ -487,16 +487,31 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(strings.flashcardReviewsCount(_reviewCount)),
-                  TextButton.icon(
-                    icon: const Icon(Icons.storage),
-                    label: const Text('Armazenamento'),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => _StoragePage(widget.decks),
+                  Wrap(children: [
+                    TextButton.icon(
+                      icon: const Icon(Icons.layers_outlined),
+                      label: const Text('Revisão combinada'),
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => _StudyLibrary(widget.decks, widget.onSave),
+                          ),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.storage),
+                      label: const Text('Armazenamento'),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => _StoragePage(widget.decks),
+                        ),
                       ),
                     ),
-                  ),
+                  ]),
                 ],
               ),
             ),
@@ -687,23 +702,26 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     final next = await studySettings(context, widget.deck);
     if (next == null || !mounted) return;
     final old = widget.deck.settings;
+    final previous = [for (final c in widget.deck.cards) c.fsrsState];
     widget.deck.settings = next;
+    widget.deck.migrateSchedules(DateTime.now());
     try {
       await widget.onSave();
     } catch (e) {
       widget.deck.settings = old;
+      for (final (i, card) in widget.deck.cards.indexed) {
+        card.fsrsState = previous[i];
+      }
       if (mounted) _showError(e);
     }
     if (mounted) setState(() {});
   }
 
   Future<void> _study() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => StudyPage(deck: widget.deck, onSave: widget.onSave),
-      ),
-    );
+    final deck = widget.deck;
+    await launchStudy(context, [deck], [
+      for (final id in deck.session(DateTime.now())) StudyTarget(deck, id),
+    ], 'deck.${deck.id}', widget.onSave);
     if (mounted) setState(() {});
   }
 
@@ -1141,6 +1159,13 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
               children: [
                 Wrap(
                   children: [
+                    IconButton(
+                      tooltip: 'Previsão e estatísticas',
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(
+                        builder: (_) => StudyDashboard([widget.deck]),
+                      )),
+                      icon: const Icon(Icons.insights),
+                    ),
                     OutlinedButton.icon(
                       onPressed: () => _note(),
                       icon: const Icon(Icons.dynamic_form),

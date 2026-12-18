@@ -1,0 +1,122 @@
+part of 'main.dart';
+
+class StudyTarget {
+  StudyTarget(this.deck, this.cardId);
+  final FlashcardDeck deck;
+  final String cardId;
+  BookFlashcard? get card =>
+      deck.cards.where((c) => c.id == cardId).firstOrNull;
+}
+
+class StudyRun {
+  StudyRun(this.queue);
+  final List<StudyTarget> queue;
+  List<int> grades = List.filled(4, 0);
+  int completedMs = 0, elapsedMs = 0;
+  bool paused = false, revealed = false;
+  Map<String, dynamic> answers = {};
+  String snapshot() => jsonEncode({
+    'queue': [
+      for (final t in queue) [t.deck.id, t.cardId],
+    ],
+    'version': queue.firstOrNull?.card?.reviewCount,
+    'grades': grades,
+    'total': completedMs,
+    'elapsed': elapsedMs,
+    'paused': paused,
+    'shown': revealed,
+    'answers': answers,
+  });
+  static StudyRun? restore(String? data, List<FlashcardDeck> decks) {
+    if (data == null) return null;
+    try {
+      final m = jsonDecode(data);
+      final index = {
+        for (final d in decks)
+          if (!d.folder && !d.archived) d.id: d,
+      };
+      final ids = {
+        for (final d in index.values)
+          d.id: {
+            for (final c in d.cards)
+              if (!c.suspended) c.id,
+          },
+      };
+      final rows = m['queue'] as List;
+      final targets = [
+        for (final row in rows)
+          if (ids[row[0]]?.contains(row[1]) == true)
+            StudyTarget(index[row[0]]!, row[1]),
+      ];
+      if (targets.isEmpty) return null;
+      final first = targets.first;
+      final same =
+          rows.first[0] == first.deck.id && rows.first[1] == first.cardId;
+      if (same && first.card!.reviewCount != m['version']) targets.removeAt(0);
+      if (targets.isEmpty) return null;
+      final run = StudyRun(targets)
+        ..grades = List<int>.from(m['grades'])
+        ..completedMs = m['total'];
+      if (same && targets.first == first) {
+        run
+          ..elapsedMs = m['elapsed']
+          ..paused = m['paused']
+          ..revealed = m['shown']
+          ..answers = m['answers'];
+      }
+      return run;
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+Future<bool?> launchStudy(
+  BuildContext context,
+  List<FlashcardDeck> decks,
+  List<StudyTarget> queue,
+  String id,
+  Future<void> Function() save, {
+  Future<void> Function()? finish,
+}) async {
+  final prefs = await PreferencesStore.getInstance();
+  final key = 'study.run.$id';
+  final previous = StudyRun.restore(prefs.getString(key), decks);
+  if (!context.mounted) return null;
+  if (previous == null &&
+      queue.isNotEmpty &&
+      prefs.getBool('study.help') != true) {
+    final start = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Primeira revisão'),
+        content: const Text(
+          'Toque para revelar a resposta. Depois, deslize para a esquerda para repetir ou para a direita se lembrou bem. Use os botões para escolher qualquer nota. Volte à mesma revisão para continuar de onde parou.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Começar'),
+          ),
+        ],
+      ),
+    );
+    if (start != true) return null;
+    await prefs.setBool('study.help', true);
+  }
+  if (!context.mounted) return null;
+  final run = previous ?? StudyRun(queue);
+  return Navigator.push<bool>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => StudyPage(
+        deck: run.queue.firstOrNull?.deck ?? decks.first,
+        onSave: save,
+        onFinish: finish,
+        run: run,
+        checkpoint: (s) =>
+            s == null ? prefs.remove(key) : prefs.setString(key, s),
+      ),
+    ),
+  );
+}
