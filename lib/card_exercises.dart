@@ -9,7 +9,15 @@ extension Exercise on FieldDraft {
 }
 
 class _Exercise extends StatefulWidget {
-  const _Exercise(this.field, this.revealed, {super.key});
+  const _Exercise(
+    this.field,
+    this.revealed, {
+    super.key,
+    this.drafts,
+    this.onEdit,
+  });
+  final Map<String, dynamic>? drafts;
+  final VoidCallback? onEdit;
   final FieldDraft field;
   final bool revealed;
   @override
@@ -17,9 +25,18 @@ class _Exercise extends StatefulWidget {
 }
 
 class _ExerciseState extends State<_Exercise> {
-  late final options = widget.field.choices..shuffle();
-  String answer = '';
-  bool checked = false;
+  dynamic get draft => widget.drafts?[widget.field.name];
+  late final options = draft == null
+      ? (widget.field.choices..shuffle())
+      : List<String>.from(draft[2]);
+  late String answer = draft?[0] ?? '';
+  late bool checked = draft?[1] ?? false;
+  void edit(VoidCallback update) {
+    setState(update);
+    widget.drafts?[widget.field.name] = [answer, checked, options];
+    widget.onEdit?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final field = widget.field;
@@ -36,7 +53,7 @@ class _ExerciseState extends State<_Exercise> {
                   selected: option == answer,
                   onSelected: widget.revealed
                       ? null
-                      : (_) => setState(() {
+                      : (_) => edit(() {
                           answer = option;
                           checked = true;
                         }),
@@ -44,20 +61,21 @@ class _ExerciseState extends State<_Exercise> {
             ],
           )
         else
-          TextField(
+          TextFormField(
+            initialValue: answer,
             enabled: !widget.revealed,
             decoration: InputDecoration(
               labelText: field.name,
               suffixIcon: IconButton(
                 icon: const Icon(Icons.check),
-                onPressed: () => setState(() => checked = true),
+                onPressed: () => edit(() => checked = true),
               ),
             ),
-            onChanged: (v) => setState(() {
+            onChanged: (v) => edit(() {
               answer = v;
               checked = false;
             }),
-            onSubmitted: (_) => setState(() => checked = true),
+            onFieldSubmitted: (_) => edit(() => checked = true),
           ),
         if (show)
           Text(

@@ -92,4 +92,22 @@ void main() {
       expect(result.reduce((a, b) => a + b), 3);
     },
   );
+  test('restore keeps paused answer, elapsed time and queue', () {
+    final d = FlashcardDeck(
+      name: 'D',
+      cards: [BookFlashcard(front: 'F', back: 'B')],
+    );
+    final r = StudyRun([StudyTarget(d, d.cards.first.id)])
+      ..revealed = true
+      ..paused = true
+      ..elapsedMs = 900
+      ..answers = {
+        'a': ['x', true, []],
+      };
+    final saved = r.snapshot();
+    final copy = StudyRun.restore(saved, [d])!;
+    expect(copy.snapshot(), saved);
+    d.review(d.cards.first, FlashcardRating.good, DateTime.now());
+    expect(StudyRun.restore(saved, [d]), isNull);
+  });
 }

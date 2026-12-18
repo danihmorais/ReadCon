@@ -43,9 +43,14 @@ fs.Card memoryFor(BookFlashcard card, DateTime now) {
         'difficulty': (saved['difficulty'] as num?)?.toDouble(),
         'stability': (saved['stability'] as num?)?.toDouble(),
       });
-    } on FormatException {
-    } on ArgumentError {}
+    } catch (_) {
+      return _estimate(card, now);
+    }
   }
+  return _estimate(card, now);
+}
+
+fs.Card _estimate(BookFlashcard card, DateTime now) {
   final id = card.createdAt.millisecondsSinceEpoch;
   final due = (card.dueAt ?? now).toUtc();
   if (card.isNew) return fs.Card(cardId: id, due: due);

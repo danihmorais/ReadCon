@@ -703,12 +703,10 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   }
 
   Future<void> _study() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => StudyPage(deck: widget.deck, onSave: widget.onSave),
-      ),
-    );
+    final deck = widget.deck;
+    await launchStudy(context, [deck], [
+      for (final id in deck.session(DateTime.now())) StudyTarget(deck, id),
+    ], 'deck.${deck.id}', widget.onSave);
     if (mounted) setState(() {});
   }
 
