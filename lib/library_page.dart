@@ -311,8 +311,17 @@ class _LibraryPageState extends State<LibraryPage> {
       loading = false;
     });
     if (!_backupBlocked && drivePrefs != null) {
-      _scheduleGoogleDriveSync(drivePrefs, startup: true);
-      _scheduleOneDriveSync(drivePrefs, startup: true);
+      final returning = returningDrive();
+      if (returning == 'google') {
+        unawaited(_syncGoogleDrive());
+      } else {
+        _scheduleGoogleDriveSync(drivePrefs, startup: true);
+      }
+      if (returning == 'microsoft') {
+        unawaited(_syncOneDrive());
+      } else {
+        _scheduleOneDriveSync(drivePrefs, startup: true);
+      }
     }
     if (!loadFailed && kIsWeb) consumeFiles(_receiveDeck);
     if (loadFailed || hasUnreadableRecords) {
