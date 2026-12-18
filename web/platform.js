@@ -105,10 +105,11 @@
       return error.name === 'AbortError' ? 'cancel' : 'download'
     }
   }
-  async function pickAnkiBytes() {
+  async function pickAnkiBytes(filtered = false) {
     // Leave accept unset so Files on iOS can select unregistered types like APKG.
     const input = document.createElement('input')
     input.type = 'file'
+    if (filtered) input.accept = '.apkg,.zip,application/zip'
     input.hidden = true
     document.body.append(input)
     try {

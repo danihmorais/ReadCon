@@ -9,7 +9,7 @@ Future<String> setReminder(String time) async => 'error';
 void vibrateReview() {}
 
 Future<String> shareCsv(String name, String csv) async => 'download';
-Future<Uint8List?> pickAnkiBytes() async => null;
+Future<Uint8List?> pickAnkiBytes(bool filtered) async => null;
 void consumeFiles(Future<void> Function(String, Uint8List) receive) {}
 bool recordDeviceReview(bool finished) => false;
 

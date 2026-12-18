@@ -116,7 +116,7 @@ test('armazenamento bloqueado não interrompe a revisão',async()=>{
 })
 
 test('seletor do Anki abre sem filtro e permite cancelar e repetir', async () => {
-  let current, file
+  let current, file, filtered = false
   const {api} = browser({document: {
     addEventListener() {},
     body: {append(input) { current = input }},
@@ -126,7 +126,8 @@ test('seletor do Anki abre sem filtro e permite cancelar e repetir', async () =>
         click() {
           assert.equal(current, this)
           assert.equal(this.type, 'file')
-          assert.equal('accept' in this, false)
+          if (filtered) assert.equal(this.accept, '.apkg,.zip,application/zip')
+          else assert.equal('accept' in this, false)
           this.files = [file]
           if (file) this.onchange()
           else this.oncancel()
@@ -144,4 +145,8 @@ test('seletor do Anki abre sem filtro e permite cancelar e repetir', async () =>
     assert.deepEqual([...await api.pickAnkiBytes()], [...new TextEncoder().encode(name)])
     assert.equal(current, null)
   }
+  filtered = true
+  file = new File(['PK'], 'TJSP.zip', {type: 'application/zip'})
+  assert.deepEqual([...await api.pickAnkiBytes(true)], [80, 75])
+  assert.equal(current, null)
 })
