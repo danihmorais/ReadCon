@@ -36,8 +36,13 @@ jobs:
       - run: flutter analyze --no-pub --no-fatal-infos
       - name: Validar sintaxe do Worker de feedback
         run: node --input-type=module --check < cloudflare/feedback-worker/src/index.js
-      - name: Testar chaves do GitHub App e cache da PWA
-        run: node --test cloudflare/feedback-worker/test/*.test.js test/*.test.mjs
+      - name: Testar GitHub App, cache da PWA e sincronização do Drive
+        run: |
+          npm install --prefix "$RUNNER_TEMP/drive-tests" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/drive-tests/node_modules"
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          test -x "$CHROMIUM_PATH"
+          node --test cloudflare/feedback-worker/test/*.test.js test/*.test.mjs test/drive*.test.cjs
       - name: Executar todos os testes do ReadCon
         run: flutter test --no-pub --reporter expanded
         timeout-minutes: 12
