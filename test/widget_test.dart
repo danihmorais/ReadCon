@@ -923,6 +923,23 @@ void main() {
     expect(find.textContaining('stylus · up · buttons=0'), findsOneWidget);
     expect(find.textContaining('Flutter · buttons: 1, 0'), findsOneWidget);
     expect(find.text(strings.penFallback), findsNothing);
+    await tester.tap(find.text(strings.penPressed));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Flutter · buttons: —'), findsOneWidget);
+    final secondPen = await tester.startGesture(
+      tester.getCenter(box),
+      kind: PointerDeviceKind.stylus,
+      buttons: 3,
+    );
+    await secondPen.up();
+    await tester.pumpAndSettle();
+    expect(find.textContaining(strings.penDifference), findsOneWidget);
+    await tester.tap(find.text(strings.penBaseline));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Flutter · buttons: 1, 0'), findsOneWidget);
+    await tester.tap(find.byTooltip(strings.penReset));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Flutter · buttons: —'), findsOneWidget);
     await tester.tap(box);
     await tester.pumpAndSettle();
     await tester.tap(find.text(strings.penFallback));

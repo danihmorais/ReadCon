@@ -1,3 +1,4 @@
+import 'pen_probe.dart';
 import 'dart:typed_data';
 
 String deviceValue(String key) => '';
@@ -10,4 +11,4 @@ Future<String> shareCsv(String name, String csv) async => 'download';
 void consumeFiles(Future<void> Function(String, Uint8List) receive) {}
 bool recordDeviceReview(bool finished) => false;
 
-void Function() observePenButtons(void Function(int) record) => () {};
+void Function() observePenEvents(PenObserver record) => () {};

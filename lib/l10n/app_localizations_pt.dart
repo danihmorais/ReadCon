@@ -1637,7 +1637,37 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get penDiagnosticsHint =>
-      'Aproxime a caneta, toque e teste o botão lateral. As listas registram os valores da caneta desde a abertura. 0 indica ponta no ar ou levantada, 1 indica contato e 2 ou 3 indicam o botão lateral.';
+      'Aproxime a ponta, mova no ar e faça um traço curto no quadro. Repita em B apertando o botão antes de tocar e solte depois de levantar a ponta.';
+
+  @override
+  String get penBaseline => 'A · Sem botão';
+
+  @override
+  String get penPressed => 'B · Com botão';
+
+  @override
+  String get penCopy => 'Copiar teste';
+
+  @override
+  String get penCopied => 'Teste copiado';
+
+  @override
+  String get penReset => 'Reiniciar teste';
+
+  @override
+  String get penSignals => 'Sinais observados';
+
+  @override
+  String get penCompare => 'Teste as duas etapas para comparar.';
+
+  @override
+  String get penDifference => 'Sinais só em B';
+
+  @override
+  String get penNoDifference => 'Nenhum sinal exclusivo de B até agora.';
+
+  @override
+  String get penManualCopy => 'Toque e segure para copiar o relatório.';
 
   @override
   String get stylusModeLabel => 'Modo Caneta';

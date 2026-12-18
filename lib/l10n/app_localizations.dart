@@ -2870,8 +2870,68 @@ abstract class AppLocalizations {
   /// No description provided for @penDiagnosticsHint.
   ///
   /// In pt, this message translates to:
-  /// **'Aproxime a caneta, toque e teste o botão lateral. As listas registram os valores da caneta desde a abertura. 0 indica ponta no ar ou levantada, 1 indica contato e 2 ou 3 indicam o botão lateral.'**
+  /// **'Aproxime a ponta, mova no ar e faça um traço curto no quadro. Repita em B apertando o botão antes de tocar e solte depois de levantar a ponta.'**
   String get penDiagnosticsHint;
+
+  /// No description provided for @penBaseline.
+  ///
+  /// In pt, this message translates to:
+  /// **'A · Sem botão'**
+  String get penBaseline;
+
+  /// No description provided for @penPressed.
+  ///
+  /// In pt, this message translates to:
+  /// **'B · Com botão'**
+  String get penPressed;
+
+  /// No description provided for @penCopy.
+  ///
+  /// In pt, this message translates to:
+  /// **'Copiar teste'**
+  String get penCopy;
+
+  /// No description provided for @penCopied.
+  ///
+  /// In pt, this message translates to:
+  /// **'Teste copiado'**
+  String get penCopied;
+
+  /// No description provided for @penReset.
+  ///
+  /// In pt, this message translates to:
+  /// **'Reiniciar teste'**
+  String get penReset;
+
+  /// No description provided for @penSignals.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sinais observados'**
+  String get penSignals;
+
+  /// No description provided for @penCompare.
+  ///
+  /// In pt, this message translates to:
+  /// **'Teste as duas etapas para comparar.'**
+  String get penCompare;
+
+  /// No description provided for @penDifference.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sinais só em B'**
+  String get penDifference;
+
+  /// No description provided for @penNoDifference.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhum sinal exclusivo de B até agora.'**
+  String get penNoDifference;
+
+  /// No description provided for @penManualCopy.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque e segure para copiar o relatório.'**
+  String get penManualCopy;
 
   /// No description provided for @stylusModeLabel.
   ///

@@ -1,3 +1,5 @@
+import 'pen_probe.dart';
+
 import 'dart:typed_data';
 import 'dart:js_interop';
 
@@ -51,15 +53,41 @@ external void _listenPointer(String type, JSFunction listener, bool capture);
 external void _unlistenPointer(String type, JSFunction listener, bool capture);
 
 extension type _BrowserPointer(JSObject _) implements JSObject {
-  external String get pointerType;
+  external String get type;
+  external String? get pointerType;
+  external int get button;
   external int get buttons;
+  external double? get pressure;
+  external double get clientX;
+  external double get clientY;
+  external void preventDefault();
 }
 
-// Observe original events only while the diagnostic dialog is open.
-void Function() observePenButtons(void Function(int) record) {
-  const types = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
+void Function() observePenEvents(PenObserver record) {
+  const types = [
+    'pointerdown',
+    'pointermove',
+    'pointerrawupdate',
+    'pointerup',
+    'pointercancel',
+    'mousedown',
+    'mousemove',
+    'mouseup',
+    'contextmenu',
+    'auxclick',
+  ];
   final listener = ((_BrowserPointer event) {
-    if (event.pointerType == 'pen') record(event.buttons);
+    final kind = event.pointerType;
+    final inside = record(
+      event.clientX,
+      event.clientY,
+      event.type,
+      kind == null || kind.isEmpty ? 'mouse' : kind,
+      event.button,
+      event.buttons,
+      event.pressure,
+    );
+    if (inside && event.type == 'contextmenu') event.preventDefault();
   }).toJS;
   for (final type in types) {
     _listenPointer(type, listener, true);

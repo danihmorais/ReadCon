@@ -1629,7 +1629,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get penDiagnosticsHint =>
-      'Hover, touch and try the side button. Lists show pen values seen since opening. 0 means hover or release, 1 means contact and 2 or 3 indicate the side button.';
+      'Hover, move and make a short stroke in the box. Repeat in B holding the side button before contact until after lifting the tip.';
+
+  @override
+  String get penBaseline => 'A · No button';
+
+  @override
+  String get penPressed => 'B · With button';
+
+  @override
+  String get penCopy => 'Copy test';
+
+  @override
+  String get penCopied => 'Test copied';
+
+  @override
+  String get penReset => 'Reset test';
+
+  @override
+  String get penSignals => 'Observed signals';
+
+  @override
+  String get penCompare => 'Try both steps to compare.';
+
+  @override
+  String get penDifference => 'Signals only in B';
+
+  @override
+  String get penNoDifference => 'No signal unique to B yet.';
+
+  @override
+  String get penManualCopy => 'Touch and hold to copy the report.';
 
   @override
   String get stylusModeLabel => 'Pen mode';
