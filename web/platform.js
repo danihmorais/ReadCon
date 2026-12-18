@@ -14,14 +14,45 @@
     box.id = id
     box.setAttribute('role', 'status')
     box.style.cssText = 'position:fixed;inset:auto 12px max(20px,env(safe-area-inset-bottom));margin:auto;max-width:440px;z-index:2147483646;background:#173b68;color:white;border-radius:14px;padding:16px;box-shadow:0 4px 20px #0003;font:16px/1.4 system-ui'
+    if (id === 'readcon-tabs') { box.style.top = 'max(20px,env(safe-area-inset-top))'; box.style.bottom = 'auto' }
     box.textContent = text
     const close = document.createElement('button')
     close.textContent = 'Fechar'
     close.style.cssText = 'margin:8px;padding:8px 12px;border:0;border-radius:8px;cursor:pointer'
     close.onclick = () => box.remove()
     box.append(close)
-    document.body.append(box)
+    if (document.body) document.body.append(box)
+    else document.addEventListener('DOMContentLoaded', () => document.body.append(box), {once:true})
   }
+  function watchTabs() {
+    const id = Math.random().toString(36).slice(2)
+    const channelName = 'readcon-library-tabs'
+    let send
+    let warned = false
+    function receive(data) {
+      if (!data || data.from === id) return
+      if (data.type === 'hello') send({type:'present', from:id, to:data.from})
+      if (data.type === 'present' && data.to === id && !warned) {
+        warned = true
+        notice('readcon-tabs','ReadCon já está aberto em outra aba. Para evitar conflitos, edite a biblioteca em apenas uma delas.')
+      }
+    }
+    try {
+      const channel = new BroadcastChannel(channelName)
+      channel.onmessage = e => receive(e.data)
+      send = message => channel.postMessage(message)
+    } catch {
+      window.addEventListener('storage', e => {
+        if (e.key !== prefix + channelName || !e.newValue) return
+        try { receive(JSON.parse(e.newValue)) } catch {}
+      })
+      send = message => write(channelName, JSON.stringify(message))
+    }
+    const probe = () => send({type:'hello', from:id})
+    window.addEventListener('pageshow', event => { if (event.persisted) probe() })
+    probe()
+  }
+  watchTabs()
   const permission = () => window.Notification?.permission || 'unsupported'
   async function reminder(time) {
     if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return 'error'
@@ -34,7 +65,7 @@
   async function deliver() {
     const now = new Date()
     const time = read('reminder')
-    if (!time) return
+    if (!time || (document.hidden && permission() !== 'granted')) return
     const [hour, minute] = time.split(':').map(Number)
     const delay = now.getHours() * 60 + now.getMinutes() - hour * 60 - minute
     const day = now.toDateString()

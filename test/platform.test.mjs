@@ -77,3 +77,26 @@ test('manifesto e fila aceitam somente APKG e CSV em ordem',async()=>{
  await consume({files})
  assert.deepEqual(seen,[['a.csv',81],['b.APKG',81]])
 })
+test('a segunda aba é avisada e a primeira continua sem aviso',()=>{
+ const peers=[]
+ class BroadcastChannel{
+   constructor(){peers.push(this)}
+   postMessage(data){for(const peer of peers)if(peer!==this)peer.onmessage({data})}
+ }
+ const first=browser({BroadcastChannel})
+ const second=browser({BroadcastChannel})
+ const third=browser({BroadcastChannel})
+ assert.equal(first.notices.length,0)
+ assert.equal(second.notices[0].id,'readcon-tabs')
+ assert.equal(third.notices.length,1)
+})
+test('sem notificações uma aba oculta deixa o lembrete para a visível',async()=>{
+ const {api,window,notices}=browser({Notification:undefined})
+ window.document.hidden=true
+ await api.reminder('09:59')
+ await api.tick()
+ assert.equal(notices.length,0)
+ window.document.hidden=false
+ await api.tick()
+ assert.equal(notices.length,1)
+})
