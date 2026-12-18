@@ -2213,7 +2213,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ? PdfViewer.data(
                         _loadedPdfBytes!,
                         sourceName:
-                            '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-${pdfRevision}',
+                            '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-$pdfRevision',
                         key: ValueKey<int>(pdfRevision),
                         controller: pdfController,
                         params: pdfViewerParams,
@@ -2230,7 +2230,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             ),
                         key: ValueKey<int>(pdfRevision),
                         sourceName:
-                            '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-${pdfRevision}',
+                            '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-$pdfRevision',
                         controller: pdfController,
                         params: pdfViewerParams,
                       ))

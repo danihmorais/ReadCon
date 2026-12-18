@@ -45,27 +45,30 @@ class _CardEditor extends StatelessWidget {
       Text(label, style: Theme.of(context).textTheme.titleSmall),
       Wrap(
         children: [
-          for (final (icon, title, open, close) in [
-            (Icons.functions, 'TeX', r'\(', r'\)'),
-            (Icons.code, 'Código', '<pre><code>', '</code></pre>'),
-            (Icons.format_bold, 'Negrito', '<b>', '</b>'),
-            (Icons.format_italic, 'Itálico', '<i>', '</i>'),
-            (Icons.format_list_bulleted, 'Lista', '<ul><li>', '</li></ul>'),
+          for (final (id, icon, open, close) in [
+            ('tex', Icons.functions, r'\(', r'\)'),
+            ('code', Icons.code, '<pre><code>', '</code></pre>'),
+            ('bold', Icons.format_bold, '<b>', '</b>'),
+            ('italic', Icons.format_italic, '<i>', '</i>'),
+            ('list', Icons.format_list_bulleted, '<ul><li>', '</li></ul>'),
             (
+              'ordered',
               Icons.format_list_numbered,
-              'Lista numerada',
               '<ol><li>',
               '</li></ol>',
             ),
           ])
+            if (barVisible(context, id))
+              IconButton(
+                tooltip: editorLabels[id],
+                icon: Icon(icon),
+                onPressed: () => insertMarkup(controller, open, close),
+              ),
+          for (final photo in [true, false].where(
+            (p) => barVisible(context, p ? 'camera' : 'mic'),
+          ))
             IconButton(
-              tooltip: title,
-              icon: Icon(icon),
-              onPressed: () => insertMarkup(controller, open, close),
-            ),
-          for (final photo in [true, false])
-            IconButton(
-              tooltip: photo ? 'Tirar foto' : 'Gravar áudio',
+              tooltip: editorLabels[photo ? 'camera' : 'mic'],
               icon: Icon(photo ? Icons.photo_camera : Icons.mic),
               onPressed: () async {
                 try {

@@ -223,6 +223,7 @@ class _LibraryPageState extends State<LibraryPage> {
         onChanged: _updatePreferences,
       ),
     );
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -668,23 +669,25 @@ class _LibraryPageState extends State<LibraryPage> {
               PopupMenuItem(value: 'goal', child: Text(_appStrings(menuContext).dailyGoal)),
             ],
           )
-        else
+        else if (!desktopBars(context))
           IconButton(
-          tooltip: _appStrings(context).searchAnnotations,
-          onPressed: _searchAnnotations,
-          icon: const Icon(Icons.manage_search),
-        ),
+            tooltip: _appStrings(context).searchAnnotations,
+            onPressed: _searchAnnotations,
+            icon: const Icon(Icons.manage_search),
+          ),
         if (MediaQuery.sizeOf(context).width >= 600) ...[
-        IconButton(
-          tooltip: _appStrings(context).checkForUpdates,
-          onPressed: _checkForUpdates,
-          icon: const Icon(Icons.system_update_alt),
-        ),
-        IconButton(
-          tooltip: _appStrings(context).statistics,
-          onPressed: _stats,
-          icon: const Icon(Icons.insights_outlined),
-        ),
+        if (!desktopBars(context)) ...[
+          IconButton(
+            tooltip: _appStrings(context).checkForUpdates,
+            onPressed: _checkForUpdates,
+            icon: const Icon(Icons.system_update_alt),
+          ),
+          IconButton(
+            tooltip: _appStrings(context).statistics,
+            onPressed: _stats,
+            icon: const Icon(Icons.insights_outlined),
+          ),
+        ],
         PopupMenuButton<String>(
           tooltip: _appStrings(context).backupSyncUpdates,
           onSelected: (v) {
@@ -757,23 +760,24 @@ class _LibraryPageState extends State<LibraryPage> {
           onPressed: _openAppearanceSettings,
           icon: const Icon(Icons.tune),
         ),
-        IconButton(
-          tooltip: _appStrings(context).dailyGoal,
-          onPressed: _goal,
-          icon: const Icon(Icons.track_changes),
-        ),
+        if (!desktopBars(context))
+          IconButton(
+            tooltip: _appStrings(context).dailyGoal,
+            onPressed: _goal,
+            icon: const Icon(Icons.track_changes),
+          ),
 
         ],
       ],
     ),
-    body: loading
-        ? Center(child: CircularProgressIndicator())
-        : tab == 0
-        ? _library()
-        : tab == 1
-        ? FlashcardsPage(decks: flashcardDecks, onSave: _save)
-        : _discover(),
-    bottomNavigationBar: NavigationBar(
+    body: desktopBars(context)
+        ? Row(children: [
+            _sidebar(),
+            const VerticalDivider(width: 1),
+            Expanded(child: _selectedTab()),
+          ])
+        : _selectedTab(),
+    bottomNavigationBar: desktopBars(context) ? null : NavigationBar(
       height: 64,
       selectedIndex: tab,
       onDestinationSelected: (i) => setState(() => tab = i),
@@ -813,6 +817,53 @@ class _LibraryPageState extends State<LibraryPage> {
           )
         : null,
   );
+
+  Widget _selectedTab() => loading
+        ? Center(child: CircularProgressIndicator())
+        : tab == 0
+        ? _library()
+        : tab == 1
+        ? FlashcardsPage(decks: flashcardDecks, onSave: _save)
+        : _discover();
+
+  Widget _sidebar() {
+    final strings = _appStrings(context);
+    final labels = sideLabels(context);
+    return SizedBox(
+      width: 228,
+      child: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        children: [
+          for (final (i, entry) in [
+            (Icons.menu_book_outlined, strings.library),
+            (Icons.style_outlined, strings.flashcardLibraryTitle),
+            (Icons.explore_outlined, strings.discover),
+          ].indexed)
+            ListTile(
+              leading: Icon(entry.$1),
+              title: Text(entry.$2),
+              selected: tab == i,
+              selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              onTap: () => setState(() => tab = i),
+            ),
+          const Divider(),
+          for (final (id, icon, action) in <(String, IconData, VoidCallback)>[
+            ('search', Icons.manage_search, _searchAnnotations),
+            ('updates', Icons.system_update_alt, _checkForUpdates),
+            ('stats', Icons.insights_outlined, _stats),
+            ('goal', Icons.track_changes, _goal),
+          ])
+            if (barVisible(context, id))
+              ListTile(
+                leading: Icon(icon),
+                title: Text(labels[id]!),
+                onTap: action,
+              ),
+        ],
+      ),
+    );
+  }
 
   Widget _updateAvailableCard() => ConstrainedBox(
     constraints: BoxConstraints(

@@ -52,6 +52,22 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
     leading: const Icon(Icons.devices),
     title: const Text('Neste dispositivo'),
     children: [
+      if (desktopBars(context))
+        for (final group in {
+          'Barra lateral': sideLabels(context),
+          'Editor de cartões': editorLabels,
+        }.entries)
+          ExpansionTile(
+            title: Text(group.key),
+            children: [
+              for (final item in group.value.entries)
+                CheckboxListTile(
+                  title: Text(item.value),
+                  value: barVisible(context, item.key),
+                  onChanged: (v) => toggle('hide.${item.key}', v != true),
+                ),
+            ],
+          ),
       SwitchListTile(
         title: const Text('Links em janela separada'),
         subtitle: const Text(
@@ -115,3 +131,30 @@ Future<bool> openLibraryLink(Uri uri) async {
   }
   return launchUrl(uri, mode: LaunchMode.externalApplication);
 }
+
+bool desktopBars(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= 1024;
+
+bool barVisible(BuildContext context, String key) =>
+    !desktopBars(context) || deviceValue('hide.$key') != 'on';
+
+Map<String, String> sideLabels(BuildContext context) {
+  final strings = _appStrings(context);
+  return {
+    'search': strings.searchAnnotations,
+    'updates': strings.checkForUpdates,
+    'stats': strings.statistics,
+    'goal': strings.dailyGoal,
+  };
+}
+
+const editorLabels = {
+  'tex': 'TeX',
+  'code': 'Código',
+  'bold': 'Negrito',
+  'italic': 'Itálico',
+  'list': 'Lista',
+  'ordered': 'Lista numerada',
+  'camera': 'Tirar foto',
+  'mic': 'Gravar áudio',
+};
