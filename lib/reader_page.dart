@@ -2234,8 +2234,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         controller: pdfController,
                         params: pdfViewerParams,
                       ))
-              :,
-                )
               : widget.book.ext == 'cbz'
               ? PageView.builder(
                   controller: comicController,
