@@ -8,6 +8,7 @@ extension StudyOptions on FlashcardDeck {
       .where((r) => DateUtils.isSameDay(now, r.reviewedAt.toLocal()))
       .length;
   List<String> session(DateTime now) {
+    if (archived || folder) return [];
     final tags = (settings['tags'] ?? '')
         .toString()
         .split(',')

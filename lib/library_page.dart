@@ -274,7 +274,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!mounted) return;
     setState(() {
       books.addAll(loadedBooks);
-      flashcardDecks.addAll(loadedFlashcardDecks);
+      flashcardDecks.addAll(withInbox(loadedFlashcardDecks));
       catalogs.addAll(loadedCatalogs);
       readingDays.addAll(loadedReadingDays);
       readingMinutesByDay.addAll(loadedMinutesByDay);
@@ -1469,7 +1469,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ..addAll(restored);
         flashcardDecks
           ..clear()
-          ..addAll(restoredDecks);
+          ..addAll(withInbox(restoredDecks));
         _unreadableDeckEntries
           ..clear()
           ..addAll(restoredUnreadableDecks);
@@ -2433,7 +2433,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ? localRevision > 0 ||
                 books.isNotEmpty ||
                 flashcardDecks.any(
-                  (deck) => deck.name != 'Default' || deck.cards.isNotEmpty,
+                  (deck) => (!deck.inbox&&deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||
                 catalogs.isNotEmpty ||
                 minutes > 0 ||
@@ -2522,7 +2522,7 @@ class _LibraryPageState extends State<LibraryPage> {
             ..addAll(restored);
           flashcardDecks
             ..clear()
-            ..addAll(restoredDecks);
+            ..addAll(withInbox(restoredDecks));
           _unreadableDeckEntries
             ..clear()
             ..addAll(restoredUnreadableDecks);
@@ -2791,7 +2791,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ? localRevision > 0 ||
                 books.isNotEmpty ||
                 flashcardDecks.any(
-                  (deck) => deck.name != 'Default' || deck.cards.isNotEmpty,
+                  (deck) => (!deck.inbox&&deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||
                 catalogs.isNotEmpty ||
                 minutes > 0 ||
@@ -2892,7 +2892,7 @@ class _LibraryPageState extends State<LibraryPage> {
             ..addAll(restored);
           flashcardDecks
             ..clear()
-            ..addAll(restoredDecks);
+            ..addAll(withInbox(restoredDecks));
           _unreadableDeckEntries
             ..clear()
             ..addAll(restoredUnreadableDecks);

@@ -10,6 +10,7 @@ class FlashcardsPage extends StatefulWidget {
 }
 
 class _FlashcardsPageState extends State<FlashcardsPage> {
+  bool showArchived=false;
   final collapsed=<String>{};
   void refreshTree()=>setState((){});
   String query = '';
@@ -160,7 +161,13 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     }
   }
 
-  Future<void> _deleteDeck(FlashcardDeck deck) async {
+  Future<void> _archive(FlashcardDeck deck)async{
+ final old=deck.archived;
+ deck.settings['archived']=!old;
+ try{await widget.onSave();}catch(e){deck.settings['archived']=old;if(mounted)_showError(e);}
+ if(mounted)setState((){});
+ }
+ Future<void> _deleteDeck(FlashcardDeck deck) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -369,7 +376,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    final visibleDecks = orderedDecks(widget.decks).where((d)=>_matches(d)&&(query.isNotEmpty||!d.ancestors(widget.decks).any((a)=>collapsed.contains(a.id)))).toList();
+    final visibleDecks = orderedDecks(widget.decks).where((d)=>d.archived==showArchived&&_matches(d)&&(showArchived||query.isNotEmpty||!d.ancestors(widget.decks).any((a)=>collapsed.contains(a.id)))).toList();
     final today = DateTime.now();
     final reviewsToday = widget.decks
         .expand((deck) => deck.cards)
@@ -471,6 +478,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
+              FilterChip(label:const Text('Arquivados'),selected:showArchived,onSelected:(v)=>setState(()=>showArchived=v)),
               IconButton(tooltip:'Nova pasta',onPressed:()=>_createDeck(folder:true),icon:const Icon(Icons.create_new_folder_outlined)),
               Text(strings.deckCount(widget.decks.where((d)=>!d.folder).length)),
             ],
@@ -495,15 +503,16 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   '${strings.deckCardCount(deck.cards.length)} · '
                   '${strings.reviewQueueCounts(deck.dueCount(DateTime.now()), deck.newCount)}',
                 ),
-                trailing: PopupMenuButton<String>(
+                trailing: deck.inbox?const Icon(Icons.inbox_outlined):PopupMenuButton<String>(
                   onSelected: (action) {
-                    if(action=='move'){moveDeck(deck);}else if(action=='folder'){_createDeck(folder:true,parentId:deck.id);}else if(action=='new'){_createDeck(parentId:deck.id);}else if (action == 'edit') {
+                    if(action=='archive'){_archive(deck);}else if(action=='move'){moveDeck(deck);}else if(action=='folder'){_createDeck(folder:true,parentId:deck.id);}else if(action=='new'){_createDeck(parentId:deck.id);}else if (action == 'edit') {
                       unawaited(_editDeck(deck));
                     } else if (action == 'delete') {
                       unawaited(_deleteDeck(deck));
                     }
                   },
                   itemBuilder: (_) => [
+                    if(!deck.folder) PopupMenuItem(value:'archive',child:Text(deck.archived?'Restaurar':'Arquivar')),
                     if(deck.folder)const PopupMenuItem(value:'folder',child:Text('Nova subpasta')),
                     if(deck.folder) PopupMenuItem(value:'new',child:Text(strings.createFlashcardDeck)),
                     const PopupMenuItem(value:'move',child:Text('Mover')),
@@ -966,7 +975,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: widget.deck.cards.isEmpty ? null : _study,
+                        onPressed: widget.deck.archived||widget.deck.cards.isEmpty ? null : _study,
                         icon: const Icon(Icons.play_arrow),
                         label: Text(strings.startReview),
                       ),

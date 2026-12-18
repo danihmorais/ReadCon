@@ -75,3 +75,9 @@ extension _FolderActions on _FlashcardsPageState {
     if (mounted) refreshTree();
   }
 }
+
+List<FlashcardDeck> withInbox(List<FlashcardDeck> decks) => [
+  decks.where((d) => d.inbox).firstOrNull ??
+      FlashcardDeck(id: 'readcon-inbox', name: 'Inbox'),
+  ...decks.where((d) => !d.inbox),
+];

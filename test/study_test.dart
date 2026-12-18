@@ -86,7 +86,7 @@ void main() {
         throwsStateError,
       );
       expect(repo.decks.single.cards, isEmpty);
-      await repo.add('missing', card, () => repo.save(prefs));
+      await repo.add(repo.decks.single.id, card, () => repo.save(prefs));
       expect(prefs.getInt('schemaVersion'), 2);
       expect(prefs.getStringList('flashcard_decks')!.last, 'bad');
       expect(repo.load(prefs, []).single.cards.single.id, card.id);

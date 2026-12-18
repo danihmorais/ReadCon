@@ -502,9 +502,11 @@ class FlashcardDeck {
   final List<BookFlashcard> cards;
   final DateTime createdAt;
 
-  int get newCount =>
+  bool get inbox=>id=='readcon-inbox';
+  bool get archived=>!inbox&&!folder&&settings['archived']==true;
+  int get newCount => archived?0:
       cards.where((card) => card.isNew && !card.suspended).length;
-  int dueCount(DateTime now) =>
+  int dueCount(DateTime now) => archived?0:
       cards.where((card) => !card.isNew && card.isDue(now)).length;
 
   Map<String, dynamic> toJson() => {

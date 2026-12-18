@@ -30,4 +30,21 @@ void main() {
     deck.settings['tags'] = 'fr';
     expect(deck.session(DateTime.now()), isEmpty);
   });
+  test(
+    'missing destinations use Inbox and archived decks retain history',
+    () async {
+      final repo = FlashcardRepository();
+      final a = FlashcardDeck(name: 'A');
+      repo.decks.add(a);
+      final card = BookFlashcard(front: 'a', back: 'b');
+      await repo.add('', card, () async {});
+      expect(repo.decks.first.inbox, isTrue);
+      expect(withInbox(repo.decks).length, 2);
+      a.cards.add(card);
+      a.settings['archived'] = true;
+      expect(a.session(DateTime.now()), isEmpty);
+      expect(a.newCount, 0);
+      expect(a.cards.single, card);
+    },
+  );
 }

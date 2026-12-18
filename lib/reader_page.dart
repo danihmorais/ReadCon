@@ -3966,7 +3966,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final question = TextEditingController();
     final answer = TextEditingController(text: selectedText);
     final tagsController = TextEditingController();
-    final destinations=widget.flashcardDecks.where((d)=>!d.folder).toList();
+    final destinations=widget.flashcardDecks.where((d)=>!d.folder&&!d.archived).toList();
     var selectedDeckId = destinations.firstOrNull?.id;
     var cardType = 'basic';
     try {

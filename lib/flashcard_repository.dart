@@ -29,15 +29,19 @@ class FlashcardRepository {
     BookFlashcard card,
     Future<void> Function() persist,
   ) async {
+    final created=!decks.any((d)=>d.inbox);
+    final fallback=created?FlashcardDeck(name:'Inbox',id:'readcon-inbox'):decks.firstWhere((d)=>d.inbox);
     final deck = decks.firstWhere(
-      (candidate) => candidate.id == deckId,
-      orElse: () => decks.first,
+      (candidate) => candidate.id == deckId&&!candidate.folder&&!candidate.archived,
+      orElse: () => fallback,
     );
+    if(created&&deck==fallback)decks.insert(0,deck);
     deck.cards.add(card);
     try {
       await persist();
     } catch (_) {
       deck.cards.remove(card);
+      if(created&&deck==fallback)decks.remove(deck);
       rethrow;
     }
   }
