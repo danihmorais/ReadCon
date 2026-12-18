@@ -56,6 +56,7 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'card_exercises.dart';
 part 'card_note.dart';
 part 'card_content.dart';
 part 'card_grid.dart';

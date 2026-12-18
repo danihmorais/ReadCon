@@ -255,6 +255,10 @@ class _StudyPageState extends State<StudyPage> {
                                       .headlineSmall?.copyWith(fontSize:widget.deck.option('size',24).toDouble(),color:bg==0?null:Colors.black87),
                                 ),
                                 const SizedBox(height: 20),
+                                if(card.templateId=='fields-v1')for(final field in CardNote.read(card.fields).fields)...[
+                                if(field.interactive)_Exercise(field,_revealed,key:ValueKey((card.id,_index,field.name))),
+                                if(field.kind=='image'&&field.x!=null)for(final m in card.media.where((m)=>m.name==field.value))_MarkedImage(m,field,revealed:_revealed)
+                                ],
                                 _cardMedia(card),
                                 if (card.tags.isNotEmpty) ...[
                                   const SizedBox(height: 16),

@@ -12,6 +12,8 @@ const fieldTypes = {
 class FieldDraft {
   FieldDraft(this.name, this.kind, this.value);
   String name, kind, value;
+  double? x, y;
+  String caption = '';
 }
 
 class CardNote {
@@ -34,7 +36,10 @@ class CardNote {
     return CardNote(
       [
         for (final k in data.keys.where((k) => k.startsWith('@type:')))
-          FieldDraft(k.substring(6), data[k]!, data[k.substring(6)] ?? ''),
+          FieldDraft(k.substring(6), data[k]!, data[k.substring(6)] ?? '')
+            ..x = double.tryParse(data['@x:' + k.substring(6)] ?? '')
+            ..y = double.tryParse(data['@y:' + k.substring(6)] ?? '')
+            ..caption = data['@caption:' + k.substring(6)] ?? '',
       ],
       data['@front'] ?? '',
       data['@back'] ?? '',
@@ -46,6 +51,12 @@ class CardNote {
     '@back': answer,
     '@reverse': reverse.toString(),
     for (final f in fields) '@type:' + f.name: f.kind,
+    if (values)
+      for (final f in fields.where((f) => f.x != null)) ...{
+        '@x:' + f.name: f.x.toString(),
+        '@y:' + f.name: f.y.toString(),
+        '@caption:' + f.name: f.caption,
+      },
     if (values)
       for (final f in fields) f.name: f.value,
   };
@@ -78,7 +89,23 @@ class CardNote {
           ))
         throw const FormatException('Escolha a mídia do campo');
     }
-    final front = expand(question), back = expand(answer);
+    final answers = <String>[];
+    for (final f in fields) {
+      if (f.interactive) {
+        if (reverse)
+          throw const FormatException('Desative o inverso para exercícios');
+        if (f.kind == 'choice' &&
+            (f.choices.length < 2 ||
+                f.choices.any((v) => v.isEmpty) ||
+                f.choices.toSet().length != f.choices.length))
+          throw const FormatException('Separe opções diferentes por |');
+        answers.add(f.correct);
+      }
+      if (f.kind == 'image' && f.x != null && f.caption.trim().isEmpty)
+        throw const FormatException('Escreva a legenda da marcação');
+    }
+    final front = expand(question),
+        back = [expand(answer), ...answers].join('<br>');
     if (front.trim().isEmpty || back.trim().isEmpty)
       throw const FormatException('Preencha os dois modelos');
     final id = group ?? _newFlashcardId();
@@ -218,6 +245,11 @@ Future<void> editNote(
                                 ),
                                 onChanged: (v) => update(() => f.value = v),
                               ),
+                            if (f.kind == 'image')
+                              for (final m in media.where(
+                                (m) => m.name == f.value,
+                              ))
+                                _MarkedImage(m, f, change: () => update(() {})),
                           ],
                         ),
                       ),

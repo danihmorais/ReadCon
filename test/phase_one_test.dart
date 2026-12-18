@@ -98,4 +98,19 @@ void main() {
       expect(() => draft.generate([]), throwsFormatException);
     },
   );
+  test('answers and image annotations survive a round trip', () {
+    final f = FieldDraft('Capital', 'choice', 'Paris | Roma');
+    expect(f.matches(' PARIS '), isTrue);
+    expect(f.matches('Roma'), isFalse);
+    final n = CardNote([f], '{{Capital}}', 'França', false);
+    expect(n.generate([]).single.back, contains('Paris'));
+    f.value = 'a|a';
+    expect(() => n.generate([]), throwsFormatException);
+    f
+      ..kind = 'image'
+      ..x = .2
+      ..y = .8
+      ..caption = 'Ponto';
+    expect(CardNote.read(n.encode()).fields.first.x, .2);
+  });
 }
