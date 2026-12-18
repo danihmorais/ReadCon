@@ -181,4 +181,24 @@ void main() {
     final saved = StudyFilter.read(jsonDecode(jsonEncode(filter)));
     expect(saved.select([d], now).map((t) => t.card!.front), ['2', '1']);
   });
+  test('daily goals count distinct cards and allow today to be pending', () {
+    final now = DateTime(2026, 5, 10, 12);
+    final d = FlashcardDeck(
+      name: 'd',
+      settings: {'goal': 3},
+      cards: [BookFlashcard(front: 'F', back: 'A')],
+    );
+    for (final days in [4, 2, 1, 1]) {
+      d.review(
+        d.cards.first,
+        FlashcardRating.good,
+        now.subtract(Duration(days: days)),
+      );
+    }
+    final stats = StudyStats([d], now);
+    expect(stats.streak, 2);
+    expect(stats.progress, 0);
+    expect(d.studiedCards(now.subtract(const Duration(days: 1))), 1);
+    expect(StudyStats([d], now.add(const Duration(days: 1))).streak, 0);
+  });
 }

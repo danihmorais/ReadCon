@@ -354,7 +354,7 @@ class _StudyPageState extends State<StudyPage> {
                     Text(
                       [
                         if (goal > 0)
-                          'Meta: ${_deck.todayReviews(DateTime.now())}/$goal',
+                          'Meta: ${_deck.studiedCards(DateTime.now())}/$goal',
                         if (_deck.settings['timer'] == true)
                           '${elapsed.inSeconds} s',
                       ].join(' · '),

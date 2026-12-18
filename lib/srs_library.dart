@@ -81,9 +81,10 @@ class _StudyLibraryState extends State<_StudyLibrary> {
     } catch (e) {
       deck.settings = old;
       if (existing == null) widget.decks.remove(deck);
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Erro ao salvar: $e')));
+      }
       return false;
     } finally {
       if (mounted) setState(() => saving = false);
@@ -212,6 +213,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
             CheckboxListTile(
               value: selected.contains(d.id),
               title: Text(d.pathIn(widget.decks)),
+              subtitle: Text(StudyStats([d], DateTime.now()).summary),
               onChanged: (v) => setState(() {
                 if (v == true) {
                   selected.add(d.id);

@@ -68,6 +68,7 @@ class StudyDashboard extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
+          Text(StudyStats(decks, now).summary),
           Text(
             'Próximos 30 dias',
             style: Theme.of(context).textTheme.titleLarge,

@@ -3,6 +3,11 @@ part of 'main.dart';
 extension StudyOptions on FlashcardDeck {
   int option(String key, [int fallback = 0]) =>
       int.tryParse(settings[key]?.toString() ?? '') ?? fallback;
+  int studiedCards(DateTime now) => cards
+      .where(
+        (c) => c.reviews.any((r) => studyDay(r.reviewedAt) == studyDay(now)),
+      )
+      .length;
   int todayReviews(DateTime now) => cards
       .expand((c) => c.reviews)
       .where((r) => DateUtils.isSameDay(now, r.reviewedAt.toLocal()))

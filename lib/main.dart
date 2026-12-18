@@ -58,6 +58,7 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'srs_stats.dart';
 part 'srs_library.dart';
 part 'srs_controls.dart';
 part 'srs_session.dart';
