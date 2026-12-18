@@ -1,5 +1,10 @@
+import 'dart:typed_data';
+
 String deviceValue(String key) => '';
 bool saveDeviceValue(String key, String value) => false;
 String notificationStatus() => 'unsupported';
 Future<String> setReminder(String time) async => 'error';
 void vibrateReview() {}
+
+Future<String> shareCsv(String name, String csv) async => 'download';
+void consumeFiles(Future<void> Function(String, Uint8List) receive) {}

@@ -291,6 +291,7 @@ class _LibraryPageState extends State<LibraryPage> {
       dailyGoal = loadedGoal;
       loading = false;
     });
+    if (!loadFailed && kIsWeb) consumeFiles(_receiveDeck);
     if (loadFailed || hasUnreadableRecords) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_loadWarning!)),
@@ -331,6 +332,34 @@ class _LibraryPageState extends State<LibraryPage> {
     if (scheduleSync) {
       _scheduleGoogleDriveSync(p);
       _scheduleOneDriveSync(p);
+    }
+  }
+
+  Future<void> _receiveDeck(String name, Uint8List bytes) async {
+    if (!mounted || _libraryLoadFailed) return;
+    try {
+      final imported = await openedDecks(name, bytes);
+      if (!mounted) return;
+      final added = importDeckPaths(imported, flashcardDecks);
+      flashcardDecks.addAll(added);
+      try {
+        await _save();
+      } catch (_) {
+        flashcardDecks.removeWhere(added.contains);
+        rethrow;
+      }
+      if (!mounted) return;
+      setState(() => tab = 1);
+      final count = added.fold<int>(0, (n, deck) => n + deck.cards.length);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context)!.importedFlashcards(count))),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao importar $name: $error')),
+        );
+      }
     }
   }
 

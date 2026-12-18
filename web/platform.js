@@ -64,7 +64,30 @@
     if (read('haptics') !== 'on') return
     try { navigator.vibrate?.(25) } catch {}
   }
-  window.readconDevice = {vibrate, read, write, permission, reminder, tick}
+  async function share(name, csv) {
+    try {
+      const files = [new File([csv], name, {type:'text/csv'})]
+      if (!navigator.share || !navigator.canShare?.({files})) return 'download'
+      await navigator.share({files})
+      return 'sent'
+    } catch (error) {
+      return error.name === 'AbortError' ? 'cancel' : 'download'
+    }
+  }
+  function consume(handler) {
+    let pending = Promise.resolve()
+    window.launchQueue?.setConsumer(({files}) => {
+      for (const handle of files || []) {
+        if (!/\.(apkg|csv)$/i.test(handle.name)) continue
+        pending = pending.then(async () => {
+          const file = await handle.getFile()
+          await handler(file.name, new Uint8Array(await file.arrayBuffer()))
+        }).catch(() => notice('readcon-file', 'Não foi possível abrir o arquivo. Tente importar pelo menu de cartões.'))
+      }
+      return pending
+    })
+  }
+  window.readconDevice = {consume, share, vibrate, read, write, permission, reminder, tick}
   setInterval(tick, 15000)
   document.addEventListener('visibilitychange', tick)
   window.addEventListener('load', tick)

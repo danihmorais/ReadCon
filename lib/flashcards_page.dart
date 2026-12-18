@@ -1103,6 +1103,23 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     }
   }
 
+  Future<void> _share() async {
+    final title = widget.deck.name.replaceAll(RegExp(r'[^a-zA-Z0-9À-ÿ _-]'), '_').trim();
+    final name = '${title.isEmpty ? "readcon" : title}.csv';
+    final csv = exportAnkiText(widget.deck, csv: true);
+    try {
+      if (await shareCsv(name, csv) == 'download') {
+        await FilePicker.saveFile(
+          fileName: name,
+          mimeType: 'text/csv',
+          bytes: Uint8List.fromList(utf8.encode(csv)),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
   Future<void> _exportAnkiText() async {
     final output = exportAnkiText(widget.deck);
     await FilePicker.saveFile(
@@ -1134,6 +1151,11 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       appBar: AppBar(
         title: Text(widget.deck.name),
         actions: [
+          IconButton(
+            tooltip: 'Compartilhar CSV',
+            onPressed: widget.deck.cards.isEmpty ? null : _share,
+            icon: const Icon(Icons.share_outlined),
+          ),
           IconButton(
             tooltip: strings.cardTemplates,
             onPressed: _editDeckTemplates,
@@ -1388,20 +1410,37 @@ List<String> _parseDelimitedLine(String line, String delimiter) {
   return fields;
 }
 
-String exportAnkiText(FlashcardDeck deck) {
+Future<List<FlashcardDeck>> openedDecks(String name, Uint8List bytes) async {
+  final ext = name.split('.').last.toLowerCase();
+  final decks = switch (ext) {
+    'csv' => [FlashcardDeck(
+      name: name.substring(0, name.length - 4),
+      cards: parseAnkiText(utf8.decode(bytes)),
+    )],
+    'apkg' => await parseAnkiApkg(bytes),
+    _ => throw const FormatException('Escolha APKG ou CSV.'),
+  };
+  if (!decks.any((d) => d.cards.isNotEmpty)) {
+    throw const FormatException('Nenhum cartão encontrado.');
+  }
+  return decks;
+}
+
+String exportAnkiText(FlashcardDeck deck, {bool csv = false}) {
+  final separator = csv ? ',' : '\t';
   String quote(String value) {
     final normalized = value
         .replaceAll('\r\n', '<br>')
         .replaceAll('\n', '<br>');
-    if (!normalized.contains(RegExp('[\\t"]'))) return normalized;
+    if (!csv && !normalized.contains(RegExp('[\\t"]'))) return normalized;
     return '"${normalized.replaceAll('"', '""')}"';
   }
 
   return [
-    '#separator:Tab',
+    csv ? '#separator:Comma' : '#separator:Tab',
     '#html:true',
     '#tags column:3',
     for (final card in deck.cards)
-      '${quote(card.front)}\t${quote(card.back)}\t${quote(card.tags.join(' '))}',
+      [card.front, card.back, card.tags.join(' ')].map(quote).join(separator),
   ].join('\n');
 }

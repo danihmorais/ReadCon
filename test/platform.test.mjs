@@ -56,3 +56,24 @@ test('vibração é opcional e tolera API indisponível',()=>{
  api.vibrate()
  assert.deepEqual(pulses,[25])
 })
+test('compartilha arquivo, não baixa ao cancelar e usa download sem suporte',async()=>{
+ const {api,window}=browser({File})
+ assert.equal(await api.share('A.csv','Q,A'),'download')
+ let shared
+ window.navigator={canShare:()=>true,share:({files})=>{shared=files[0]}}
+ assert.equal(await api.share('A.csv','Q,A'),'sent')
+ assert.equal(await shared.text(),'Q,A')
+ window.navigator.share=()=>{throw new DOMException('Cancel','AbortError')}
+ assert.equal(await api.share('A.csv','Q,A'),'cancel')
+})
+test('manifesto e fila aceitam somente APKG e CSV em ordem',async()=>{
+ const manifest=JSON.parse(await readFile(new URL('../web/manifest.json',import.meta.url)))
+ assert.deepEqual(Object.values(manifest.file_handlers[0].accept).flat(),['.apkg','.csv'])
+ let consume
+ const {api}=browser({launchQueue:{setConsumer:f=>consume=f}})
+ const seen=[]
+ api.consume(async(name,data)=>seen.push([name,data[0]]))
+ const files=['a.csv','x.txt','b.APKG'].map(name=>({name,getFile:async()=>new File(['Q'],name)}))
+ await consume({files})
+ assert.deepEqual(seen,[['a.csv',81],['b.APKG',81]])
+})

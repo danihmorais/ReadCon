@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:js_interop';
 
 @JS('readconDevice')
@@ -7,6 +8,8 @@ extension type _Device(JSObject _) implements JSObject {
   external String read(String key);
   external bool write(String key, String value);
   external void vibrate();
+  external JSPromise<JSString> share(String name, String csv);
+  external void consume(JSFunction handler);
   external String permission();
   external JSPromise<JSString> reminder(String time);
 }
@@ -22,3 +25,18 @@ Future<String> setReminder(String time) async {
 }
 
 void vibrateReview() => _device?.vibrate();
+
+Future<String> shareCsv(String name, String csv) async {
+  final device = _device;
+  if (device == null) return 'download';
+  return (await device.share(name, csv).toDart).toDart;
+}
+
+void consumeFiles(Future<void> Function(String, Uint8List) receive) {
+  _device?.consume(
+    ((JSString name, JSUint8Array data) => receive(
+      name.toDart,
+      data.toDart,
+    ).toJS).toJS,
+  );
+}
