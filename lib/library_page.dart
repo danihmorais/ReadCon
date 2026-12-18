@@ -104,8 +104,8 @@ class _LibraryPageState extends State<LibraryPage> {
   String? initializedGoogleClientId;
   GoogleSignInAccount? cachedGoogleAccount;
   bool loading = true;
-  bool syncingGoogleDrive = false;
-  bool syncingOneDrive = false;
+  final _cloudSync = SerialTasks();
+  final _localWrites = SerialTasks();
   bool updateAvailable = false;
   Timer? googleDriveDebounce;
   Timer? oneDriveDebounce;
@@ -119,7 +119,6 @@ class _LibraryPageState extends State<LibraryPage> {
   List<String> get _unreadableDeckEntries => _study.unreadable;
   bool _libraryLoadFailed = false;
   String? _loadWarning;
-  Future<void> _readingTimeWriteQueue = Future<void>.value();
   String searchQuery = '';
 
   int get _todayMinutes =>
@@ -156,7 +155,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _saveReadingTimeOnly() {
-    final pending = _readingTimeWriteQueue.then((_) async {
+    return _localWrites.run(() async {
       if (_libraryLoadFailed) return;
       final prefs = await PreferencesStore.getInstance();
       await prefs.setInt('minutes', minutes);
@@ -165,14 +164,12 @@ class _LibraryPageState extends State<LibraryPage> {
         'readingMinutesByDay',
         jsonEncode(readingMinutesByDay),
       );
-    });
-    _readingTimeWriteQueue = pending.catchError((Object error) {
+    }).catchError((Object error) {
       debugPrint('Failed to save reading time: $error');
     });
-    return _readingTimeWriteQueue;
   }
 
-  Future<void> _scheduleSyncAfterReadingSession() async {
+  Future<void> _recordLocalChange() async {
     if (_libraryLoadFailed) return;
     final prefs = await PreferencesStore.getInstance();
     final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
@@ -205,14 +202,11 @@ class _LibraryPageState extends State<LibraryPage> {
     super.dispose();
   }
 
-  Future<void> _updatePreferences(AppPreferences value) async {
-    await widget.onPreferencesChanged(value);
-    final prefs = await PreferencesStore.getInstance();
-    final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
-    await prefs.setInt('readcon_local_revision', revision);
-    _scheduleGoogleDriveSync(prefs);
-    _scheduleOneDriveSync(prefs);
-  }
+  Future<void> _updatePreferences(AppPreferences value) =>
+      _localWrites.run(() async {
+        await widget.onPreferencesChanged(value);
+        await _recordLocalChange();
+      });
 
   Future<void> _openAppearanceSettings() async {
     await showModalBottomSheet<void>(
@@ -300,7 +294,9 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _save({bool scheduleSync = true}) async {
+  Future<void> _save() => _localWrites.run(() => _saveNow(scheduleSync: true));
+
+  Future<void> _saveNow({required bool scheduleSync}) async {
     if (_libraryLoadFailed) {
       debugPrint('Library save skipped because loading was incomplete.');
       if (mounted) {
@@ -556,7 +552,12 @@ class _LibraryPageState extends State<LibraryPage> {
       MaterialPageRoute(
         builder: (_) => ReaderPage(
           book: b,
-          onSave: _save,
+          onSave: () async {
+            if (_libraryLoadFailed || !books.contains(b)) {
+              throw StateError('O livro não está disponível para gravação.');
+            }
+            await _save();
+          },
           preferences: widget.preferences,
           onPreferencesChanged: _updatePreferences,
           flashcardDecks: flashcardDecks,
@@ -583,7 +584,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (readingSessionChanged) {
         try {
           await _saveReadingTimeOnly();
-          await _scheduleSyncAfterReadingSession();
+          await _localWrites.run(_recordLocalChange);
         } catch (error) {
           debugPrint('Could not sync the completed reading session: $error');
         }
@@ -1848,9 +1849,9 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _scheduleGoogleDriveSync(PreferencesStore prefs) {
-    if (!(prefs.getBool('readcon_google_drive_linked') ?? false) ||
-        syncingGoogleDrive)
+    if (!mounted || !(prefs.getBool('readcon_google_drive_linked') ?? false)) {
       return;
+    }
     googleDriveDebounce?.cancel();
     googleDriveDebounce = Timer(
       const Duration(seconds: 6),
@@ -1859,8 +1860,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _scheduleOneDriveSync(PreferencesStore prefs) {
-    if (!(prefs.getBool('readcon_onedrive_linked') ?? false) ||
-        syncingOneDrive) {
+    if (!mounted || !(prefs.getBool('readcon_onedrive_linked') ?? false)) {
       return;
     }
     oneDriveDebounce?.cancel();
@@ -2485,9 +2485,88 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
-    if (syncingGoogleDrive) return;
-    setState(() => syncingGoogleDrive = true);
+  Future<void> _applyCloudBackup(Map<String, dynamic> data, int checkpoint) async {
+    const message = 'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
+    bool canApply() => mounted &&
+        _localWrites.isCurrent(checkpoint) &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
+    if (!canApply()) throw StateError(message);
+    final bookPayloads = (data['books'] as List)
+        .map((value) => Map<String, dynamic>.from(value as Map))
+        .toList();
+    final previousDocumentIds = <String>{
+      for (final book in books) book.storageId,
+      for (final book in books)
+        if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
+    };
+    final restoredUnreadableDecks =
+        (data['unreadableDeckEntries'] as List? ?? [])
+            .map((value) => value.toString())
+            .toList();
+    final restoredDecks = _study.decode(
+      data['flashcardDecks'] as List?,
+      unreadableEntries: restoredUnreadableDecks,
+    );
+    final restoredDailyMinutes = _decodeReadingMinutesByDay(
+      data['readingMinutesByDay'],
+    );
+    final restoredMinutes = (data['minutes'] as num?)?.toInt() ?? 0;
+    final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
+    final days = List<String>.from(data['readingDays'] as List? ?? []);
+    final restoredCatalogs = (data['catalogs'] as List? ?? [])
+        .map((value) => value.toString()).toList();
+    final preferences = data['preferences'] is Map
+        ? AppPreferences.fromJson(Map<String, dynamic>.from(data['preferences'] as Map))
+        : null;
+    final restored = await _restoreBooksFromPayload(bookPayloads);
+    if (!canApply()) {
+      for (final book in restored) {
+        await DocumentStorage.delete(book.storageId);
+        final output = book.pdfOutputStorageId;
+        if (output != null) await DocumentStorage.delete(output);
+      }
+      throw StateError(message);
+    }
+    setState(() {
+      books
+        ..clear()
+        ..addAll(restored);
+      flashcardDecks
+        ..clear()
+        ..addAll(withInbox(restoredDecks));
+      _unreadableDeckEntries
+        ..clear()
+        ..addAll(restoredUnreadableDecks);
+      _libraryLoadFailed = false;
+      _loadWarning = restoredUnreadableDecks.isNotEmpty
+          ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
+          : null;
+      minutes = restoredMinutes;
+      dailyGoal = remoteGoal > 0 ? remoteGoal : 20;
+      readingMinutesByDay
+        ..clear()
+        ..addAll(restoredDailyMinutes);
+      readingDays
+        ..clear()
+        ..addAll(days);
+      catalogs
+        ..clear()
+        ..addAll(restoredCatalogs);
+    });
+    await _localWrites.run(() async {
+      if (preferences != null) await widget.onPreferencesChanged(preferences);
+      await _saveNow(scheduleSync: false);
+    });
+    for (final id in previousDocumentIds) {
+      await DocumentStorage.delete(id);
+    }
+  }
+
+  Future<void> _syncGoogleDrive({bool interactiveAuth = true}) =>
+      _cloudSync.run(() => _syncGoogleDriveNow(interactiveAuth));
+
+  Future<void> _syncGoogleDriveNow(bool interactiveAuth) async {
+    if (!mounted) return;
     try {
       final prefs = await PreferencesStore.getInstance();
       if (!mounted) return;
@@ -2507,6 +2586,8 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteData?['md5Checksum']?.toString() ??
           remoteData?['modifiedTime']?.toString();
       final lastTag = prefs.getString('readcon_google_drive_checksum');
+      final checkpoint = await _localWrites.checkpoint();
+      if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt('readcon_google_drive_synced_revision');
       final localChanged = lastRevision == null
@@ -2575,73 +2656,12 @@ class _LibraryPageState extends State<LibraryPage> {
           throw FormatException(
             AppLocalizations.of(context)!.driveBackupIncompatible,
           );
-        final bookPayloads = (data['books'] as List)
-            .map((value) => Map<String, dynamic>.from(value as Map))
-            .toList();
-        final previousDocumentIds = <String>{
-          for (final book in books) book.storageId,
-          for (final book in books)
-            if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
-        };
-        final restored = await _restoreBooksFromPayload(bookPayloads);
-        final restoredUnreadableDecks =
-            (data['unreadableDeckEntries'] as List? ?? [])
-                .map((value) => value.toString())
-                .toList();
-        final restoredDecks = _study.decode(
-          data['flashcardDecks'] as List?,
-          unreadableEntries: restoredUnreadableDecks,
-        );
-        final restoredDailyMinutes = _decodeReadingMinutesByDay(
-          data['readingMinutesByDay'],
-        );
-        if (!mounted) return;
-        setState(() {
-          books
-            ..clear()
-            ..addAll(restored);
-          flashcardDecks
-            ..clear()
-            ..addAll(withInbox(restoredDecks));
-          _unreadableDeckEntries
-            ..clear()
-            ..addAll(restoredUnreadableDecks);
-          _libraryLoadFailed = false;
-          _loadWarning = restoredUnreadableDecks.isNotEmpty
-              ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
-              : null;
-          minutes = (data['minutes'] as num?)?.toInt() ?? 0;
-          final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
-          dailyGoal = remoteGoal > 0 ? remoteGoal : 20;
-          readingMinutesByDay
-            ..clear()
-            ..addAll(restoredDailyMinutes);
-          readingDays
-            ..clear()
-            ..addAll((data['readingDays'] as List? ?? []).cast<String>());
-          catalogs
-            ..clear()
-            ..addAll(
-              (data['catalogs'] as List? ?? []).map(
-                (value) => value.toString(),
-              ),
-            );
-        });
-        if (data['preferences'] is Map) {
-          await widget.onPreferencesChanged(
-            AppPreferences.fromJson(
-              Map<String, dynamic>.from(data['preferences'] as Map),
-            ),
-          );
-        }
-        await _save(scheduleSync: false);
-        for (final id in previousDocumentIds) {
-          await DocumentStorage.delete(id);
-        }
+        await _applyCloudBackup(data, checkpoint);
       } else {
         await _ensureCloudBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
         if (!mounted) return;
+        if (!_localWrites.isCurrent(checkpoint)) return;
         final uploaded = await _uploadGoogleDriveBackup(
           token,
           payload,
@@ -2665,7 +2685,7 @@ class _LibraryPageState extends State<LibraryPage> {
           await prefs.setString('readcon_google_drive_checksum', tag);
         await prefs.setInt(
           'readcon_google_drive_synced_revision',
-          prefs.getInt('readcon_local_revision') ?? 0,
+          localRevision + 1,
         );
       }
       if (mounted)
@@ -2690,8 +2710,6 @@ class _LibraryPageState extends State<LibraryPage> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       }
-    } finally {
-      if (mounted) setState(() => syncingGoogleDrive = false);
     }
   }
 
@@ -2843,9 +2861,11 @@ class _LibraryPageState extends State<LibraryPage> {
     return Map<String, dynamic>.from(decoded);
   }
 
-  Future<void> _syncOneDrive({bool interactiveAuth = true}) async {
-    if (syncingOneDrive) return;
-    setState(() => syncingOneDrive = true);
+  Future<void> _syncOneDrive({bool interactiveAuth = true}) =>
+      _cloudSync.run(() => _syncOneDriveNow(interactiveAuth));
+
+  Future<void> _syncOneDriveNow(bool interactiveAuth) async {
+    if (!mounted) return;
     try {
       final prefs = await PreferencesStore.getInstance();
       if (!mounted) return;
@@ -2863,6 +2883,8 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteData?['eTag']?.toString() ??
           remoteData?['lastModifiedDateTime']?.toString();
       final lastTag = prefs.getString('readcon_onedrive_checksum');
+      final checkpoint = await _localWrites.checkpoint();
+      if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt(
         'readcon_onedrive_synced_revision',
@@ -2944,74 +2966,12 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         }
 
-        final bookPayloads = (data['books'] as List)
-            .map((value) => Map<String, dynamic>.from(value as Map))
-            .toList();
-        final previousDocumentIds = <String>{
-          for (final book in books) book.storageId,
-          for (final book in books)
-            if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
-        };
-        final restored = await _restoreBooksFromPayload(bookPayloads);
-        final restoredUnreadableDecks =
-            (data['unreadableDeckEntries'] as List? ?? [])
-                .map((value) => value.toString())
-                .toList();
-        final restoredDecks = _study.decode(
-          data['flashcardDecks'] as List?,
-          unreadableEntries: restoredUnreadableDecks,
-        );
-        final restoredDailyMinutes = _decodeReadingMinutesByDay(
-          data['readingMinutesByDay'],
-        );
-
-        if (!mounted) return;
-        setState(() {
-          books
-            ..clear()
-            ..addAll(restored);
-          flashcardDecks
-            ..clear()
-            ..addAll(withInbox(restoredDecks));
-          _unreadableDeckEntries
-            ..clear()
-            ..addAll(restoredUnreadableDecks);
-          _libraryLoadFailed = false;
-          _loadWarning = restoredUnreadableDecks.isNotEmpty
-              ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
-              : null;
-          minutes = (data['minutes'] as num?)?.toInt() ?? 0;
-          final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
-          dailyGoal = remoteGoal > 0 ? remoteGoal : 20;
-          readingMinutesByDay
-            ..clear()
-            ..addAll(restoredDailyMinutes);
-          readingDays
-            ..clear()
-            ..addAll((data['readingDays'] as List? ?? []).cast<String>());
-          catalogs
-            ..clear()
-            ..addAll(
-              (data['catalogs'] as List? ?? []).map(
-                (value) => value.toString(),
-              ),
-            );
-        });
-        if (data['preferences'] is Map) {
-          await widget.onPreferencesChanged(
-            AppPreferences.fromJson(
-              Map<String, dynamic>.from(data['preferences'] as Map),
-            ),
-          );
-        }
-        await _save(scheduleSync: false);
-        for (final id in previousDocumentIds) {
-          await DocumentStorage.delete(id);
-        }
+        await _applyCloudBackup(data, checkpoint);
       } else {
         await _ensureCloudBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
         if (!mounted) return;
+        if (!_localWrites.isCurrent(checkpoint)) return;
         final uploaded = await _uploadOneDriveBackup(
           token,
           payload,
@@ -3035,7 +2995,7 @@ class _LibraryPageState extends State<LibraryPage> {
         }
         await prefs.setInt(
           'readcon_onedrive_synced_revision',
-          prefs.getInt('readcon_local_revision') ?? 0,
+          localRevision + 1,
         );
       }
       if (mounted) {
@@ -3064,8 +3024,6 @@ class _LibraryPageState extends State<LibraryPage> {
           SnackBar(content: Text(message)),
         );
       }
-    } finally {
-      if (mounted) setState(() => syncingOneDrive = false);
     }
   }
 

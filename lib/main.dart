@@ -46,6 +46,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:unseal/unseal.dart' as unseal;
 import 'opds_catalog.dart';
+import 'serial_tasks.dart';
 
 import 'l10n/app_localizations.dart';
 import 'preferences_store.dart';
