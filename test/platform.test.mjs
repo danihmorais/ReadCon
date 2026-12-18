@@ -114,3 +114,34 @@ test('armazenamento bloqueado não interrompe a revisão',async()=>{
  assert.equal(await api.reminder('10:00'),'error')
  api.vibrate()
 })
+
+test('seletor do Anki abre sem filtro e permite cancelar e repetir', async () => {
+  let current, file
+  const {api} = browser({document: {
+    addEventListener() {},
+    body: {append(input) { current = input }},
+    createElement(tag) {
+      assert.equal(tag, 'input')
+      return {
+        click() {
+          assert.equal(current, this)
+          assert.equal(this.type, 'file')
+          assert.equal('accept' in this, false)
+          this.files = [file]
+          if (file) this.onchange()
+          else this.oncancel()
+        },
+        remove() { current = null }
+      }
+    }
+  }})
+  const cancelled = api.pickAnkiBytes()
+  assert.ok(current)
+  assert.equal(await cancelled, null)
+  assert.equal(current, null)
+  for (const name of ['cartões.apkg', 'cartões.apkg', 'cartões.APKG']) {
+    file = new File([name], name, {type: 'application/octet-stream'})
+    assert.deepEqual([...await api.pickAnkiBytes()], [...new TextEncoder().encode(name)])
+    assert.equal(current, null)
+  }
+})

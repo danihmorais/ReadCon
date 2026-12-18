@@ -324,9 +324,17 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
 
   Future<void> _importAnkiPackage() async {
     try {
-      final files = await FilePicker.pickFiles(type: FileType.any);
-      if (files.isEmpty || !mounted) return;
-      final imported = await parseAnkiApkg(await files.first.readAsBytes());
+      final Uint8List bytes;
+      if (kIsWeb) {
+        final selected = await pickAnkiBytes();
+        if (selected == null || !mounted) return;
+        bytes = selected;
+      } else {
+        final files = await FilePicker.pickFiles(type: FileType.any);
+        if (files.isEmpty || !mounted) return;
+        bytes = await files.first.readAsBytes();
+      }
+      final imported = await parseAnkiApkg(bytes);
       if (imported.isEmpty) {
         throw const FormatException('The Anki package contains no cards.');
       }
