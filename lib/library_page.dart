@@ -426,6 +426,7 @@ class _LibraryPageState extends State<LibraryPage> {
               .contains(ext)) {
             try {
               final parsed = await unseal.Unseal.read(bytes);
+              if (!mounted) return;
               final extracted = parsed.files.html
                   .map((entry) => entry.plainText)
                   .where((value) => value.trim().isNotEmpty)
@@ -1028,12 +1029,13 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     final articleUrl = c.text.trim();
     c.dispose();
-    if (confirmed != true || articleUrl.isEmpty) return;
+    if (!mounted || confirmed != true || articleUrl.isEmpty) return;
     try {
       final uri = Uri.parse(articleUrl);
       if (!['https', 'http'].contains(uri.scheme) || uri.host.isEmpty)
         throw FormatException(AppLocalizations.of(context)!.invalidArticleUrl);
       final response = await http.get(uri).timeout(const Duration(seconds: 20));
+      if (!mounted) return;
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
@@ -1052,6 +1054,10 @@ class _LibraryPageState extends State<LibraryPage> {
         storageId,
         Uint8List.fromList(utf8.encode(html)),
       );
+      if (!mounted) {
+        await DocumentStorage.delete(storageId);
+        return;
+      }
       setState(
         () => books.add(
           Book(
@@ -1105,11 +1111,12 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     final url = c.text.trim();
     c.dispose();
-    if (confirmed != true || url.isEmpty) return;
+    if (!mounted || confirmed != true || url.isEmpty) return;
     if (!catalogs.contains(url)) {
       setState(() => catalogs.add(url));
       await _save();
     }
+    if (!mounted) return;
     await _openCatalog(url);
   }
 
@@ -1117,6 +1124,7 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final uri = Uri.parse(raw);
       final response = await http.get(uri).timeout(const Duration(seconds: 20));
+      if (!mounted) return;
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
@@ -1128,7 +1136,6 @@ class _LibraryPageState extends State<LibraryPage> {
         contentType: response.headers['content-type'] ?? '',
         fallbackBookTitle: AppLocalizations.of(context)!.bookSingular,
       );
-      if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -1263,6 +1270,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final response = await client
           .send(request)
           .timeout(const Duration(seconds: 30));
+      if (!mounted) return;
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
@@ -1411,6 +1419,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final data = StudySchema.migrate(jsonDecode(
         utf8.decode(await files.first.readAsBytes()),
       ) as Map<String, dynamic>);
+      if (!mounted) return;
       if (data['schema'] != 2 || data['books'] is! List) {
         throw FormatException(
           AppLocalizations.of(context)!.incompatibleBackupFile,
@@ -1429,7 +1438,6 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       final restoredGoal = (data['goal'] as num?)?.toInt() ?? 20;
 
-      if (!mounted) return;
       final yes = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -1802,53 +1810,49 @@ class _LibraryPageState extends State<LibraryPage> {
     String clientId, {
     required bool interactiveAuth,
   }) async {
+    final strings = AppLocalizations.of(context)!;
     final normalizedClientId = clientId.trim();
     if (initializedGoogleClientId != null &&
         initializedGoogleClientId != normalizedClientId) {
-      throw StateError(AppLocalizations.of(context)!.driveSettingsChanged);
+      throw StateError(strings.driveSettingsChanged);
     }
     if (normalizedClientId.isEmpty) {
-      throw StateError(AppLocalizations.of(context)!.driveWebClientMissing);
+      throw StateError(strings.driveWebClientMissing);
     }
     if (initializedGoogleClientId == null) {
       await googleSignIn.initialize(clientId: normalizedClientId);
       initializedGoogleClientId = normalizedClientId;
     }
     if (!mounted) {
-      throw StateError(AppLocalizations.of(context)!.authWindowClosed);
+      throw StateError(strings.authWindowClosed);
     }
 
     var account = cachedGoogleAccount;
     if (account == null) {
       if (interactiveAuth) {
         account = await showGoogleSignInDialog(context);
-        if (!mounted) {
-          throw StateError(AppLocalizations.of(context)!.authWindowClosed);
-        }
       } else {
         final attempt = googleSignIn.attemptLightweightAuthentication();
         if (attempt != null) account = await attempt;
       }
+      if (!mounted) throw StateError(strings.authWindowClosed);
       cachedGoogleAccount = account;
     }
     if (account == null) {
-      throw Exception(AppLocalizations.of(context)!.driveTapToAuthorize);
+      throw Exception(strings.driveTapToAuthorize);
     }
 
     const scopes = ['https://www.googleapis.com/auth/drive.appdata'];
     var authorization = await account.authorizationClient
         .authorizationForScopes(scopes);
+    if (!mounted) throw StateError(strings.authWindowClosed);
     if (authorization == null) {
       if (!interactiveAuth) {
-        throw Exception(
-          AppLocalizations.of(context)!.driveAuthorizationExpired,
-        );
+        throw Exception(strings.driveAuthorizationExpired);
       }
       authorization = await _authorizeGoogleDriveOnWeb(account, scopes);
       if (authorization == null) {
-        throw Exception(
-          AppLocalizations.of(context)!.driveAuthorizationCanceled,
-        );
+        throw Exception(strings.driveAuthorizationCanceled);
       }
     }
     return authorization.accessToken;
@@ -1862,12 +1866,12 @@ class _LibraryPageState extends State<LibraryPage> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.authorizeGoogleDrive),
-        content: Text(AppLocalizations.of(context)!.driveBackupPermission),
+        title: Text(AppLocalizations.of(dialogContext)!.authorizeGoogleDrive),
+        content: Text(AppLocalizations.of(dialogContext)!.driveBackupPermission),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLocalizations.of(context)!.cancel),
+            child: Text(AppLocalizations.of(dialogContext)!.cancel),
           ),
           FilledButton(
             onPressed: () async {
@@ -1882,7 +1886,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
                       content: Text(
-                        AppLocalizations.of(context)!
+                        AppLocalizations.of(dialogContext)!
                             .driveAuthorizationError(error),
                       ),
                     ),
@@ -1890,7 +1894,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 }
               }
             },
-            child: Text(AppLocalizations.of(context)!.authorizeAccess),
+            child: Text(AppLocalizations.of(dialogContext)!.authorizeAccess),
           ),
         ],
       ),
@@ -1973,6 +1977,7 @@ class _LibraryPageState extends State<LibraryPage> {
     String payload, {
     String? fileId,
   }) async {
+    final strings = AppLocalizations.of(context)!;
     final media = Uint8List.fromList(utf8.encode(payload));
     final metadata = jsonEncode({
       if (fileId == null) 'name': 'ReadCon-backup.json',
@@ -1997,12 +2002,10 @@ class _LibraryPageState extends State<LibraryPage> {
       },
     );
     if (init.statusCode < 200 || init.statusCode >= 300)
-      throw Exception(
-        AppLocalizations.of(context)!.driveUploadInitError(init.text),
-      );
+      throw Exception(strings.driveUploadInitError(init.text));
     final uploadLocation = init.location;
     if (uploadLocation == null || uploadLocation.isEmpty)
-      throw Exception(AppLocalizations.of(context)!.driveTransferUrlMissing);
+      throw Exception(strings.driveTransferUrlMissing);
     return _googleDriveJson(
       'PUT',
       Uri.parse(uploadLocation),
@@ -2561,6 +2564,7 @@ class _LibraryPageState extends State<LibraryPage> {
       } else {
         await _ensureCloudBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
+        if (!mounted) return;
         final uploaded = await _uploadGoogleDriveBackup(
           token,
           payload,
@@ -2733,6 +2737,7 @@ class _LibraryPageState extends State<LibraryPage> {
     String payload, {
     String? etag,
   }) async {
+    final strings = AppLocalizations.of(context)!;
     await _ensureOneDriveFolder(token);
     final uri = Uri.https(
       'graph.microsoft.com',
@@ -2749,9 +2754,7 @@ class _LibraryPageState extends State<LibraryPage> {
       },
     );
     if (response.statusCode == 412) {
-      throw StateError(
-        AppLocalizations.of(context)!.oneDriveConcurrentChange,
-      );
+      throw StateError(strings.oneDriveConcurrentChange);
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(response.text);
@@ -2931,6 +2934,7 @@ class _LibraryPageState extends State<LibraryPage> {
       } else {
         await _ensureCloudBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
+        if (!mounted) return;
         final uploaded = await _uploadOneDriveBackup(
           token,
           payload,
