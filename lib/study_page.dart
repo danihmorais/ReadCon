@@ -12,7 +12,7 @@ class StudyPage extends StatefulWidget {
 }
 
 class _StudyPageState extends State<StudyPage> {
-  static const _newCardsPerSession = 20;
+  Timer? _ticker;
   List<String> _queue = [];
   final _timer = Stopwatch();
   bool _saving = false;
@@ -24,6 +24,7 @@ class _StudyPageState extends State<StudyPage> {
   @override
   void initState() {
     super.initState();
+    if(widget.deck.settings['timer']==true){_ticker=Timer.periodic(const Duration(seconds:1),(_){if(mounted)setState((){});});}
     _refreshQueue();
   }
 
@@ -32,15 +33,8 @@ class _StudyPageState extends State<StudyPage> {
       ..reset()
       ..start();
     final now = DateTime.now();
-    final due = widget.deck.cards
-        .where((card) => !card.isNew && card.isDue(now))
-        .map((card) => card.id);
-    final newCards = widget.deck.cards
-        .where((card) => card.isNew && !card.suspended)
-        .take(_newCardsPerSession)
-        .map((card) => card.id);
     setState(() {
-      _queue = [...due, ...newCards];
+      _queue=widget.deck.session(now);
       _index = 0;
       _revealed = false;
       _reviewedThisSession = 0;
@@ -91,6 +85,7 @@ class _StudyPageState extends State<StudyPage> {
         _timer
           ..reset()
           ..start();
+        if(rating==FlashcardRating.again&&widget.deck.settings['repeat']==true){_queue.add(card.id);}
         _index++;
         _revealed = false;
         _reviewedThisSession++;
@@ -167,12 +162,15 @@ class _StudyPageState extends State<StudyPage> {
 
   @override
   void dispose() {
+    _ticker?.cancel();
     unawaited(_audioPlayer.dispose());
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final bg=widget.deck.option('background');
+    final goal=widget.deck.option('goal');
     final strings = AppLocalizations.of(context)!;
     final card = _currentCard;
     return Scaffold(
@@ -224,6 +222,7 @@ class _StudyPageState extends State<StudyPage> {
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
+                  if(goal>0||_ticker!=null)Text([if(goal>0)'Meta: ${widget.deck.todayReviews(DateTime.now())}/$goal',if(_ticker!=null)'${_timer.elapsed.inSeconds} s'].join(' · ')),
                   Text(
                     strings.reviewQueueCounts(
                       widget.deck.dueCount(DateTime.now()),
@@ -237,7 +236,7 @@ class _StudyPageState extends State<StudyPage> {
                       onTap: () => setState(() => _revealed = !_revealed),
                       borderRadius: BorderRadius.circular(20),
                       child: Card(
-                        color: Theme.of(context)
+                        color: bg!=0?Color(bg):Theme.of(context)
                             .colorScheme
                             .surfaceContainerHighest,
                         child: SizedBox(
@@ -257,7 +256,7 @@ class _StudyPageState extends State<StudyPage> {
                                   textAlign: TextAlign.center,
                                   style: Theme.of(context)
                                       .textTheme
-                                      .headlineSmall,
+                                      .headlineSmall?.copyWith(fontSize:widget.deck.option('size',24).toDouble(),color:bg==0?null:Colors.black87),
                                 ),
                                 const SizedBox(height: 20),
                                 _cardMedia(card),

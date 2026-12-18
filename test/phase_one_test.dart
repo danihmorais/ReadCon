@@ -11,4 +11,23 @@ void main() {
     expect(orderedDecks(all), [a, b, c]);
     expect(c.pathIn(all), 'A::B::C');
   });
+  test('filtered sessions prioritize due cards and respect limits', () {
+    final deck = FlashcardDeck(
+      name: 'A',
+      settings: {'limit': 1, 'tags': 'PT'},
+      cards: [
+        BookFlashcard(front: 'a', back: 'b', tags: ['pt']),
+        BookFlashcard(
+          id: 'due',
+          front: 'c',
+          back: 'd',
+          tags: ['pt'],
+          reviewCount: 1,
+        ),
+      ],
+    );
+    expect(deck.session(DateTime.now()), ['due']);
+    deck.settings['tags'] = 'fr';
+    expect(deck.session(DateTime.now()), isEmpty);
+  });
 }

@@ -562,7 +562,15 @@ class FlashcardDeckPage extends StatefulWidget {
 class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   String query = '';
 
-  Future<void> _study() async {
+  Future<void> _options()async{
+ final next=await studySettings(context,widget.deck);
+ if(next==null||!mounted)return;
+ final old=widget.deck.settings;
+ widget.deck.settings=next;
+ try{await widget.onSave();}catch(e){widget.deck.settings=old;if(mounted)_showError(e);}
+ if(mounted)setState((){});
+ }
+ Future<void> _study() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -945,6 +953,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Column(
               children: [
+                OutlinedButton.icon(onPressed:_options,icon:const Icon(Icons.tune),label:const Text('Configurar estudo')),
                 Text(
                   strings.reviewQueueCounts(
                     widget.deck.dueCount(DateTime.now()),
