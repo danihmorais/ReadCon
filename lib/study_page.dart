@@ -31,6 +31,7 @@ class _StudyPageState extends State<StudyPage> {
   Duration get elapsed =>
       _timer.elapsed + Duration(milliseconds: run.elapsedMs);
   bool _saving = false;
+  bool _invite = false;
   bool get _revealed => run.revealed;
   int get _index => run.grades.fold(0, (a, b) => a + b);
   late final _speech = CardSpeech(() {
@@ -199,6 +200,7 @@ class _StudyPageState extends State<StudyPage> {
         await widget.onSave();
       }
       if (!mounted) return;
+      vibrateReview();
       setState(() {
         _saving = false;
         run.completedMs += elapsed.inMilliseconds;
@@ -211,6 +213,7 @@ class _StudyPageState extends State<StudyPage> {
           run.queue.add(target);
         }
         run.grades[rating.index]++;
+        _invite = recordDeviceReview(run.queue.isEmpty);
         run.revealed = false;
         run.answers = {};
       });
@@ -230,6 +233,22 @@ class _StudyPageState extends State<StudyPage> {
         );
       }
     }
+  }
+
+  Future<void> _openRepository() async {
+    setState(() => _invite = false);
+    try {
+      if (await openLibraryLink(
+        Uri.https('github.com', '/danihmorais/ReadCon'),
+      ))
+        return;
+    } catch (error) {
+      debugPrint('GitHub: $error');
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Não foi possível abrir o GitHub.')),
+    );
   }
 
   Future<void> _playAudio(FlashcardMedia media) async {
@@ -370,7 +389,7 @@ class _StudyPageState extends State<StudyPage> {
               )
             : card == null
             ? Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -395,6 +414,21 @@ class _StudyPageState extends State<StudyPage> {
                         ].indexed)
                           Text('$label: ${run.grades[i]}'),
                       ],
+                      if (_invite)
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          children: [
+                            TextButton.icon(
+                              icon: const Icon(Icons.star_border),
+                              label: const Text('Avaliar o ReadCon no GitHub'),
+                              onPressed: _openRepository,
+                            ),
+                            TextButton(
+                              onPressed: () => setState(() => _invite = false),
+                              child: const Text('Dispensar'),
+                            ),
+                          ],
+                        ),
                       OutlinedButton.icon(
                         onPressed: () => Navigator.pop(context, _index > 0),
                         icon: const Icon(Icons.done),

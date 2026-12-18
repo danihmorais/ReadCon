@@ -1,3 +1,4 @@
+import 'device_stub.dart' if (dart.library.js_interop) 'device_web.dart';
 import 'card_voices_stub.dart' if (dart.library.js_interop) 'card_voices_web.dart';
 import 'card_render_stub.dart' if (dart.library.js_interop) 'card_render_web.dart';
 import 'package:html/parser.dart' as html;
@@ -82,6 +83,7 @@ part 'study_schema.dart';
 part 'flashcard_repository.dart';
 part 'appearance_preferences.dart';
 part 'appearance_settings.dart';
+part 'device_settings.dart';
 part 'library_page.dart';
 part 'reader_utils.dart';
 part 'reader_page.dart';

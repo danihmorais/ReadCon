@@ -78,3 +78,13 @@ self.addEventListener('fetch', (event) => {
     }
   })());
 });
+
+self.addEventListener('notificationclick', event => {
+  if (event.notification.tag !== 'readcon-study') return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const tabs = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
+    const app = tabs.find(tab => tab.url.startsWith(self.registration.scope));
+    return app ? app.focus() : self.clients.openWindow(self.registration.scope);
+  })());
+});

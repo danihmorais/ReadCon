@@ -143,6 +143,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                 children: [
+                  if (kIsWeb) const _DeviceSettings(),
                   Text(
                     strings.appTheme,
                     style: Theme.of(context).textTheme.titleMedium,

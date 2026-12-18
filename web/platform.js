@@ -1,0 +1,132 @@
+(() => {
+  const prefix = 'readcon.device.'
+  const read = key => {
+    try { return localStorage.getItem(prefix + key) || '' }
+    catch { return '' }
+  }
+  function write(key, value) {
+    try { localStorage.setItem(prefix + key, value); return true }
+    catch { return false }
+  }
+  function notice(id, text) {
+    if (document.getElementById(id)) return
+    const box = document.createElement('aside')
+    box.id = id
+    box.setAttribute('role', 'status')
+    box.style.cssText = 'position:fixed;inset:auto 12px max(20px,env(safe-area-inset-bottom));margin:auto;max-width:440px;z-index:2147483646;background:#173b68;color:white;border-radius:14px;padding:16px;box-shadow:0 4px 20px #0003;font:16px/1.4 system-ui'
+    if (id === 'readcon-tabs') { box.style.top = 'max(20px,env(safe-area-inset-top))'; box.style.bottom = 'auto' }
+    box.textContent = text
+    const close = document.createElement('button')
+    close.textContent = 'Fechar'
+    close.style.cssText = 'margin:8px;padding:8px 12px;border:0;border-radius:8px;cursor:pointer'
+    close.onclick = () => box.remove()
+    box.append(close)
+    if (document.body) document.body.append(box)
+    else document.addEventListener('DOMContentLoaded', () => document.body.append(box), {once:true})
+  }
+  function watchTabs() {
+    const id = Math.random().toString(36).slice(2)
+    const channelName = 'readcon-library-tabs'
+    let send
+    let warned = false
+    function receive(data) {
+      if (!data || data.from === id) return
+      if (data.type === 'hello') send({type:'present', from:id, to:data.from})
+      if (data.type === 'present' && data.to === id && !warned) {
+        warned = true
+        notice('readcon-tabs','ReadCon já está aberto em outra aba. Para evitar conflitos, edite a biblioteca em apenas uma delas.')
+      }
+    }
+    try {
+      const channel = new BroadcastChannel(channelName)
+      channel.onmessage = e => receive(e.data)
+      send = message => channel.postMessage(message)
+    } catch {
+      window.addEventListener('storage', e => {
+        if (e.key !== prefix + channelName || !e.newValue) return
+        try { receive(JSON.parse(e.newValue)) } catch {}
+      })
+      send = message => write(channelName, JSON.stringify(message))
+    }
+    const probe = () => send({type:'hello', from:id})
+    window.addEventListener('pageshow', event => { if (event.persisted) probe() })
+    probe()
+  }
+  watchTabs()
+  const permission = () => window.Notification?.permission || 'unsupported'
+  async function reminder(time) {
+    if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return 'error'
+    if (!write('reminder', time)) return 'error'
+    if (time && permission() === 'default') {
+      try { await Notification.requestPermission() } catch {}
+    }
+    return permission()
+  }
+  async function deliver() {
+    const now = new Date()
+    const time = read('reminder')
+    if (!time || (document.hidden && permission() !== 'granted')) return
+    const [hour, minute] = time.split(':').map(Number)
+    const delay = now.getHours() * 60 + now.getMinutes() - hour * 60 - minute
+    const day = now.toDateString()
+    if (delay < 0 || delay >= 15 || read('lastReminder') === day) return
+    if (!write('lastReminder', day)) return
+    const body = 'Hora de revisar seus cartões.'
+    if (permission() === 'granted') {
+      const options = { body, tag: 'readcon-study', icon: new URL('icons/readcon-192.png', document.baseURI).href }
+      try {
+        const registration = await navigator.serviceWorker?.getRegistration('./')
+        if (registration?.active && registration.showNotification) {
+          await registration.showNotification('ReadCon', options)
+        } else {
+          new Notification('ReadCon', options)
+        }
+        return
+      } catch {}
+    }
+    notice('readcon-study', body)
+  }
+  function tick() {
+    if (!read('reminder')) return
+    if (navigator.locks) return navigator.locks.request('readcon-reminder', deliver).catch(deliver)
+    return deliver()
+  }
+  function vibrate() {
+    if (read('haptics') !== 'on') return
+    try { navigator.vibrate?.(25) } catch {}
+  }
+  async function share(name, csv) {
+    try {
+      const files = [new File([csv], name, {type:'text/csv'})]
+      if (!navigator.share || !navigator.canShare?.({files})) return 'download'
+      await navigator.share({files})
+      return 'sent'
+    } catch (error) {
+      return error.name === 'AbortError' ? 'cancel' : 'download'
+    }
+  }
+  function consume(handler) {
+    let pending = Promise.resolve()
+    window.launchQueue?.setConsumer(({files}) => {
+      for (const handle of files || []) {
+        if (!/\.(apkg|csv)$/i.test(handle.name)) continue
+        pending = pending.then(async () => {
+          const file = await handle.getFile()
+          await handler(file.name, new Uint8Array(await file.arrayBuffer()))
+        }).catch(() => notice('readcon-file', 'Não foi possível abrir o arquivo. Tente importar pelo menu de cartões.'))
+      }
+      return pending
+    })
+  }
+  function recordReview(finished) {
+    if (read('rating') === 'shown') return false
+    const count = Math.min(10, (Number(read('rating')) || 0) + 1)
+    if (finished && count === 10) return write('rating', 'shown')
+    write('rating', String(count))
+    return false
+  }
+  window.readconDevice = {recordReview, consume, share, vibrate, read, write, permission, reminder, tick}
+  setInterval(tick, 15000)
+  document.addEventListener('visibilitychange', tick)
+  window.addEventListener('load', tick)
+})()
