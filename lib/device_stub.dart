@@ -1,4 +1,5 @@
 import 'pen_probe.dart';
+
 import 'dart:typed_data';
 
 String deviceValue(String key) => '';
@@ -12,3 +13,5 @@ void consumeFiles(Future<void> Function(String, Uint8List) receive) {}
 bool recordDeviceReview(bool finished) => false;
 
 void Function() observePenEvents(PenObserver record) => () {};
+
+void Function() observePenHover(PenHoverButton shortcut) => () {};

@@ -950,6 +950,67 @@ void main() {
     expect(book.inkStrokes, hasLength(1));
   });
 
+  testWidgets('S Pen hover shortcut erases one stroke then returns to ink', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'readcon_stylus_highlighter': true});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Texto para apagar uma marcação.')),
+      inkStrokes: [
+        InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
+      ],
+      markups: [
+        BookMarkup(
+          page: 0,
+          kind: 'line',
+          points: const [Offset(.5, .3), Offset(.5, .7)],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    final readerArea = tester.getRect(find.byType(ListView).first);
+    final start = Offset(
+      readerArea.left + readerArea.width * .5,
+      readerArea.top + readerArea.height * .4,
+    );
+    final end = Offset(
+      readerArea.left + readerArea.width * .5,
+      readerArea.top + readerArea.height * .6,
+    );
+    final dynamic state = tester.state(find.byType(ReaderPage));
+    expect(state.stylusMode, isTrue);
+    state.penHover.observe('pointerrawupdate', -1, 1, 0.0, start.dx, start.dy);
+    state.penHover.observe('pointermove', -1, 1, 0.0, start.dx, start.dy);
+    await tester.pump();
+    state.penHover.observe('pointerdown', 0, 1, .4, start.dx, start.dy);
+    final pen = await tester.startGesture(start, kind: PointerDeviceKind.stylus);
+    await pen.moveTo(end);
+    await pen.up();
+    state.penHover.observe('pointerup', 0, 0, 0.0, end.dx, end.dy);
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, isEmpty);
+    expect(book.markups, isEmpty);
+
+    state.penHover.observe('pointerdown', 0, 1, .5, start.dx, start.dy);
+    final normal = await tester.startGesture(start, kind: PointerDeviceKind.stylus);
+    await normal.moveTo(end);
+    await normal.up();
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, hasLength(1));
+  });
+
   testWidgets('S Pen primary button activates the configured eraser', (
     tester,
   ) async {

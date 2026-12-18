@@ -34,4 +34,60 @@ void main() {
     expect(probe.signals, contains('1+p0'));
     expect(probe.penButtons, {1});
   });
+
+  testWidgets('S Pen hover is consumed once and never armed during contact', (
+    tester,
+  ) async {
+    final changes = <bool>[];
+    final pen = PenHoverButton(() => true, changes.add);
+    pen.observe('pointerrawupdate', -1, 1, 0, 10, 20);
+    pen.observe('pointermove', -1, 1, 0, 10, 20);
+    expect(changes, [true]);
+    pen.observe('pointerdown', 0, 1, .4, 12, 20);
+    expect(pen.consume(), isTrue);
+    expect(pen.consume(), isFalse);
+    pen.observe('pointermove', -1, 1, 0, 12, 20);
+    expect(changes, [true, false]);
+    pen.observe('pointerup', 0, 0, 0, 12, 20);
+    pen.observe('pointerdown', 0, 1, .4, 12, 20);
+    expect(pen.consume(), isFalse);
+    pen.reset();
+  });
+
+  testWidgets(
+    'hover release, expiry, cancellation and ordinary ink do not erase',
+    (tester) async {
+      var enabled = true;
+      final pen = PenHoverButton(() => enabled, (_) {});
+      void hover() => pen.observe('pointermove', -1, 1, 0, 10, 20);
+      void expectInk([double x = 10]) {
+        pen.observe('pointerdown', 0, 1, 0, x, 20);
+        expect(pen.consume(), isFalse);
+        pen.observe('pointerup', 0, 0, 0, x, 20);
+      }
+
+      expectInk();
+      for (final type in [
+        'pointercancel',
+        'pointerout',
+        'pointermove',
+        'pointerrawupdate',
+      ]) {
+        hover();
+        pen.observe(type, -1, 0, 0, 10, 20);
+        expectInk();
+      }
+      hover();
+      await tester.pump(const Duration(seconds: 3));
+      expectInk();
+      hover();
+      expectInk(200);
+      pen.observe('pointermove', -1, 1, .2, 10, 20);
+      expectInk();
+      enabled = false;
+      hover();
+      enabled = true;
+      expectInk();
+    },
+  );
 }

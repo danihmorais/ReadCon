@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // Positions are used for hit testing only. They never enter the report.
 typedef PenObserver = bool Function(
   double x,
@@ -75,4 +77,77 @@ class PenProbe {
     if (omitted > 0) '... +$omitted',
     ..._events,
   ].join('\n');
+}
+
+// A Samsung browser may report the side button as primary contact with zero
+// pressure in hover, then lose it on contact. Latch only the next nearby down.
+class PenHoverButton {
+  PenHoverButton(this.enabled, this.onChange);
+
+  final bool Function() enabled;
+  final void Function(bool) onChange;
+  bool _contact = false;
+  bool _armed = false;
+  bool _pending = false;
+  double _x = 0, _y = 0;
+  Timer? _timeout;
+
+  void _arm(bool next) {
+    if (_armed == next) return;
+    _armed = next;
+    onChange(next);
+  }
+
+  void reset() {
+    _timeout?.cancel();
+    _contact = _pending = false;
+    _arm(false);
+  }
+
+  void observe(
+    String type,
+    int button,
+    int buttons,
+    double? pressure,
+    double x,
+    double y,
+  ) {
+    if (type == 'pointerup' ||
+        type == 'pointercancel' ||
+        type == 'pointerout') {
+      reset();
+      return;
+    }
+    if (type == 'pointerdown') {
+      _pending =
+          !_contact &&
+          _armed &&
+          enabled() &&
+          buttons == 1 &&
+          (x - _x).abs() <= 48 &&
+          (y - _y).abs() <= 48;
+      _contact = true;
+      _timeout?.cancel();
+      _arm(false);
+      return;
+    }
+    if (_contact || (type != 'pointermove' && type != 'pointerrawupdate')) {
+      return;
+    }
+    if (buttons != 1 || button != -1 || pressure != 0 || !enabled()) {
+      reset();
+      return;
+    }
+    _x = x;
+    _y = y;
+    _arm(true);
+    _timeout?.cancel();
+    _timeout = Timer(const Duration(seconds: 2), reset);
+  }
+
+  bool consume() {
+    final active = _pending && enabled();
+    _pending = false;
+    return active;
+  }
 }

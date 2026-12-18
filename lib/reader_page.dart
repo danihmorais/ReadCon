@@ -27,6 +27,14 @@ class ReaderPage extends StatefulWidget {
 
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool stylusMode = false;
+  final _hoverReady = ValueNotifier<bool>(false);
+  late final PenHoverButton penHover;
+  late final void Function() _stopPenHover;
+
+  bool _canUseHoverButton() =>
+      stylusMode && !isNativeTextSelectionTool(activeTool) &&
+      !insertTextMode && inkPointerId == null && _activeMarkupPointerId == null &&
+      ModalRoute.of(context)?.isCurrent == true;
   bool insertTextMode = false;
   bool isSpeaking = false;
   bool isSpeechPaused = false;
@@ -116,6 +124,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    penHover = PenHoverButton(_canUseHoverButton, (ready) => _hoverReady.value = ready);
+    _stopPenHover = observePenHover(penHover);
     _readerFontSize = widget.preferences.readerFontSize;
     _restoringPdfPage =
         widget.book.ext == 'pdf' &&
@@ -293,6 +303,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _stopPenHover();
+    penHover.reset();
+    _hoverReady.dispose();
     _inkRepaint.dispose();
     WidgetsBinding.instance.removeObserver(this);
     readingTimer?.cancel();
@@ -830,6 +843,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _toggleStylusMode() async {
+    penHover.reset();
     setState(() {
       if (!stylusMode && !isNativeTextSelectionTool(activeTool)) {
         activeTool = null;
@@ -937,7 +951,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     Size area, {
     int? pageNumber,
   }) {
-    if (_activeMarkupPointerId != null || !_isStylusButtonPressed(event)) {
+    final fromHover = event is PointerDownEvent && _isStylus(event) && penHover.consume();
+    if (_activeMarkupPointerId != null || (!fromHover && !_isStylusButtonPressed(event))) {
       return false;
     }
     final tool = readerToolFromName(widget.preferences.stylusButtonTool);
@@ -1405,6 +1420,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _activateTool(ReaderTool tool) async {
+    penHover.reset();
     if (activeTool != tool) {
       _pendingTextMarkup = null;
       _pdfSelectionRequestId++;

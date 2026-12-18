@@ -171,6 +171,8 @@ O deploy é realizado pelo workflow **ReadCon PWA — Deploy**, que publica a ap
 
 ## Como testar a S Pen na PWA
 
+No **Modo Caneta**, aproxime a ponta, aperte o botão lateral e mova a caneta levemente no ar. Quando aparecer o anel laranja, encoste a ponta mantendo o botão pressionado. A ação configurada em **Ação do botão da caneta** (borracha por padrão) vale até levantar a ponta. Solte o botão para voltar a escrever. Se soltar antes de tocar, o sinal de repouso cancela o atalho. Após dois segundos sem sinal, mova a caneta novamente. O atalho não interfere na seleção nem no realce de texto.
+
 1. Abra um livro e escolha **Diagnóstico da caneta** no menu do leitor. Aproxime a ponta, faça um traço e repita com o botão lateral pressionado. O quadro mostra os eventos recebidos pelo Flutter e não salva anotações.
 2. Se aparecer `stylus`, feche o diagnóstico e ative **Modo Caneta**. Escreva, apoie a mão durante o traço e depois use o dedo para mudar de página. Verifique se o traço continua no lugar ao reabrir o livro.
 3. Se a ponta aparecer como `touch` ou `mouse`, escolha **Escrever também com toque e mouse**. Essa opção desativa o Modo Caneta e seleciona a ferramenta Caneta. Nesse caso, o dedo também desenha e a rejeição de palma fica indisponível.
@@ -183,7 +185,7 @@ Na escrita livre do Modo Caneta, a pressão e a inclinação modulam a espessura
 - O lembrete diário depende da PWA aberta. A suspensão da página pode atrasar ou impedir o aviso.
 - O seletor de arquivos continua disponível sem associação à PWA. A captura de URLs e catálogos depende das permissões CORS dos sites externos.
 - A síntese de voz utiliza as vozes disponibilizadas pelo navegador e pelo sistema operacional.
-- O botão lateral da S Pen depende dos eventos Pointer Events fornecidos pelo navegador. O ReadCon reconhece os estados padronizados de botões de caneta quando são expostos pelo navegador. Algumas versões de Chrome/Android WebView em dispositivos Samsung descartam esse estado antes de entregá-lo à PWA; nesses casos, o aplicativo não consegue recuperar a informação nem acessar o evento nativo do Android. O suporte passa a funcionar sem alterações no ReadCon quando o navegador disponibiliza o evento corretamente.
+- O botão lateral da S Pen depende dos eventos Pointer Events fornecidos pelo navegador. O ReadCon reconhece os estados padronizados de botões de caneta quando são expostos pelo navegador. Algumas versões de Chrome/Android WebView em dispositivos Samsung descartam esse estado antes de entregá-lo à PWA; nesses casos, o aplicativo não consegue recuperar a informação nem acessar o evento nativo do Android. O ReadCon também testa o sinal indireto de movimento com pressão zero e botão primário antes do contato. A detecção depende do aparelho e do navegador.
 - O armazenamento local é isolado por origem e navegador. A sincronização entre dispositivos depende de backup ou das integrações opcionais com Google Drive e OneDrive.
 
 ## Licença

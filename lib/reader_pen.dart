@@ -82,7 +82,13 @@ class _PenSurfaceState extends State<_PenSurface> {
           onPointerUp: (event) =>
               reader._pointerUp(event, widget.area, pageNumber: widget.page),
           onPointerCancel: reader._pointerCancel,
-          child: IgnorePointer(child: CustomPaint(painter: _PenCursor(hover))),
+          child: IgnorePointer(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: reader._hoverReady,
+              builder: (_, ready, _) =>
+                  CustomPaint(painter: _PenCursor(hover, ready: ready)),
+            ),
+          ),
         ),
       ),
     );
@@ -90,12 +96,22 @@ class _PenSurfaceState extends State<_PenSurface> {
 }
 
 class _PenCursor extends CustomPainter {
-  const _PenCursor(this.point);
+  const _PenCursor(this.point, {this.ready = false});
+  final bool ready;
   final Offset? point;
   @override
   void paint(Canvas canvas, Size size) {
     if (point == null) return;
     final paint = Paint()..style = PaintingStyle.stroke;
+    if (ready) {
+      canvas.drawCircle(
+        point!,
+        11,
+        paint
+          ..color = const Color(0xffff7800)
+          ..strokeWidth = 4,
+      );
+    }
     canvas.drawCircle(
       point!,
       6,
@@ -113,7 +129,8 @@ class _PenCursor extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PenCursor oldDelegate) => point != oldDelegate.point;
+  bool shouldRepaint(_PenCursor oldDelegate) =>
+      point != oldDelegate.point || ready != oldDelegate.ready;
 }
 
 class _PenDiagnostics extends StatefulWidget {
