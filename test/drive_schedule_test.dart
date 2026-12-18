@@ -2,6 +2,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/drive_schedule.dart';
 
 void main() {
+  testWidgets('OneDrive and Google keep independent deadlines', (tester) async {
+    expect(DriveSchedule.oneDriveKey, isNot(DriveSchedule.key));
+    final google = DriveSchedule();
+    final one = DriveSchedule();
+    final calls = <String>[];
+    google.schedule(30, () => calls.add('google'));
+    one.schedule(60, () => calls.add('one'));
+    await tester.pump(const Duration(seconds: 30));
+    expect(calls, ['google']);
+    google.cancel();
+    await tester.pump(const Duration(seconds: 30));
+    expect(calls, ['google', 'one']);
+  });
+
   testWidgets('continuous edits share the first deadline', (tester) async {
     final schedule = DriveSchedule();
     var calls = 0;

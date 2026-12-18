@@ -1,4 +1,4 @@
-# Renovação do Google Drive no ReadCon
+# Renovação do Google Drive e OneDrive no ReadCon
 
 A PWA continua no GitHub Pages. O Worker recebe o código de autorização, troca-o no Google e guarda no D1 o refresh token cifrado com AES-256-GCM. A PWA guarda o identificador aleatório da sessão no IndexedDB, cifrado com uma chave não exportável. O D1 guarda apenas o hash desse identificador. O Worker devolve tokens de acesso curtos. Os arquivos seguem diretamente entre a PWA e o Drive.
 
@@ -22,3 +22,12 @@ A renovação ocorre sob demanda durante uma sincronização. Não há processo 
 ## Verificação local
 
 Na raiz, com Node 24, Playwright e Chromium instalados, execute `node --test test/drive*.cjs test/drive_worker.test.mjs`. Use `CHROMIUM_PATH` para indicar outro executável. O teste usa SQLite em memória e simula o Google. Na pasta do Worker use `npx wrangler@4 deploy --dry-run` para verificar o pacote.
+
+## OneDrive
+
+1. Conclua o [registro no Entra](../../README.md#configurar-a-sincronização-com-onedrive), incluindo o retorno da plataforma Web, a permissão delegada da pasta de aplicativo e a variável pública `MICROSOFT_OAUTH_WEB_CLIENT_ID`.
+2. Após o merge, execute **Actions → ReadCon Drive Worker → Run workflow** na main. O fluxo reutiliza o Worker, a base D1 e a chave existentes. Mantenha os segredos do Google e a `SESSION_KEY`.
+3. Em **Certificados e segredos** do registro Microsoft, crie um segredo de cliente. Copie o **valor** exibido uma única vez. Em **Cloudflare → Workers & Pages → readcon-drive → Settings → Variables and Secrets**, adicione o tipo **Secret** com nome `MICROSOFT_CLIENT_SECRET`, cole o valor e publique. Anote o vencimento para trocar esse segredo antes da expiração. Não inclua o valor no GitHub ou na PWA.
+4. Toque em **Sincronizar OneDrive** e autorize a pasta do aplicativo. Confirme que um backup de teste aparece nela. Feche e reabra a PWA após o token vencer e teste novamente. Desconectar remove a sessão do dispositivo e do D1 sem apagar arquivos nem desconectar o Google.
+
+As rotas `/microsoft/` separam os identificadores de sessão dos identificadores do Google. O Worker atualiza a credencial cifrada a cada rotação da Microsoft. O prazo de inatividade local de 90 dias não impede revogação ou exigência de login pelo provedor antes disso.

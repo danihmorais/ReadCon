@@ -5,6 +5,7 @@ workers_dev = true
 preview_urls = false
 
 [vars]
+MICROSOFT_CLIENT_ID = "REPLACE_WITH_MICROSOFT_ID"
 APP_URL = "https://danihmorais.github.io/ReadCon/app/"
 GOOGLE_CLIENT_ID = "REPLACE_WITH_WEB_CLIENT_ID"
 

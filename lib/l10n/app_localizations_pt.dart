@@ -335,6 +335,15 @@ class AppLocalizationsPt extends AppLocalizations {
   String get driveDisconnect => 'Desconectar Google Drive neste dispositivo';
 
   @override
+  String get oneDriveInterval => 'Intervalo do OneDrive';
+
+  @override
+  String get oneDriveDisconnect => 'Desconectar OneDrive neste dispositivo';
+
+  @override
+  String get oneDriveWorking => 'Sincronizando com o OneDrive';
+
+  @override
   String get driveInterval => 'Intervalo do Google Drive';
 
   @override
