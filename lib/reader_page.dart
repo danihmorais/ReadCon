@@ -46,6 +46,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _documentLoading = true;
   Object? _documentLoadError;
   int _pdfFileSize = 0;
+  Uint8List? _loadedPdfBytes;
   final scroll = ScrollController();
   late final PageController comicController;
   late PdfViewerController pdfController;
@@ -144,11 +145,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _loadDocument() async {
     try {
       final isPdf = widget.book.ext == 'pdf';
+      final pdfStorageId =
+          widget.book.pdfOutputStorageId ?? widget.book.storageId;
       final loadedBytes = isPdf
           ? Uint8List(0)
           : await DocumentStorage.readAll(widget.book.storageId);
-      final pdfStorageId =
-          widget.book.pdfOutputStorageId ?? widget.book.storageId;
+      final loadedPdfBytes = isPdf && kIsWeb
+          ? await DocumentStorage.readAll(pdfStorageId)
+          : null;
       final loadedPdfFileSize = isPdf
           ? await DocumentStorage.length(pdfStorageId)
           : 0;
@@ -223,6 +227,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         comicPages = loadedComicPages;
         comicPageIndex = loadedComicPageIndex;
         _pdfFileSize = loadedPdfFileSize;
+        _loadedPdfBytes = loadedPdfBytes;
         _documentLoading = false;
       });
 
@@ -1910,19 +1915,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               (pdfTextByPage[entry.value.page] ??= []).add(entry);
             }
           }
-          final reader = isPdf
-              ? PdfViewer.custom(
-                  fileSize: _pdfFileSize,
-                  read: (buffer, position, size) => DocumentStorage.readRange(
-                    widget.book.pdfOutputStorageId ?? widget.book.storageId,
-                    buffer,
-                    position,
-                    size,
-                  ),
-                  key: ValueKey<int>(pdfRevision),
-                  sourceName: '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-$pdfRevision',
-                  controller: pdfController,
-                  params: PdfViewerParams(
+          final pdfViewerParams = PdfViewerParams(
                     limitRenderingCache: true,
                     maxImageBytesCachedOnMemory: 64 * 1024 * 1024,
                     backgroundColor: widget.preferences.readerBackground.color,
@@ -2214,7 +2207,34 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         }
                       },
                     ),
-                  ),
+                  );
+          final reader = isPdf
+              ? (kIsWeb
+                    ? PdfViewer.data(
+                        _loadedPdfBytes!,
+                        sourceName:
+                            '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-${pdfRevision}',
+                        key: ValueKey<int>(pdfRevision),
+                        controller: pdfController,
+                        params: pdfViewerParams,
+                      )
+                    : PdfViewer.custom(
+                        fileSize: _pdfFileSize,
+                        read: (buffer, position, size) =>
+                            DocumentStorage.readRange(
+                              widget.book.pdfOutputStorageId ??
+                                  widget.book.storageId,
+                              buffer,
+                              position,
+                              size,
+                            ),
+                        key: ValueKey<int>(pdfRevision),
+                        sourceName:
+                            '${widget.book.pdfOutputStorageId ?? widget.book.storageId}-${pdfRevision}',
+                        controller: pdfController,
+                        params: pdfViewerParams,
+                      ))
+              :,
                 )
               : widget.book.ext == 'cbz'
               ? PageView.builder(
