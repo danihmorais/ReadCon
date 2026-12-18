@@ -124,7 +124,7 @@ class PenHoverButton {
       return;
     }
     // Mouse compatibility events can continue a pen stream, never start one.
-    final mouse = type == 'mousemove' || type == 'mouseup';
+    final mouse = type.startsWith('mouse');
     if (mouse && !tracking) return;
     final move =
         type == 'pointermove' ||
@@ -161,7 +161,12 @@ class PenHoverButton {
     final tipPressed = move && !mouse && button == 0 && (buttons & 1) != 0;
     final contactFromMove =
         move && _armed && !mouse && ((pressure ?? 0) > 0 || tipPressed);
-    if (type == 'pointerdown' || contactFromMove) {
+    final mouseDown = type == 'mousedown' && button == 0;
+    if (mouseDown &&
+        ((buttons & 1) == 0 || (x - _x).abs() > 48 || (y - _y).abs() > 48)) {
+      return;
+    }
+    if (type == 'pointerdown' || contactFromMove || mouseDown) {
       _pending =
           !_contact &&
           _armed &&
@@ -169,13 +174,14 @@ class PenHoverButton {
           (buttons == 1 || buttons == 3) &&
           (x - _x).abs() <= 48 &&
           (y - _y).abs() <= 48;
-      _contact = true;
+      _contact = !mouseDown;
       _timeout?.cancel();
       if (_pending && onDrag != null) {
         _x = x;
         _y = y;
         _implicit = contactFromMove && !tipPressed;
         _dragging = onDrag!('down', x, y);
+        _contact = _dragging || !mouseDown;
         _pending = false;
       }
       _arm(_dragging);
