@@ -110,6 +110,9 @@ void Function() observePenHover(PenHoverButton shortcut) {
     'pointerup',
     'pointercancel',
     'pointerout',
+    'mousedown',
+    'mousemove',
+    'mouseup',
     'contextmenu',
   ];
   final listener = ((_BrowserPointer event) {
@@ -117,7 +120,8 @@ void Function() observePenHover(PenHoverButton shortcut) {
       if (shortcut.tracking) event.preventDefault();
       return;
     }
-    if (event.pointerType != 'pen') return;
+    final mouse = event.type.startsWith('mouse');
+    if (mouse ? !shortcut.tracking : event.pointerType != 'pen') return;
     if (event.type == 'pointerout' && event.relatedTarget != null) return;
     shortcut.observe(
       event.type,

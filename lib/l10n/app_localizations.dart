@@ -2963,6 +2963,12 @@ abstract class AppLocalizations {
   /// **'Escrever também com toque e mouse'**
   String get penFallback;
 
+  /// No description provided for @airErase.
+  ///
+  /// In pt, this message translates to:
+  /// **'Apagar no ar com o botão da S Pen'**
+  String get airErase;
+
   /// No description provided for @penDiagnostics.
   ///
   /// In pt, this message translates to:

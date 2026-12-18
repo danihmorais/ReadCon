@@ -86,6 +86,9 @@ class PenHoverButton {
 
   final bool Function(String phase, double x, double y)? onDrag;
   final void Function(double x, double y)? onHover;
+  // Opt in only: on some devices a pressed hover and contact are identical.
+  bool airErase = false;
+  double _originX = 0, _originY = 0;
   bool _dragging = false;
   bool _implicit = false;
   bool get tracking => _armed || _dragging;
@@ -123,11 +126,20 @@ class PenHoverButton {
       reset();
       return;
     }
-    final move = type == 'pointermove' || type == 'pointerrawupdate';
+    // Compatibility mouse events may continue after the pen stream stalls.
+    // They must never arm the shortcut independently.
+    final mouse =
+        type == 'mousemove' || type == 'mouseup' || type == 'mousedown';
+    if (mouse && !tracking) return;
+    final move =
+        type == 'pointermove' ||
+        type == 'pointerrawupdate' ||
+        type == 'mousemove';
+    final down = type == 'pointerdown' || type == 'mousedown';
+    final up = type == 'pointerup' || type == 'mouseup';
     if (_dragging) {
       // A browser may report contact as pressure changes on an existing move.
-      if (type == 'pointerup' ||
-          (move && (buttons == 0 || (_implicit && pressure == 0)))) {
+      if (up || (move && (buttons == 0 || (_implicit && pressure == 0)))) {
         _dragging = false;
         onDrag?.call(
           'up',
@@ -135,46 +147,64 @@ class PenHoverButton {
           type == 'pointerup' ? y : _y,
         );
         reset();
-      } else if (move) {
+      } else if (move && (x != _x || y != _y)) {
         _x = x;
         _y = y;
         onDrag?.call('move', x, y);
-      } else if (type == 'pointerdown') {
+      } else if (down) {
         _implicit = false;
       }
       return;
     }
-    if (type == 'pointerup') {
+    if (up) {
       reset();
       return;
     }
     final contactFromMove = move && _armed && (pressure ?? 0) > 0;
-    if (type == 'pointerdown' || contactFromMove) {
+    final dx = x - _originX, dy = y - _originY;
+    final airDrag =
+        airErase &&
+        _armed &&
+        move &&
+        buttons == 1 &&
+        !contactFromMove &&
+        dx * dx + dy * dy >= 100;
+    if (down || contactFromMove || airDrag) {
       _pending =
           !_contact &&
           _armed &&
           enabled() &&
           buttons == 1 &&
-          (x - _x).abs() <= 48 &&
-          (y - _y).abs() <= 48;
+          (airDrag || ((x - _x).abs() <= 48 && (y - _y).abs() <= 48));
       _contact = true;
       _timeout?.cancel();
       if (_pending && onDrag != null) {
         _x = x;
         _y = y;
         _implicit = contactFromMove;
-        _dragging = onDrag!('down', x, y);
+        _dragging = onDrag!(
+          'down',
+          airDrag ? _originX : x,
+          airDrag ? _originY : y,
+        );
+        if (_dragging && airDrag) onDrag!('move', x, y);
         _pending = false;
       }
       _arm(_dragging);
       return;
     }
-    if (_contact || (type != 'pointermove' && type != 'pointerrawupdate')) {
+    if (_contact || !move) {
       return;
     }
-    if (buttons != 1 || button != -1 || pressure != 0 || !enabled()) {
+    if (buttons != 1 ||
+        (!mouse && (button != -1 || pressure != 0)) ||
+        !enabled()) {
       reset();
       return;
+    }
+    if (!_armed) {
+      _originX = x;
+      _originY = y;
     }
     _x = x;
     _y = y;

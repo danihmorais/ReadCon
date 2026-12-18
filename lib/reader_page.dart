@@ -143,10 +143,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     comicController = PageController();
     PreferencesStore.getInstance().then((prefs) {
       if (mounted) {
-        setState(
-          () =>
-              stylusMode = prefs.getBool('readcon_stylus_highlighter') ?? false,
-        );
+        setState(() {
+          stylusMode = prefs.getBool('readcon_stylus_highlighter') ?? false;
+          penHover.airErase = widget.preferences.stylusButtonTool == 'eraserSelect' &&
+              (prefs.getBool('readcon_air_erase') ?? false);
+        });
       }
     });
     pdfController = PdfViewerController();
@@ -1824,6 +1825,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   ],
                 ),
               ),
+              if (stylusMode && widget.preferences.stylusButtonTool == 'eraserSelect')
+                PopupMenuItem(
+                  value: 'air-erase',
+                  child: Row(
+                    children: [
+                      Icon(penHover.airErase ? Icons.check_box : Icons.check_box_outline_blank),
+                      const SizedBox(width: 10),
+                      Flexible(child: Text(strings.airErase)),
+                    ],
+                  ),
+                ),
               PopupMenuItem(
                 value: 'pen-test',
                 child: Text(strings.penDiagnostics),
@@ -1856,6 +1868,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ),
             ],
             onSelected: (v) async {
+              if (v == 'air-erase') {
+                penHover.reset();
+                setState(() => penHover.airErase = !penHover.airErase);
+                final prefs = await PreferencesStore.getInstance();
+                await prefs.setBool('readcon_air_erase', penHover.airErase);
+                return;
+              }
               if (v == 'pen-test') {
                 final fallback = await showDialog<bool>(
                   context: context,
