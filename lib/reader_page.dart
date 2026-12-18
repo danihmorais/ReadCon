@@ -3966,7 +3966,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final question = TextEditingController();
     final answer = TextEditingController(text: selectedText);
     final tagsController = TextEditingController();
-    var selectedDeckId = widget.flashcardDecks.firstOrNull?.id;
+    final destinations=widget.flashcardDecks.where((d)=>!d.folder).toList();
+    var selectedDeckId = destinations.firstOrNull?.id;
     var cardType = 'basic';
     try {
       final accepted = await showDialog<bool>(
@@ -3980,14 +3981,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 children: [
                   Text(AppLocalizations.of(context)!.flashcardCreationHint),
                   const SizedBox(height: 12),
-                  if (widget.flashcardDecks.isNotEmpty)
+                  if (destinations.isNotEmpty)
                     DropdownButtonFormField<String>(
                       initialValue: selectedDeckId,
                       decoration: InputDecoration(
                         labelText: AppLocalizations.of(context)!.deckName,
                       ),
                       items: [
-                        for (final deck in widget.flashcardDecks)
+                        for (final deck in destinations)
                           DropdownMenuItem(
                             value: deck.id,
                             child: Text(deck.name),
@@ -4072,9 +4073,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             .toList(),
       );
       if (widget.onAddFlashcard != null &&
-          widget.flashcardDecks.isNotEmpty) {
+          destinations.isNotEmpty) {
         await widget.onAddFlashcard!(
-          selectedDeckId ?? widget.flashcardDecks.first.id,
+          selectedDeckId ?? destinations.first.id,
           card,
         );
       } else {

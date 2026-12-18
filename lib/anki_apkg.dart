@@ -36,7 +36,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
         isCloze: isCloze,
       );
     }
-    ankiDecks['$deckId'] = _ankiDeckJson(deckId, deck.name, now);
+    ankiDecks['$deckId'] = _ankiDeckJson(deckId, deck.pathIn(decks), now);
   }
 
   final sqlite = await anki_sqlite.loadApkgSqlite();

@@ -1,0 +1,14 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:readcon/main.dart';
+
+void main() {
+  test('tree disallows ancestor cycles and preserves paths', () {
+    final a = FlashcardDeck(name: 'A', type: 'folder');
+    final b = FlashcardDeck(name: 'B', type: 'folder', parentId: a.id);
+    final c = FlashcardDeck(name: 'C', parentId: b.id);
+    final all = [c, b, a];
+    expect(b.accepts(a, all), isFalse);
+    expect(orderedDecks(all), [a, b, c]);
+    expect(c.pathIn(all), 'A::B::C');
+  });
+}
