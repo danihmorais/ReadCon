@@ -110,6 +110,7 @@ void Function() observePenHover(PenHoverButton shortcut) {
     'pointerup',
     'pointercancel',
     'pointerout',
+    'mousedown',
     'mousemove',
     'mouseup',
     'contextmenu',

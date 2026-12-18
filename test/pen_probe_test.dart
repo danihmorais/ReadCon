@@ -137,4 +137,30 @@ void main() {
     expect(phases, ['down 201.0', 'move 215.0', 'up 215.0']);
     expect(pen.tracking, isFalse);
   });
+
+  test('nearby primary mouse contact continues armed pen hover once', () {
+    final phases = <String>[];
+    final pen = PenHoverButton(
+      () => true,
+      (_) {},
+      onDrag: (phase, x, y) {
+        phases.add('$phase $x');
+        return true;
+      },
+    );
+    pen.observe('mousedown', 0, 1, null, 10, 10);
+    pen.observe('pointermove', -1, 1, 0, 10, 10);
+    pen.observe('mousedown', 2, 2, null, 10, 10);
+    pen.observe('mousedown', 0, 1, null, 120, 10);
+    pen.observe('mousemove', 0, 1, null, 11, 10);
+    expect(phases, isEmpty);
+    pen.observe('mousedown', 0, 1, null, 12, 10);
+    pen.observe('pointerdown', 0, 1, .3, 12, 10);
+    pen.observe('mousemove', 0, 1, null, 30, 10);
+    pen.observe('pointermove', -1, 1, .5, 30, 10);
+    pen.observe('mouseup', 0, 0, null, 30, 10);
+    pen.observe('pointerup', 0, 0, 0, 30, 10);
+    expect(phases, ['down 12.0', 'move 30.0', 'up 30.0']);
+    expect(pen.tracking, isFalse);
+  });
 }
