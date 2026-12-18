@@ -2,6 +2,7 @@ part of 'main.dart';
 
 const fieldTypes = {
   'text': 'Texto',
+  'tts': 'Leitura em voz alta (TTS)',
   'image': 'Imagem',
   'audio': 'Áudio',
   'cloze': 'Cloze',
@@ -271,6 +272,9 @@ Future<void> editNote(
                                 initialValue: f.value,
                                 maxLines: null,
                                 decoration: InputDecoration(
+                                  helperText: f.kind == 'tts'
+                                      ? 'Lido ao revelar a resposta. Ajuste a voz em Configurar estudo.'
+                                      : null,
                                   labelText: f.kind == 'choice'
                                       ? 'Correta | alternativa | alternativa'
                                       : 'Valor',

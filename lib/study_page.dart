@@ -8,10 +8,12 @@ class StudyPage extends StatefulWidget {
     required this.deck,
     required this.onSave,
     this.onFinish,
+    this.voices = installedVoices,
     this.run,
     this.checkpoint,
   });
   final Future<void> Function()? onFinish;
+  final List<CardVoice> Function() voices;
   final StudyRun? run;
   final Future<void> Function(String?)? checkpoint;
   final FlashcardDeck deck;
@@ -31,6 +33,38 @@ class _StudyPageState extends State<StudyPage> {
   bool _saving = false;
   bool get _revealed => run.revealed;
   int get _index => run.grades.fold(0, (a, b) => a + b);
+  late final _speech = CardSpeech(() {
+    if (!mounted || !_revealed || run.paused) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Não foi possível falar. Confira a voz local em Configurar estudo.',
+        ),
+      ),
+    );
+  }, voices: widget.voices);
+
+  BookFlashcard? _spokenCard;
+  String _spokenText = '';
+
+  String _speechText(BookFlashcard card) {
+    if (!identical(_spokenCard, card)) {
+      _spokenCard = card;
+      _spokenText = CardSpeechOptions(_deck.settings).text(card);
+    }
+    return _spokenText;
+  }
+
+  void _readCard() {
+    final card = _currentCard;
+    if (card == null || _saving || run.paused || !_revealed) return;
+    final options = CardSpeechOptions(_deck.settings);
+    final text = _speechText(card);
+    if (text.isEmpty) return;
+    unawaited(_audioPlayer.stop());
+    unawaited(_speech.play(options, text));
+  }
+
   final AudioPlayer _audioPlayer = AudioPlayer();
   BookFlashcard? get _currentCard => run.queue.firstOrNull?.card;
   late final AppLifecycleListener listener;
@@ -79,6 +113,7 @@ class _StudyPageState extends State<StudyPage> {
     setState(() => run.paused = !run.paused);
     if (run.paused) {
       _timer.stop();
+      unawaited(_speech.stop());
       unawaited(_audioPlayer.stop());
     } else {
       _timer.start();
@@ -114,6 +149,11 @@ class _StudyPageState extends State<StudyPage> {
   void _flip() {
     if (_saving || run.paused) return;
     setState(() => run.revealed = !run.revealed);
+    if (_revealed) {
+      _readCard();
+    } else {
+      unawaited(_speech.stop());
+    }
     _persist();
   }
 
@@ -140,6 +180,7 @@ class _StudyPageState extends State<StudyPage> {
   Future<void> _rate(FlashcardRating rating) async {
     final card = _currentCard;
     if (card == null || _saving || run.paused || !_revealed) return;
+    unawaited(_speech.stop());
     final cardIndex = _deck.cards.indexOf(card);
     final before = BookFlashcard.fromJson(card.toJson());
     setState(() => _saving = true);
@@ -192,6 +233,8 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   Future<void> _playAudio(FlashcardMedia media) async {
+    await _speech.stop();
+    if (!mounted) return;
     try {
       await _audioPlayer.play(
         BytesSource(base64Decode(media.data), mimeType: media.mimeType),
@@ -276,6 +319,7 @@ class _StudyPageState extends State<StudyPage> {
     listener.dispose();
     _persist();
     _ticker?.cancel();
+    unawaited(_speech.dispose());
     unawaited(_audioPlayer.dispose());
     super.dispose();
   }
@@ -490,6 +534,15 @@ class _StudyPageState extends State<StudyPage> {
                                               revealed: _revealed,
                                             ),
                                       ],
+                                    if (_revealed &&
+                                        _speechText(card).isNotEmpty)
+                                      TextButton.icon(
+                                        onPressed: _saving ? null : _readCard,
+                                        icon: const Icon(
+                                          Icons.volume_up_outlined,
+                                        ),
+                                        label: const Text('Ouvir novamente'),
+                                      ),
                                     _cardMedia(card),
                                     if (!_revealed) ...[
                                       const SizedBox(height: 16),

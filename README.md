@@ -52,6 +52,16 @@ Backups com `schema: 2` sem `schemaVersion` continuam aceitos. A migração pres
 
 Para validar a fase 2, rode `flutter test test/srs_test.dart` e `bash tool/test_cards_web.sh`. A suíte simula uma semana entre dezembro e janeiro e compara o histórico, o calendário e os vencimentos. A fila interrompida fica no dispositivo. Conteúdos de idiomas e serviços de tradução ficam fora desta fase.
 
+### Leitura de cartões em voz alta
+
+Em **Campos**, escolha **Leitura em voz alta (TTS)** e digite a pronúncia ou frase. Ao revelar a resposta por toque, gesto ou teclado, o ReadCon lê os campos desse tipo em ordem. Os cartões existentes continuam silenciosos até você configurar a leitura.
+
+Em **Configurar estudo → Leitura ao revelar**, escolha os campos TTS, a frente, o verso, um campo pelo nome ou a opção desativada. Selecione o idioma para ver as vozes locais e ajuste a velocidade de 50% a 150%. Salve o baralho. A revisão combinada usa as opções de cada baralho. **Ouvir novamente** repete a leitura. Ocultar a resposta, pausar ou avaliar interrompe a fala.
+
+A síntese usa `flutter_tts` e apenas vozes que o navegador identifica como locais. A lista pode variar por aparelho. Se uma voz faltar, instale o pacote de fala do idioma no sistema e use **Atualizar vozes**. A revisão continua disponível sem áudio. O backup JSON guarda o texto e as preferências. O aplicativo não grava a fala em cache nem envia o texto a uma API de tradução.
+
+Para conferir o modo offline, abra a PWA com uma voz local instalada, desconecte a rede e revele um cartão. Confira a pronúncia e a repetição. A suíte `test/card_speech_test.dart` testa o fluxo e, no Chrome, usa vozes simuladas com o plugin Web. A saída de som depende do sistema e do navegador.
+
 ### Intercâmbio e limites
 
 O backup JSON preserva os campos e o histórico. O APKG transfere o conteúdo renderizado, as mídias compatíveis e o caminho com `::`. Use JSON para preservar os vínculos de modelos, exercícios interativos e configurações do ReadCon. O renderizador suporta um subconjunto de HTML e não executa scripts dos cartões. O tamanho informado exclui a sobrecarga interna do navegador.

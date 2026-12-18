@@ -54,6 +54,7 @@ Future<Map<String, Object?>?> studySettings(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                _SpeechOptions(deck, draft),
                 TextButton.icon(
                   onPressed: () => _configureKeys(context, draft),
                   icon: const Icon(Icons.keyboard),

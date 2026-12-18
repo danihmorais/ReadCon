@@ -1,3 +1,4 @@
+import 'card_voices_stub.dart' if (dart.library.js_interop) 'card_voices_web.dart';
 import 'card_render_stub.dart' if (dart.library.js_interop) 'card_render_web.dart';
 import 'package:html/parser.dart' as html;
 import 'package:html/dom.dart' as dom;
@@ -72,6 +73,7 @@ part 'deck_layout.dart';
 part 'card_capture.dart';
 part 'card_exercises.dart';
 part 'card_note.dart';
+part 'card_speech.dart';
 part 'card_content.dart';
 part 'card_grid.dart';
 part 'study_options.dart';
