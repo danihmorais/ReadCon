@@ -49,6 +49,11 @@ Future<Map<String, Object?>?> studySettings(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                TextButton.icon(
+                  onPressed: () => _configureKeys(context, draft),
+                  icon: const Icon(Icons.keyboard),
+                  label: const Text("Atalhos de teclado"),
+                ),
                 DropdownButtonFormField<String>(
                   initialValue: deck.usesFsrs ? 'fsrs' : 'sm2',
                   decoration: const InputDecoration(labelText: 'Agendamento'),

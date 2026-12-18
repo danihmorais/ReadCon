@@ -35,6 +35,7 @@ class _StudyPageState extends State<StudyPage> {
   @override
   void initState() {
     super.initState();
+    keys.HardwareKeyboard.instance.addHandler(_shortcut);
     run =
         widget.run ??
         StudyRun([
@@ -81,6 +82,31 @@ class _StudyPageState extends State<StudyPage> {
       _timer.start();
     }
     _persist();
+  }
+
+  bool _shortcut(keys.KeyEvent event) {
+    final keyboard = keys.HardwareKeyboard.instance;
+    if (event is! keys.KeyDownEvent ||
+        _saving ||
+        run.paused ||
+        _currentCard == null ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed ||
+        FocusManager.instance.primaryFocus?.context
+                ?.findAncestorWidgetOfExactType<EditableText>() !=
+            null)
+      return false;
+    final action = studyKeys(_deck.settings)
+        .indexOf((event.character ?? event.logicalKey.keyLabel).toUpperCase());
+    if (action < 0) return false;
+    if (action == 0) {
+      _flip();
+    } else if (_revealed) {
+      unawaited(_rate(FlashcardRating.values[action - 1]));
+    }
+    return true;
   }
 
   void _flip() {
@@ -214,6 +240,7 @@ class _StudyPageState extends State<StudyPage> {
 
   @override
   void dispose() {
+    keys.HardwareKeyboard.instance.removeHandler(_shortcut);
     listener.dispose();
     _persist();
     _ticker?.cancel();

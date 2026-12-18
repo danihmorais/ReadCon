@@ -110,4 +110,24 @@ void main() {
     d.review(d.cards.first, FlashcardRating.good, DateTime.now());
     expect(StudyRun.restore(saved, [d]), isNull);
   });
+  test('custom shortcuts survive JSON and duplicates fall back', () {
+    final d = FlashcardDeck(
+      name: 'D',
+      settings: {
+        'shortcuts': [' ', 'a', 's', 'd', 'f'],
+      },
+    );
+    expect(
+      studyKeys(
+        FlashcardDeck.fromJson(jsonDecode(jsonEncode(d.toJson()))).settings,
+      )[1],
+      'A',
+    );
+    expect(
+      studyKeys({
+        'shortcuts': ['a', 'A', '2', '3', '4'],
+      }),
+      defaultStudyKeys,
+    );
+  });
 }

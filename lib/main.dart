@@ -11,6 +11,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
     show kPrimaryStylusButton, kSecondaryStylusButton;
+import 'package:flutter/services.dart' as keys;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import 'package:flutter/rendering.dart';
@@ -57,6 +58,7 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'srs_controls.dart';
 part 'srs_session.dart';
 part 'srs_dashboard.dart';
 part 'srs_scheduler.dart';
