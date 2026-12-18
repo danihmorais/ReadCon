@@ -23,6 +23,7 @@ jobs:
       - name: Preparar configuração temporária
         env:
           READCON_DRIVE_D1_ID: ${{ vars.READCON_DRIVE_D1_ID }}
+          MICROSOFT_OAUTH_WEB_CLIENT_ID: ${{ vars.MICROSOFT_OAUTH_WEB_CLIENT_ID }}
           GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
         run: node configure.mjs
       - name: Instalar Wrangler

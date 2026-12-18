@@ -2,6 +2,7 @@ import 'dart:async';
 
 class DriveSchedule {
   static const key = 'readcon_google_drive_interval_seconds';
+  static const oneDriveKey = 'readcon_onedrive_interval_seconds';
   static const options = [0, 6, 30, 60, 300, 900, 1800, 3600];
 
   static int seconds(int? value) => options.contains(value) ? value! : 60;

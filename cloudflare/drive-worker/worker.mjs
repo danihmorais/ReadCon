@@ -41,16 +41,23 @@ async function handle(request, env) {
   };
   const reply = (status, data = {}) => Response.json(data, {status, headers});
   if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
-  const path = new URL(request.url).pathname;
+  const route = new URL(request.url).pathname;
+  const microsoft = route.startsWith('/microsoft/');
+  const path = microsoft ? route.slice('/microsoft'.length) : route;
+  const clientId = microsoft ? env.MICROSOFT_CLIENT_ID : env.GOOGLE_CLIENT_ID;
+  const secret = microsoft ? env.MICROSOFT_CLIENT_SECRET : env.GOOGLE_CLIENT_SECRET;
+  if (microsoft && path === '/status' && request.method === 'POST') {
+    return reply(200, {enabled: Boolean(clientId && secret)});
+  }
   if (!['/exchange', '/refresh', '/disconnect'].includes(path)) return reply(404);
   if (request.method !== 'POST' || request.headers.get('Content-Type') !== 'application/json' ||
       Number(request.headers.get('Content-Length')) > 8192) return reply(400);
   const body = await request.json().catch(() => null);
-  if (!body || body.clientId !== env.GOOGLE_CLIENT_ID) return reply(400);
+  if (!clientId || !secret || !body || body.clientId !== clientId) return reply(400);
   const exchange = path === '/exchange';
   const session = exchange ? random() : body.session;
   if (!valid(session)) return reply(401);
-  const id = base64(await crypto.subtle.digest('SHA-256', encoder.encode(session)));
+  const id = base64(await crypto.subtle.digest('SHA-256', encoder.encode(microsoft ? 'microsoft:' + session : session)));
   const db = (sql, ...args) => env.DB.prepare(sql).bind(...args);
   const drop = () => db('DELETE FROM sessions WHERE id = ?', id).run();
   if (path === '/disconnect') {
@@ -64,17 +71,20 @@ async function handle(request, env) {
         !body.code || body.code.length > 4096) return reply(400);
     grant = {
       grant_type: 'authorization_code', code: body.code, code_verifier: body.verifier,
-      redirect_uri: new URL('drive-callback.html', env.APP_URL).href,
+      redirect_uri: new URL(microsoft ? 'onedrive-callback.html' : 'drive-callback.html', env.APP_URL).href,
     };
   } else {
     row = await db('SELECT ciphertext FROM sessions WHERE id = ? AND expires > ?', id, Date.now()).first();
     if (!row) return reply(401);
     grant = {grant_type: 'refresh_token', refresh_token: await unseal(env, id, row.ciphertext)};
   }
-  const response = await fetch('https://oauth2.googleapis.com/token', {
+  const tokenEndpoint = microsoft
+    ? 'https://login.microsoftonline.com/common/oauth2/v2.0/token'
+    : 'https://oauth2.googleapis.com/token';
+  if (microsoft) grant.scope = 'offline_access https://graph.microsoft.com/Files.ReadWrite.AppFolder';
+  const response = await fetch(tokenEndpoint, {
     method: 'POST',
-    body: new URLSearchParams({...grant, client_id: env.GOOGLE_CLIENT_ID,
-      client_secret: env.GOOGLE_CLIENT_SECRET}),
+    body: new URLSearchParams({...grant, client_id: clientId, client_secret: secret}),
     signal: AbortSignal.timeout(12000),
   });
   const result = await response.json();
@@ -83,7 +93,11 @@ async function handle(request, env) {
     return reply(401);
   }
   if (!response.ok || !result.access_token || !(result.expires_in > 60)) return reply(502);
-  if ((exchange || result.scope) && !result.scope?.split(' ').includes(scope)) return reply(403);
+  const granted = result.scope?.split(' ') ?? [];
+  const allowed = microsoft
+    ? granted.some(s => ['Files.ReadWrite.AppFolder', 'https://graph.microsoft.com/Files.ReadWrite.AppFolder'].includes(s))
+    : granted.includes(scope);
+  if ((exchange || result.scope) && !allowed) return reply(403);
   if (exchange && !result.refresh_token) return reply(409);
   const ciphertext = result.refresh_token
     ? await seal(env, id, result.refresh_token) : row.ciphertext;

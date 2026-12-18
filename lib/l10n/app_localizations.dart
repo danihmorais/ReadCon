@@ -703,6 +703,12 @@ abstract class AppLocalizations {
 
   String get driveDisconnect;
 
+  String get oneDriveInterval;
+
+  String get oneDriveDisconnect;
+
+  String get oneDriveWorking;
+
   String get driveInterval;
 
   String get driveManualOnly;

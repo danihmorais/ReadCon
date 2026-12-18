@@ -23,7 +23,7 @@ Não é necessário criar uma conta para utilizar a biblioteca. A sincronizaçã
 - Captura de artigos e capítulos por URL e catálogos OPDS, sujeitos às políticas CORS dos sites de origem.
 - OCR local no navegador para páginas CBZ, usando Tesseract.js/WebAssembly e modelos de idioma sob demanda.
 - Exportação e restauração da biblioteca.
-- Sincronização opcional com Google Drive e OneDrive. O OneDrive usa autenticação Microsoft Entra com MSAL e OAuth 2.0 Authorization Code + PKCE; o backup é gravado na pasta `ReadCon` na raiz do OneDrive. A permissão delegada `Files.ReadWrite` permite ler e gravar os arquivos do próprio usuário, mas o código de sincronização opera apenas nessa pasta.
+- Sincronização opcional com Google Drive e OneDrive. O OneDrive usa a pasta exclusiva do aplicativo e permite renovar o acesso pelo Worker.
 
 
 ### Flashcards e compatibilidade
@@ -107,18 +107,13 @@ O círculo indica atividade e o check verde confirma a sincronização. Se apare
 
 ### Configurar a sincronização com OneDrive
 
-A integração oferece suporte a **contas Microsoft pessoais e corporativas/escolares**. Na primeira sincronização, ela cria a pasta `ReadCon` na raiz do OneDrive do usuário e armazena nela o arquivo `ReadCon-backup.json`. A permissão delegada `Files.ReadWrite` permite ao aplicativo ler, criar, atualizar e excluir arquivos do próprio usuário no OneDrive; ela não fica restrita à pasta `ReadCon`. Apesar disso, o código de sincronização consulta e modifica somente `ReadCon/ReadCon-backup.json`, sem listar ou alterar os demais arquivos. Essa permissão é compatível com contas pessoais e corporativas/escolares.
+O ReadCon salva `ReadCon-backup.json` na pasta de aplicativo do OneDrive, localizada com `/me/drive/special/approot`. A versão nova não lê, migra nem apaga a cópia antiga de `/ReadCon`. Para iniciar o novo backup, abra **Sincronizar OneDrive** no aparelho com a biblioteca desejada. Em **Intervalo do OneDrive**, escolha a frequência, o modo manual ou a desconexão do dispositivo. As opções são independentes das do Google Drive.
 
-Não é necessária uma assinatura paga do Azure. É necessário registrar gratuitamente um aplicativo no Microsoft Entra para obter o identificador público de cliente:
-
-1. Abra o portal Microsoft Entra em https://entra.microsoft.com/ e crie um Registro de aplicativo.
-2. Em **Tipos de conta com suporte**, selecione **Contas em qualquer diretório organizacional (qualquer locatário do Microsoft Entra ID — multilocatário) e contas pessoais da Microsoft**.
-3. Em **Autenticação**, adicione uma plataforma **Aplicativo de página única (SPA)** com o URI de redirecionamento https://danihmorais.github.io/ReadCon/app/.
-4. Em **Permissões de API**, adicione Microsoft Graph → Permissões delegadas → **Files.ReadWrite**. Não selecione a permissão Files.ReadWrite.AppFolder, que não atende à autenticação delegada para contas corporativas/escolares.
-5. Copie o **ID do aplicativo (cliente)**. No GitHub, abra Settings → Secrets and variables → Actions → Variables e crie MICROSOFT_OAUTH_WEB_CLIENT_ID com esse valor.
-6. Execute o workflow **ReadCon PWA — Deploy** para publicar a configuração.
-
-O ID do cliente é público e fica no aplicativo Web; não crie nem configure um segredo de cliente. A autenticação usa MSAL e PKCE no navegador e a autoridade Microsoft comum para aceitar contas pessoais e organizacionais. A primeira sincronização abre a janela da Microsoft para login e consentimento. Depois, as alterações locais são sincronizadas automaticamente enquanto a sessão Microsoft permanecer válida. Se a biblioteca local e a cópia remota tiverem alterações simultâneas, o ReadCon pergunta qual versão deve prevalecer. Em contas corporativas/escolares, a organização ainda pode exigir aprovação do administrador para consentir com a permissão Files.ReadWrite.
+1. No [Microsoft Entra](https://entra.microsoft.com/), abra o registro usado em `MICROSOFT_OAUTH_WEB_CLIENT_ID`. Para atender contas pessoais e corporativas, selecione contas de qualquer diretório organizacional e contas pessoais da Microsoft.
+2. Em **Autenticação**, mantenha a plataforma **SPA** com `https://danihmorais.github.io/ReadCon/app/` para o fluxo direto. Adicione a plataforma **Web** com `https://danihmorais.github.io/ReadCon/app/onedrive-callback.html` para o Worker.
+3. Em **Permissões de API**, use a permissão delegada do Microsoft Graph `Files.ReadWrite.AppFolder` (prévia). Remova `Files.ReadWrite` do registro dedicado ao ReadCon e revogue o consentimento amplo anterior nas contas que já o concederam. O novo fluxo solicita também `offline_access`. Políticas da organização podem exigir aprovação.
+4. Confira o ID público do aplicativo em **GitHub → Settings → Secrets and variables → Actions → Variables → MICROSOFT_OAUTH_WEB_CLIENT_ID**. Após o merge, publique o Worker seguindo o [guia de ativação do OneDrive](cloudflare/drive-worker/README.md#onedrive). Sem a configuração Microsoft no Worker, o navegador usa MSAL e pode pedir nova autorização ao reabrir.
+5. Aguarde a publicação da PWA. Se mudar o ID público, execute também **ReadCon PWA — Deploy**. Em caso de conflito, escolha a versão desejada na sincronização manual.
 
 O backup em nuvem segue o limite atual de 8 MiB para o total dos documentos enviados por sincronização. Os originais continuam no armazenamento local; exporte uma cópia de segurança para transferir bibliotecas maiores.
 

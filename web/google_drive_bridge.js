@@ -1,6 +1,10 @@
-(() => {
-  const scope = 'https://www.googleapis.com/auth/drive.appdata';
-  const key = 'readcon.google.drive.session';
+function createDriveBridge(microsoft) {
+  const scope = microsoft ? 'offline_access https://graph.microsoft.com/Files.ReadWrite.AppFolder' : 'https://www.googleapis.com/auth/drive.appdata';
+  const key = microsoft ? 'readcon.microsoft.drive.session' : 'readcon.google.drive.session';
+  const storageKey = id => microsoft ? 'microsoft:' + id : id;
+  const direct = (id, interactive) => microsoft
+    ? window.readConMsalToken(id, interactive)
+    : interactive ? authorize(id) : Promise.resolve('');
   let memory;
   let pending;
   let invalidation;
@@ -62,7 +66,7 @@
   async function save(session) {
     memory = session;
     try {
-      session.id = await persist(session.clientId, session);
+      session.id = await persist(storageKey(session.clientId), session);
       clearSession();
     } catch {
       try { sessionStorage.setItem(key, JSON.stringify(session)); } catch {}
@@ -79,7 +83,7 @@
     let previous;
     try { previous = JSON.parse(sessionStorage.getItem(key)); } catch {}
     try {
-      const record = await transaction('readonly', store => store.get(clientId));
+      const record = await transaction('readonly', store => store.get(storageKey(clientId)));
       if (record) {
         clearSession();
         try {
@@ -90,7 +94,7 @@
           }
         } catch {}
         memory = undefined;
-        await removeRecord(clientId, record.id);
+        await removeRecord(storageKey(clientId), record.id);
         return '';
       }
       if (memory?.id) memory = undefined;
@@ -104,17 +108,17 @@
     return '';
   }
 
-  window.readConForgetDriveToken = token => {
+  const forget = token => {
     if (memory?.token !== token) return;
     const {clientId, id} = memory;
     memory = undefined;
     clearSession();
-    if (id) invalidation = removeRecord(clientId, id).catch(() => {});
+    if (id) invalidation = removeRecord(storageKey(clientId), id).catch(() => {});
     return invalidation;
   };
 
   const endpoint = window.readConDriveWorker;
-  const deviceKey = clientId => 'offline:' + endpoint + ':' + clientId;
+  const deviceKey = clientId => 'offline:' + endpoint + ':' + storageKey(clientId);
   const encode = data => btoa(String.fromCharCode(...new Uint8Array(data)))
     .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
   const nonce = () => encode(crypto.getRandomValues(new Uint8Array(32)));
@@ -122,12 +126,13 @@
   async function request(path, clientId, fields) {
     const url = new URL(endpoint);
     if (url.protocol !== 'https:' || url.origin !== endpoint) throw new Error('invalid_worker');
-    const response = await fetch(endpoint + path, {
+    const response = await fetch(endpoint + (microsoft ? '/microsoft' : '') + path, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({clientId, ...fields}),
       cache: 'no-store', redirect: 'error', credentials: 'omit',
       signal: AbortSignal.timeout(20000),
     });
+    if (path === '/status' && response.status === 404) return {enabled: false};
     if (response.status === 401 && path === '/refresh') return null;
     if (!response.ok) throw new Error('Drive OAuth HTTP ' + response.status);
     return response.json();
@@ -143,9 +148,10 @@
     try {
       const challenge = encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
       const params = new URLSearchParams({
-        client_id: clientId, scope, response_type: 'code', access_type: 'offline',
-        redirect_uri: new URL('drive-callback.html', document.baseURI).href,
-        prompt: 'consent', state, code_challenge: challenge, code_challenge_method: 'S256',
+        client_id: clientId, scope, response_type: 'code',
+        ...(microsoft ? {response_mode: 'query'} : {access_type: 'offline'}),
+        redirect_uri: new URL(microsoft ? 'onedrive-callback.html' : 'drive-callback.html', document.baseURI).href,
+        prompt: microsoft ? 'select_account' : 'consent', state, code_challenge: challenge, code_challenge_method: 'S256',
       });
       const code = await new Promise((resolve, reject) => {
         timer = setTimeout(() => reject(new Error('authorization_timeout')), 180000);
@@ -155,7 +161,10 @@
           else reject(new Error('access_denied'));
         };
         popup.opener = null;
-        popup.location.replace('https://accounts.google.com/o/oauth2/v2/auth?' + params);
+        const authorizeUrl = microsoft
+          ? 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?'
+          : 'https://accounts.google.com/o/oauth2/v2/auth?';
+        popup.location.replace(authorizeUrl + params);
       });
       return await request('/exchange', clientId, {code, verifier});
     } finally {
@@ -171,7 +180,7 @@
     try {
       record = await transaction('readonly', store => store.get(name));
     } catch {
-      return interactive ? authorize(clientId) : '';
+      return direct(clientId, interactive);
     }
     let result;
     if (record) {
@@ -182,6 +191,9 @@
         return '';
       }
     } else {
+      if (microsoft && !(await request('/status', clientId, {})).enabled) {
+        return direct(clientId, interactive);
+      }
       if (!interactive) return '';
       result = await connect(clientId);
       try {
@@ -198,7 +210,7 @@
     return token;
   }
 
-  window.readConDisconnectDrive = async clientId => {
+  const disconnect = async clientId => {
     if (pending) await pending.result.catch(() => {});
     if (endpoint) {
       const name = deviceKey(clientId);
@@ -209,19 +221,20 @@
         await removeRecord(name, record.id);
       }
     }
-    await transaction('readwrite', store => store.delete(clientId)).catch(() => {});
+    await transaction('readwrite', store => store.delete(storageKey(clientId))).catch(() => {});
     clearSession();
     memory = undefined;
+    if (microsoft) return;
     try { localStorage.removeItem('readcon.google.drive.account.' + clientId); } catch {}
   };
 
-  window.readConDriveToken = async (clientId, interactive) => {
+  const acquire = async (clientId, interactive) => {
     const saved = await restore(clientId);
     if (saved) return saved;
     if (pending?.clientId === clientId) return pending.result;
-    if (!endpoint && !interactive) return '';
 
-    const result = endpoint ? offlineToken(clientId, interactive) : authorize(clientId);
+
+    const result = endpoint ? offlineToken(clientId, interactive) : direct(clientId, interactive);
     pending = { clientId, result };
     try {
       return await result;
@@ -268,4 +281,12 @@
     } catch {}
     return token;
   }
+  return {acquire, forget, disconnect};
+}
+
+(() => {
+  const google = createDriveBridge(false);
+  window.readConDriveToken = google.acquire;
+  window.readConForgetDriveToken = google.forget;
+  window.readConDisconnectDrive = google.disconnect;
 })();

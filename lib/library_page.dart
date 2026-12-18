@@ -115,7 +115,10 @@ class _LibraryPageState extends State<LibraryPage> {
   Timer? _driveFade;
   bool _driveQueued = false;
   bool _driveFollowUp = false;
-  Timer? oneDriveDebounce;
+  final _oneSchedule = DriveSchedule();
+  _DriveStatus _oneStatus = _DriveStatus.idle;
+  bool _oneQueued = false;
+  bool _oneFollowUp = false;
   Timer? pwaUpdatePollingTimer;
   Timer? dailyMinutesResetTimer;
   bool pwaUpdateCheckInProgress = false;
@@ -210,7 +213,7 @@ class _LibraryPageState extends State<LibraryPage> {
     _driveFade?.cancel();
     _driveOverlay?.remove();
     _driveOverlay?.dispose();
-    oneDriveDebounce?.cancel();
+    _oneSchedule.cancel();
     pwaUpdatePollingTimer?.cancel();
     dailyMinutesResetTimer?.cancel();
     super.dispose();
@@ -309,6 +312,7 @@ class _LibraryPageState extends State<LibraryPage> {
     });
     if (!_backupBlocked && drivePrefs != null) {
       _scheduleGoogleDriveSync(drivePrefs, startup: true);
+      _scheduleOneDriveSync(drivePrefs, startup: true);
     }
     if (!loadFailed && kIsWeb) consumeFiles(_receiveDeck);
     if (loadFailed || hasUnreadableRecords) {
@@ -644,6 +648,19 @@ class _LibraryPageState extends State<LibraryPage> {
         ],
       ),
       actions: [
+        if (_oneStatus == _DriveStatus.reconnect || _oneStatus == _DriveStatus.failed)
+          IconButton(
+            tooltip: _oneStatus == _DriveStatus.reconnect
+                ? _appStrings(context).oneDriveAuthorizationExpired
+                : _appStrings(context).oneDriveSyncError,
+            icon: Icon(
+              _oneStatus == _DriveStatus.reconnect
+                  ? Icons.cloud_off_outlined
+                  : Icons.sync_problem,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => _syncOneDrive(),
+          ),
         if (_driveStatus == _DriveStatus.reconnect ||
             _driveStatus == _DriveStatus.failed)
           IconButton(
@@ -679,6 +696,8 @@ class _LibraryPageState extends State<LibraryPage> {
                   _chooseDriveInterval();
                 case 'drive-sync':
                   _syncGoogleDrive();
+                case 'onedrive-interval':
+                  _chooseDriveInterval(oneDrive: true);
                 case 'onedrive-sync':
                   _syncOneDrive();
                 case 'feedback':
@@ -706,6 +725,7 @@ class _LibraryPageState extends State<LibraryPage> {
               PopupMenuItem(value: 'drive-sync', child: Text(_appStrings(menuContext).syncGoogleDrive)),
               PopupMenuItem(value: 'drive-interval', child: Text(_appStrings(menuContext).driveInterval)),
               PopupMenuItem(value: 'onedrive-sync', child: Text(_appStrings(menuContext).oneDriveSync)),
+              PopupMenuItem(value: 'onedrive-interval', child: Text(_appStrings(menuContext).oneDriveInterval)),
               PopupMenuItem(value: 'feedback', child: Text(_appStrings(menuContext).sendFeedback)),
               const PopupMenuDivider(),
               PopupMenuItem(value: 'theme-system', child: Text(_appStrings(menuContext).followSystem)),
@@ -747,6 +767,8 @@ class _LibraryPageState extends State<LibraryPage> {
               _chooseDriveInterval();
             } else if (v == 'drive-sync') {
               _syncGoogleDrive();
+            } else if (v == 'onedrive-interval') {
+              _chooseDriveInterval(oneDrive: true);
             } else if (v == 'onedrive-sync') {
               _syncOneDrive();
             } else if (v == 'feedback') {
@@ -776,6 +798,10 @@ class _LibraryPageState extends State<LibraryPage> {
             PopupMenuItem(
               value: 'onedrive-sync',
               child: Text(_appStrings(context).oneDriveSync),
+            ),
+            PopupMenuItem(
+              value: 'onedrive-interval',
+              child: Text(_appStrings(context).oneDriveInterval),
             ),
             PopupMenuDivider(),
             PopupMenuItem(
@@ -1930,15 +1956,18 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Future<void> _chooseDriveInterval() async {
+  Future<void> _chooseDriveInterval({bool oneDrive = false}) async {
+    final prefix = oneDrive ? 'readcon_onedrive_app' : 'readcon_google_drive';
+    final schedule = oneDrive ? _oneSchedule : _driveSchedule;
+    final intervalKey = oneDrive ? DriveSchedule.oneDriveKey : DriveSchedule.key;
     final prefs = await PreferencesStore.getInstance();
     if (!mounted) return;
     final strings = _appStrings(context);
-    final current = DriveSchedule.seconds(prefs.getInt(DriveSchedule.key));
+    final current = DriveSchedule.seconds(prefs.getInt(intervalKey));
     final selected = await showDialog<int>(
       context: context,
       builder: (dialog) => SimpleDialog(
-        title: Text(strings.driveInterval),
+        title: Text(oneDrive ? strings.oneDriveInterval : strings.driveInterval),
         children: [
           for (final seconds in DriveSchedule.options)
             ListTile(
@@ -1953,10 +1982,10 @@ class _LibraryPageState extends State<LibraryPage> {
                       : '${seconds ~/ 60} min'),
               onTap: () => Navigator.pop(dialog, seconds),
             ),
-          if (prefs.getBool('readcon_google_drive_linked') == true)
+          if (prefs.getBool('${prefix}_linked') == true)
             ListTile(
               leading: const Icon(Icons.link_off),
-              title: Text(strings.driveDisconnect),
+              title: Text(oneDrive ? strings.oneDriveDisconnect : strings.driveDisconnect),
               onTap: () => Navigator.pop(dialog, -1),
             ),
         ],
@@ -1964,31 +1993,39 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     if (!mounted || selected == null || selected == current) return;
     if (selected == -1) {
-      _driveSchedule.cancel();
+      schedule.cancel();
       await _cloudSync.run(() async {
         try {
-          await disconnectGoogleDrive(googleDriveWebClientId.trim());
-          await prefs.setBool('readcon_google_drive_linked', false);
-          await prefs.remove('readcon_google_drive_checksum');
-          await prefs.remove('readcon_google_drive_synced_revision');
-          _driveSchedule.cancel();
-          _showDriveStatus(_DriveStatus.idle);
+          if (oneDrive) {
+            await disconnectOneDrive(microsoftOneDriveWebClientId.trim());
+          } else {
+            await disconnectGoogleDrive(googleDriveWebClientId.trim());
+          }
+          await prefs.setBool('${prefix}_linked', false);
+          await prefs.remove('${prefix}_checksum');
+          await prefs.remove('${prefix}_synced_revision');
+          schedule.cancel();
+          _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
         } catch (error) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(strings.driveSyncError(error))),
+            SnackBar(content: Text(oneDrive ? strings.oneDriveSyncError : strings.driveSyncError(error))),
           );
         }
       });
       return;
     }
-    await prefs.setInt(DriveSchedule.key, selected);
+    await prefs.setInt(intervalKey, selected);
     if (!mounted) return;
-    _driveSchedule.cancel();
-    if (selected == 0 && _driveStatus == _DriveStatus.reconnect) {
-      _showDriveStatus(_DriveStatus.idle);
+    schedule.cancel();
+    if (selected == 0 && (oneDrive ? _oneStatus : _driveStatus) == _DriveStatus.reconnect) {
+      _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
     }
-    _scheduleGoogleDriveSync(prefs);
+    if (oneDrive) {
+      _scheduleOneDriveSync(prefs);
+    } else {
+      _scheduleGoogleDriveSync(prefs);
+    }
   }
 
   void _scheduleGoogleDriveSync(PreferencesStore prefs, {bool startup = false}) {
@@ -2002,16 +2039,22 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  void _showDriveStatus(_DriveStatus status, {String? label}) {
+  void _showDriveStatus(_DriveStatus status, {String? label, bool oneDrive = false}) {
     if (!mounted) return;
     _driveFade?.cancel();
     _driveOverlay?.remove();
     _driveOverlay?.dispose();
     _driveOverlay = null;
-    setState(() => _driveStatus = status);
+    setState(() {
+      if (oneDrive) {
+        _oneStatus = status;
+      } else {
+        _driveStatus = status;
+      }
+    });
     final done = status == _DriveStatus.done;
     if (!done && status != _DriveStatus.syncing) return;
-    final description = label ?? _appStrings(context).driveWorking;
+    final description = label ?? (oneDrive ? _appStrings(context).oneDriveWorking : _appStrings(context).driveWorking);
     final entry = OverlayEntry(
       builder: (context) => Positioned(
         right: 16,
@@ -2046,18 +2089,17 @@ class _LibraryPageState extends State<LibraryPage> {
     Overlay.of(context, rootOverlay: true).insert(entry);
     if (done) {
       _driveFade = Timer(const Duration(milliseconds: 1600),
-          () => _showDriveStatus(_DriveStatus.idle));
+          () => _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive));
     }
   }
 
-  void _scheduleOneDriveSync(PreferencesStore prefs) {
-    if (!mounted || !(prefs.getBool('readcon_onedrive_linked') ?? false)) {
-      return;
-    }
-    oneDriveDebounce?.cancel();
-    oneDriveDebounce = Timer(
-      const Duration(seconds: 6),
-      () => _syncOneDrive(interactiveAuth: false),
+  void _scheduleOneDriveSync(PreferencesStore prefs, {bool startup = false}) {
+    if (!mounted || _backupBlocked || _oneStatus == _DriveStatus.reconnect ||
+        prefs.getBool('readcon_onedrive_app_linked') != true) return;
+    _oneSchedule.schedule(
+      prefs.getInt(DriveSchedule.oneDriveKey),
+      () => unawaited(_syncOneDrive(interactiveAuth: false)),
+      startup: startup,
     );
   }
 
@@ -2872,84 +2914,33 @@ class _LibraryPageState extends State<LibraryPage> {
       final response = await http.Response.fromStream(streamed).timeout(
         const Duration(seconds: 60),
       );
-      return _DriveResponse(
-        response.statusCode,
-        response.bodyBytes,
-        response.headers['etag'],
-        response.headers['location'],
-      );
+      if (response.statusCode == 401) {
+        forgetOneDriveToken(token);
+        throw _DriveAuthorizationExpired();
+      }
+      return _DriveResponse(response.statusCode, response.bodyBytes,
+          response.headers['etag'], response.headers['location']);
     } finally {
       client.close();
     }
   }
 
-  Future<void> _ensureOneDriveFolder(String token) async {
-    final folderUri = Uri.https(
-      'graph.microsoft.com',
-      '/v1.0/me/drive/root:/ReadCon',
-      {'\$select': 'id,name,folder'},
-    );
-    final existing = await _oneDriveRequest(
-      'GET',
-      folderUri,
-      token: token,
-    );
-    if (existing.statusCode >= 200 && existing.statusCode < 300) {
-      final decoded = jsonDecode(existing.text);
-      if (decoded is Map && decoded['folder'] is Map) return;
-      throw StateError(
-        'Já existe um arquivo chamado ReadCon na raiz do OneDrive. Renomeie-o para permitir a sincronização.',
-      );
+  Future<String> _oneDriveAppFolder(String token) async {
+    final uri = Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot');
+    final response = await _oneDriveRequest('GET', uri, token: token);
+    if (response.statusCode != 200) throw Exception('OneDrive app folder unavailable');
+    final folder = jsonDecode(response.text);
+    if (folder is! Map || folder['id'] is! String || folder['folder'] is! Map) {
+      throw const FormatException('Invalid OneDrive app folder');
     }
-    if (existing.statusCode != 404) {
-      throw Exception(existing.text);
-    }
-
-    final createUri = Uri.https(
-      'graph.microsoft.com',
-      '/v1.0/me/drive/root/children',
-    );
-    final created = await _oneDriveRequest(
-      'POST',
-      createUri,
-      token: token,
-      body: Uint8List.fromList(
-        utf8.encode(
-          jsonEncode({
-            'name': 'ReadCon',
-            'folder': <String, dynamic>{},
-            '@microsoft.graph.conflictBehavior': 'fail',
-          }),
-        ),
-      ),
-    );
-    if ((created.statusCode < 200 || created.statusCode >= 300) &&
-        created.statusCode != 409) {
-      throw Exception(created.text);
-    }
-
-    final confirmed = await _oneDriveRequest(
-      'GET',
-      folderUri,
-      token: token,
-    );
-    if (confirmed.statusCode < 200 || confirmed.statusCode >= 300) {
-      throw Exception(confirmed.text);
-    }
-    final decoded = jsonDecode(confirmed.text);
-    if (decoded is! Map || decoded['folder'] is! Map) {
-      throw StateError(
-        'Não foi possível confirmar a pasta ReadCon na raiz do OneDrive.',
-      );
-    }
+    return folder['id'] as String;
   }
 
-  Future<Map<String, dynamic>?> _findOneDriveBackup(String token) async {
-    await _ensureOneDriveFolder(token);
+  Future<Map<String, dynamic>?> _findOneDriveBackup(String token, String folderId) async {
     final uri = Uri.https(
       'graph.microsoft.com',
-      '/v1.0/me/drive/root:/ReadCon/ReadCon-backup.json',
-      {'\$select': 'id,name,eTag,lastModifiedDateTime'},
+      '/v1.0/me/drive/items/$folderId:/ReadCon-backup.json',
+      {'\$select': 'id,name,eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl'},
     );
     final response = await _oneDriveRequest('GET', uri, token: token);
     if (response.statusCode == 404) return null;
@@ -2966,13 +2957,13 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<Map<String, dynamic>> _uploadOneDriveBackup(
     String token,
     String payload, {
+    required String folderId,
     String? etag,
   }) async {
     final strings = AppLocalizations.of(context)!;
-    await _ensureOneDriveFolder(token);
     final uri = Uri.https(
       'graph.microsoft.com',
-      '/v1.0/me/drive/root:/ReadCon/ReadCon-backup.json:/content',
+      '/v1.0/me/drive/items/$folderId:/ReadCon-backup.json:/content',
     );
     final response = await _oneDriveRequest(
       'PUT',
@@ -2997,10 +2988,30 @@ class _LibraryPageState extends State<LibraryPage> {
     return Map<String, dynamic>.from(decoded);
   }
 
-  Future<void> _syncOneDrive({bool interactiveAuth = true}) =>
-      _cloudSync.run(() => _syncOneDriveNow(interactiveAuth));
+  Future<void> _syncOneDrive({bool interactiveAuth = true}) async {
+    if (!mounted) return;
+    if (_oneQueued) {
+      if (!interactiveAuth) _oneFollowUp = true;
+      return;
+    }
+    _oneQueued = true;
+    _oneSchedule.cancel();
+    try {
+      await _cloudSync.run(() => _syncOneDriveNow(interactiveAuth));
+    } finally {
+      _oneQueued = false;
+      if (_oneFollowUp && mounted) {
+        _oneFollowUp = false;
+        final prefs = await PreferencesStore.getInstance();
+        if (prefs.getInt('readcon_local_revision') !=
+            prefs.getInt('readcon_onedrive_app_synced_revision')) {
+          _scheduleOneDriveSync(prefs);
+        }
+      }
+    }
+  }
 
-  Future<void> _syncOneDriveNow(bool interactiveAuth) async {
+  Future<void> _syncOneDriveNow(bool interactiveAuth, {bool retry = false}) async {
     if (!mounted) return;
     try {
       if (_backupBlocked) {
@@ -3010,25 +3021,35 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       final prefs = await PreferencesStore.getInstance();
       if (!mounted) return;
+      if (!interactiveAuth && (prefs.getInt(DriveSchedule.oneDriveKey) == 0 ||
+          prefs.getBool('readcon_onedrive_app_linked') != true)) return;
       final token = await _getOneDriveAccessToken(
-        interactiveAuth: interactiveAuth,
+        interactiveAuth: interactiveAuth && !retry,
       );
       if (!mounted) return;
-      await prefs.setBool('readcon_onedrive_linked', true);
+      if (token.isEmpty) {
+        _oneSchedule.cancel();
+        _showDriveStatus(_DriveStatus.reconnect, oneDrive: true);
+        return;
+      }
+      _showDriveStatus(_DriveStatus.syncing, oneDrive: true);
+      if (prefs.getBool('readcon_onedrive_app_linked') != true) {
+        await prefs.setBool('readcon_onedrive_app_linked', true);
+      }
       if (!mounted) return;
-
-      final remoteData = await _findOneDriveBackup(token);
+      final folderId = await _oneDriveAppFolder(token);
+      final remoteData = await _findOneDriveBackup(token, folderId);
       if (!mounted) return;
       final remoteExists = remoteData != null;
       final remoteTag =
           remoteData?['eTag']?.toString() ??
           remoteData?['lastModifiedDateTime']?.toString();
-      final lastTag = prefs.getString('readcon_onedrive_checksum');
+      final lastTag = prefs.getString('readcon_onedrive_app_checksum');
       final checkpoint = await _localWrites.checkpoint();
       if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt(
-        'readcon_onedrive_synced_revision',
+        'readcon_onedrive_app_synced_revision',
       );
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
@@ -3047,6 +3068,10 @@ class _LibraryPageState extends State<LibraryPage> {
 
       var direction = '';
       if (remoteExists && localChanged && remoteChanged) {
+        if (!interactiveAuth) {
+          _showDriveStatus(_DriveStatus.failed, oneDrive: true);
+          return;
+        }
         direction = await _chooseSyncDirection(oneDrive: true) ?? 'cancel';
         if (!mounted) return;
       } else if (remoteExists && remoteChanged) {
@@ -3057,41 +3082,25 @@ class _LibraryPageState extends State<LibraryPage> {
         direction = 'none';
       }
 
-      if (direction == 'cancel') return;
+      if (direction == 'cancel') {
+        _showDriveStatus(_DriveStatus.failed, oneDrive: true);
+        return;
+      }
       if (direction == 'none') {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                AppLocalizations.of(context)!.oneDriveAlreadySynced,
-              ),
-            ),
-          );
-        }
+        _showDriveStatus(_DriveStatus.done, oneDrive: true,
+            label: _appStrings(context).oneDriveAlreadySynced);
         return;
       }
 
       if (direction == 'remote') {
-        final fileId = remoteData!['id']?.toString();
-        if (fileId == null || fileId.isEmpty) {
-          throw const FormatException(
-            'O arquivo de backup do OneDrive não possui um identificador válido.',
-          );
+        final url = Uri.tryParse(remoteData!['@microsoft.graph.downloadUrl']?.toString() ?? '');
+        if (url == null || url.scheme != 'https' || url.host.isEmpty) {
+          throw const FormatException('Invalid OneDrive download URL');
         }
-        final fileUri = Uri.https(
-          'graph.microsoft.com',
-          '/v1.0/me/drive/items/${Uri.encodeComponent(fileId)}/content',
-        );
-        final response = await _oneDriveRequest(
-          'GET',
-          fileUri,
-          token: token,
-        );
+        final response = await http.get(url).timeout(const Duration(seconds: 60));
         if (!mounted) return;
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw Exception(response.text);
-        }
-        final decoded = jsonDecode(response.text);
+        if (response.statusCode != 200) throw Exception('OneDrive download failed');
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
         if (decoded is! Map) {
           throw const FormatException('A cópia do OneDrive é inválida.');
         }
@@ -3111,54 +3120,63 @@ class _LibraryPageState extends State<LibraryPage> {
         final uploaded = await _uploadOneDriveBackup(
           token,
           payload,
+          folderId: folderId,
           etag: remoteData?['eTag']?.toString(),
         );
         final tag =
             uploaded['eTag']?.toString() ??
             uploaded['lastModifiedDateTime']?.toString();
         if (tag != null) {
-          await prefs.setString('readcon_onedrive_checksum', tag);
+          await prefs.setString('readcon_onedrive_app_checksum', tag);
         }
         await prefs.setInt(
-          'readcon_onedrive_synced_revision',
+          'readcon_onedrive_app_synced_revision',
           localRevision,
         );
       }
 
       if (direction == 'remote') {
         if (remoteTag != null) {
-          await prefs.setString('readcon_onedrive_checksum', remoteTag);
+          await prefs.setString('readcon_onedrive_app_checksum', remoteTag);
         }
         await prefs.setInt(
-          'readcon_onedrive_synced_revision',
+          'readcon_onedrive_app_synced_revision',
           localRevision + 1,
         );
       }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              direction == 'remote'
-                  ? AppLocalizations.of(context)!.oneDriveLibraryDownloaded
-                  : AppLocalizations.of(context)!.oneDriveLibraryUploaded,
-            ),
-          ),
-        );
+      if (!mounted) return;
+      final strings = _appStrings(context);
+      _showDriveStatus(_DriveStatus.done, oneDrive: true,
+          label: direction == 'remote'
+              ? strings.oneDriveLibraryDownloaded
+              : strings.oneDriveLibraryUploaded);
+    } on _DriveAuthorizationExpired {
+      if (!retry && mounted) {
+        await _syncOneDriveNow(interactiveAuth, retry: true);
+        return;
       }
+      _oneSchedule.cancel();
+      _showDriveStatus(_DriveStatus.reconnect, oneDrive: true);
     } catch (error) {
-      debugPrint('OneDrive synchronization failed: $error');
-      if (mounted) {
-        final details = error.toString().toLowerCase();
-        final message = details.contains('readcon_onedrive_login_required')
-            ? AppLocalizations.of(context)!.oneDriveLoginRequired
-            : details.contains('readcon_onedrive_auth_required') ||
-                  details.contains('interaction_required') ||
-                  details.contains('login_required')
-            ? AppLocalizations.of(context)!.oneDriveAuthorizationExpired
-            : AppLocalizations.of(context)!.oneDriveSyncError;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+      if (!mounted) return;
+      final details = error.toString().toLowerCase();
+      final reconnect = details.contains('readcon_onedrive_login_required') ||
+          details.contains('readcon_onedrive_auth_required') ||
+          details.contains('interaction_required') ||
+          details.contains('login_required');
+      if (reconnect) _oneSchedule.cancel();
+      _showDriveStatus(reconnect ? _DriveStatus.reconnect : _DriveStatus.failed,
+          oneDrive: true);
+      if (interactiveAuth && !reconnect) {
+        final strings = _appStrings(context);
+        final message = microsoftOneDriveWebClientId.trim().isEmpty
+            ? strings.oneDriveClientMissing
+            : strings.oneDriveSyncError;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted && _oneStatus == _DriveStatus.syncing) {
+        _showDriveStatus(_DriveStatus.idle, oneDrive: true);
       }
     }
   }

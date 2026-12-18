@@ -1,6 +1,20 @@
 (() => {
-  const requiredScopes = ["Files.ReadWrite"];
+  const requiredScopes = ["Files.ReadWrite.AppFolder"];
   let clientPromise;
+  let forceRefresh = false;
+  const bridge = createDriveBridge(true);
+  window.readConOneDriveAcquireToken = bridge.acquire;
+  window.readConForgetOneDriveToken = token => {
+    forceRefresh = true;
+    return bridge.forget(token);
+  };
+  window.readConDisconnectOneDrive = async clientId => {
+    await bridge.disconnect(clientId);
+    if (window.msal?.PublicClientApplication) {
+      const client = await initializeClient(clientId);
+      await client.clearCache();
+    }
+  };
 
   function initializeClient(clientId) {
     if (!clientId || !clientId.trim()) {
@@ -29,9 +43,10 @@
     return clientPromise;
   }
 
-  window.readConOneDriveAcquireToken = async (clientId, interactiveAuth) => {
+  window.readConMsalToken = async (clientId, interactiveAuth) => {
     const client = await initializeClient(clientId);
-    let account = client.getAllAccounts()[0];
+    const accounts = client.getAllAccounts();
+    let account = client.getActiveAccount() ?? (accounts.length === 1 ? accounts[0] : null);
 
     if (!account) {
       if (!interactiveAuth) {
@@ -42,16 +57,20 @@
         prompt: "select_account",
       });
       account = login.account;
+      client.setActiveAccount(account);
       if (login.accessToken) return login.accessToken;
     }
 
     try {
       const result = await client.acquireTokenSilent({
         account,
+        forceRefresh,
         scopes: requiredScopes,
       });
+      forceRefresh = false;
       return result.accessToken;
     } catch (error) {
+      if (!(error instanceof window.msal.InteractionRequiredAuthError)) throw error;
       if (!interactiveAuth) {
         throw new Error("READCON_ONEDRIVE_AUTH_REQUIRED");
       }

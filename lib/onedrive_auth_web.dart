@@ -16,3 +16,15 @@ Future<String> getOneDriveAccessToken(
   ).toDart;
   return token.toDart;
 }
+
+@JS('readConForgetOneDriveToken')
+external void _forgetOneDriveToken(JSString token);
+
+void forgetOneDriveToken(String token) => _forgetOneDriveToken(token.toJS);
+
+@JS('readConDisconnectOneDrive')
+external JSPromise<JSAny?> _disconnectOneDrive(JSString clientId);
+
+Future<void> disconnectOneDrive(String clientId) async {
+  await _disconnectOneDrive(clientId.toJS).toDart;
+}
