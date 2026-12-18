@@ -19,3 +19,14 @@ test('limpeza afeta somente respostas do ReadCon nesta origem e caminho',async()
  assert.equal(await window.readconCache(true),0)
  assert.deepEqual([...entries.values()],['outro'])
 })
+
+test('função JavaScript curta não é classificada como seletor CSS',async()=>{
+ const createElement=()=>({style:{}})
+ const host={style:{},replaceChildren(code){this.code=code}}
+ const hljs={highlightElement(code){assert.equal(code.className,'language-javascript')}}
+ const window={hljs}
+ runInNewContext(await readFile(new URL('../web/card_render.js',import.meta.url),'utf8'),{window,hljs,document:{createElement}})
+ const source='function sum(a, b) { return a + b; }'
+ window.readconRender(host,source,false,18)
+ assert.equal(host.code.textContent,source)
+})

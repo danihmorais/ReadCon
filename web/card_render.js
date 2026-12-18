@@ -7,6 +7,9 @@ window.readconRender = function (host, source, math, size) {
   } else if (!math && window.hljs) {
     const code = document.createElement('code')
     code.style.whiteSpace = 'pre-wrap'
+    if (/^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+[\w$]+\s*\([^)]*\)\s*\{/.test(source)) {
+      code.className = 'language-javascript'
+    }
     code.textContent = source
     host.replaceChildren(code)
     hljs.highlightElement(code)
