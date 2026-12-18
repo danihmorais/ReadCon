@@ -1,10 +1,50 @@
+function readConDriveReturn() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('readcon.oauth.return'));
+    if (saved?.expires > Date.now() && saved.endpoint === window.readConDriveWorker &&
+        ['google', 'microsoft'].includes(saved.provider)) return saved;
+    sessionStorage.removeItem('readcon.oauth.return');
+  } catch {}
+  return null;
+}
+
+window.readConReturningDrive = () => readConDriveReturn()?.provider ?? '';
+
 function createDriveBridge(microsoft) {
   const scope = microsoft ? 'offline_access https://graph.microsoft.com/Files.ReadWrite.AppFolder' : 'https://www.googleapis.com/auth/drive.appdata';
   const key = microsoft ? 'readcon.microsoft.drive.session' : 'readcon.google.drive.session';
   const storageKey = id => microsoft ? 'microsoft:' + id : id;
-  const direct = (id, interactive) => microsoft
+  const sdkToken = (id, interactive) => microsoft
     ? window.readConMsalToken(id, interactive)
     : interactive ? authorize(id) : Promise.resolve('');
+  async function direct(id, interactive) {
+    try {
+      return await sdkToken(id, interactive);
+    } catch (error) {
+      if (!interactive || !['popup_failed_to_open', 'popup_window_error', 'empty_window_error']
+          .includes(error.errorCode || error.message)) throw error;
+      const dialog = document.createElement('dialog');
+      const retry = document.createElement('button');
+      const cancel = document.createElement('button');
+      retry.textContent = microsoft ? 'Continuar com OneDrive' : 'Continuar com Google Drive';
+      cancel.textContent = 'Cancelar';
+      dialog.append(retry, cancel);
+      document.body.append(dialog);
+      try {
+        return await new Promise((resolve, reject) => {
+          dialog.oncancel = cancel.onclick = () => reject(new Error('authorization_cancelled'));
+          retry.onclick = () => {
+            dialog.close();
+            resolve(sdkToken(id, true));
+          };
+          dialog.showModal();
+        });
+      } finally {
+        dialog.remove();
+      }
+    }
+  }
+
   let memory;
   let pending;
   let invalidation;
@@ -139,20 +179,88 @@ function createDriveBridge(microsoft) {
   }
 
   async function connect(clientId) {
-    const state = nonce();
+    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    const proof = standalone ? nonce() : null;
+    const state = proof ? 's.' + encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof))) : nonce();
     const verifier = nonce();
-    const popup = window.open('about:blank', '_blank', 'popup,width=530,height=680');
-    if (!popup) throw new Error('popup_failed_to_open');
-    const channel = new BroadcastChannel('readcon-drive-' + state);
+    const provider = microsoft ? 'microsoft' : 'google';
+    const callback = new URL(microsoft ? 'onedrive-callback.html' : 'drive-callback.html', document.baseURI);
+    const challenge = encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    const params = new URLSearchParams({
+      client_id: clientId, scope, response_type: 'code',
+      ...(microsoft ? {response_mode: 'query'} : {access_type: 'offline'}),
+      redirect_uri: callback.href,
+      prompt: microsoft ? 'select_account' : 'consent', state,
+      code_challenge: challenge, code_challenge_method: 'S256',
+    });
+    const target = (microsoft
+      ? 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?'
+      : 'https://accounts.google.com/o/oauth2/v2/auth?') + params;
+    const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+      standalone;
+    let popup;
+    let channel;
+    if (!mobile && typeof BroadcastChannel === 'function') {
+      try {
+        channel = new BroadcastChannel('readcon-drive-' + state);
+        popup = window.open('about:blank', '_blank', 'popup,width=530,height=680');
+      } catch {}
+    }
+    if (!popup || popup.closed) {
+      channel?.close();
+      sessionStorage.setItem('readcon.oauth.pending', JSON.stringify({
+        state, verifier, clientId, provider, endpoint, callback: callback.pathname,
+        expires: Date.now() + 600000,
+      }));
+      try {
+        const code = await new Promise((resolve, reject) => {
+          let checking = false;
+          let poll;
+          const controller = new AbortController();
+          const options = {signal: controller.signal};
+          const finish = code => {
+            controller.abort();
+            clearTimeout(timeout);
+            clearInterval(poll);
+            if (code) resolve(code);
+            else reject(new Error('authorization_cancelled'));
+          };
+          const timeout = setTimeout(() => finish(null), 600000);
+          const check = async (event) => {
+            if (checking || document.hidden) return;
+            checking = true;
+            try {
+              for (let i = 0; i < 4 && !controller.signal.aborted; i++) {
+                const result = await request('/claim', clientId, {proof});
+                if (result.ready) return finish(result.code);
+                if (!event) return;
+                await new Promise(done => setTimeout(done, 750));
+              }
+              if (!document.hidden) finish(null);
+            } catch {
+              finish(null);
+            } finally {
+              checking = false;
+            }
+          };
+          if (proof) {
+            poll = setInterval(check, 5000);
+            window.addEventListener('focus', check, options);
+            document.addEventListener('visibilitychange', check, options);
+          }
+          window.addEventListener('pageshow', event => {
+            if (event.persisted) finish(null);
+          }, options);
+          location.assign(target);
+        });
+        return request('/exchange', clientId, {code, verifier});
+      } finally {
+        sessionStorage.removeItem('readcon.oauth.pending');
+      }
+    }
     let timer;
     try {
-      const challenge = encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-      const params = new URLSearchParams({
-        client_id: clientId, scope, response_type: 'code',
-        ...(microsoft ? {response_mode: 'query'} : {access_type: 'offline'}),
-        redirect_uri: new URL(microsoft ? 'onedrive-callback.html' : 'drive-callback.html', document.baseURI).href,
-        prompt: microsoft ? 'select_account' : 'consent', state, code_challenge: challenge, code_challenge_method: 'S256',
-      });
       const code = await new Promise((resolve, reject) => {
         timer = setTimeout(() => reject(new Error('authorization_timeout')), 180000);
         channel.onmessage = ({data}) => {
@@ -161,10 +269,7 @@ function createDriveBridge(microsoft) {
           else reject(new Error('access_denied'));
         };
         popup.opener = null;
-        const authorizeUrl = microsoft
-          ? 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?'
-          : 'https://accounts.google.com/o/oauth2/v2/auth?';
-        popup.location.replace(authorizeUrl + params);
+        popup.location.replace(target);
       });
       return await request('/exchange', clientId, {code, verifier});
     } finally {
@@ -172,6 +277,25 @@ function createDriveBridge(microsoft) {
       channel.close();
       if (!popup.closed) popup.close();
     }
+  }
+
+  async function remember(clientId, result) {
+    try {
+      await persist(deviceKey(clientId), {session: result.session});
+    } catch (error) {
+      await request('/disconnect', clientId, {session: result.session});
+      throw error;
+    }
+    return cacheToken(clientId, result);
+  }
+
+  async function resume(clientId, saved) {
+    sessionStorage.removeItem('readcon.oauth.return');
+    if (saved.clientId !== clientId || !saved.code) throw new Error('access_denied');
+    const result = await request('/exchange', clientId, {
+      code: saved.code, verifier: saved.verifier,
+    });
+    return remember(clientId, result);
   }
 
   async function offlineToken(clientId, interactive) {
@@ -195,14 +319,12 @@ function createDriveBridge(microsoft) {
         return direct(clientId, interactive);
       }
       if (!interactive) return '';
-      result = await connect(clientId);
-      try {
-        await persist(name, {session: result.session});
-      } catch (error) {
-        await request('/disconnect', clientId, {session: result.session});
-        throw error;
-      }
+      return remember(clientId, await connect(clientId));
     }
+    return cacheToken(clientId, result);
+  }
+
+  async function cacheToken(clientId, result) {
     const token = result.access_token;
     const expiresAt = Date.now() + Number(result.expires_in) * 1000;
     if (!token || !Number.isFinite(expiresAt)) throw new Error('invalid_response');
@@ -229,6 +351,10 @@ function createDriveBridge(microsoft) {
   };
 
   const acquire = async (clientId, interactive) => {
+    const returned = interactive && endpoint && readConDriveReturn();
+    if (returned && returned.provider === (microsoft ? 'microsoft' : 'google')) {
+      return resume(clientId, returned);
+    }
     const saved = await restore(clientId);
     if (saved) return saved;
     if (pending?.clientId === clientId) return pending.result;

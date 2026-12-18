@@ -1,3 +1,4 @@
+import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -8,14 +9,21 @@ import worker from '../cloudflare/drive-worker/worker.mjs';
 
 const file = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const origin = 'https://readcon.test';
-const endpoint = 'https://worker.test';
+const endpoint = 'https://readcon-drive.daniel-assis-morais.workers.dev';
 
 for (const microsoft of [false, true]) {
   test((microsoft ? 'OneDrive' : 'Google') + ' authorization, rotation and disconnect',
     {timeout: 30000}, t => exercise(t, microsoft));
 }
 
-async function exercise(t, microsoft) {
+for (const mode of ['blocked', 'standalone', 'iPhone', 'Android', 'mismatch', 'expired', 'denied']) {
+  for (const microsoft of [true, false]) {
+    test((microsoft ? 'OneDrive' : 'Google') + ' redirect ' + mode,
+      {timeout: 20000}, t => exercise(t, microsoft, mode));
+  }
+}
+
+async function exercise(t, microsoft, mode) {
   const db = new DatabaseSync(':memory:');
   db.exec(file('cloudflare/drive-worker/schema.sql'));
   const env = {
@@ -32,7 +40,8 @@ async function exercise(t, microsoft) {
   };
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
   t.after(async () => { await browser.close(); db.close(); });
-  const context = await browser.newContext();
+  const mobile = ['iPhone', 'Android'].includes(mode);
+  const context = await browser.newContext(mobile ? {userAgent: 'Mozilla/5.0 ' + mode} : {});
   const page = await context.newPage();
   let challenge;
   let count = 0;
@@ -80,13 +89,33 @@ async function exercise(t, microsoft) {
       const q = url.searchParams;
       if (microsoft) assert.equal(q.get('scope'), 'offline_access https://graph.microsoft.com/Files.ReadWrite.AppFolder');
       else assert.equal(q.get('access_type'), 'offline');
+      assert.equal(q.get('code_challenge_method'), 'S256');
+      assert.equal(q.has('code_verifier'), false);
       challenge = q.get('code_challenge');
       const callback = new URL(q.get('redirect_uri'));
-      callback.search = new URLSearchParams({code: 'example-code', state: q.get('state')});
+      callback.search = new URLSearchParams({
+        ...(mode === 'denied' ? {error: 'access_denied'} : {code: 'example-code'}),
+        state: mode === 'mismatch' ? 'x'.repeat(43) : q.get('state'),
+      });
+      if (mode === 'standalone') {
+        await route.fulfill({status: 204});
+        const external = await context.newPage();
+        await external.goto(callback.href);
+        await external.waitForFunction(() => document.querySelector('p').textContent.startsWith('Volte'));
+        assert.ok(!row().ciphertext.includes('example-code'));
+        const claim = proof => worker.fetch(new Request(endpoint + (microsoft ? '/microsoft' : '') + '/claim', {
+          method: 'POST', headers: {Origin: origin, 'Content-Type': 'application/json'},
+          body: JSON.stringify({clientId: 'client', proof}),
+        }), env).then(response => response.json());
+        assert.deepEqual(await claim('x'.repeat(43)), {ready: false});
+        await external.close();
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        return;
+      }
       return route.fulfill({contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(callback.href) + ')</script>'});
     }
     const name = url.pathname.split('/').pop();
-    if (name === 'drive-callback.js' || name === callbackName) {
+    if (name === 'drive-config.js' || name === 'drive-callback.js' || name === callbackName) {
       return route.fulfill({contentType: name.endsWith('.js') ? 'text/javascript' : 'text/html',
         body: file('web/' + name)});
     }
@@ -94,6 +123,9 @@ async function exercise(t, microsoft) {
   });
   async function open(hours) {
     await page.goto(origin + '/app/');
+    await inject(hours);
+  }
+  async function inject(hours) {
     await page.evaluate(([url, hours]) => {
       window.readConDriveWorker = url;
       const now = Date.now() + hours * 3600000;
@@ -107,7 +139,45 @@ async function exercise(t, microsoft) {
   const row = () => db.prepare('SELECT * FROM sessions').get();
   await open(0);
   assert.equal(await token(false), '');
+  if (mode === 'standalone') {
+    await page.evaluate(() => {
+      window.navigator.standalone = true;
+      window.open = () => { throw new Error('unexpected popup'); };
+    });
+  } else if (mode) {
+    await page.evaluate(expired => {
+      window.open = () => {
+        sessionStorage.setItem('attempt', 'yes');
+        return null;
+      };
+      if (expired) Date.now = () => 0;
+    }, mode === 'expired');
+    const returned = page.waitForRequest(origin + '/app/');
+    await page.evaluate(ms => {
+      const acquire = ms ? readConOneDriveAcquireToken : readConDriveToken;
+      void acquire('client', true);
+    }, microsoft);
+    await returned;
+    await page.waitForURL(origin + '/app/');
+    await inject(0);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('attempt')), mobile ? null : 'yes');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('readcon.oauth.pending')), null);
+    const provider = await page.evaluate(() => readConReturningDrive());
+    if (mode === 'expired' || mode === 'mismatch') {
+      assert.equal(provider, '');
+      assert.equal(row(), undefined);
+      return;
+    }
+    assert.equal(provider, microsoft ? 'microsoft' : 'google');
+    if (mode === 'denied') {
+      await assert.rejects(token(true), /access_denied/);
+      assert.equal(await page.evaluate(() => readConReturningDrive()), '');
+      assert.equal(row(), undefined);
+      return;
+    }
+  }
   assert.equal(await token(true), 'access-1');
+  assert.equal(await page.evaluate(() => readConReturningDrive()), '');
   assert.ok(verified);
   assert.ok(!row().ciphertext.includes('private-grant'));
   await open(0);
@@ -122,6 +192,7 @@ async function exercise(t, microsoft) {
   revoked = true;
   assert.equal(await token(false), '');
   assert.equal(row(), undefined);
+  if (mode) return;
   assert.equal(await token(true), 'access-3');
   await page.evaluate(ms => (ms ? readConDisconnectDrive : readConDisconnectOneDrive)('client'), microsoft);
   assert.ok(row());
@@ -165,4 +236,49 @@ test('OneDrive without Microsoft secrets uses MSAL with app-folder access only',
     'Files.ReadWrite.AppFolder');
   await page.evaluate(() => readConDisconnectOneDrive('id'));
   assert.equal(await page.evaluate(() => window.cleared), true);
+});
+
+for (const microsoft of [true, false]) {
+  test((microsoft ? 'OneDrive' : 'Google') + ' retries blocked SDK login on a fresh tap',
+      {timeout: 15000}, async t => {
+    const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', route => route.fulfill({contentType: 'text/html', body: '<body></body>'}));
+    await page.goto(origin);
+    await page.evaluate(() => {
+      let attempts = 0;
+      window.readConMsalToken = async () => {
+        if (!attempts++ || !navigator.userActivation.isActive) throw {errorCode: 'popup_window_error'};
+        return 'ok';
+      };
+      window.google = {accounts: {oauth2: {
+        initTokenClient: options => ({
+          requestAccessToken() {
+            if (attempts++ && navigator.userActivation.isActive) options.callback({access_token: 'ok'});
+            else options.error_callback({type: 'popup_failed_to_open'});
+          },
+        }),
+        hasGrantedAllScopes: () => true,
+      }}};
+    });
+    await page.addScriptTag({content: file('web/google_drive_bridge.js')});
+    await page.addScriptTag({content: 'window.result = createDriveBridge(' + microsoft + ').acquire("client", true)'});
+    await page.getByText(/Continuar com/).click({timeout: 4000});
+    assert.equal(await page.evaluate(() => window.result), 'ok');
+    assert.equal(await page.locator('dialog').count(), 0);
+  });
+}
+
+test('OAuth callbacks bypass the offline shell cache', () => {
+  const events = {};
+  runInNewContext(file('web/sw.js'), {
+    URL, self: {location: {origin}, addEventListener(name, handler) { events[name] = handler; }},
+  });
+  for (const name of ['drive-callback.html', 'onedrive-callback.html']) {
+    events.fetch({
+      request: {method: 'GET', mode: 'navigate', url: origin + '/app/' + name + '?code=test'},
+      respondWith() { assert.fail('callback intercepted by service worker'); },
+    });
+  }
 });

@@ -49,16 +49,36 @@ async function handle(request, env) {
   if (microsoft && path === '/status' && request.method === 'POST') {
     return reply(200, {enabled: Boolean(clientId && secret)});
   }
-  if (!['/exchange', '/refresh', '/disconnect'].includes(path)) return reply(404);
+  if (!['/exchange', '/refresh', '/disconnect', '/handoff', '/claim'].includes(path)) return reply(404);
   if (request.method !== 'POST' || request.headers.get('Content-Type') !== 'application/json' ||
       Number(request.headers.get('Content-Length')) > 8192) return reply(400);
   const body = await request.json().catch(() => null);
-  if (!clientId || !secret || !body || body.clientId !== clientId) return reply(400);
+  const db = (sql, ...args) => env.DB.prepare(sql).bind(...args);
+  if (!clientId || !secret || !body) return reply(400);
+  const prefix = microsoft ? 'handoff:ms:' : 'handoff:google:';
+  if (path === '/handoff') {
+    if (!valid(body.state) || (body.code !== null &&
+        (typeof body.code !== 'string' || body.code.length > 4096))) return reply(400);
+    const id = prefix + body.state;
+    const ciphertext = await seal(env, id, body.code || '');
+    const inserted = await db('INSERT OR IGNORE INTO sessions (id,ciphertext,expires) VALUES (?,?,?)',
+      id, ciphertext, Date.now() + 120000).run();
+    return reply(inserted.meta.changes ? 200 : 409);
+  }
+  if (body.clientId !== clientId) return reply(400);
+  if (path === '/claim') {
+    if (!valid(body.proof)) return reply(400);
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(body.proof));
+    const id = prefix + base64(digest).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    const row = await db('DELETE FROM sessions WHERE id = ? AND expires > ? RETURNING ciphertext',
+      id, Date.now()).first();
+    if (!row) return reply(200, {ready: false});
+    return reply(200, {ready: true, code: await unseal(env, id, row.ciphertext)});
+  }
   const exchange = path === '/exchange';
   const session = exchange ? random() : body.session;
   if (!valid(session)) return reply(401);
   const id = base64(await crypto.subtle.digest('SHA-256', encoder.encode(microsoft ? 'microsoft:' + session : session)));
-  const db = (sql, ...args) => env.DB.prepare(sql).bind(...args);
   const drop = () => db('DELETE FROM sessions WHERE id = ?', id).run();
   if (path === '/disconnect') {
     await drop();

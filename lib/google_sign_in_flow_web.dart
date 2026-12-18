@@ -20,3 +20,9 @@ external JSPromise<JSAny?> _disconnectDrive(JSString clientId);
 Future<void> disconnectGoogleDrive(String clientId) async {
   await _disconnectDrive(clientId.toJS).toDart;
 }
+
+@JS('window.readConReturningDrive')
+external JSFunction? get _returningDrive;
+
+String returningDrive() =>
+    (_returningDrive?.callAsFunction() as JSString?)?.toDart ?? '';
