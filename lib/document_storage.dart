@@ -22,7 +22,7 @@ class DocumentStorage {
   static final math.Random _random = math.Random.secure();
 
   static String createId() =>
-      'doc-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
+      'doc-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt((1 << 31) * 2)}';
 
   static Future<Database> get _database =>
       _databaseFuture ??= _openDatabase();
