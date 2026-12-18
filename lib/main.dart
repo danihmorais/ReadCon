@@ -86,6 +86,7 @@ part 'appearance_preferences.dart';
 part 'appearance_settings.dart';
 part 'device_settings.dart';
 part 'library_page.dart';
+part 'pwa_dialogs.dart';
 part 'reader_utils.dart';
 part 'reader_page.dart';
 part 'reader_markup_tools.dart';

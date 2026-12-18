@@ -1,0 +1,109 @@
+(() => {
+  let prompt = null
+  let installed = false
+  const displayModes = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay']
+  const isApp = () => installed || navigator.standalone === true ||
+    displayModes.some(mode => matchMedia('(display-mode: ' + mode + ')').matches)
+  window.addEventListener('beforeinstallprompt', event => {
+    if (isApp()) return
+    event.preventDefault()
+    prompt = event
+  })
+  window.addEventListener('appinstalled', () => {
+    installed = true
+    prompt = null
+  })
+  window.readConInstallMode = () => {
+    if (isApp()) return 'installed'
+    if (prompt) return 'prompt'
+    const ua = navigator.userAgent
+    if (/iPhone|iPod|iPad|CriOS/i.test(ua) ||
+        (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {
+      return /CriOS/i.test(ua) ? 'chrome-ios' : 'ios'
+    }
+    if (/Android/i.test(ua)) return 'android'
+    if (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Edg/.test(ua)) return 'mac'
+    return 'desktop'
+  }
+  window.readConInstall = async () => {
+    const request = prompt
+    if (!request || isApp()) return false
+    prompt = null
+    try {
+      await request.prompt()
+      return (await request.userChoice).outcome === 'accepted'
+    } catch (_) {
+      return false
+    }
+  }
+
+  const sw = navigator.serviceWorker
+  let registration
+  let worker
+  let completed = 0
+  let total = 0
+  let check
+  function watch(next) {
+    if (!next || worker === next) return
+    worker = next
+    completed = total = 0
+    if (next.state !== 'redundant') next.postMessage({type:'READCON_STATUS'})
+  }
+  window.readConUpdateProgress = () => {
+    if (registration?.waiting && sw.controller) return 'available'
+    if (registration?.installing) {
+      watch(registration.installing)
+      return completed + '/' + total
+    }
+    if (worker?.state === 'redundant') return 'error'
+    return 'current'
+  }
+  async function checkUpdate() {
+    if (!sw) return 'unavailable'
+    try {
+      registration = await sw.getRegistration('./') || await sw.ready
+      if (registration.waiting && sw.controller) return 'available'
+      if (!registration.installing) await registration.update()
+      if (registration.waiting && sw.controller) return 'available'
+      if (registration.installing) {
+        watch(registration.installing)
+        return 'downloading'
+      }
+      return 'current'
+    } catch (_) {
+      return 'error'
+    }
+  }
+  window.readConCheckForUpdates = () => {
+    check ??= checkUpdate().finally(() => { check = null })
+    return check
+  }
+  window.readConActivatePwaUpdate = async () => {
+    const active = await sw?.getRegistration('./')
+    if (!active?.waiting) return false
+    active.waiting.postMessage({type:'SKIP_WAITING'})
+    return true
+  }
+  window.readConIsPwaUpdateAvailable = async () =>
+    Boolean((await sw?.getRegistration('./'))?.waiting && sw.controller)
+
+  if (!sw) return
+  const hadController = Boolean(sw.controller)
+  let refreshing = false
+  sw.addEventListener('controllerchange', () => {
+    if (!hadController || refreshing) return
+    refreshing = true
+    location.reload()
+  })
+  sw.addEventListener('message', event => {
+    if (event.data?.type !== 'READCON_PROGRESS' || event.source !== worker) return
+    completed = Math.max(completed, event.data.completed)
+    total = event.data.total
+  })
+  sw.register('sw.js', {scope:'./',updateViaCache:'none'}).then(reg => {
+    registration = reg
+    reg.addEventListener('updatefound', () => watch(reg.installing))
+    watch(reg.installing)
+    window.setInterval(() => reg.update().catch(() => {}), 3600000)
+  }).catch(error => console.warn('ReadCon service worker registration failed', error))
+})()

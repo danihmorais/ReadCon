@@ -90,4 +90,24 @@ void main() {
       expectInk();
     },
   );
+
+  test('pressure-only pen stream tracks the eraser and ends on lift', () {
+    final phases = <String>[];
+    final pen = PenHoverButton(
+      () => true,
+      (_) {},
+      onDrag: (phase, x, y) {
+        phases.add('$phase $x');
+        return true;
+      },
+    );
+    pen.observe('pointerrawupdate', -1, 1, 0, 10, 12);
+    pen.observe('pointermove', -1, 1, 0, 14, 12);
+    expect(phases, isEmpty);
+    pen.observe('pointerrawupdate', -1, 1, .3, 16, 12);
+    pen.observe('pointermove', -1, 1, .3, 60, 12);
+    pen.observe('pointermove', -1, 1, 0, 61, 12);
+    expect(phases, ['down 16.0', 'move 60.0', 'up 60.0']);
+    expect(pen.tracking, isFalse);
+  });
 }

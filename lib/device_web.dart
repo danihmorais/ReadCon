@@ -110,8 +110,13 @@ void Function() observePenHover(PenHoverButton shortcut) {
     'pointerup',
     'pointercancel',
     'pointerout',
+    'contextmenu',
   ];
   final listener = ((_BrowserPointer event) {
+    if (event.type == 'contextmenu') {
+      if (shortcut.tracking) event.preventDefault();
+      return;
+    }
     if (event.pointerType != 'pen') return;
     if (event.type == 'pointerout' && event.relatedTarget != null) return;
     shortcut.observe(

@@ -2,6 +2,10 @@ const CACHE_PREFIX = 'readcon-pwa-';
 const CACHE_NAME = CACHE_PREFIX + '__READCON_BUILD_VERSION__';
 const SHELL = ['./', './index.html', './manifest.json', './flutter_bootstrap.js'];
 
+let completed = 0;
+let total = 0;
+const progress = () => ({type: 'READCON_PROGRESS', completed, total});
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
@@ -15,18 +19,26 @@ self.addEventListener('install', (event) => {
     }
     const manifest = await manifestResponse.json();
     const entries = Array.isArray(manifest) ? manifest : (manifest.entries || []);
-    await Promise.all(entries.map(async (entry) => {
-      if (!entry.url) return;
-      const url = new URL(entry.url, self.registration.scope);
-      if (url.origin !== self.location.origin) return;
+    const urls = entries.filter(entry => entry.url)
+      .map(entry => new URL(entry.url, self.registration.scope))
+      .filter(url => url.origin === self.location.origin);
+    total = urls.length;
+    const clients = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
+    const notify = () => clients.forEach(client => client.postMessage(progress()));
+    notify();
+    await Promise.all(urls.map(async url => {
       const asset = await fetch(url, { cache: 'no-store' });
-      if (asset.ok) await cache.put(url, asset);
+      if (!asset.ok) throw new Error('Missing ReadCon asset: ' + url.pathname);
+      await cache.put(url, asset);
+      completed++;
+      notify();
     }));
   })());
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data?.type === 'READCON_STATUS') event.source?.postMessage(progress());
+  if (event.data?.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event) => {

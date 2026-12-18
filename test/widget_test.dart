@@ -996,6 +996,7 @@ void main() {
     await tester.pump();
     state.penHover.observe('pointerdown', 0, 1, .4, start.dx, start.dy);
     final pen = await tester.startGesture(start, kind: PointerDeviceKind.stylus);
+    state.penHover.observe('pointermove', -1, 1, .5, end.dx, end.dy);
     await pen.moveTo(end);
     await pen.up();
     state.penHover.observe('pointerup', 0, 0, 0.0, end.dx, end.dy);

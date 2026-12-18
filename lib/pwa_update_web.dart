@@ -19,3 +19,16 @@ Future<bool> activatePwaUpdate() async =>
 
 Future<bool> isPwaUpdateAvailable() async =>
     (await _readConIsPwaUpdateAvailable().toDart).toDart;
+
+@JS('readConInstallMode')
+external String pwaInstallMode();
+
+@JS('readConInstall')
+external JSPromise<JSBoolean> _install();
+
+Future<bool> installPwa() async => (await _install().toDart).toDart;
+
+@JS('readConUpdateProgress')
+external String _progress();
+
+String pwaUpdateProgress() => _progress();

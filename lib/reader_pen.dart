@@ -18,6 +18,81 @@ double penWidthFactor(PointerEvent event) {
   return (.5 + pressure) * (1 + .3 * math.sin(tilt));
 }
 
+// Route the latched pen directly to the page beneath the tip. Flutter can
+// sanitize the browser's pressed hover into a sequence with no down event.
+extension _PenRouting on _ReaderPageState {
+  void _hoverAt(Offset global) {
+    for (final surface in _penSurfaces) {
+      final box = surface.context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final local = box.globalToLocal(global);
+      surface._cursor(box.size.contains(local) ? local : null);
+    }
+  }
+
+  bool _shortcutDrag(String phase, double x, double y) {
+    const id = -71;
+    const kind = PointerDeviceKind.stylus;
+    final global = Offset(x, y);
+    if (phase == 'down') {
+      final hit = BoxHitTestResult();
+      final root = _snapshotBoundaryKey.currentContext?.findRenderObject();
+      if (root is! RenderBox || !root.hasSize) return false;
+      root.hitTest(hit, position: root.globalToLocal(global));
+      _shortcutSurface = _penSurfaces
+          .where(
+            (s) => hit.path.any(
+              (entry) =>
+                  entry.target ==
+                  s._listener.currentContext?.findRenderObject(),
+            ),
+          )
+          .firstOrNull;
+    }
+    final surface = _shortcutSurface;
+    if (surface == null) return false;
+    final box = surface.mounted ? surface.context.findRenderObject() : null;
+    if (phase == 'cancel' ||
+        box is! RenderBox ||
+        !box.attached ||
+        !box.hasSize) {
+      _shortcutSurface = null;
+      if (surface.mounted) surface._cursor(null);
+      _pointerCancel(const PointerCancelEvent(pointer: id, kind: kind));
+      return false;
+    }
+    final local = box.globalToLocal(global);
+    final area = surface.widget.area;
+    final page = surface.widget.page;
+    surface._cursor(phase == 'up' ? null : local);
+    switch (phase) {
+      case 'down':
+        _pointerDown(
+          PointerDownEvent(pointer: id, kind: kind, position: local),
+          area,
+          pageNumber: page,
+        );
+        if (_activeMarkupPointerId != id) {
+          _shortcutSurface = null;
+          return false;
+        }
+      case 'move':
+        _pointerMove(
+          PointerMoveEvent(pointer: id, kind: kind, position: local),
+          area,
+        );
+      case 'up':
+        _shortcutSurface = null;
+        _pointerUp(
+          PointerUpEvent(pointer: id, kind: kind, position: local),
+          area,
+          pageNumber: page,
+        );
+    }
+    return true;
+  }
+}
+
 class _PenSurface extends StatefulWidget {
   const _PenSurface({required this.reader, required this.area, this.page});
   final _ReaderPageState reader;
@@ -29,7 +104,20 @@ class _PenSurface extends StatefulWidget {
 }
 
 class _PenSurfaceState extends State<_PenSurface> {
+  final _listener = GlobalKey();
   Offset? hover;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.reader._penSurfaces.add(this);
+  }
+
+  @override
+  void dispose() {
+    widget.reader._penSurfaces.remove(this);
+    super.dispose();
+  }
 
   void _cursor(Offset? point) {
     if (point != hover) setState(() => hover = point);
@@ -69,13 +157,19 @@ class _PenSurfaceState extends State<_PenSurface> {
       child: MouseRegion(
         opaque: false,
         hitTestBehavior: behavior,
-        onExit: (_) => _cursor(null),
+        onExit: (_) {
+          if (!reader.penHover.tracking) _cursor(null);
+        },
         child: Listener(
+          key: _listener,
           behavior: behavior,
-          onPointerHover: (event) =>
-              _cursor(reader._isStylus(event) ? event.localPosition : null),
+          onPointerHover: (event) {
+            if (!reader.penHover.tracking) {
+              _cursor(reader._isStylus(event) ? event.localPosition : null);
+            }
+          },
           onPointerDown: (event) {
-            _cursor(null);
+            if (!reader.penHover.tracking) _cursor(null);
             reader._pointerDown(event, widget.area, pageNumber: widget.page);
           },
           onPointerMove: (event) => reader._pointerMove(event, widget.area),

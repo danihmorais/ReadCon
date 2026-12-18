@@ -82,7 +82,13 @@ class PenProbe {
 // A Samsung browser may report the side button as primary contact with zero
 // pressure in hover, then lose it on contact. Latch only the next nearby down.
 class PenHoverButton {
-  PenHoverButton(this.enabled, this.onChange);
+  PenHoverButton(this.enabled, this.onChange, {this.onDrag, this.onHover});
+
+  final bool Function(String phase, double x, double y)? onDrag;
+  final void Function(double x, double y)? onHover;
+  bool _dragging = false;
+  bool _implicit = false;
+  bool get tracking => _armed || _dragging;
 
   final bool Function() enabled;
   final void Function(bool) onChange;
@@ -100,7 +106,8 @@ class PenHoverButton {
 
   void reset() {
     _timeout?.cancel();
-    _contact = _pending = false;
+    if (_dragging) onDrag?.call('cancel', _x, _y);
+    _contact = _pending = _dragging = _implicit = false;
     _arm(false);
   }
 
@@ -112,13 +119,37 @@ class PenHoverButton {
     double x,
     double y,
   ) {
-    if (type == 'pointerup' ||
-        type == 'pointercancel' ||
-        type == 'pointerout') {
+    if (type == 'pointercancel' || type == 'pointerout') {
       reset();
       return;
     }
-    if (type == 'pointerdown') {
+    final move = type == 'pointermove' || type == 'pointerrawupdate';
+    if (_dragging) {
+      // A browser may report contact as pressure changes on an existing move.
+      if (type == 'pointerup' ||
+          (move && (buttons == 0 || (_implicit && pressure == 0)))) {
+        _dragging = false;
+        onDrag?.call(
+          'up',
+          type == 'pointerup' ? x : _x,
+          type == 'pointerup' ? y : _y,
+        );
+        reset();
+      } else if (move) {
+        _x = x;
+        _y = y;
+        onDrag?.call('move', x, y);
+      } else if (type == 'pointerdown') {
+        _implicit = false;
+      }
+      return;
+    }
+    if (type == 'pointerup') {
+      reset();
+      return;
+    }
+    final contactFromMove = move && _armed && (pressure ?? 0) > 0;
+    if (type == 'pointerdown' || contactFromMove) {
       _pending =
           !_contact &&
           _armed &&
@@ -128,7 +159,14 @@ class PenHoverButton {
           (y - _y).abs() <= 48;
       _contact = true;
       _timeout?.cancel();
-      _arm(false);
+      if (_pending && onDrag != null) {
+        _x = x;
+        _y = y;
+        _implicit = contactFromMove;
+        _dragging = onDrag!('down', x, y);
+        _pending = false;
+      }
+      _arm(_dragging);
       return;
     }
     if (_contact || (type != 'pointermove' && type != 'pointerrawupdate')) {
@@ -141,6 +179,7 @@ class PenHoverButton {
     _x = x;
     _y = y;
     _arm(true);
+    onHover?.call(x, y);
     _timeout?.cancel();
     _timeout = Timer(const Duration(seconds: 2), reset);
   }

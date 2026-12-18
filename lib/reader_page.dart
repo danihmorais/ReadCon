@@ -27,6 +27,8 @@ class ReaderPage extends StatefulWidget {
 
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool stylusMode = false;
+  final _penSurfaces = <_PenSurfaceState>{};
+  _PenSurfaceState? _shortcutSurface;
   final _hoverReady = ValueNotifier<bool>(false);
   late final PenHoverButton penHover;
   late final void Function() _stopPenHover;
@@ -124,7 +126,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    penHover = PenHoverButton(_canUseHoverButton, (ready) => _hoverReady.value = ready);
+    penHover = PenHoverButton(
+      _canUseHoverButton,
+      (ready) => _hoverReady.value = ready,
+      onHover: (x,y) => _hoverAt(Offset(x,y)),
+      onDrag: _shortcutDrag,
+    );
     _stopPenHover = observePenHover(penHover);
     _readerFontSize = widget.preferences.readerFontSize;
     _restoringPdfPage =
@@ -304,6 +311,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _stopPenHover();
+    _shortcutSurface = null;
     penHover.reset();
     _hoverReady.dispose();
     _inkRepaint.dispose();

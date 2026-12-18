@@ -104,6 +104,7 @@ class _LibraryPageState extends State<LibraryPage> {
   final _cloudSync = SerialTasks();
   final _localWrites = SerialTasks();
   bool updateAvailable = false;
+  bool _installHidden = false;
   Timer? googleDriveDebounce;
   bool _driveRenewalShown = false;
   Timer? oneDriveDebounce;
@@ -639,6 +640,8 @@ class _LibraryPageState extends State<LibraryPage> {
               switch (value) {
                 case 'search':
                   _searchAnnotations();
+                case 'install':
+                  _showInstall();
                 case 'updates':
                   _checkForUpdates();
                 case 'stats':
@@ -667,6 +670,7 @@ class _LibraryPageState extends State<LibraryPage> {
             },
             itemBuilder: (menuContext) => [
               PopupMenuItem(value: 'search', child: Text(_appStrings(menuContext).searchAnnotations)),
+              if (_canInstall) PopupMenuItem(value: 'install', child: Text(_appStrings(menuContext).pwaInstall)),
               PopupMenuItem(value: 'updates', child: Text(_appStrings(menuContext).checkForUpdates)),
               PopupMenuItem(value: 'stats', child: Text(_appStrings(menuContext).statistics)),
               const PopupMenuDivider(),
@@ -705,7 +709,9 @@ class _LibraryPageState extends State<LibraryPage> {
         PopupMenuButton<String>(
           tooltip: _appStrings(context).backupSyncUpdates,
           onSelected: (v) {
-            if (v == 'backup') {
+            if (v == 'install') {
+              _showInstall();
+            } else if (v == 'backup') {
               _backup();
             } else if (v == 'restore') {
               _restore();
@@ -718,6 +724,8 @@ class _LibraryPageState extends State<LibraryPage> {
             }
           },
           itemBuilder: (_) => [
+            if (_canInstall)
+              PopupMenuItem(value: 'install', child: Text(_appStrings(context).pwaInstall)),
             PopupMenuItem(
               value: 'backup',
               child: Text(_appStrings(context).exportCopy),
@@ -818,6 +826,27 @@ class _LibraryPageState extends State<LibraryPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              if (!_installHidden && !updateAvailable && _canInstall &&
+                  const {'chrome-ios', 'ios', 'prompt'}.contains(pwaInstallMode())) ...[
+                Material(
+                  elevation: 3,
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    TextButton.icon(
+                      onPressed: _showInstall,
+                      icon: const Icon(Icons.install_mobile_outlined),
+                      label: Text(_appStrings(context).pwaInstall),
+                    ),
+                    IconButton(
+                      tooltip: _appStrings(context).close,
+                      onPressed: () => setState(() => _installHidden = true),
+                      icon: const Icon(Icons.close, size: 18),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+              ],
               if (updateAvailable) ...[
                 _updateAvailableCard(),
                 const SizedBox(height: 12),
@@ -862,6 +891,12 @@ class _LibraryPageState extends State<LibraryPage> {
               onTap: () => setState(() => tab = i),
             ),
           const Divider(),
+          if (_canInstall)
+            ListTile(
+              leading: const Icon(Icons.install_mobile_outlined),
+              title: Text(strings.pwaInstall),
+              onTap: _showInstall,
+            ),
           for (final (id, icon, action) in <(String, IconData, VoidCallback)>[
             ('search', Icons.manage_search, _searchAnnotations),
             ('updates', Icons.system_update_alt, _checkForUpdates),
@@ -2039,31 +2074,25 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
   );
 
+  bool get _canInstall => kIsWeb && pwaInstallMode() != 'installed';
+
+  Future<void> _showInstall() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const _InstallDialog(),
+    );
+    if (mounted) setState(() => _installHidden = true);
+  }
+
   Future<void> _checkForUpdates() async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final result = await checkForPwaUpdate();
-      if (!mounted) return;
-      if (result == 'available' && !updateAvailable) {
-        setState(() => updateAvailable = true);
-      }
-      final message = switch (result) {
-        'available' => AppLocalizations.of(context)!.updateAvailable,
-        'downloading' => AppLocalizations.of(context)!.updateDownloading,
-        'current' => AppLocalizations.of(context)!.alreadyUpToDate,
-        _ => AppLocalizations.of(context)!.updateCheckFailed,
-      };
-      messenger.showSnackBar(SnackBar(content: Text(message)));
-    } catch (error) {
-      debugPrint('ReadCon update check failed: $error');
-      if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.updateCheckFailed),
-          ),
-        );
-      }
-    }
+    await showDialog<void>(
+      context: context,
+      builder: (_) => PwaUpdateDialog(
+        onReady: () {
+          if (mounted && !updateAvailable) setState(() => updateAvailable = true);
+        },
+      ),
+    );
   }
 
   Future<void> _refreshPwaUpdateAvailability() async {

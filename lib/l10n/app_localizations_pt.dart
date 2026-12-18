@@ -263,6 +263,63 @@ class AppLocalizationsPt extends AppLocalizations {
   String get backupSyncUpdates => 'Cópias e sincronização';
 
   @override
+  String get pwaInstall => 'Instalar ReadCon';
+
+  @override
+  String get pwaIntro =>
+      'Abra sua biblioteca pela tela inicial e leia seus livros salvos mesmo sem internet.';
+
+  @override
+  String get pwaChromeIos =>
+      'No Chrome, toque em Compartilhar à direita da barra de endereço.';
+
+  @override
+  String get pwaIos => 'Toque no botão Compartilhar do navegador.';
+
+  @override
+  String get pwaAdd => 'Role o menu e escolha Adicionar à Tela de Início.';
+
+  @override
+  String get pwaConfirm =>
+      'Se aparecer a opção Abrir como App da Web, ative-a. Toque em Adicionar.';
+
+  @override
+  String get pwaIosFallback =>
+      'Se a opção não aparecer, abra esta página no Safari e use Compartilhar.';
+
+  @override
+  String get pwaAndroid =>
+      'Abra o menu do navegador e escolha Instalar aplicativo ou Adicionar à tela inicial.';
+
+  @override
+  String get pwaDesktop =>
+      'Procure o ícone de instalação na barra de endereço ou a opção de instalar no menu do navegador. Se ela não aparecer, tente o Chrome ou o Edge.';
+
+  @override
+  String get pwaMac => 'No Safari, use Arquivo → Adicionar ao Dock.';
+
+  @override
+  String get pwaDownload => 'Baixando atualização…';
+
+  @override
+  String get pwaActivating => 'Aplicando atualização…';
+
+  @override
+  String get pwaTitle => 'Atualização do ReadCon';
+
+  @override
+  String get pwaRetry => 'Tentar novamente';
+
+  @override
+  String get pwaLater => 'Agora não';
+
+  @override
+  String get pwaFiles => 'arquivos';
+
+  @override
+  String get pwaInstalled => 'O ReadCon já está instalado.';
+
+  @override
   String get checkingUpdates => 'Verificando atualizações…';
 
   @override

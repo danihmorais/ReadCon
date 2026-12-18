@@ -23,8 +23,6 @@
     #loading-content { display: grid; justify-items: center; gap: 14px; font-weight: 600; }
     #loading img { width: 84px; height: 84px; border-radius: 22px; }
     #loading[hidden] { display: none; }
-    #install-hint { position: fixed; z-index: 9999; bottom: max(12px, env(safe-area-inset-bottom)); right: 12px; display: none; border: 0; border-radius: 12px; padding: 11px 15px; color: #fff; background: #173b68; font-weight: 700; }
-    #install-hint.visible { display: block; }
   </style>
   <link rel="stylesheet" href="card-assets/katex.min.css">
   <link rel="stylesheet" href="card-assets/github-dark.min.css">
@@ -46,87 +44,16 @@
       <span>Carregando ReadCon…</span>
     </div>
   </div>
-  <button id="install-hint" type="button">Instalar ReadCon</button>
+  <script src="readcon_pwa.js"></script>
   <script>
     window.addEventListener('flutter-first-frame', () => {
       document.getElementById('loading').hidden = true;
-    });
-
-    let deferredInstallPrompt;
-    const installButton = document.getElementById('install-hint');
-    window.addEventListener('beforeinstallprompt', (event) => {
-      event.preventDefault();
-      deferredInstallPrompt = event;
-      installButton.classList.add('visible');
-    });
-    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    const isInstalled = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    if (isIos && !isInstalled) installButton.classList.add('visible');
-
-    installButton.addEventListener('click', async () => {
-      if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        await deferredInstallPrompt.userChoice;
-        deferredInstallPrompt = null;
-        installButton.classList.remove('visible');
-      } else if (isIos) {
-        alert('Para instalar: toque em Compartilhar no Safari e escolha “Adicionar à Tela de Início”.');
-      }
     });
 
     if (navigator.storage && navigator.storage.persist) {
       navigator.storage.persist().catch(() => false);
     }
 
-    window.readConCheckForUpdates = async () => {
-      if (!('serviceWorker' in navigator)) return 'unavailable';
-      try {
-        const registration = await navigator.serviceWorker.getRegistration('./')
-          || await navigator.serviceWorker.ready;
-        if (registration.waiting && navigator.serviceWorker.controller) {
-          return 'available';
-        }
-        await registration.update();
-        if (registration.waiting && navigator.serviceWorker.controller) {
-          return 'available';
-        }
-        if (registration.installing) return 'downloading';
-        return 'current';
-      } catch (error) {
-        console.warn('ReadCon manual update check failed:', error);
-        return 'error';
-      }
-    };
-
-    window.readConActivatePwaUpdate = async () => {
-      if (!('serviceWorker' in navigator)) return false;
-      const registration = await navigator.serviceWorker.getRegistration('./');
-      if (!registration?.waiting) return false;
-      registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-      return true;
-    };
-
-    window.readConIsPwaUpdateAvailable = async () => {
-      if (!('serviceWorker' in navigator)) return false;
-      const registration = await navigator.serviceWorker.getRegistration('./');
-      return Boolean(registration?.waiting && navigator.serviceWorker.controller);
-    };
-
-    if ('serviceWorker' in navigator) {
-      let refreshing = false;
-      const hadController = Boolean(navigator.serviceWorker.controller);
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController || refreshing) return;
-        refreshing = true;
-        window.location.reload();
-      });
-      navigator.serviceWorker.register('sw.js', {
-        scope: './',
-        updateViaCache: 'none',
-      }).then((registration) => {
-        window.setInterval(() => registration.update().catch(() => {}), 60 * 60 * 1000);
-      }).catch((error) => console.warn('ReadCon service worker registration failed:', error));
-    }
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

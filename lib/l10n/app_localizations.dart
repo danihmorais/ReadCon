@@ -575,6 +575,108 @@ abstract class AppLocalizations {
   /// **'Cópias e sincronização'**
   String get backupSyncUpdates;
 
+  /// No description provided for @pwaInstall.
+  ///
+  /// In pt, this message translates to:
+  /// **'Instalar ReadCon'**
+  String get pwaInstall;
+
+  /// No description provided for @pwaIntro.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abra sua biblioteca pela tela inicial e leia seus livros salvos mesmo sem internet.'**
+  String get pwaIntro;
+
+  /// No description provided for @pwaChromeIos.
+  ///
+  /// In pt, this message translates to:
+  /// **'No Chrome, toque em Compartilhar à direita da barra de endereço.'**
+  String get pwaChromeIos;
+
+  /// No description provided for @pwaIos.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque no botão Compartilhar do navegador.'**
+  String get pwaIos;
+
+  /// No description provided for @pwaAdd.
+  ///
+  /// In pt, this message translates to:
+  /// **'Role o menu e escolha Adicionar à Tela de Início.'**
+  String get pwaAdd;
+
+  /// No description provided for @pwaConfirm.
+  ///
+  /// In pt, this message translates to:
+  /// **'Se aparecer a opção Abrir como App da Web, ative-a. Toque em Adicionar.'**
+  String get pwaConfirm;
+
+  /// No description provided for @pwaIosFallback.
+  ///
+  /// In pt, this message translates to:
+  /// **'Se a opção não aparecer, abra esta página no Safari e use Compartilhar.'**
+  String get pwaIosFallback;
+
+  /// No description provided for @pwaAndroid.
+  ///
+  /// In pt, this message translates to:
+  /// **'Abra o menu do navegador e escolha Instalar aplicativo ou Adicionar à tela inicial.'**
+  String get pwaAndroid;
+
+  /// No description provided for @pwaDesktop.
+  ///
+  /// In pt, this message translates to:
+  /// **'Procure o ícone de instalação na barra de endereço ou a opção de instalar no menu do navegador. Se ela não aparecer, tente o Chrome ou o Edge.'**
+  String get pwaDesktop;
+
+  /// No description provided for @pwaMac.
+  ///
+  /// In pt, this message translates to:
+  /// **'No Safari, use Arquivo → Adicionar ao Dock.'**
+  String get pwaMac;
+
+  /// No description provided for @pwaDownload.
+  ///
+  /// In pt, this message translates to:
+  /// **'Baixando atualização…'**
+  String get pwaDownload;
+
+  /// No description provided for @pwaActivating.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aplicando atualização…'**
+  String get pwaActivating;
+
+  /// No description provided for @pwaTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Atualização do ReadCon'**
+  String get pwaTitle;
+
+  /// No description provided for @pwaRetry.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tentar novamente'**
+  String get pwaRetry;
+
+  /// No description provided for @pwaLater.
+  ///
+  /// In pt, this message translates to:
+  /// **'Agora não'**
+  String get pwaLater;
+
+  /// No description provided for @pwaFiles.
+  ///
+  /// In pt, this message translates to:
+  /// **'arquivos'**
+  String get pwaFiles;
+
+  /// No description provided for @pwaInstalled.
+  ///
+  /// In pt, this message translates to:
+  /// **'O ReadCon já está instalado.'**
+  String get pwaInstalled;
+
   /// No description provided for @checkingUpdates.
   ///
   /// In pt, this message translates to:
