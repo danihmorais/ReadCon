@@ -105,6 +105,23 @@
       return error.name === 'AbortError' ? 'cancel' : 'download'
     }
   }
+  async function pickAnkiBytes() {
+    // Leave accept unset so Files on iOS can select unregistered types like APKG.
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.hidden = true
+    document.body.append(input)
+    try {
+      const file = await new Promise(resolve => {
+        input.onchange = () => resolve(input.files?.[0])
+        input.oncancel = () => resolve(null)
+        input.click()
+      })
+      return file ? new Uint8Array(await file.arrayBuffer()) : null
+    } finally {
+      input.remove()
+    }
+  }
   function consume(handler) {
     let pending = Promise.resolve()
     window.launchQueue?.setConsumer(({files}) => {
@@ -125,7 +142,7 @@
     write('rating', String(count))
     return false
   }
-  window.readconDevice = {recordReview, consume, share, vibrate, read, write, permission, reminder, tick}
+  window.readconDevice = {recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, reminder, tick}
   setInterval(tick, 15000)
   document.addEventListener('visibilitychange', tick)
   window.addEventListener('load', tick)
