@@ -43,6 +43,8 @@ class _CardEditor extends StatelessWidget {
       Wrap(
         children: [
           for (final (icon, title, open, close) in [
+            (Icons.functions, 'TeX', r'\(', r'\)'),
+            (Icons.code, 'Código', '<pre><code>', '</code></pre>'),
             (Icons.format_bold, 'Negrito', '<b>', '</b>'),
             (Icons.format_italic, 'Itálico', '<i>', '</i>'),
             (Icons.format_list_bulleted, 'Lista', '<ul><li>', '</li></ul>'),
@@ -143,18 +145,53 @@ class CardContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spans = <InlineSpan>[];
+    InlineSpan block(String text, bool mathMode, TextStyle current) {
+      if (!kIsWeb)
+        return TextSpan(
+          text: text,
+          style: current.copyWith(fontFamily: 'monospace'),
+        );
+      final size = current.fontSize ?? 18;
+      return WidgetSpan(
+        child: SizedBox(
+          width: double.infinity,
+          height: mathMode
+              ? 110
+              : (text.split('\\n').length * size * 1.6 + 40)
+                    .clamp(85, 320)
+                    .toDouble(),
+          child: HtmlElementView.fromTagName(
+            key: ValueKey((text, mathMode, size)),
+            tagName: 'div',
+            onElementCreated: (element) =>
+                renderBlock(element, text, mathMode, size),
+          ),
+        ),
+      );
+    }
+
     void render(dom.Node node, TextStyle current) {
       if (node is dom.Text) {
-        spans.add(
-          TextSpan(
-            text: node.data.replaceAll(RegExp(r'\[sound:[^\]]+\]'), ''),
-            style: current,
-          ),
-        );
+        final value = node.data.replaceAll(RegExp(r'\[sound:[^\]]+\]'), '');
+        var start = 0;
+        for (final m in texPattern.allMatches(value)) {
+          spans.add(
+            TextSpan(text: value.substring(start, m.start), style: current),
+          );
+          spans.add(
+            block(m.group(1) ?? m.group(2) ?? m.group(3)!, true, current),
+          );
+          start = m.end;
+        }
+        spans.add(TextSpan(text: value.substring(start), style: current));
         return;
       }
       if (node is! dom.Element) return;
       final tag = node.localName;
+      if (tag == 'pre' || tag == 'code') {
+        spans.add(block(node.text, false, current));
+        return;
+      }
       if (['script', 'style', 'iframe', 'object'].contains(tag)) return;
       if (tag == 'img') {
         final item = media
@@ -211,3 +248,8 @@ class CardContent extends StatelessWidget {
     return Text.rich(TextSpan(children: spans), textAlign: align);
   }
 }
+
+final texPattern = RegExp(
+  r'\\\((.*?)\\\)|\\\[(.*?)\\\]|\$\$(.*?)\$\$',
+  dotAll: true,
+);

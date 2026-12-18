@@ -1,3 +1,4 @@
+import 'card_render_stub.dart' if (dart.library.js_interop) 'card_render_web.dart';
 import 'package:html/parser.dart' as html;
 import 'package:html/dom.dart' as dom;
 import 'dart:convert';

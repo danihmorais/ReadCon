@@ -77,4 +77,7 @@ void main() {
     expect(next.single.cards.single.front, d.cards.single.front);
     expect(next.single.cards.single.back, d.cards.single.back);
   });
+  test('math delimiters survive mixed text', () {
+    expect(texPattern.allMatches(r'a \(x^2\) b $$y$$ \[z\]').length, 3);
+  });
 }

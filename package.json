@@ -6,6 +6,11 @@
     "tesseract.js": "^7.0.0"
   },
   "dependencies": {
-    "@azure/msal-browser": "4.30.0"
+    "@azure/msal-browser": "4.30.0",
+    "katex": "0.16.47",
+    "@highlightjs/cdn-assets": "11.13.0"
+  },
+  "scripts": {
+    "postinstall": "node tool/card_assets.mjs"
   }
 }
