@@ -2,7 +2,7 @@ part of 'main.dart';
 
 extension _ReaderAudioTools on _ReaderPageState {
   Future<void> _openAudioNotes() async {
-    final page = _currentInkPage(MediaQuery.sizeOf(context));
+    final page = _currentInkPage;
     _audioSheetOpen = true;
     await showModalBottomSheet<void>(
       context: context,
