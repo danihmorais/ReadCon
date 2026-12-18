@@ -100,14 +100,12 @@ class _LibraryPageState extends State<LibraryPage> {
   List<FlashcardDeck> get flashcardDecks => _study.decks;
   final List<String> catalogs = [];
   final Set<String> readingDays = {};
-  final GoogleSignIn googleSignIn = GoogleSignIn.instance;
-  String? initializedGoogleClientId;
-  GoogleSignInAccount? cachedGoogleAccount;
   bool loading = true;
   final _cloudSync = SerialTasks();
   final _localWrites = SerialTasks();
   bool updateAvailable = false;
   Timer? googleDriveDebounce;
+  bool _driveRenewalShown = false;
   Timer? oneDriveDebounce;
   Timer? pwaUpdatePollingTimer;
   Timer? dailyMinutesResetTimer;
@@ -225,6 +223,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _load() async {
+    PreferencesStore? drivePrefs;
     final loadedBooks = <Book>[];
     var loadedFlashcardDecks = <FlashcardDeck>[];
     final loadedCatalogs = <String>[];
@@ -238,6 +237,7 @@ class _LibraryPageState extends State<LibraryPage> {
     var hasUnreadableRecords = false;
     try {
       final prefs = await PreferencesStore.getInstance();
+      drivePrefs = prefs;
       final savedBooks = prefs.getStringList('books') ?? [];
       for (final item in savedBooks) {
         try {
@@ -295,6 +295,9 @@ class _LibraryPageState extends State<LibraryPage> {
       dailyGoal = loadedGoal;
       loading = false;
     });
+    if (!_backupBlocked && drivePrefs != null) {
+      _scheduleGoogleDriveSync(drivePrefs);
+    }
     if (!loadFailed && kIsWeb) consumeFiles(_receiveDeck);
     if (loadFailed || hasUnreadableRecords) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1893,101 +1896,6 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Future<String> _getGoogleDriveAccessToken(
-    String clientId, {
-    required bool interactiveAuth,
-  }) async {
-    final strings = AppLocalizations.of(context)!;
-    final normalizedClientId = clientId.trim();
-    if (initializedGoogleClientId != null &&
-        initializedGoogleClientId != normalizedClientId) {
-      throw StateError(strings.driveSettingsChanged);
-    }
-    if (normalizedClientId.isEmpty) {
-      throw StateError(strings.driveWebClientMissing);
-    }
-    if (initializedGoogleClientId == null) {
-      await googleSignIn.initialize(clientId: normalizedClientId);
-      initializedGoogleClientId = normalizedClientId;
-    }
-    if (!mounted) {
-      throw StateError(strings.authWindowClosed);
-    }
-
-    var account = cachedGoogleAccount;
-    if (account == null) {
-      if (interactiveAuth) {
-        account = await showGoogleSignInDialog(context);
-      } else {
-        final attempt = googleSignIn.attemptLightweightAuthentication();
-        if (attempt != null) account = await attempt;
-      }
-      if (!mounted) throw StateError(strings.authWindowClosed);
-      cachedGoogleAccount = account;
-    }
-    if (account == null) {
-      throw Exception(strings.driveTapToAuthorize);
-    }
-
-    const scopes = ['https://www.googleapis.com/auth/drive.appdata'];
-    var authorization = await account.authorizationClient
-        .authorizationForScopes(scopes);
-    if (!mounted) throw StateError(strings.authWindowClosed);
-    if (authorization == null) {
-      if (!interactiveAuth) {
-        throw Exception(strings.driveAuthorizationExpired);
-      }
-      authorization = await _authorizeGoogleDriveOnWeb(account, scopes);
-      if (authorization == null) {
-        throw Exception(strings.driveAuthorizationCanceled);
-      }
-    }
-    return authorization.accessToken;
-  }
-
-  Future<GoogleSignInClientAuthorization?> _authorizeGoogleDriveOnWeb(
-    GoogleSignInAccount account,
-    List<String> scopes,
-  ) async {
-    return showDialog<GoogleSignInClientAuthorization>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.of(dialogContext)!.authorizeGoogleDrive),
-        content: Text(AppLocalizations.of(dialogContext)!.driveBackupPermission),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLocalizations.of(dialogContext)!.cancel),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                final authorization = await account.authorizationClient
-                    .authorizeScopes(scopes);
-                if (dialogContext.mounted) {
-                  Navigator.pop(dialogContext, authorization);
-                }
-              } catch (error) {
-                if (dialogContext.mounted) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        AppLocalizations.of(dialogContext)!
-                            .driveAuthorizationError(error),
-                      ),
-                    ),
-                  );
-                }
-              }
-            },
-            child: Text(AppLocalizations.of(dialogContext)!.authorizeAccess),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<_DriveResponse> _googleDriveRequest(
     String method,
     Uri uri, {
@@ -2007,6 +1915,7 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       final streamed = await client.send(request);
       final response = await http.Response.fromStream(streamed);
+      if (response.statusCode == 401) forgetGoogleDriveToken(token);
       return _DriveResponse(
         response.statusCode,
         response.bodyBytes,
@@ -2585,13 +2494,32 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       final prefs = await PreferencesStore.getInstance();
       if (!mounted) return;
-      await prefs.remove('readcon_google_drive_client_id');
+      final clientId = googleDriveWebClientId.trim();
+      if (clientId.isEmpty) {
+        throw StateError(AppLocalizations.of(context)!.driveWebClientMissing);
+      }
+      final token = await getGoogleDriveToken(clientId, interactiveAuth);
       if (!mounted) return;
-      final token = await _getGoogleDriveAccessToken(
-        googleDriveWebClientId,
-        interactiveAuth: interactiveAuth,
-      );
-      if (!mounted) return;
+      if (token.isEmpty) {
+        if (!interactiveAuth) {
+          if (!_driveRenewalShown) {
+            _driveRenewalShown = true;
+            final strings = AppLocalizations.of(context)!;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(strings.driveAuthorizationExpired),
+                action: SnackBarAction(
+                  label: strings.syncGoogleDrive,
+                  onPressed: () => _syncGoogleDrive(),
+                ),
+              ),
+            );
+          }
+          return;
+        }
+        throw StateError(AppLocalizations.of(context)!.driveTapToAuthorize);
+      }
+      _driveRenewalShown = false;
       await prefs.setBool('readcon_google_drive_linked', true);
       if (!mounted) return;
       final remoteData = await _findGoogleDriveBackup(token);
@@ -2632,7 +2560,7 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       if (direction == 'cancel') return;
       if (direction == 'none') {
-        if (mounted)
+        if (mounted && interactiveAuth)
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(AppLocalizations.of(context)!.driveAlreadySynced),

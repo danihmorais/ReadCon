@@ -65,8 +65,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _pageMetricsInitialized = false;
   List<TextRange> _textPageRanges = const [];
   int _pdfSelectionRequestId = 0;
-  Timer? _textMarkupSaveTimer;
-  Timer? _pdfTextMarkupSaveTimer;
+  final _selectionPointers = <int>{};
+  VoidCallback? _pendingTextMarkup;
+  final _eraserHits = Set<Object>.identity();
+
+  List<T> _visibleItems<T>(List<T> items) => _eraserHits.isEmpty
+      ? items
+      : items.where((item) => !_eraserHits.contains(item)).toList();
   double? _pageNavigationPreview;
   String selectedText = '';
   List<PdfHighlightBox> selectedPdfBoxes = [];
@@ -289,8 +294,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     readingTimer?.cancel();
     sleepTimer?.cancel();
-    _textMarkupSaveTimer?.cancel();
-    _pdfTextMarkupSaveTimer?.cancel();
+    _pendingTextMarkup = null;
     final savePdfProgress = _pdfProgressSaveTimer?.isActive ?? false;
     _pdfProgressSaveTimer?.cancel();
     if (savePdfProgress) _persistPdfReadingPosition();
@@ -582,7 +586,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
+  void _scheduleTextMarkup(VoidCallback apply) {
+    _pendingTextMarkup = apply;
+    if (_selectionPointers.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(_pendingTextMarkup, apply) &&
+            _selectionPointers.isEmpty) {
+          _pendingTextMarkup = null;
+          apply();
+        }
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+  }
+
   void _handleReaderPointerDown(PointerDownEvent event) {
+    if (isTextMarkupTool(activeTool)) _selectionPointers.add(event.pointer);
     if (selectedImageIndex == null) return;
     final renderObject = _selectedPdfImageKey.currentContext
         ?.findRenderObject();
@@ -798,6 +817,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _clearTextSelection() {
+    _pendingTextMarkup = null;
     _textSelectionRevision++;
     selectedText = '';
     selectionStart = null;
@@ -813,6 +833,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
+      _eraserHits.clear();
       activeMarkupPoints = null;
       activeMarkupPage = null;
       stylusMode = !stylusMode;
@@ -918,6 +939,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (tool == null || !_usesMarkupGestures(tool)) return false;
     _activeMarkupPointerId = event.pointer;
     _activeMarkupPointerTool = tool;
+    _eraserHits.clear();
     activeMarkupPoints = [
       _normalizedMarkupPoint(event.localPosition, area, pageNumber),
     ];
@@ -930,6 +952,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             : _virtualPageAt(event.localPosition, area));
     activeInkPoints = null;
     inkPointerId = null;
+    _previewEraser(area);
     setState(() {});
     return true;
   }
@@ -956,6 +979,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         shouldRouteMarkupToolPointer(event.kind, stylusMode: stylusMode)) {
       _activeMarkupPointerId = event.pointer;
       _activeMarkupPointerTool = activeTool;
+      _eraserHits.clear();
       activeMarkupPoints = [
         _normalizedMarkupPoint(event.localPosition, area, pageNumber),
       ];
@@ -966,6 +990,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               : widget.book.ext == 'cbz'
               ? comicPageIndex
               : _virtualPageAt(event.localPosition, area));
+      _previewEraser(area);
       setState(() {});
       return;
     }
@@ -1022,6 +1047,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           activeMarkupPoints![1] = point;
         }
       }
+      _previewEraser(area);
+      if (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) {
+        activeMarkupPoints = [point];
+      }
       setState(() {});
       return;
     }
@@ -1070,6 +1099,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         points.add(finalPoint);
       } else {
         points[1] = finalPoint;
+      }
+      if ((tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) &&
+          activeMarkupPoints!.last != finalPoint) {
+        activeMarkupPoints!.add(finalPoint);
+        _previewEraser(area);
       }
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
@@ -1163,6 +1197,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (event.pointer == _activeMarkupPointerId) {
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
+      _eraserHits.clear();
       activeMarkupPoints = null;
       activeMarkupPage = null;
       if (mounted) setState(() {});
@@ -1270,8 +1305,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   List<BookMarkup> get _pdfDisplayMarkups {
-    final markups = List<BookMarkup>.of(widget.book.markups);
+    final markups = List<BookMarkup>.of(_visibleItems(widget.book.markups));
     for (final highlight in widget.book.highlights) {
+      if (_eraserHits.contains(highlight)) continue;
       markups.addAll(
         _pdfTextHighlightMarkups(
           highlight.pdfBoxes,
@@ -1305,8 +1341,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     int start,
     int end,
   ) {
-    _textMarkupSaveTimer?.cancel();
-    _textMarkupSaveTimer = Timer(const Duration(milliseconds: 450), () {
+    _scheduleTextMarkup(() {
       unawaited(_saveTextSelectionMarkup(tool, quote, start, end));
     });
   }
@@ -1365,8 +1400,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     List<PdfHighlightBox> boxes,
   ) {
     if (boxes.isEmpty) return;
-    _pdfTextMarkupSaveTimer?.cancel();
-    _pdfTextMarkupSaveTimer = Timer(const Duration(milliseconds: 450), () {
+    _scheduleTextMarkup(() {
       if (mounted) {
         unawaited(_addTextMarkup(tool, quote: quote, boxes: boxes));
       }
@@ -1375,8 +1409,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _activateTool(ReaderTool tool) async {
     if (activeTool != tool) {
-      _textMarkupSaveTimer?.cancel();
-      _pdfTextMarkupSaveTimer?.cancel();
+      _pendingTextMarkup = null;
       _pdfSelectionRequestId++;
     }
     if (selectedImageIndex != null) {
@@ -1387,6 +1420,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         activeTool = tool;
         _activeMarkupPointerId = null;
         _activeMarkupPointerTool = null;
+        _eraserHits.clear();
         activeMarkupPoints = null;
         activeMarkupPage = null;
         selectedMarkupIndex = null;
@@ -1398,13 +1432,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     if (isTextMarkupTool(tool)) {
-      _textMarkupSaveTimer?.cancel();
-      _pdfTextMarkupSaveTimer?.cancel();
+      _pendingTextMarkup = null;
       setState(() {
         activeTool = tool;
         insertTextMode = false;
         activeInkPoints = null;
         inkPointerId = null;
+        _eraserHits.clear();
         activeMarkupPoints = null;
         _activeMarkupPointerId = null;
         _activeMarkupPointerTool = null;
@@ -1500,6 +1534,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       activeTool = tool;
       insertTextMode = false;
       activeInkPoints = null;
+      _eraserHits.clear();
       activeMarkupPoints = null;
       selectedMarkupIndex = null;
       _clearTextSelection();
@@ -1684,6 +1719,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final strings = _appStrings(context);
     return Listener(
       onPointerDown: _handleReaderPointerDown,
+      onPointerUp: (event) {
+        if (!_selectionPointers.remove(event.pointer)) return;
+        final apply = _pendingTextMarkup;
+        if (apply != null) _scheduleTextMarkup(apply);
+      },
+      onPointerCancel: (event) {
+        if (!_selectionPointers.remove(event.pointer)) return;
+        _pendingTextMarkup = null;
+        _pdfSelectionRequestId++;
+      },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
       backgroundColor: widget.preferences.readerBackground.color,
@@ -1870,12 +1915,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               (pdfMarkupsByPage[markup.page] ??= []).add(markup);
             }
             for (final stroke in widget.book.inkStrokes) {
+              if (_eraserHits.contains(stroke)) continue;
               (pdfInkByPage[stroke.page] ??= []).add(stroke);
             }
             for (final entry in widget.book.images.asMap().entries) {
+              if (_eraserHits.contains(entry.value)) continue;
               (pdfImagesByPage[entry.value.page] ??= []).add(entry);
             }
             for (final entry in widget.book.textAnnotations.asMap().entries) {
+              if (_eraserHits.contains(entry.value)) continue;
               (pdfTextByPage[entry.value.page] ??= []).add(entry);
             }
           }
@@ -2078,7 +2126,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     textSelectionParams: PdfTextSelectionParams(
                       onTextSelectionChange: (selection) async {
                         final requestId = ++_pdfSelectionRequestId;
-                        _pdfTextMarkupSaveTimer?.cancel();
+                        _pendingTextMarkup = null;
                         if (!selection.hasSelectedText) {
                           if (mounted) {
                             setState(() {
@@ -2089,7 +2137,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           }
                           return;
                         }
-                        if (mounted && selectedText.isNotEmpty) {
+                        if (mounted && selectedText.isNotEmpty &&
+                            !isTextMarkupTool(activeTool)) {
                           setState(() {
                             selectedText = '';
                             selectedPdfBoxes = [];
@@ -2211,7 +2260,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           ),
                         ),
                       );
-                      final pageNotes = widget.book.textAnnotations.where(
+                      final pageNotes = _visibleItems(widget.book.textAnnotations).where(
                         (annotation) => annotation.page == index,
                       );
                       return Listener(
@@ -2251,7 +2300,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               child: IgnorePointer(
                                 child: CustomPaint(
                                   painter: _InkPainter(
-                                    strokes: widget.book.inkStrokes,
+                                    strokes: _visibleItems(widget.book.inkStrokes),
                                     page: index,
                                     active:
                                         activeInkPoints == null ||
@@ -2275,7 +2324,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               child: IgnorePointer(
                                 child: CustomPaint(
                                   painter: _MarkupPainter(
-                                    markups: widget.book.markups,
+                                    markups: _visibleItems(widget.book.markups),
                                     page: index,
                                     active:
                                         activeMarkupPoints == null ||
@@ -2330,7 +2379,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   child: const SizedBox.expand(),
                                 ),
                               ),
-                            ...widget.book.markups
+                            ..._visibleItems(widget.book.markups)
                                 .where(
                                   (markup) =>
                                       markup.page == index &&
@@ -2382,7 +2431,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         pageConstraints.maxHeight,
                       );
                       final range = textPageRanges[index];
-                      final pageNotes = widget.book.textAnnotations.where(
+                      final pageNotes = _visibleItems(widget.book.textAnnotations).where(
                         (annotation) => annotation.page == index,
                       );
                       final pageReader = Padding(
@@ -2404,7 +2453,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             child: IgnorePointer(
                               child: CustomPaint(
                                 painter: _InkPainter(
-                                  strokes: widget.book.inkStrokes,
+                                  strokes: _visibleItems(widget.book.inkStrokes),
                                   page: index,
                                   active:
                                       activeInkPoints == null ||
@@ -2428,7 +2477,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             child: IgnorePointer(
                               child: CustomPaint(
                                 painter: _MarkupPainter(
-                                  markups: widget.book.markups,
+                                  markups: _visibleItems(widget.book.markups),
                                   page: index,
                                   active:
                                       activeMarkupPoints == null ||
@@ -2483,7 +2532,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 child: const SizedBox.expand(),
                               ),
                             ),
-                          ...widget.book.markups
+                          ..._visibleItems(widget.book.markups)
                               .where(
                                 (markup) =>
                                     markup.page == index &&
@@ -2600,7 +2649,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           final pageOffset = area.height > 0
                               ? offset - firstPage * area.height
                               : 0.0;
-                          final visibleNotes = widget.book.textAnnotations
+                          final visibleNotes = _visibleItems(widget.book.textAnnotations)
                               .where(
                                 (annotation) =>
                                     annotation.page >= firstPage - 1 &&
@@ -2612,7 +2661,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 child: IgnorePointer(
                                   child: CustomPaint(
                                     painter: _VirtualPageInkPainter(
-                                      strokes: widget.book.inkStrokes,
+                                      strokes: _visibleItems(widget.book.inkStrokes),
                                       active: activeInkPoints == null
                                           ? null
                                           : InkStroke(
@@ -2636,7 +2685,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 child: IgnorePointer(
                                   child: CustomPaint(
                                     painter: _VirtualPageMarkupPainter(
-                                      markups: widget.book.markups,
+                                      markups: _visibleItems(widget.book.markups),
                                       active:
                                           activeMarkupPoints == null ||
                                               activeMarkupPage == null
@@ -2709,7 +2758,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           return Stack(
                             fit: StackFit.expand,
                             children: [
-                              ...widget.book.markups
+                              ..._visibleItems(widget.book.markups)
                                   .where(
                                     (markup) =>
                                         markup.kind ==
@@ -2997,7 +3046,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           _queueTextSelectionMarkup(selectedTool!, quote, start, end);
         }
       } else if (selection.isCollapsed) {
-        _textMarkupSaveTimer?.cancel();
+        _pendingTextMarkup = null;
         if (selectedText.isNotEmpty) setState(_clearTextSelection);
       }
     },
@@ -3006,7 +3055,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   List<InlineSpan> _textSpans([TextRange? range]) {
     final pageStart = range?.start ?? 0;
     final pageEnd = range?.end ?? text.length;
-    final marks = [...widget.book.highlights]
+    final marks = [..._visibleItems(widget.book.highlights)]
       ..sort((a, b) => a.start.compareTo(b.start));
     final boundaries = <int>{pageStart, pageEnd};
     for (final mark in marks) {

@@ -21,7 +21,6 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 import 'package:record/record.dart';
 
