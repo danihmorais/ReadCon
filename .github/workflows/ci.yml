@@ -36,11 +36,14 @@ jobs:
       - run: flutter analyze --no-pub --no-fatal-infos
       - name: Validar sintaxe do Worker de feedback
         run: node --input-type=module --check < cloudflare/feedback-worker/src/index.js
-      - name: Testar importação das chaves do GitHub App
-        run: node --test cloudflare/feedback-worker/test/crypto.test.js
+      - name: Testar chaves do GitHub App e cache da PWA
+        run: node --test cloudflare/feedback-worker/test/crypto.test.js test/card_cache.test.mjs
       - name: Executar todos os testes do ReadCon
         run: flutter test --no-pub --reporter expanded
         timeout-minutes: 12
+      - name: Testar cartões e APKG no Chrome
+        run: bash tool/test_cards_web.sh
+        timeout-minutes: 8
 
       - run: flutter pub run pdf_manipulator:setup web
 

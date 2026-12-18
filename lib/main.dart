@@ -1,3 +1,6 @@
+import 'card_render_stub.dart' if (dart.library.js_interop) 'card_render_web.dart';
+import 'package:html/parser.dart' as html;
+import 'package:html/dom.dart' as dom;
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
@@ -53,6 +56,15 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'deck_storage.dart';
+part 'deck_layout.dart';
+part 'card_capture.dart';
+part 'card_exercises.dart';
+part 'card_note.dart';
+part 'card_content.dart';
+part 'card_grid.dart';
+part 'study_options.dart';
+part 'deck_tree.dart';
 part 'study_schema.dart';
 part 'flashcard_repository.dart';
 part 'appearance_preferences.dart';

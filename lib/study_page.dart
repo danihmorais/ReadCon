@@ -12,7 +12,7 @@ class StudyPage extends StatefulWidget {
 }
 
 class _StudyPageState extends State<StudyPage> {
-  static const _newCardsPerSession = 20;
+  Timer? _ticker;
   List<String> _queue = [];
   final _timer = Stopwatch();
   bool _saving = false;
@@ -24,6 +24,11 @@ class _StudyPageState extends State<StudyPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.deck.settings['timer'] == true) {
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
     _refreshQueue();
   }
 
@@ -32,15 +37,8 @@ class _StudyPageState extends State<StudyPage> {
       ..reset()
       ..start();
     final now = DateTime.now();
-    final due = widget.deck.cards
-        .where((card) => !card.isNew && card.isDue(now))
-        .map((card) => card.id);
-    final newCards = widget.deck.cards
-        .where((card) => card.isNew && !card.suspended)
-        .take(_newCardsPerSession)
-        .map((card) => card.id);
     setState(() {
-      _queue = [...due, ...newCards];
+      _queue = widget.deck.session(now);
       _index = 0;
       _revealed = false;
       _reviewedThisSession = 0;
@@ -54,7 +52,9 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   String _applyTemplate(String template, BookFlashcard card) {
-    final front = card.displayFront(reveal: false);
+    final front = card.displayFront(
+      reveal: _revealed && card.isCloze && card.back.isNotEmpty,
+    );
     final back = card.isCloze && card.back.trim().isEmpty
         ? card.displayFront(reveal: true)
         : card.back;
@@ -68,11 +68,7 @@ class _StudyPageState extends State<StudyPage> {
     for (final entry in values.entries) {
       result = result.replaceAll('{{${entry.key}}}', entry.value);
     }
-    return result
-        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'</(div|p)>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'<[^>]+>'), '')
-        .trim();
+    return result.trim();
   }
 
   Future<void> _rate(FlashcardRating rating) async {
@@ -91,6 +87,10 @@ class _StudyPageState extends State<StudyPage> {
         _timer
           ..reset()
           ..start();
+        if (rating == FlashcardRating.again &&
+            widget.deck.settings['repeat'] == true) {
+          _queue.add(card.id);
+        }
         _index++;
         _revealed = false;
         _reviewedThisSession++;
@@ -136,8 +136,13 @@ class _StudyPageState extends State<StudyPage> {
       runSpacing: 8,
       alignment: WrapAlignment.center,
       children: [
-        for (final item in card.media)
-          if (item.data.isNotEmpty && item.mimeType.startsWith('image/'))
+        for (final item in card.media.where(
+          (m) => m.side == 'both' || m.side == (_revealed ? 'back' : 'front'),
+        ))
+          if (item.data.isNotEmpty &&
+              item.mimeType.startsWith('image/') &&
+              !card.front.contains(item.name) &&
+              !card.back.contains(item.name))
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Image.memory(
@@ -167,12 +172,16 @@ class _StudyPageState extends State<StudyPage> {
 
   @override
   void dispose() {
+    _ticker?.cancel();
     unawaited(_audioPlayer.dispose());
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final layout = widget.deck.layout(_revealed);
+    final bg = widget.deck.option('background');
+    final goal = widget.deck.option('goal');
     final strings = AppLocalizations.of(context)!;
     final card = _currentCard;
     return Scaffold(
@@ -184,7 +193,7 @@ class _StudyPageState extends State<StudyPage> {
             child: Center(
               child: Text(
                 strings.progressCounter(
-                  _queue.isEmpty ? 0 : _index + 1,
+                  math.min(_index + 1, _queue.length),
                   _queue.length,
                 ),
               ),
@@ -224,6 +233,14 @@ class _StudyPageState extends State<StudyPage> {
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
+                  if (goal > 0 || _ticker != null)
+                    Text(
+                      [
+                        if (goal > 0)
+                          'Meta: ${widget.deck.todayReviews(DateTime.now())}/$goal',
+                        if (_ticker != null) '${_timer.elapsed.inSeconds} s',
+                      ].join(' · '),
+                    ),
                   Text(
                     strings.reviewQueueCounts(
                       widget.deck.dueCount(DateTime.now()),
@@ -237,9 +254,11 @@ class _StudyPageState extends State<StudyPage> {
                       onTap: () => setState(() => _revealed = !_revealed),
                       borderRadius: BorderRadius.circular(20),
                       child: Card(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest,
+                        color: bg != 0
+                            ? Color(bg)
+                            : Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest,
                         child: SizedBox(
                           width: double.infinity,
                           child: SingleChildScrollView(
@@ -247,19 +266,64 @@ class _StudyPageState extends State<StudyPage> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(
-                                  _applyTemplate(
-                                    _revealed
-                                        ? widget.deck.backTemplate
-                                        : widget.deck.frontTemplate,
-                                    card,
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: CardContent(
+                                    _applyTemplate(
+                                      _revealed
+                                          ? widget.deck.backTemplate
+                                          : widget.deck.frontTemplate,
+                                      card,
+                                    ),
+                                    card.media,
+                                    align: ['code', 'left'].contains(layout)
+                                        ? TextAlign.start
+                                        : TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineSmall
+                                        ?.copyWith(
+                                          fontSize:
+                                              widget.deck.option('size', 24) *
+                                              (layout == 'large' ? 1.5 : 1.0),
+                                          fontFamily: layout == 'code'
+                                              ? 'monospace'
+                                              : null,
+                                          fontWeight: layout == 'large'
+                                              ? FontWeight.bold
+                                              : null,
+                                          color: bg == 0
+                                              ? null
+                                              : Colors.black87,
+                                        ),
                                   ),
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineSmall,
                                 ),
                                 const SizedBox(height: 20),
+                                if (card.templateId == 'fields-v1')
+                                  for (final field in CardNote.read(
+                                    card.fields,
+                                  ).fields) ...[
+                                    if (field.interactive)
+                                      _Exercise(
+                                        field,
+                                        _revealed,
+                                        key: ValueKey((
+                                          card.id,
+                                          _index,
+                                          field.name,
+                                        )),
+                                      ),
+                                    if (field.kind == 'image' &&
+                                        field.x != null)
+                                      for (final m in card.media.where(
+                                        (m) => m.name == field.value,
+                                      ))
+                                        _MarkedImage(
+                                          m,
+                                          field,
+                                          revealed: _revealed,
+                                        ),
+                                  ],
                                 _cardMedia(card),
                                 if (card.tags.isNotEmpty) ...[
                                   const SizedBox(height: 16),
