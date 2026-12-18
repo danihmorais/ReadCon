@@ -60,6 +60,42 @@ class _CardEditor extends StatelessWidget {
               icon: Icon(icon),
               onPressed: () => insertMarkup(controller, open, close),
             ),
+          for (final photo in [true, false])
+            IconButton(
+              tooltip: photo ? 'Tirar foto' : 'Gravar áudio',
+              icon: Icon(photo ? Icons.photo_camera : Icons.mic),
+              onPressed: () async {
+                try {
+                  final FlashcardMedia? item;
+                  if (photo) {
+                    final bytes = await takeCardPhoto();
+                    if (bytes.isEmpty) return;
+                    item = FlashcardMedia(
+                      name: _newFlashcardId() + '.jpg',
+                      data: bytes,
+                      mimeType: 'image/jpeg',
+                      side: side,
+                    );
+                  } else {
+                    item = await recordCardAudio(context, side);
+                  }
+                  if (!context.mounted || item == null) return;
+                  media.add(item);
+                  insertMarkup(
+                    controller,
+                    photo ? '<img src="${item.name}">' : '[sound:${item.name}]',
+                    '',
+                    placeholder: '',
+                  );
+                  refresh();
+                } catch (e) {
+                  if (context.mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Captura indisponível: $e')),
+                    );
+                }
+              },
+            ),
           PopupMenuButton<String>(
             tooltip: 'Cor',
             icon: const Icon(Icons.format_color_text),

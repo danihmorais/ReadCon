@@ -880,6 +880,7 @@ String _mediaMimeType(String name) {
     'gif' => 'image/gif',
     'webp' => 'image/webp',
     'svg' => 'image/svg+xml',
+    'webm' => 'audio/webm',
     'mp3' => 'audio/mpeg',
     'wav' => 'audio/wav',
     'ogg' || 'opus' => 'audio/ogg',

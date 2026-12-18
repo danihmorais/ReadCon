@@ -10,3 +10,6 @@ external void _render(
 
 void renderBlock(Object element, String text, bool math, double size) =>
     _render(element as JSObject, text.toJS, math.toJS, size.toJS);
+@JS('readconPhoto')
+external JSPromise<JSString> _photo();
+Future<String> takeCardPhoto() async => (await _photo().toDart).toDart;

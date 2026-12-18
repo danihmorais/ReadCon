@@ -12,3 +12,37 @@ window.readconRender = function (host, source, math, size) {
     hljs.highlightElement(code)
   }
 }
+
+window.readconPhoto = async function () {
+  const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}})
+  const dialog = document.createElement('dialog')
+  try {
+    const video = document.createElement('video')
+    video.playsInline = true
+    video.muted = true
+    video.style.cssText = 'display:block;max-width:75vw;max-height:65vh'
+    video.srcObject = stream
+    dialog.append(video)
+    for (const name of ['Cancelar','Fotografar']) {
+      const button = document.createElement('button')
+      button.textContent = name
+      button.style.cssText = 'font-size:16px;padding:12px;margin:8px'
+      button.onclick = () => dialog.close(name)
+      dialog.append(button)
+    }
+    document.body.append(dialog)
+    const closed = new Promise(resolve => dialog.onclose = resolve)
+    dialog.showModal()
+    await video.play()
+    await closed
+    if (dialog.returnValue !== 'Fotografar') return ''
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    canvas.getContext('2d').drawImage(video,0,0)
+    return canvas.toDataURL('image/jpeg',0.86).split(',')[1]
+  } finally {
+    stream.getTracks().forEach(track => track.stop())
+    dialog.remove()
+  }
+}

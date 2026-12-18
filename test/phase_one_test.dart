@@ -113,4 +113,27 @@ void main() {
       ..caption = 'Ponto';
     expect(CardNote.read(n.encode()).fields.first.x, .2);
   });
+  test('voice survives JSON and APKG with correct side', () async {
+    final c = BookFlashcard(
+      front: 'a',
+      back: '[sound:a.webm]',
+      media: [
+        const FlashcardMedia(
+          name: 'a.webm',
+          data: 'AAAA',
+          mimeType: 'audio/webm',
+          side: 'back',
+        ),
+      ],
+    );
+    final parsed = await parseAnkiApkg(
+      await buildAnkiApkg([
+        FlashcardDeck(name: 'a', cards: [BookFlashcard.fromJson(c.toJson())]),
+      ]),
+    );
+    expect(
+      parsed.single.cards.single.media.single.toJson(),
+      c.media.single.toJson(),
+    );
+  });
 }
