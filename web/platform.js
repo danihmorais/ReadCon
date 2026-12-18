@@ -1,0 +1,67 @@
+(() => {
+  const prefix = 'readcon.device.'
+  const read = key => {
+    try { return localStorage.getItem(prefix + key) || '' }
+    catch { return '' }
+  }
+  function write(key, value) {
+    try { localStorage.setItem(prefix + key, value); return true }
+    catch { return false }
+  }
+  function notice(id, text) {
+    if (document.getElementById(id)) return
+    const box = document.createElement('aside')
+    box.id = id
+    box.setAttribute('role', 'status')
+    box.style.cssText = 'position:fixed;inset:auto 12px max(20px,env(safe-area-inset-bottom));margin:auto;max-width:440px;z-index:2147483646;background:#173b68;color:white;border-radius:14px;padding:16px;box-shadow:0 4px 20px #0003;font:16px/1.4 system-ui'
+    box.textContent = text
+    const close = document.createElement('button')
+    close.textContent = 'Fechar'
+    close.style.cssText = 'margin:8px;padding:8px 12px;border:0;border-radius:8px;cursor:pointer'
+    close.onclick = () => box.remove()
+    box.append(close)
+    document.body.append(box)
+  }
+  const permission = () => window.Notification?.permission || 'unsupported'
+  async function reminder(time) {
+    if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return 'error'
+    if (!write('reminder', time)) return 'error'
+    if (time && permission() === 'default') {
+      try { await Notification.requestPermission() } catch {}
+    }
+    return permission()
+  }
+  async function deliver() {
+    const now = new Date()
+    const time = read('reminder')
+    if (!time) return
+    const [hour, minute] = time.split(':').map(Number)
+    const delay = now.getHours() * 60 + now.getMinutes() - hour * 60 - minute
+    const day = now.toDateString()
+    if (delay < 0 || delay >= 15 || read('lastReminder') === day) return
+    if (!write('lastReminder', day)) return
+    const body = 'Hora de revisar seus cartões.'
+    if (permission() === 'granted') {
+      const options = { body, tag: 'readcon-study', icon: new URL('icons/readcon-192.png', document.baseURI).href }
+      try {
+        const registration = await navigator.serviceWorker?.getRegistration('./')
+        if (registration?.active && registration.showNotification) {
+          await registration.showNotification('ReadCon', options)
+        } else {
+          new Notification('ReadCon', options)
+        }
+        return
+      } catch {}
+    }
+    notice('readcon-study', body)
+  }
+  function tick() {
+    if (!read('reminder')) return
+    if (navigator.locks) return navigator.locks.request('readcon-reminder', deliver).catch(deliver)
+    return deliver()
+  }
+  window.readconDevice = {read, write, permission, reminder, tick}
+  setInterval(tick, 15000)
+  document.addEventListener('visibilitychange', tick)
+  window.addEventListener('load', tick)
+})()

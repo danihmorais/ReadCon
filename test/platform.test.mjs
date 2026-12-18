@@ -1,0 +1,46 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {runInNewContext} from 'node:vm'
+const source=await readFile(new URL('../web/platform.js',import.meta.url),'utf8')
+function browser(extra={}){
+  const storage=new Map(), messages=[], notices=[]
+  let now=new Date(2026,1,10,9,59)
+  const window={
+    localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+    document:{baseURI:'https://example.org/app/',addEventListener(){},getElementById(){},createElement:()=>({style:{},append(){},setAttribute(){}}),body:{append:box=>notices.push(box)}},
+    Date:class extends Date {constructor(){super(now)}},
+    Notification:{permission:'granted'},URL,
+    navigator:{serviceWorker:{getRegistration:async()=>({active:true,showNotification:async(...args)=>messages.push(args)})}},
+    setInterval(){},addEventListener(){},...extra
+  }
+  window.window=window
+  runInNewContext(source,window)
+  return {api:window.readconDevice,window,messages,notices,at:(...args)=>{now=new Date(...args)}}
+}
+test('lembrete local uma vez por dia, com tolerância e desativação',async()=>{
+ const {api,at,messages}=browser()
+ assert.equal(await api.reminder('25:00'),'error')
+ await api.reminder('10:00')
+ await api.tick()
+ assert.equal(messages.length,0)
+ at(2026,1,10,10,0)
+ await Promise.all([api.tick(),api.tick()])
+ assert.equal(messages.length,1)
+ assert.equal(messages[0][1].tag,'readcon-study')
+ at(2026,1,11,10,16)
+ await api.tick()
+ assert.equal(messages.length,1)
+ at(2026,1,12,10,1)
+ await api.tick()
+ await api.reminder('')
+ at(2026,1,13,10,1)
+ await api.tick()
+ assert.equal(messages.length,2)
+})
+test('sem autorização usa aviso na tela',async()=>{
+ const {api,notices}=browser({Notification:undefined})
+ await api.reminder('09:59')
+ await api.tick()
+ assert.equal(notices[0].id,'readcon-study')
+})
