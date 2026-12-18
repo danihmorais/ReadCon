@@ -3,26 +3,111 @@
   const key = 'readcon.google.drive.session';
   let memory;
   let pending;
+  let invalidation;
 
-  function readSession() {
+  async function transaction(mode, action) {
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('readcon-drive-session', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('sessions');
+      open.onerror = () => reject(open.error);
+      open.onblocked = () => reject(new Error('blocked'));
+      open.onsuccess = () => resolve(open.result);
+    });
     try {
-      return memory ?? JSON.parse(sessionStorage.getItem(key));
-    } catch {
-      return memory;
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction('sessions', mode);
+        tx.onabort = () => reject(tx.error);
+        const request = action(tx.objectStore('sessions'));
+        tx.oncomplete = () => resolve(request.result);
+      });
+    } finally {
+      db.close();
     }
   }
 
-  window.readConForgetDriveToken = (token) => {
-    if (readSession()?.token !== token) return;
-    memory = undefined;
+  async function removeRecord(clientId, id) {
+    await transaction('readwrite', store => {
+      const request = store.get(clientId);
+      request.onsuccess = () => {
+        if (request.result?.id === id) store.delete(clientId);
+      };
+      return request;
+    });
+  }
+
+  function clearSession() {
     try { sessionStorage.removeItem(key); } catch {}
+  }
+
+  async function save(session) {
+    memory = session;
+    try {
+      const secret = await crypto.subtle.generateKey(
+        {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']
+      );
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const bytes = new TextEncoder().encode(JSON.stringify(session));
+      const data = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, secret, bytes);
+      const id = crypto.randomUUID();
+      await transaction('readwrite', store =>
+        store.put({id, secret, iv, data}, session.clientId));
+      session.id = id;
+      clearSession();
+    } catch {
+      try { sessionStorage.setItem(key, JSON.stringify(session)); } catch {}
+    }
+  }
+
+  function valid(session, clientId) {
+    return session?.clientId === clientId && session.token &&
+      Number.isFinite(session.expiresAt) && session.expiresAt > Date.now() + 60000;
+  }
+
+  async function restore(clientId) {
+    await invalidation;
+    let previous;
+    try { previous = JSON.parse(sessionStorage.getItem(key)); } catch {}
+    try {
+      const record = await transaction('readonly', store => store.get(clientId));
+      if (record) {
+        clearSession();
+        try {
+          const bytes = await crypto.subtle.decrypt(
+            {name: 'AES-GCM', iv: record.iv}, record.secret, record.data
+          );
+          const session = JSON.parse(new TextDecoder().decode(bytes));
+          if (valid(session, clientId)) {
+            memory = {...session, id: record.id};
+            return session.token;
+          }
+        } catch {}
+        memory = undefined;
+        await removeRecord(clientId, record.id);
+        return '';
+      }
+      if (memory?.id) memory = undefined;
+    } catch {}
+    if (valid(memory, clientId)) return memory.token;
+    if (valid(previous, clientId)) {
+      await save(previous);
+      return previous.token;
+    }
+    clearSession();
+    return '';
+  }
+
+  window.readConForgetDriveToken = token => {
+    if (memory?.token !== token) return;
+    const {clientId, id} = memory;
+    memory = undefined;
+    clearSession();
+    if (id) invalidation = removeRecord(clientId, id).catch(() => {});
+    return invalidation;
   };
 
   window.readConDriveToken = async (clientId, interactive) => {
-    const saved = readSession();
-    if (saved?.clientId === clientId && saved.token &&
-        saved.expiresAt > Date.now() + 60000) return saved.token;
-    if (saved?.token) window.readConForgetDriveToken(saved.token);
+    const saved = await restore(clientId);
+    if (saved) return saved;
     if (pending?.clientId === clientId) return pending.result;
     if (!interactive) return '';
 
@@ -58,8 +143,7 @@
     const token = response.access_token;
     const expiresAt = Date.now() + Number(response.expires_in) * 1000;
     if (Number.isFinite(expiresAt) && expiresAt > Date.now() + 60000) {
-      memory = { clientId, token, expiresAt };
-      try { sessionStorage.setItem(key, JSON.stringify(memory)); } catch {}
+      await save({clientId, token, expiresAt});
     }
     try {
       const info = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {

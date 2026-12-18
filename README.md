@@ -99,6 +99,8 @@ A matriz descreve os caminhos previstos conforme as APIs disponíveis. Para test
 
 Use **Sincronizar Google Drive** para conectar a conta ou sincronizar na hora. Em **Intervalo do Google Drive**, escolha 6 ou 30 segundos, 1, 5, 15, 30 ou 60 minutos, ou **Somente manual**. A escolha vale para este dispositivo. O padrão é 1 minuto a partir da primeira alteração. Novas edições entram no mesmo envio sem reiniciar a contagem. Com sincronização automática, o app também verifica a nuvem 6 segundos após abrir a biblioteca. A PWA precisa estar em execução.
 
+Ao fechar e reabrir a PWA no mesmo perfil e endereço, o ReadCon reutiliza a autorização do Drive até um minuto antes do vencimento. O token fica cifrado no IndexedDB com uma chave não exportável do navegador. Scripts executados na mesma origem ainda podem usar essa chave. Em dispositivos compartilhados, use um perfil separado. Se o armazenamento persistente estiver indisponível, a autorização pode durar apenas até fechar a janela.
+
 O círculo indica atividade e o check verde confirma a sincronização. Se aparecer uma nuvem riscada na biblioteca, toque nela para renovar a autorização e sincronizar as alterações locais. O Google pode pedir confirmação. A sincronização automática fica pausada até a reconexão. Se aparecer o ícone de erro, toque nele para tentar novamente ou resolver um conflito entre versões.
 
 ### Configurar a sincronização com OneDrive
