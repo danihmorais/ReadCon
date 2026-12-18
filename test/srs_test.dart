@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as fs;
 import 'package:readcon/main.dart';
@@ -290,6 +292,129 @@ void main() {
       final copy = FlashcardDeck.fromJson(jsonDecode(jsonEncode(d.toJson())))
         ..cards.clear();
       expect(studyAwards(copy, now), unlocked);
+    },
+  );
+  test('three sections round-trip and cannot advance out of sequence', () {
+    final d = FlashcardDeck(
+      name: 'd',
+      cards: [
+        for (final t in ['a', 'b', 'c'])
+          BookFlashcard(front: t, back: 'x', tags: [t]),
+      ],
+    );
+    var plan = StudyCourse('Course', [
+      for (final t in ['a', 'b', 'c']) StudySection(t, d.id, t),
+    ]);
+    expect(plan.advance(2).position, 0);
+    for (int i = 0; i < 3; i++) {
+      final part = plan.sections[i];
+      expect(part.queue([d]).single.card!.front, part.title);
+      plan = StudyCourse.read(jsonDecode(jsonEncode(plan.advance(i))));
+      expect(plan.position, i + 1);
+      expect(plan.advance(i).position, i + 1);
+    }
+    expect(plan.done, isTrue);
+  });
+  testWidgets(
+    'final grade rolls back on failure and retries using mapped keys',
+    (tester) async {
+      final d = FlashcardDeck(
+        name: 'D',
+        settings: {
+          'shortcuts': ['x', 'a', 'b', 'c', 'd'],
+        },
+        cards: [BookFlashcard(front: 'Q', back: 'A')],
+      );
+      int attempts = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: StudyPage(
+            deck: d,
+            onSave: () async => fail('expected final save'),
+            onFinish: () async {
+              if (++attempts == 1) throw StateError('offline');
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+      expect(d.cards.single.reviewCount, 0);
+      expect(d.settings['awards'], isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(d.cards.single.reviewCount, 1);
+      expect(d.cards.single.reviews.single.rating, FlashcardRating.good);
+    },
+  );
+  testWidgets(
+    'mixed review resumes a paused answer then grades all three decks',
+    (tester) async {
+      final decks = [
+        for (final name in ['A', 'B', 'C'])
+          FlashcardDeck(
+            name: name,
+            cards: [
+              BookFlashcard(
+                id: 'same',
+                front: name,
+                back: 'answer',
+                tags: ['test'],
+              ),
+            ],
+          ),
+      ];
+      String? saved;
+      Widget host(StudyRun run) => MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: StudyPage(
+          key: ObjectKey(run),
+          deck: decks.first,
+          run: run,
+          onSave: () async {},
+          checkpoint: (s) async {
+            saved = s;
+          },
+        ),
+      );
+      await tester.pumpWidget(
+        host(
+          StudyRun(
+            StudyFilter(
+              decks.map((d) => d.id).toSet(),
+              'test',
+            ).select(decks, DateTime.now()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.pause));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(host(StudyRun.restore(saved, decks)!));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retomar'));
+      await tester.pumpAndSettle();
+      for (final d in decks) {
+        if (d != decks.first) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await tester.pumpAndSettle();
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+        await tester.pumpAndSettle();
+        expect(d.cards.single.reviews.single.rating, FlashcardRating.good);
+      }
+      expect(saved, isNull);
     },
   );
 }

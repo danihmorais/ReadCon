@@ -25,8 +25,9 @@ Map<String, dynamic> studyAwards(FlashcardDeck deck, DateTime now) {
     previous = day;
     for (final id in _awards.keys) {
       final count = id.startsWith('s') ? streak : reviews;
-      if (count >= int.parse(id.substring(1)))
+      if (count >= int.parse(id.substring(1))) {
         earned.putIfAbsent(id, () => day.toIso8601String().split('T').first);
+      }
     }
   }
   return earned;

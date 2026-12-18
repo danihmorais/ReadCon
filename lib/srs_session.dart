@@ -76,8 +76,9 @@ Future<bool?> launchStudy(
   List<FlashcardDeck> decks,
   List<StudyTarget> queue,
   String id,
-  Future<void> Function() save,
-) async {
+  Future<void> Function() save, {
+  Future<void> Function()? finish,
+}) async {
   final prefs = await PreferencesStore.getInstance();
   final key = 'study.run.$id';
   final previous = StudyRun.restore(prefs.getString(key), decks);
@@ -111,6 +112,7 @@ Future<bool?> launchStudy(
       builder: (_) => StudyPage(
         deck: run.queue.firstOrNull?.deck ?? decks.first,
         onSave: save,
+        onFinish: finish,
         run: run,
         checkpoint: (s) =>
             s == null ? prefs.remove(key) : prefs.setString(key, s),

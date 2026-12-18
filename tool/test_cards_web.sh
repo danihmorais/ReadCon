@@ -7,4 +7,4 @@ if [ ! -e "$fixture" ]; then
   trap 'rm -f "$fixture"' EXIT
 fi
 cmp assets/sqlite3.wasm "$fixture"
-flutter test --no-pub --platform chrome --reporter expanded test/card_library_test.dart test/phase_one_test.dart
+flutter test --no-pub --platform chrome --reporter expanded test/card_library_test.dart test/phase_one_test.dart test/srs_test.dart

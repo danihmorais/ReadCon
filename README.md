@@ -30,16 +30,27 @@ Não é necessário criar uma conta para utilizar a biblioteca. A sincronizaçã
 
 A [arquitetura de estudo](docs/ARQUITETURA.md) descreve como o leitor, os baralhos e a fila de revisão se comunicam. A partir da versão 2 dos dados de estudo, cada nova resposta registra o tempo até a nota e o agendamento anterior e posterior. O histórico acompanha o cartão no backup JSON e pode crescer além de 200 revisões. O aplicativo não reconstrói medições ausentes em revisões antigas.
 
-Backups com `schema: 2` sem `schemaVersion` continuam aceitos. A migração preserva a frente, o verso e os baralhos na raiz. O agendamento continua o mesmo. FSRS e estatísticas avançadas ficam para a fase 2.
+Backups com `schema: 2` sem `schemaVersion` continuam aceitos. A migração preserva a frente, o verso e os baralhos na raiz. SM-2 permanece o padrão. Cada baralho pode adotar FSRS sem alterar os vencimentos atuais.
 
 ### Organizar e estudar cartões
 
 - Use o menu de um baralho para mover ou arquivar. Uma pasta pode conter outras pastas. Ao excluí-la, os filhos sobem um nível. O Inbox recebe os cartões sem destino.
-- Em **Configurar estudo**, defina limite, tags, cronômetro, repetição de erros, meta do dia, fonte e fundo. O valor zero para o limite mantém a fila de vencidos e até vinte novos. A repetição acrescenta as erradas ao fim da fila. A meta acompanha respostas do dia.
+- Em **Configurar estudo**, defina limite, tags, cronômetro, repetição de erros, meta do dia, fonte e fundo. O valor zero para o limite mantém a fila de vencidos e até vinte novos. A repetição acrescenta as erradas ao fim da fila. A meta conta cartões distintos por dia.
 - Em **Grade**, filtre por palavras, ordene pelo cabeçalho e selecione os resultados para copiar, excluir ou alterar tags. As cópias começam sem revisões.
 - O editor usa HTML com barra de formatação e prévia. Selecione texto para aplicar negrito, itálico, listas ou cor. Insira imagens, código e TeX. A PWA carrega KaTeX e highlight.js locais preparados por `npm install`. A captura de voz e foto exige HTTPS ou localhost e permissão do navegador. A gravação de voz usa Opus quando disponível.
 - **Campos** cria modelos por baralho com texto, imagem, áudio, cloze, lacuna ou múltipla escolha. Use `{{Termo}}` para inserir um campo. Separe as alternativas com `|` e coloque a correta primeiro. A revisão embaralha as opções. Toque na imagem para marcar um ponto e digite a legenda. A edição de uma nota atualiza seus cartões vinculados. Em **Modelos**, configure tipo e aparência de cada lado.
 - **Armazenamento** mostra o tamanho em bytes da representação JSON por baralho. O cache da PWA é compartilhado. Limpar esse cache pode exigir conexão na próxima abertura. A operação preserva os dados no IndexedDB.
+
+### Revisão espaçada e planos de estudo
+
+- Em **Configurar estudo**, escolha FSRS e a retenção desejada (70% a 99%, padrão de 90%). Na migração, a estabilidade inicial usa o intervalo anterior em dias e a dificuldade usa o fator de facilidade. O botão de informações mostra essas estimativas, a probabilidade de lembrar e o vencimento.
+- Toque para revelar. Deslize para a esquerda para repetir ou para a direita para marcar uma boa resposta. Espaço revela e 1 a 4 atribuem notas. Personalize as teclas, a ordem, a altura e os intervalos dos botões nas opções do baralho.
+- Pause ou saia e reabra a mesma revisão no mesmo navegador para retomar a fila. A sessão local guarda o lado do cartão, os exercícios e o tempo ativo. O cronômetro é salvo a cada cinco segundos e a cada interação. O resumo mostra tempo e notas.
+- Em **Revisão combinada**, selecione baralhos e tags. Informe um limite positivo para estudar apenas os vencidos mais antigos. Zero inclui os novos. Salve um filtro pelo nome para reutilizar os critérios com o agendamento atualizado.
+- Em **Estatísticas de estudo**, confira sete dias de atividade, calendário mensal, mapa anual, conquistas por baralho e previsão de 30 dias. A sequência conta dias locais consecutivos com revisão, independentemente da leitura. Tentativas repetidas contam no histórico. A retenção mede a porcentagem de respostas diferentes de repetir, excluindo primeiras apresentações identificáveis. Durações ausentes não somam tempo. O percentual diário usa a meta atual de cada baralho.
+- Em **Planos de estudo e cursos**, crie seções por baralho e tag opcional. A última nota salva libera a próxima seção. Revisitar seções altera o agendamento dos cartões. Cursos e filtros ficam nas configurações do Inbox e acompanham o backup JSON.
+
+Para validar a fase 2, rode `flutter test test/srs_test.dart` e `bash tool/test_cards_web.sh`. A suíte simula uma semana entre dezembro e janeiro e compara o histórico, o calendário e os vencimentos. A fila interrompida fica no dispositivo. Conteúdos de idiomas e serviços de tradução ficam fora desta fase.
 
 ### Intercâmbio e limites
 

@@ -127,6 +127,80 @@ class _StudyLibraryState extends State<_StudyLibrary> {
     super.dispose();
   }
 
+  Future<void> createCourse() async {
+    final course = await _createCourse(context, widget.decks);
+    if (course != null && mounted) {
+      await write(
+        'courses',
+        records('courses')..[_newFlashcardId()] = course.toJson(),
+      );
+    }
+  }
+
+  Future<void> studySection(String id, StudyCourse course, int index) async {
+    final queue = course.sections[index].queue(widget.decks);
+    if (queue.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Seção sem cartões disponíveis. Verifique o baralho e a tag.',
+          ),
+        ),
+      );
+      return;
+    }
+    await launchStudy(
+      context,
+      widget.decks,
+      queue,
+      'course.$id.$index',
+      widget.save,
+      finish: () async {
+        final next = course.advance(index);
+        if (next == course) {
+          await widget.save();
+          return;
+        }
+        if (!await write('courses', records('courses')..[id] = next.toJson())) {
+          throw StateError('Progresso não salvo');
+        }
+      },
+    );
+    if (mounted) setState(() {});
+  }
+
+  Widget courseView(String id, StudyCourse course) => ExpansionTile(
+    title: Text(course.title),
+    subtitle: Text(
+      course.done
+          ? 'Concluído'
+          : '${course.position} de ${course.sections.length} seções concluídas',
+    ),
+    children: [
+      for (final (i, s) in course.sections.indexed)
+        ListTile(
+          title: Text(s.title),
+          subtitle: Text(
+            [
+              widget.decks.where((d) => d.id == s.deckId).firstOrNull?.name ??
+                  'Baralho ausente',
+              if (s.tag.isNotEmpty) s.tag,
+            ].join(' · '),
+          ),
+          leading: Icon(
+            i < course.position
+                ? Icons.check_circle
+                : i == course.position
+                ? Icons.play_circle
+                : Icons.lock_outline,
+          ),
+          onTap: i > course.position || saving
+              ? null
+              : () => studySection(id, course, i),
+        ),
+    ],
+  );
+
   Future<void> start(StudyFilter filter) async {
     await launchStudy(
       context,
@@ -154,6 +228,21 @@ class _StudyLibraryState extends State<_StudyLibrary> {
               context,
               MaterialPageRoute(builder: (_) => StudyDashboard(widget.decks)),
             ),
+          ),
+          ExpansionTile(
+            leading: const Icon(Icons.school),
+            title: const Text('Planos de estudo e cursos'),
+            children: [
+              const Text(
+                'Estude todos os cartões ativos da seção, inclusive os que ainda não venceram. Cada nota atualiza o agendamento.',
+              ),
+              for (final entry in records('courses').entries)
+                courseView(entry.key, StudyCourse.read(entry.value)),
+              OutlinedButton(
+                onPressed: saving || active.isEmpty ? null : createCourse,
+                child: const Text('Novo curso'),
+              ),
+            ],
           ),
           TextField(
             controller: tags,
