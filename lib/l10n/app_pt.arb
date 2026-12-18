@@ -940,7 +940,7 @@
   "resumeReading": "Retomar leitura",
   "penFallback": "Escrever também com toque e mouse",
   "penDiagnostics": "Diagnóstico da caneta",
-  "penDiagnosticsHint": "Aproxime a caneta, escreva no quadro e teste o botão lateral. O tipo stylus indica que o leitor reconheceu a caneta.",
+  "penDiagnosticsHint": "Aproxime a caneta, toque e teste o botão lateral. As listas registram os valores da caneta desde a abertura. 0 indica ponta no ar ou levantada, 1 indica contato e 2 ou 3 indicam o botão lateral.",
   "stylusModeLabel": "Modo Caneta",
   "selectTextToHighlight": "Selecione um trecho de texto para aplicar o marca-texto.",
   "saveHighlightError": "Não foi possível salvar o marca-texto: {error}",

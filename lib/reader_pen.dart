@@ -38,20 +38,32 @@ class _PenSurfaceState extends State<_PenSurface> {
   @override
   Widget build(BuildContext context) {
     final reader = widget.reader;
-    final selection = isNativeTextSelectionTool(reader.activeTool);
-    final behavior = selection
-        ? HitTestBehavior.translucent
-        : HitTestBehavior.opaque;
+    // Leave the entire contact sequence to SelectableText or pdfrx.
+    // The cursor observes hover without entering the gesture arena.
+    if (isNativeTextSelectionTool(reader.activeTool)) {
+      return MouseRegion(
+        opaque: false,
+        hitTestBehavior: HitTestBehavior.translucent,
+        onExit: (_) => _cursor(null),
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerHover: (event) =>
+              _cursor(reader._isStylus(event) ? event.localPosition : null),
+          onPointerDown: (_) => _cursor(null),
+          child: IgnorePointer(child: CustomPaint(painter: _PenCursor(hover))),
+        ),
+      );
+    }
+    const behavior = HitTestBehavior.opaque;
     return RawGestureDetector(
       behavior: behavior,
       gestures: {
         _PenGesture: GestureRecognizerFactoryWithHandlers<_PenGesture>(
           _PenGesture.new,
-          (gesture) =>
-              gesture.accepts = (event) =>
-                  reader._isStylus(event) ||
-                  reader._rejectPalm(event) ||
-                  (!reader.stylusMode && reader.activeTool == ReaderTool.ink),
+          (gesture) => gesture.accepts = (event) =>
+              reader._isStylus(event) ||
+              reader._rejectPalm(event) ||
+              (!reader.stylusMode && reader.activeTool == ReaderTool.ink),
         ),
       },
       child: MouseRegion(
@@ -64,9 +76,7 @@ class _PenSurfaceState extends State<_PenSurface> {
               _cursor(reader._isStylus(event) ? event.localPosition : null),
           onPointerDown: (event) {
             _cursor(null);
-            if (!selection || reader._isStylus(event)) {
-              reader._pointerDown(event, widget.area, pageNumber: widget.page);
-            }
+            reader._pointerDown(event, widget.area, pageNumber: widget.page);
           },
           onPointerMove: (event) => reader._pointerMove(event, widget.area),
           onPointerUp: (event) =>
@@ -114,6 +124,24 @@ class _PenDiagnostics extends StatefulWidget {
 
 class _PenDiagnosticsState extends State<_PenDiagnostics> {
   bool offerFallback = false;
+  final _webButtons = <int>{};
+  final _flutterButtons = <int>{};
+  late final void Function() _stopListening;
+
+  @override
+  void initState() {
+    super.initState();
+    _stopListening = observePenButtons((buttons) {
+      if (mounted && _webButtons.add(buttons)) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _stopListening();
+    super.dispose();
+  }
+
   String sample = '';
   String last = '';
 
@@ -124,15 +152,14 @@ class _PenDiagnosticsState extends State<_PenDiagnostics> {
             event.kind == PointerDeviceKind.touch ||
             event.kind == PointerDeviceKind.mouse;
       }
-      last = '${event.kind.name} · $phase';
-      if (event is PointerDownEvent ||
-          event is PointerMoveEvent ||
-          (event is PointerHoverEvent && sample.isEmpty)) {
-        sample =
-            '${event.kind.name} · buttons=${event.buttons}\n'
-            'pressure=${event.pressure.toStringAsFixed(3)} · '
-            'tilt=${(event.tilt * 180 / math.pi).toStringAsFixed(1)}°';
+      if (event.kind == PointerDeviceKind.stylus ||
+          event.kind == PointerDeviceKind.invertedStylus) {
+        _flutterButtons.add(event.buttons);
       }
+      last = '${event.kind.name} · $phase · buttons=${event.buttons}';
+      sample =
+          'pressure=${event.pressure.toStringAsFixed(3)} · '
+          'tilt=${(event.tilt * 180 / math.pi).toStringAsFixed(1)}°';
     });
   }
 
@@ -156,7 +183,7 @@ class _PenDiagnosticsState extends State<_PenDiagnostics> {
               onPointerCancel: (e) => _record('cancel', e),
               child: Container(
                 key: const ValueKey('pen-test'),
-                height: 140,
+                constraints: const BoxConstraints(minHeight: 140),
                 width: 300,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
@@ -164,7 +191,16 @@ class _PenDiagnosticsState extends State<_PenDiagnostics> {
                     color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
-                child: Text('$last\n$sample', textAlign: TextAlign.center),
+                child: Text(
+                  [
+                    last,
+                    sample,
+                    if (kIsWeb)
+                      'Web · buttons: ${_webButtons.isEmpty ? "—" : _webButtons.join(", ")}',
+                    'Flutter · buttons: ${_flutterButtons.isEmpty ? "—" : _flutterButtons.join(", ")}',
+                  ].join('\n'),
+                  textAlign: TextAlign.center,
+                ),
               ),
             ),
           ],

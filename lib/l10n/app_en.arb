@@ -940,7 +940,7 @@
   "resumeReading": "Resume reading",
   "penFallback": "Write with touch and mouse too",
   "penDiagnostics": "Pen diagnostics",
-  "penDiagnosticsHint": "Hover, write inside the box and try the side button. The stylus type means the reader recognized your pen.",
+  "penDiagnosticsHint": "Hover, touch and try the side button. Lists show pen values seen since opening. 0 means hover or release, 1 means contact and 2 or 3 indicate the side button.",
   "stylusModeLabel": "Pen mode",
   "selectTextToHighlight": "Select a text passage before applying the highlighter.",
   "saveHighlightError": "Could not save the highlight: {error}",

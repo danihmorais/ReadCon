@@ -920,7 +920,8 @@ void main() {
     final testPen = await tester.startGesture(tester.getCenter(box), kind: PointerDeviceKind.stylus);
     await testPen.up();
     await tester.pumpAndSettle();
-    expect(find.textContaining('stylus · up'), findsOneWidget);
+    expect(find.textContaining('stylus · up · buttons=0'), findsOneWidget);
+    expect(find.textContaining('Flutter · buttons: 1, 0'), findsOneWidget);
     expect(find.text(strings.penFallback), findsNothing);
     await tester.tap(box);
     await tester.pumpAndSettle();
@@ -1113,75 +1114,71 @@ void main() {
     expect(book.highlights.single.quote, 'Texto');
   });
 
-  testWidgets('text highlighter saves a drag selection without another tap', (
-    tester,
-  ) async {
-    final strings = lookupAppLocalizations(const Locale('pt'));
-    SharedPreferences.setMockInitialValues({});
-    final book = Book(
-      name: 'Leitura.txt',
-      ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto selecionável para realçar.')),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('pt'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ReaderPage(
-          book: book,
-          preferences: const AppPreferences(
-            favoriteReaderTools: ['textHighlight'],
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
+    testWidgets('text highlighter in pen mode selects text with $kind', (
+      tester,
+    ) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      SharedPreferences.setMockInitialValues({});
+      final book = Book(
+        name: 'Leitura.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(tester, utf8.encode('Texto selecionável para realçar.')),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(
+            book: book,
+            preferences: const AppPreferences(
+              favoriteReaderTools: ['textHighlight'],
+            ),
+            onSave: () async {},
+            onMinute: () {},
           ),
-          onSave: () async {},
-          onMinute: () {},
         ),
-      ),
-    );
-    await waitForReaderDocument(tester, book);
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byTooltip(ReaderTool.textHighlight.localizedLabel(strings)),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(strings.stylusModeLabel).last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.check_box), findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pumpAndSettle();
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byTooltip(ReaderTool.textHighlight.localizedLabel(strings)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.stylusModeLabel).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check_box), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
 
-    final text = find.byType(SelectableText).first;
-    final pen = await tester.startGesture(
-      tester.getCenter(text),
-      kind: PointerDeviceKind.stylus,
-    );
-    await pen.moveBy(const Offset(24, 8));
-    await pen.up();
-    await tester.pumpAndSettle();
-    expect(book.inkStrokes, hasLength(1));
-    expect(book.highlights, isEmpty);
-    final gesture = await tester.startGesture(
-      tester.getRect(text).topLeft + const Offset(12, 12),
-    );
-    await tester.pump(const Duration(seconds: 1));
-    expect(book.highlights, isEmpty);
-    await gesture.up();
-    await tester.pump();
-    expect(book.highlights, hasLength(1));
-    await tester.pumpAndSettle();
+      final text = find.byType(SelectableText).first;
+      final gesture = await tester.startGesture(
+        tester.getRect(text).topLeft + const Offset(12, 12),
+        kind: kind,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(book.highlights, isEmpty);
+      await gesture.moveBy(const Offset(70, 0));
+      await gesture.up();
+      expect(book.inkStrokes, isEmpty);
+      await tester.pump();
+      expect(book.highlights, hasLength(1));
+      await tester.pumpAndSettle();
 
-    expect(book.highlights, hasLength(1));
-    expect(book.highlights.single.quote, isNotEmpty);
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(
-      (tester.state(find.byType(ReaderPage)) as dynamic).selectedText,
-      isEmpty,
-    );
-  });
+      expect(book.highlights, hasLength(1));
+      expect(book.highlights.single.quote, isNotEmpty);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        (tester.state(find.byType(ReaderPage)) as dynamic).selectedText,
+        isEmpty,
+      );
+    });
+  }
 
   testWidgets('text balloon is the only text insertion tool', (tester) async {
     final strings = lookupAppLocalizations(const Locale('pt'));

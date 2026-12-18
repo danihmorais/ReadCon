@@ -2870,7 +2870,7 @@ abstract class AppLocalizations {
   /// No description provided for @penDiagnosticsHint.
   ///
   /// In pt, this message translates to:
-  /// **'Aproxime a caneta, escreva no quadro e teste o botão lateral. O tipo stylus indica que o leitor reconheceu a caneta.'**
+  /// **'Aproxime a caneta, toque e teste o botão lateral. As listas registram os valores da caneta desde a abertura. 0 indica ponta no ar ou levantada, 1 indica contato e 2 ou 3 indicam o botão lateral.'**
   String get penDiagnosticsHint;
 
   /// No description provided for @stylusModeLabel.

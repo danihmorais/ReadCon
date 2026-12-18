@@ -12,7 +12,7 @@ import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
-    show EagerGestureRecognizer, PointerHoverEvent, kPrimaryStylusButton, kSecondaryStylusButton;
+    show EagerGestureRecognizer, kPrimaryStylusButton, kSecondaryStylusButton;
 import 'package:flutter/services.dart' as keys;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 

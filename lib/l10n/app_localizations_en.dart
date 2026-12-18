@@ -1629,7 +1629,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get penDiagnosticsHint =>
-      'Hover, write inside the box and try the side button. The stylus type means the reader recognized your pen.';
+      'Hover, touch and try the side button. Lists show pen values seen since opening. 0 means hover or release, 1 means contact and 2 or 3 indicate the side button.';
 
   @override
   String get stylusModeLabel => 'Pen mode';
