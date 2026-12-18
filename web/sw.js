@@ -59,6 +59,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  if (url.pathname.endsWith('/drive-callback.html') ||
+      url.pathname.endsWith('/onedrive-callback.html')) return;
+
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {

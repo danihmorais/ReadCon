@@ -1,3 +1,4 @@
+import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -268,3 +269,16 @@ for (const microsoft of [true, false]) {
     assert.equal(await page.locator('dialog').count(), 0);
   });
 }
+
+test('OAuth callbacks bypass the offline shell cache', () => {
+  const events = {};
+  runInNewContext(file('web/sw.js'), {
+    URL, self: {location: {origin}, addEventListener(name, handler) { events[name] = handler; }},
+  });
+  for (const name of ['drive-callback.html', 'onedrive-callback.html']) {
+    events.fetch({
+      request: {method: 'GET', mode: 'navigate', url: origin + '/app/' + name + '?code=test'},
+      respondWith() { assert.fail('callback intercepted by service worker'); },
+    });
+  }
+});
