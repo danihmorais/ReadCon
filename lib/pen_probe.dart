@@ -86,9 +86,6 @@ class PenHoverButton {
 
   final bool Function(String phase, double x, double y)? onDrag;
   final void Function(double x, double y)? onHover;
-  // Opt in only: on some devices a pressed hover and contact are identical.
-  bool airErase = false;
-  double _originX = 0, _originY = 0;
   bool _dragging = false;
   bool _implicit = false;
   bool get tracking => _armed || _dragging;
@@ -126,20 +123,18 @@ class PenHoverButton {
       reset();
       return;
     }
-    // Compatibility mouse events may continue after the pen stream stalls.
-    // They must never arm the shortcut independently.
-    final mouse =
-        type == 'mousemove' || type == 'mouseup' || type == 'mousedown';
+    // Mouse compatibility events can continue a pen stream, never start one.
+    final mouse = type == 'mousemove' || type == 'mouseup';
     if (mouse && !tracking) return;
     final move =
         type == 'pointermove' ||
         type == 'pointerrawupdate' ||
         type == 'mousemove';
-    final down = type == 'pointerdown' || type == 'mousedown';
     final up = type == 'pointerup' || type == 'mouseup';
     if (_dragging) {
       // A browser may report contact as pressure changes on an existing move.
-      if (up || (move && (buttons == 0 || (_implicit && pressure == 0)))) {
+      if (up ||
+          (move && ((buttons & 1) == 0 || (_implicit && pressure == 0)))) {
         _dragging = false;
         onDrag?.call(
           'up',
@@ -151,7 +146,7 @@ class PenHoverButton {
         _x = x;
         _y = y;
         onDrag?.call('move', x, y);
-      } else if (down) {
+      } else if (type == 'pointerdown') {
         _implicit = false;
       }
       return;
@@ -160,34 +155,27 @@ class PenHoverButton {
       reset();
       return;
     }
-    final contactFromMove = move && _armed && (pressure ?? 0) > 0;
-    final dx = x - _originX, dy = y - _originY;
-    final airDrag =
-        airErase &&
-        _armed &&
-        move &&
-        buttons == 1 &&
-        !contactFromMove &&
-        dx * dx + dy * dy >= 100;
-    if (down || contactFromMove || airDrag) {
+    // With another button already held, a tip press can arrive as a
+    // pointermove whose changed button is 0. A MouseEvent also reports 0
+    // on every move, so it cannot supply this evidence.
+    final tipPressed = move && !mouse && button == 0 && (buttons & 1) != 0;
+    final contactFromMove =
+        move && _armed && !mouse && ((pressure ?? 0) > 0 || tipPressed);
+    if (type == 'pointerdown' || contactFromMove) {
       _pending =
           !_contact &&
           _armed &&
           enabled() &&
-          buttons == 1 &&
-          (airDrag || ((x - _x).abs() <= 48 && (y - _y).abs() <= 48));
+          (buttons == 1 || buttons == 3) &&
+          (x - _x).abs() <= 48 &&
+          (y - _y).abs() <= 48;
       _contact = true;
       _timeout?.cancel();
       if (_pending && onDrag != null) {
         _x = x;
         _y = y;
-        _implicit = contactFromMove;
-        _dragging = onDrag!(
-          'down',
-          airDrag ? _originX : x,
-          airDrag ? _originY : y,
-        );
-        if (_dragging && airDrag) onDrag!('move', x, y);
+        _implicit = contactFromMove && !tipPressed;
+        _dragging = onDrag!('down', x, y);
         _pending = false;
       }
       _arm(_dragging);
@@ -201,10 +189,6 @@ class PenHoverButton {
         !enabled()) {
       reset();
       return;
-    }
-    if (!_armed) {
-      _originX = x;
-      _originY = y;
     }
     _x = x;
     _y = y;

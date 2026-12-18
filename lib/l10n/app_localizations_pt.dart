@@ -1690,9 +1690,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get penFallback => 'Escrever também com toque e mouse';
 
   @override
-  String get airErase => 'Apagar no ar com o botão da S Pen';
-
-  @override
   String get penDiagnostics => 'Diagnóstico da caneta';
 
   @override

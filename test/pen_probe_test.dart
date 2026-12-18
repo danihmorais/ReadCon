@@ -111,52 +111,30 @@ void main() {
     expect(pen.tracking, isFalse);
   });
 
-  test(
-    'zero-pressure drag follows compatibility mouse only after pen signal',
-    () {
-      final phases = <String>[];
-      final hover = <double>[];
-      final pen = PenHoverButton(
-        () => true,
-        (_) {},
-        onHover: (x, y) => hover.add(x),
-        onDrag: (phase, x, y) {
-          phases.add('$phase $x');
-          return true;
-        },
-      )..airErase = true;
-      pen.observe('mousemove', 0, 1, null, 1, 10);
-      expect(hover, isEmpty);
-      pen.observe('pointerrawupdate', -1, 1, 0, 10, 10);
-      pen.observe('pointermove', -1, 1, 0, 11, 10);
-      pen.observe('mousemove', 0, 1, null, 15, 10);
-      expect(hover, [10, 11, 15]);
-      expect(phases, isEmpty);
-      pen.observe('mousemove', 0, 1, null, 25, 10);
-      pen.observe('pointermove', -1, 1, 0, 40, 10);
-      pen.observe('mousemove', 0, 1, null, 40, 10);
-      pen.observe('mousemove', 0, 0, null, 42, 10);
-      expect(phases, ['down 10.0', 'move 25.0', 'move 40.0', 'up 40.0']);
-      expect(pen.tracking, isFalse);
-    },
-  );
-
-  test('air erase requires opt-in and cancellation discards the preview', () {
+  test('hover never erases even across large mouse and pen moves', () {
     final phases = <String>[];
+    final hover = <double>[];
     final pen = PenHoverButton(
       () => true,
       (_) {},
+      onHover: (x, y) => hover.add(x),
       onDrag: (phase, x, y) {
-        phases.add(phase);
+        phases.add('$phase $x');
         return true;
       },
     );
-    for (final optIn in [false, true]) {
-      pen.airErase = optIn;
-      pen.observe('pointermove', -1, 1, 0, 10, 10);
-      pen.observe('pointermove', -1, 1, 0, 70, 10);
-      pen.observe('pointercancel', -1, 0, 0, 70, 10);
-      expect(phases, optIn ? ['down', 'move', 'cancel'] : <String>[]);
-    }
+    pen.observe('mousemove', 0, 1, null, 1, 10);
+    expect(hover, isEmpty);
+    pen.observe('pointerrawupdate', -1, 1, 0, 10, 10);
+    pen.observe('pointermove', -1, 1, 0, 100, 10);
+    pen.observe('mousemove', 0, 1, null, 200, 10);
+    expect(hover, [10, 100, 200]);
+    expect(phases, isEmpty);
+    pen.observe('pointermove', 0, 3, 0, 201, 10);
+    pen.observe('mousemove', 0, 3, null, 215, 10);
+    pen.observe('pointermove', -1, 3, 0, 215, 10);
+    pen.observe('pointermove', 0, 2, 0, 216, 10);
+    expect(phases, ['down 201.0', 'move 215.0', 'up 215.0']);
+    expect(pen.tracking, isFalse);
   });
 }

@@ -1681,9 +1681,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get penFallback => 'Write with touch and mouse too';
 
   @override
-  String get airErase => 'Erase in the air with the S Pen button';
-
-  @override
   String get penDiagnostics => 'Pen diagnostics';
 
   @override
