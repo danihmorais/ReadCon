@@ -28,4 +28,17 @@ void main() {
       await expectLater(openedDecks(name, Uint8List(0)), throwsFormatException);
     }
   });
+  test('only web URLs without embedded credentials open in a popup', () async {
+    expect(supportsLinkWindow(Uri.parse('https://example.org/book')), isTrue);
+    for (final url in [
+      'javascript:alert(1)',
+      'data:text/html,test',
+      'https://user@example.org',
+      '/file',
+    ]) {
+      final uri = Uri.parse(url);
+      expect(supportsLinkWindow(uri), isFalse);
+      expect(await openLibraryLink(uri), isFalse);
+    }
+  });
 }

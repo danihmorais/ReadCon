@@ -1216,10 +1216,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _openCatalogExternal(Uri uri) async {
     try {
-      final opened = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
+      final opened = await openLibraryLink(uri);
       if (!opened && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

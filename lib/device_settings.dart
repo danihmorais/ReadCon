@@ -53,6 +53,14 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
     title: const Text('Neste dispositivo'),
     children: [
       SwitchListTile(
+        title: const Text('Links em janela separada'),
+        subtitle: const Text(
+          'Para links de anotações e catálogos. Se a janela for bloqueada, o navegador abre o link normalmente.',
+        ),
+        value: deviceValue('popup') == 'on',
+        onChanged: (v) => toggle('popup', v),
+      ),
+      SwitchListTile(
         title: const Text('Vibrar ao avaliar'),
         subtitle: const Text('Em dispositivos compatíveis'),
         value: deviceValue('haptics') == 'on',
@@ -80,4 +88,30 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
         ),
     ],
   );
+}
+
+bool supportsLinkWindow(Uri uri) =>
+    ['https', 'http'].contains(uri.scheme) &&
+    uri.host.isNotEmpty &&
+    uri.userInfo.isEmpty;
+
+Future<bool> openLibraryLink(Uri uri) async {
+  if (!supportsLinkWindow(uri)) {
+    if (!['mailto', 'tel'].contains(uri.scheme)) return false;
+  } else if (deviceValue('popup') == 'on') {
+    dynamic popup;
+    try {
+      popup = reader_search_window.openExternalSearchWindow();
+      if (reader_search_window.navigateExternalSearchWindow(
+        popup,
+        uri.toString(),
+      )) {
+        return true;
+      }
+    } catch (_) {
+      return launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+    reader_search_window.closeExternalSearchWindow(popup);
+  }
+  return launchUrl(uri, mode: LaunchMode.externalApplication);
 }

@@ -830,7 +830,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
 
   Future<void> _openMarkupHyperlink(Uri uri) async {
     try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final opened = await openLibraryLink(uri);
       if (!opened && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
