@@ -12,7 +12,7 @@ extension type _Device(JSObject _) implements JSObject {
   external void vibrate();
   external bool recordReview(bool finished);
   external JSPromise<JSString> share(String name, String csv);
-  external JSPromise<JSUint8Array?> pickAnkiBytes();
+  external JSPromise<JSUint8Array?> pickAnkiBytes(bool filtered);
   external void consume(JSFunction handler);
   external String permission();
   external JSPromise<JSString> reminder(String time);
@@ -36,10 +36,10 @@ Future<String> shareCsv(String name, String csv) async {
   return (await device.share(name, csv).toDart).toDart;
 }
 
-Future<Uint8List?> pickAnkiBytes() async {
+Future<Uint8List?> pickAnkiBytes(bool filtered) async {
   final device = _device;
   if (device == null) throw StateError('File picker unavailable');
-  return (await device.pickAnkiBytes().toDart)?.toDart;
+  return (await device.pickAnkiBytes(filtered).toDart)?.toDart;
 }
 
 void consumeFiles(Future<void> Function(String, Uint8List) receive) {

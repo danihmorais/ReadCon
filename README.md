@@ -64,6 +64,8 @@ Para conferir o modo offline, abra a PWA com uma voz local instalada, desconecte
 
 ### Intercâmbio e limites
 
+Em **Flashcards**, use **Importar pacote Anki (.apkg)** ou **Exportar pacote Anki (.apkg)**. A exportação gera `readcon.apkg`. Se o iPhone desabilitar o arquivo, tente **⋮ → Importar (.apkg, .zip)**. Também é possível duplicar o APKG no app Arquivos e mudar só a extensão da cópia para `.zip`, sem compactar ou extrair. O ReadCon valida o conteúdo do pacote. As opções de backup JSON ficam no menu **⋮**.
+
 O backup JSON preserva os campos e o histórico. O APKG transfere o conteúdo renderizado, as mídias compatíveis e o caminho com `::`. Use JSON para preservar os vínculos de modelos, exercícios interativos e configurações do ReadCon. O renderizador suporta um subconjunto de HTML e não executa scripts dos cartões. O tamanho informado exclui a sobrecarga interna do navegador.
 
 Para validar, importe um APKG em um perfil de teste, mova o baralho para uma subpasta, aplique negrito e imagem, exporte e reimporte. Compare a frente, o verso, as tags e a mídia. A suíte `test/phase_one_test.dart` verifica os dados dos itens 1.1 a 1.11.

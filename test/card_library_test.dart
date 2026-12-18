@@ -13,6 +13,20 @@ Widget host(Widget home) => MaterialApp(
 
 void main() {
   configureCardTests();
+  testWidgets('APKG actions are visible and JSON is in the menu', (tester) async {
+    await tester.pumpWidget(
+      host(FlashcardsPage(decks: [], onSave: () async {})),
+    );
+    await tester.pumpAndSettle();
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    expect(find.text(strings.importAnkiPackage), findsOneWidget);
+    expect(find.text(strings.exportAnkiPackage), findsOneWidget);
+    expect(find.textContaining('(.json)'), findsNothing);
+    await tester.tap(find.byIcon(Icons.more_vert).first);
+    await tester.pumpAndSettle();
+    expect(find.text('${strings.importFlashcards} (.json)'), findsOneWidget);
+    expect(find.text('${strings.exportFlashcards} (.json)'), findsOneWidget);
+  });
   testWidgets(
     'grid edits all filtered cards, copies and deletes in one save per action',
     (tester) async {

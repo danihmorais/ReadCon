@@ -9,6 +9,8 @@ class FlashcardsPage extends StatefulWidget {
   State<FlashcardsPage> createState() => _FlashcardsPageState();
 }
 
+enum _CollectionAction { filteredAnki, restoreJson, saveJson }
+
 class _FlashcardsPageState extends State<FlashcardsPage> {
   bool showArchived = false;
   final collapsed = <String>{};
@@ -322,11 +324,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     }
   }
 
-  Future<void> _importAnkiPackage() async {
+  Future<void> _importAnkiPackage({bool filtered = false}) async {
     try {
       final Uint8List bytes;
       if (kIsWeb) {
-        final selected = await pickAnkiBytes();
+        final selected = await pickAnkiBytes(filtered);
         if (selected == null || !mounted) return;
         bytes = selected;
       } else {
@@ -428,31 +430,56 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       appBar: AppBar(
         title: Text(strings.flashcardLibraryTitle),
         actions: [
-          IconButton(
-            tooltip: strings.importFlashcards,
-            onPressed: _importDeckCollection,
-            icon: const Icon(Icons.file_download_outlined),
-          ),
-          IconButton(
-            tooltip: strings.exportFlashcards,
-            onPressed: () => unawaited(_exportCollection(widget.decks)),
-            icon: const Icon(Icons.file_upload_outlined),
-          ),
-          IconButton(
-            tooltip: strings.importAnkiPackage,
-            onPressed: _importAnkiPackage,
-            icon: const Icon(Icons.archive_outlined),
-          ),
-          IconButton(
-            tooltip: strings.exportAnkiPackage,
-            onPressed: _exportAnkiPackage,
-            icon: const Icon(Icons.inventory_2_outlined),
+          PopupMenuButton<_CollectionAction>(
+            icon: const Icon(Icons.more_vert),
+            onSelected: (action) {
+              switch (action) {
+                case _CollectionAction.filteredAnki:
+                  unawaited(_importAnkiPackage(filtered: true));
+                case _CollectionAction.restoreJson:
+                  unawaited(_importDeckCollection());
+                case _CollectionAction.saveJson:
+                  unawaited(_exportCollection(widget.decks));
+              }
+            },
+            itemBuilder: (_) => [
+              if (kIsWeb)
+                PopupMenuItem(
+                  value: _CollectionAction.filteredAnki,
+                  child: Text('${strings.import} (.apkg, .zip)'),
+                ),
+              PopupMenuItem(
+                value: _CollectionAction.restoreJson,
+                child: Text('${strings.importFlashcards} (.json)'),
+              ),
+              PopupMenuItem(
+                value: _CollectionAction.saveJson,
+                child: Text('${strings.exportFlashcards} (.json)'),
+              ),
+            ],
           ),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
         children: [
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _importAnkiPackage(),
+                icon: const Icon(Icons.file_download_outlined),
+                label: Text(strings.importAnkiPackage),
+              ),
+              OutlinedButton.icon(
+                onPressed: _exportAnkiPackage,
+                icon: const Icon(Icons.file_upload_outlined),
+                label: Text(strings.exportAnkiPackage),
+              ),
+            ],
+          ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
