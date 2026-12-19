@@ -13,7 +13,7 @@ import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
-    show EagerGestureRecognizer, kPrimaryStylusButton, kSecondaryStylusButton;
+    show DragStartBehavior, EagerGestureRecognizer, kPrimaryStylusButton, kSecondaryStylusButton;
 import 'package:flutter/services.dart' as keys;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
@@ -87,6 +87,8 @@ part 'appearance_preferences.dart';
 part 'appearance_settings.dart';
 part 'device_settings.dart';
 part 'library_page.dart';
+part 'notebooks.dart';
+part 'notebook_board.dart';
 part 'pwa_dialogs.dart';
 part 'reader_utils.dart';
 part 'reader_page.dart';

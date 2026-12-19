@@ -633,7 +633,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: tab == 1 && !loading
+    appBar: (tab == 1 || tab == 3) && !loading
         ? null
         : AppBar(
             title: Row(
@@ -830,6 +830,9 @@ class _LibraryPageState extends State<LibraryPage> {
         ? null
         : NavigationBar(
             height: 64,
+            labelBehavior: MediaQuery.sizeOf(context).width < 380
+                ? NavigationDestinationLabelBehavior.onlyShowSelected
+                : NavigationDestinationLabelBehavior.alwaysShow,
             selectedIndex: tab,
             onDestinationSelected: (i) => setState(() => tab = i),
             destinations: [
@@ -848,6 +851,11 @@ class _LibraryPageState extends State<LibraryPage> {
                 icon: const Icon(Icons.explore_outlined),
                 selectedIcon: const Icon(Icons.explore),
                 label: _appStrings(context).discover,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.auto_stories_outlined),
+                selectedIcon: const Icon(Icons.auto_stories),
+                label: _noteText(context, 'Cadernos', 'Notebooks'),
               ),
             ],
           ),
@@ -900,6 +908,8 @@ class _LibraryPageState extends State<LibraryPage> {
           onSave: _save,
           warnings: _syncWarnings(),
         )
+      : tab == 3
+      ? const NotebooksPage()
       : _discover();
 
   Widget _sidebar() {
@@ -914,6 +924,7 @@ class _LibraryPageState extends State<LibraryPage> {
             (Icons.menu_book_outlined, strings.library),
             (Icons.style_outlined, strings.flashcardLibraryTitle),
             (Icons.explore_outlined, strings.discover),
+            (Icons.auto_stories_outlined, _noteText(context, 'Cadernos', 'Notebooks')),
           ].indexed)
             ListTile(
               leading: Icon(entry.$1),
