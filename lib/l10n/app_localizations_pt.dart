@@ -1978,7 +1978,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get backupHint => 'Backup do ReadCon';
 
   @override
-  String get studyHub => 'Revisão combinada, cursos e filtros';
+  String get studyHub => 'Revisão personalizada';
 
   @override
   String get deckStorage => 'Armazenamento';
@@ -2241,4 +2241,321 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get newFolderHere => 'Nova pasta aqui';
+
+  @override
+  String get searchFolders => 'Buscar pasta';
+
+  @override
+  String get searchDecks => 'Buscar deck';
+
+  @override
+  String get moveHere => 'Mover para aqui';
+
+  @override
+  String get deckRemoved => 'Deck excluído';
+
+  @override
+  String get cardsRemoved => 'Cartões excluídos';
+
+  @override
+  String get cardsCopied => 'Cartões copiados';
+
+  @override
+  String get selectItem => 'Selecionar';
+
+  @override
+  String get selectEvery => 'Selecionar todos';
+
+  @override
+  String get clearSelected => 'Limpar seleção';
+
+  @override
+  String get onlyDecks => 'Disponível apenas para decks';
+
+  @override
+  String get simpleCard => 'Cartão simples';
+
+  @override
+  String get fieldCard => 'Cartão com campos';
+
+  @override
+  String get newestFirst => 'Mais recentes primeiro';
+
+  @override
+  String get previewLabel => 'Prévia';
+
+  @override
+  String get captureFailed =>
+      'Não foi possível capturar a mídia. Verifique as permissões do navegador.';
+
+  @override
+  String get inlineImage => 'Imagem no texto';
+
+  @override
+  String get clearColor => 'Remover cor';
+
+  @override
+  String get studyPause => 'Pausar';
+
+  @override
+  String get studyPaused => 'Sessão pausada';
+
+  @override
+  String get studyResume => 'Retomar';
+
+  @override
+  String get cardDetails => 'Informações do cartão';
+
+  @override
+  String get hideAnswer => 'Ocultar resposta';
+
+  @override
+  String get perAnswer => 'por resposta';
+
+  @override
+  String get rateApp => 'Avaliar o ReadCon no GitHub';
+
+  @override
+  String get dismissInvite => 'Dispensar';
+
+  @override
+  String get weekly => 'Últimos 7 dias';
+
+  @override
+  String get reviewsMetric => 'Revisões';
+
+  @override
+  String get minutesMetric => 'Minutos';
+
+  @override
+  String get retentionMetric => 'Retenção';
+
+  @override
+  String get streakMetric => 'Dias seguidos';
+
+  @override
+  String get forecastTitle => 'Próximos 30 dias';
+
+  @override
+  String get forecastHelp =>
+      'Hoje inclui atrasados. Cartões novos e suspensos ficam de fora.';
+
+  @override
+  String get awardsTitle => 'Conquistas';
+
+  @override
+  String get weeklyHelp =>
+      'A retenção exclui a primeira apresentação. O traço indica ausência de dados.';
+
+  @override
+  String get stabilityLabel => 'Estabilidade (dias)';
+
+  @override
+  String get difficultyLabel => 'Dificuldade';
+
+  @override
+  String get recallLabel => 'Probabilidade de lembrar';
+
+  @override
+  String get firstRatingHint => 'A primeira nota inicia as estimativas.';
+
+  @override
+  String get freshLabel => 'Novo';
+
+  @override
+  String get todayLabel => 'Hoje';
+
+  @override
+  String get fieldTitle => 'Campo';
+
+  @override
+  String get fieldText => 'Texto';
+
+  @override
+  String get fieldTts => 'Leitura em voz alta';
+
+  @override
+  String get fieldImage => 'Imagem';
+
+  @override
+  String get fieldAudio => 'Áudio';
+
+  @override
+  String get fieldBlank => 'Lacuna';
+
+  @override
+  String get fieldChoice => 'Múltipla escolha';
+
+  @override
+  String get editModel => 'Editar modelo';
+
+  @override
+  String get fillCard => 'Preencher cartão';
+
+  @override
+  String get optionalField => 'Opcional';
+
+  @override
+  String get fieldRequired => 'Preencha este campo';
+
+  @override
+  String get fieldNameError => 'Use um nome exclusivo sem @ nem chaves.';
+
+  @override
+  String get removeField => 'Remover campo';
+
+  @override
+  String get changeField => 'Descartar o conteúdo deste campo?';
+
+  @override
+  String get chooseMedia => 'Escolher arquivo';
+
+  @override
+  String get ttsHint =>
+      'Lido ao revelar a resposta. Ajuste a voz em Configurar estudo.';
+
+  @override
+  String get choiceHint =>
+      'Resposta correta primeiro. Separe as opções com uma barra vertical.';
+
+  @override
+  String get alsoReverse => 'Gerar também o inverso';
+
+  @override
+  String get reverseLocked => 'Disponível apenas na criação do cartão.';
+
+  @override
+  String get unknownField => 'Campo desconhecido no modelo';
+
+  @override
+  String get missingField =>
+      'Confira os nomes e valores dos campos obrigatórios.';
+
+  @override
+  String get missingMedia => 'Escolha a mídia do campo';
+
+  @override
+  String get exerciseReverse => 'Desative o inverso para exercícios';
+
+  @override
+  String get differentOptions =>
+      'Separe opções distintas com uma barra vertical.';
+
+  @override
+  String get markCaption => 'Escreva a legenda da marcação';
+
+  @override
+  String get fillTemplates => 'Preencha os dois modelos';
+
+  @override
+  String get clozeFront => 'Coloque o cloze na frente e desative o inverso';
+
+  @override
+  String get termName => 'Termo';
+
+  @override
+  String get meaningName => 'Significado';
+
+  @override
+  String get exampleName => 'Exemplo';
+
+  @override
+  String get saveReviewName => 'Salvar revisão';
+
+  @override
+  String get reviewName => 'Nome da revisão';
+
+  @override
+  String get uniqueReview => 'Escolha um nome novo.';
+
+  @override
+  String get reviewDeleted => 'Revisão excluída';
+
+  @override
+  String get coursePlans => 'Planos de estudo e cursos';
+
+  @override
+  String get courseHint =>
+      'Estude todos os cartões ativos da seção, mesmo antes do vencimento. Cada nota atualiza o agendamento.';
+
+  @override
+  String get createCourseLabel => 'Novo curso';
+
+  @override
+  String get tagList => 'Qualquer tag (separe por vírgulas)';
+
+  @override
+  String get studyAction => 'Revisar';
+
+  @override
+  String get courseDone => 'Concluído';
+
+  @override
+  String get courseSections => 'Seções concluídas';
+
+  @override
+  String get missingDeck => 'Deck ausente';
+
+  @override
+  String get sectionEmpty =>
+      'Seção sem cartões disponíveis. Verifique o deck e a tag.';
+
+  @override
+  String get catalogRemoved => 'Catálogo removido';
+
+  @override
+  String get readingSample =>
+      'Uma boa leitura começa com uma página confortável para os olhos.';
+
+  @override
+  String get slateSwatch => 'Cinza azulado';
+
+  @override
+  String get indigoSwatch => 'Índigo';
+
+  @override
+  String get originalColor => 'Cor anterior';
+
+  @override
+  String get catalogSaveFailure => 'Não foi possível salvar os catálogos.';
+
+  @override
+  String get importAnkiShort => 'Importar do Anki';
+
+  @override
+  String get swipeLabel => 'Deslize';
+
+  @override
+  String get listenAgain => 'Ouvir novamente';
+
+  @override
+  String get editorCode => 'Código';
+
+  @override
+  String get editorBold => 'Negrito';
+
+  @override
+  String get editorItalic => 'Itálico';
+
+  @override
+  String get editorList => 'Lista';
+
+  @override
+  String get editorNumbered => 'Lista numerada';
+
+  @override
+  String get editorCamera => 'Tirar foto';
+
+  @override
+  String get editorMic => 'Gravar áudio';
+
+  @override
+  String get firstStudyTitle => 'Primeira revisão';
+
+  @override
+  String get firstStudyHelp =>
+      'Toque para revelar a resposta. Use os botões para dar uma nota ou deslize na direção indicada na tela. Volte à mesma revisão para continuar de onde parou.';
+
+  @override
+  String get startSession => 'Começar';
 }

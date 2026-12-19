@@ -23,6 +23,45 @@ void insertMarkup(
   );
 }
 
+void clearCardColors(TextEditingController controller) {
+  final text = controller.text;
+  final selection = controller.selection;
+  final start = selection.isValid && !selection.isCollapsed
+      ? selection.start
+      : 0;
+  final end = selection.isValid && !selection.isCollapsed
+      ? selection.end
+      : text.length;
+  final color = RegExp(
+    r'<font color="#[a-f0-9]{6}">((?:(?!<font\b).)*?)</font>',
+    caseSensitive: false,
+    dotAll: true,
+  );
+  final changed = text.replaceAllMapped(
+    color,
+    (m) => m.start < end && m.end > start ? m[1]! : m[0]!,
+  );
+  if (text != changed) {
+    controller.value = TextEditingValue(
+      text: changed,
+      selection: TextSelection.collapsed(
+        offset: math.min(start, changed.length),
+      ),
+    );
+  }
+}
+
+String _editorLabel(AppLocalizations s, String key) => switch (key) {
+  'code' => s.editorCode,
+  'bold' => s.editorBold,
+  'italic' => s.editorItalic,
+  'list' => s.editorList,
+  'ordered' => s.editorNumbered,
+  'camera' => s.editorCamera,
+  'mic' => s.editorMic,
+  _ => 'TeX',
+};
+
 class _CardEditor extends StatelessWidget {
   const _CardEditor(
     this.controller,
@@ -51,24 +90,23 @@ class _CardEditor extends StatelessWidget {
             ('bold', Icons.format_bold, '<b>', '</b>'),
             ('italic', Icons.format_italic, '<i>', '</i>'),
             ('list', Icons.format_list_bulleted, '<ul><li>', '</li></ul>'),
-            (
-              'ordered',
-              Icons.format_list_numbered,
-              '<ol><li>',
-              '</li></ol>',
-            ),
+            ('ordered', Icons.format_list_numbered, '<ol><li>', '</li></ol>'),
           ])
             if (barVisible(context, id))
               IconButton(
-                tooltip: editorLabels[id],
+                tooltip: _editorLabel(_appStrings(context), id),
                 icon: Icon(icon),
                 onPressed: () => insertMarkup(controller, open, close),
               ),
-          for (final photo in [true, false].where(
-            (p) => barVisible(context, p ? 'camera' : 'mic'),
-          ))
+          for (final photo in [
+            true,
+            false,
+          ].where((p) => barVisible(context, p ? 'camera' : 'mic')))
             IconButton(
-              tooltip: editorLabels[photo ? 'camera' : 'mic'],
+              tooltip: _editorLabel(
+                _appStrings(context),
+                photo ? 'camera' : 'mic',
+              ),
               icon: Icon(photo ? Icons.photo_camera : Icons.mic),
               onPressed: () async {
                 try {
@@ -97,32 +135,46 @@ class _CardEditor extends StatelessWidget {
                 } catch (e) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Captura indisponível: $e')),
+                      SnackBar(
+                        content: Text(_appStrings(context).captureFailed),
+                      ),
                     );
                   }
                 }
               },
             ),
           PopupMenuButton<String>(
-            tooltip: 'Cor',
+            tooltip: _appStrings(context).colorLabel,
             icon: const Icon(Icons.format_color_text),
-            onSelected: (color) =>
-                insertMarkup(controller, '<font color="$color">', '</font>'),
+            onSelected: (color) {
+              if (color.isEmpty) {
+                clearCardColors(controller);
+              } else {
+                insertMarkup(controller, '<font color="$color">', '</font>');
+              }
+            },
             itemBuilder: (_) => [
-              for (final c in ['#dc2626', '#2563eb', '#059669', '#9333ea'])
-                PopupMenuItem(
-                  value: c,
-                  child: Icon(
-                    Icons.circle,
-                    color: Color(
-                      int.parse(c.substring(1), radix: 16) | 0xff000000,
-                    ),
-                  ),
+              for (final (c, label) in [
+                ('#dc2626', _appStrings(context).swatchRed),
+                ('#2563eb', _appStrings(context).swatchBlue),
+                ('#059669', _appStrings(context).swatchGreen),
+                ('#9333ea', _appStrings(context).swatchPurple),
+              ])
+                _action(
+                  c,
+                  Icons.circle,
+                  label,
+                  Color(int.parse(c.substring(1), radix: 16) | 0xff000000),
                 ),
+              _action(
+                '',
+                Icons.format_color_reset,
+                _appStrings(context).clearColor,
+              ),
             ],
           ),
           IconButton(
-            tooltip: 'Imagem no texto',
+            tooltip: _appStrings(context).inlineImage,
             icon: const Icon(Icons.add_photo_alternate_outlined),
             onPressed: () async {
               final files = await FilePicker.pickFiles(type: FileType.image);
@@ -164,9 +216,21 @@ class _CardEditor extends StatelessWidget {
         valueListenable: controller,
         builder: (context, value, _) => value.text.isEmpty
             ? const SizedBox.shrink()
-            : Padding(
-                padding: const EdgeInsets.all(10),
-                child: CardContent(value.text, media),
+            : Card(
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _appStrings(context).previewLabel,
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                      CardContent(value.text, media),
+                    ],
+                  ),
+                ),
               ),
       ),
     ],

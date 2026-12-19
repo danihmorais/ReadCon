@@ -13,6 +13,9 @@ String _swatchName(int value, AppLocalizations s) => switch (value) {
   0xff087f8c => s.swatchTeal,
   0xff6750a4 => s.swatchViolet,
   0xffad1457 => s.swatchPink,
+  0xff526168 => s.slateSwatch,
+  0xff287342 => s.swatchGreen,
+  0xff41478c => s.indigoSwatch,
   _ => s.swatchRust,
 };
 
@@ -110,12 +113,17 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
   @override
   Widget build(BuildContext context) {
     final strings = _appStrings(context);
+    final heading = Theme.of(context).textTheme.titleMedium
+        ?.copyWith(color: Theme.of(context).colorScheme.primary);
     final accentColors = <int>[
       0xff185d9b,
       0xff087f8c,
       0xff6750a4,
       0xffad1457,
       0xffb44e0c,
+      0xff526168,
+      0xff287342,
+      0xff41478c,
     ];
     const markupColors = <int>[
       0xff185d9b,
@@ -145,14 +153,12 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                       dimension: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                  )
-                else
-                  IconButton(
-                    tooltip: MaterialLocalizations.of(context)
-                        .closeButtonTooltip,
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
                   ),
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
               ],
             ),
             Expanded(
@@ -160,10 +166,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                 children: [
                   if (kIsWeb) const _DeviceSettings(),
-                  Text(
-                    strings.appTheme,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                  Text(strings.appTheme, style: heading),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<ThemeMode>(
                     initialValue: preferences.themeMode,
@@ -193,9 +196,53 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(strings.pureBlack),
                     value: preferences.pureBlack,
-                    onChanged: saving
+                    onChanged:
+                        saving || preferences.themeMode == ThemeMode.light
                         ? null
                         : (v) => _update(preferences.copyWith(pureBlack: v)),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    strings.accentColor,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Wrap(
+                    spacing: 12,
+                    children: accentColors.map((value) {
+                      final selected = preferences.accentColor == value;
+                      return Semantics(
+                        selected: selected,
+                        child: IconButton(
+                          tooltip: _swatchName(value, strings),
+                          onPressed: saving
+                              ? null
+                              : () => _update(
+                                  preferences.copyWith(accentColor: value),
+                                ),
+                          icon: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                width: 2,
+                                color: selected
+                                    ? Theme.of(context).colorScheme.onSurface
+                                    : Colors.transparent,
+                              ),
+                            ),
+                            child: CircleAvatar(
+                              backgroundColor: Color(value),
+                              child: selected
+                                  ? Icon(
+                                      Icons.check,
+                                      color: _inkFor(Color(value)),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
                   ),
                   const SizedBox(height: 20),
                   Text(
@@ -229,13 +276,36 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                             }
                           },
                   ),
-                  const SizedBox(height: 24),
-                  Text(
-                    strings.readerAppearance,
-                    style: Theme.of(context).textTheme.titleLarge,
+                  const Divider(height: 24),
+                  Text(strings.readerAppearance, style: heading),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: preferences.readerBackground.color,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      strings.readingSample,
+                      style: TextStyle(
+                        fontFamily: preferences.readerFontFamily == 'system'
+                            ? null
+                            : preferences.readerFontFamily,
+                        fontSize:
+                            sliderPreviews['readerFontSize'] ??
+                            preferences.readerFontSize,
+                        height:
+                            sliderPreviews['readerLineSpacing'] ??
+                            preferences.readerLineSpacing,
+                        color: preferences.readerBackground.foreground,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 12),
-                  Text(strings.fontFamily),
+                  Text(
+                    strings.fontFamily,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
                   DropdownButtonFormField<String>(
                     initialValue: preferences.readerFontFamily,
                     items: [
@@ -344,13 +414,13 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    strings.markupTools,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+                  const Divider(height: 24),
+                  Text(strings.markupTools, style: heading),
                   const SizedBox(height: 8),
-                  Text(strings.colorLabel),
+                  Text(
+                    strings.colorLabel,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
                   Wrap(
                     spacing: 8,
                     children: markupColors.map((value) {
@@ -425,56 +495,10 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                           },
                   ),
                   const SizedBox(height: 20),
-                  Text(
-                    strings.accentColor,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Wrap(
-                    spacing: 12,
-                    children: accentColors.map((value) {
-                      final selected = preferences.accentColor == value;
-                      return Semantics(
-                        selected: selected,
-                        child: IconButton(
-                          tooltip: _swatchName(value, strings),
-                          onPressed: saving
-                              ? null
-                              : () => _update(
-                                  preferences.copyWith(accentColor: value),
-                                ),
-                          icon: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                width: 2,
-                                color: selected
-                                    ? Theme.of(context).colorScheme.onSurface
-                                    : Colors.transparent,
-                              ),
-                            ),
-                            child: CircleAvatar(
-                              backgroundColor: Color(value),
-                              child: selected
-                                  ? Icon(
-                                      Icons.check,
-                                      color: _inkFor(Color(value)),
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 20),
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          strings.favoriteTools,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
+                        child: Text(strings.favoriteTools, style: heading),
                       ),
                       IconButton(
                         tooltip: strings.addFavoriteTool,
@@ -491,7 +515,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     ReorderableListView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
-                      buildDefaultDragHandles: true,
+                      buildDefaultDragHandles: false,
                       itemCount: preferences.favoriteReaderTools.length,
                       onReorderItem: saving ? (_, _) {} : _reorderTools,
                       itemBuilder: (context, index) {
@@ -507,7 +531,14 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                         }
                         return ListTile(
                           key: ValueKey(name),
-                          leading: Icon(tool.icon),
+                          leading: ReorderableDragStartListener(
+                            index: index,
+                            enabled: !saving,
+                            child: const SizedBox.square(
+                              dimension: 44,
+                              child: Icon(Icons.drag_handle),
+                            ),
+                          ),
                           title: Text(tool.localizedLabel(strings)),
                           trailing: IconButton(
                             tooltip: strings.removeFavoriteTool,

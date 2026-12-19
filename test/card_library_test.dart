@@ -25,7 +25,9 @@ void main() {
       ),
     ]);
     final archive = ZipDecoder().decodeBytes(original);
-    final db = Uint8List.fromList(archive.findFile('collection.anki2')!.content);
+    final db = Uint8List.fromList(
+      archive.findFile('collection.anki2')!.content,
+    );
     db[18] = db[19] = 2;
     final package = Archive()
       ..addFile(ArchiveFile('collection.anki2', db.length, db));
@@ -82,6 +84,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(Checkbox).first);
       await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.more_vert).last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Adicionar tags'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'nova');
@@ -90,12 +94,14 @@ void main() {
       expect(deck.cards.where((c) => c.tags.contains('nova')).length, 150);
       await tester.tap(find.byType(Checkbox).first);
       await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.more_vert).last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Copiar'));
       await tester.pumpAndSettle();
       expect(deck.cards.length, 305);
       await tester.tap(find.byType(Checkbox).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Excluir'));
+      await tester.tap(find.byTooltip('Excluir'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Confirmar'));
       await tester.pumpAndSettle();
@@ -139,7 +145,7 @@ void main() {
       );
       await tester.tap(find.text('Termo 1').first);
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField).at(1), 'novo');
+      await tester.enterText(find.byType(TextFormField).first, 'novo');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Salvar'));
       await tester.pumpAndSettle();

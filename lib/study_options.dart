@@ -42,16 +42,21 @@ Future<Map<String, Object?>?> studySettings(
   FlashcardDeck deck,
 ) {
   final draft = Map<String, Object?>.of(deck.settings);
+  String? invalid;
+  final invalidFields = <String>{};
   var key = GlobalKey<FormState>();
   final s = AppLocalizations.of(context)!;
   var custom = deck.option('limit') > 0;
-  final backgrounds = {
+  final backgrounds = <int, String>{
+    if ([0xfffff1cb, 0xffd8f3dc, 0xffdbeafe].contains(draft['background']))
+      deck.option('background'): s.originalColor,
+
     0: s.appTheme,
-    0xfffff1cb: s.paperBackground,
-    0xfff1e7d1: s.sepiaBackground,
-    0xffd8f3dc: s.mintBackground,
-    0xffdbeafe: s.blueBackground,
-    0xff17191d: s.nightBackground,
+    ReaderBackground.paper.color.toARGB32(): s.paperBackground,
+    ReaderBackground.sepia.color.toARGB32(): s.sepiaBackground,
+    ReaderBackground.mint.color.toARGB32(): s.mintBackground,
+    ReaderBackground.blue.color.toARGB32(): s.blueBackground,
+    ReaderBackground.night.color.toARGB32(): s.nightBackground,
   };
   Widget field(
     String name,
@@ -60,15 +65,19 @@ Future<Map<String, Object?>?> studySettings(
     int min = 0,
     int? max,
   }) => TextFormField(
+    autovalidateMode: AutovalidateMode.onUserInteraction,
     initialValue: (draft[name] ?? fallback).toString(),
     keyboardType: TextInputType.number,
     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
     decoration: InputDecoration(labelText: label),
     validator: (v) {
       final n = int.tryParse(v ?? '');
-      return n == null || n < min || max != null && n > max
-          ? s.invalidSetting
-          : null;
+      if (n == null || n < min || max != null && n > max) {
+        invalidFields.add(label);
+        return s.invalidSetting;
+      }
+      invalidFields.remove(label);
+      return null;
     },
     onChanged: (v) => draft[name] = int.tryParse(v),
   );
@@ -76,7 +85,24 @@ Future<Map<String, Object?>?> studySettings(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (context, update) => AlertDialog(
-        title: Text(deck.name),
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: MediaQuery.sizeOf(ctx).width < 600 ? 8 : 40,
+          vertical: 12,
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(deck.name),
+            if (invalid != null)
+              Text(
+                '${s.invalidSetting} · $invalid',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Theme.of(ctx).colorScheme.error,
+                ),
+              ),
+          ],
+        ),
         content: SingleChildScrollView(
           child: Form(
             key: key,
@@ -235,6 +261,7 @@ Future<Map<String, Object?>?> studySettings(
                     }
                     custom = false;
                     key = GlobalKey<FormState>();
+                    invalid = null;
                   }),
                   child: Text(s.resetOptions),
                 ),
@@ -249,12 +276,14 @@ Future<Map<String, Object?>?> studySettings(
           ),
           FilledButton(
             onPressed: () {
+              invalidFields.clear();
               if (key.currentState!.validate()) {
                 key.currentState!.save();
                 Navigator.pop(ctx, draft);
               } else {
-                ScaffoldMessenger.of(ctx)
-                    .showSnackBar(SnackBar(content: Text(s.invalidSetting)));
+                update(
+                  () => invalid = invalidFields.firstOrNull ?? s.studySetup,
+                );
               }
             },
             child: Text(AppLocalizations.of(ctx)!.saveButton),
