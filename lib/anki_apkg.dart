@@ -19,7 +19,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
   var nextModelId = 1000;
   var nextDeckId = 2;
   for (final deck in decks) {
-    if (deck.cards.isEmpty) continue;
+    if (deck.cards.isEmpty && deck.inbox) continue;
     final deckId = nextDeckId++;
     deckIds[deck.id] = deckId;
     for (final isCloze in [false, true]) {
@@ -36,7 +36,11 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
         isCloze: isCloze,
       );
     }
-    ankiDecks['$deckId'] = _ankiDeckJson(deckId, deck.pathIn(decks), now);
+    ankiDecks['$deckId'] = {
+      ..._ankiDeckJson(deckId, deck.pathIn(decks), now),
+      if (deck.folder) 'readconFolder': true,
+      if (!deck.folder && deck.cards.isEmpty) 'readconEmpty': true,
+    };
   }
 
   final sqlite = await anki_sqlite.loadApkgSqlite();
@@ -603,10 +607,10 @@ List<FlashcardDeck> _readAnkiCollection(
   final deckEntries = _jsonMap(col.first['decks']);
   try {
     for (final row in db.select('SELECT id, name FROM decks')) {
-      deckEntries.putIfAbsent(
-        row['id'].toString(),
-        () => {'id': row['id'], 'name': row['name']},
-      );
+      deckEntries[row['id'].toString()] = {
+        'id': row['id'],
+        'name': row['name'],
+      };
     }
   } on SqliteException {
     // Legacy package schemas keep deck metadata in col.decks.
@@ -644,6 +648,15 @@ List<FlashcardDeck> _readAnkiCollection(
     // Older package variants may omit the review log.
   }
   final result = <FlashcardDeck>[];
+  for (final info in deckEntries.values) {
+    if (info is! Map || info['name'] is! String) continue;
+    if (info['readconFolder'] == true || info['readconEmpty'] == true) {
+      result.add(FlashcardDeck(
+        name: info['name'] as String,
+        type: info['readconFolder'] == true ? 'folder' : 'basic',
+      ));
+    }
+  }
   for (final cardRow in cardRows) {
     final noteId = (cardRow['nid'] as num).toInt();
     final note = notes[noteId];

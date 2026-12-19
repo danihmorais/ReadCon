@@ -1,0 +1,97 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:readcon/main.dart';
+
+import 'card_test_assets.dart';
+
+void main() {
+  configureCardTests();
+  test('modern and legacy paths share folders and preserve parent cards', () {
+    final root = FlashcardDeck(
+      name: 'Saúde',
+      cards: [BookFlashcard(front: 'A', back: 'B')],
+    );
+    final decks = importDeckPaths([
+      root,
+      FlashcardDeck(name: 'Saúde\u001fAnatomia\u001fOssos'),
+      FlashcardDeck(name: 'Saúde::Anatomia::Músculos'),
+    ], []);
+    expect(root.pathIn(decks), 'Saúde::Geral');
+    expect(root.cards.single.front, 'A');
+    expect(decks.where((d) => d.folder), hasLength(2));
+    expect(decks.last.pathIn(decks), 'Saúde::Anatomia::Músculos');
+    final legacy = FlashcardDeck(name: 'Saúde\u001fAnatomia\u001fNervos');
+    final recovered = withInbox([...decks, legacy]);
+    expect(legacy.pathIn(recovered), 'Saúde::Anatomia::Nervos');
+    expect(withInbox(recovered).length, recovered.length);
+  });
+
+  test('empty folders and decks survive an APKG round trip', () async {
+    final folder = FlashcardDeck(name: 'Curso', type: 'folder');
+    final bytes = await buildAnkiApkg([
+      folder,
+      FlashcardDeck(name: 'Extra', type: 'folder', parentId: folder.id),
+      FlashcardDeck(name: 'Teste', parentId: folder.id),
+    ]);
+    final restored = importDeckPaths(await parseAnkiApkg(bytes), []);
+    expect(
+      restored.map((d) => d.pathIn(restored)),
+      unorderedEquals(['Curso', 'Curso::Extra', 'Curso::Teste']),
+    );
+    expect(restored.where((d) => d.folder), hasLength(2));
+  });
+
+  test('folder queue respects ancestry, suspension, archive and limits', () {
+    final now = DateTime(2026, 1, 1);
+    final decks = importDeckPaths([
+      FlashcardDeck(
+        name: 'A::B::C',
+        settings: {'limit': 1},
+        cards: [
+          BookFlashcard(front: 'new', back: '1'),
+          BookFlashcard(front: 'due', back: '2', dueAt: now),
+        ],
+      ),
+      FlashcardDeck(
+        name: 'A::D',
+        cards: [
+          BookFlashcard(front: 'off', back: '3', suspended: true),
+          BookFlashcard(front: 'new', back: '4'),
+        ],
+      ),
+      FlashcardDeck(name: 'A::E', settings: {'archived': true}),
+      FlashcardDeck(name: 'F'),
+    ], []);
+    final scope = studyScope(decks, decks.first);
+    expect(scope.map((d) => d.name), ['C', 'D']);
+    expect(scopeQueue(scope, now).map((t) => t.card!.back), ['2', '4']);
+  });
+
+  testWidgets('folder opens with scoped statistics and review', (tester) async {
+    final decks = importDeckPaths([
+      FlashcardDeck(name: 'Curso::Unidade::Tema'),
+      FlashcardDeck(name: 'Outro'),
+    ], []);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('pt'),
+        home: FlashcardsPage(decks: decks, onSave: () async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Revisar agora'), findsOneWidget);
+    await tester.ensureVisible(find.text('Curso'));
+    await tester.tap(find.text('Curso'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revisar pasta'), findsOneWidget);
+    expect(find.text('Nova subpasta'), findsOneWidget);
+    await tester.tap(find.text('Estatísticas'));
+    await tester.pumpAndSettle();
+    final dashboard = tester.widget<StudyDashboard>(
+      find.byType(StudyDashboard),
+    );
+    expect(dashboard.decks.single.name, 'Tema');
+  });
+}
