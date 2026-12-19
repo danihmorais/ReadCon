@@ -86,6 +86,13 @@ class StudyDashboard extends StatelessWidget {
           if (title != null)
             Text(title!, style: Theme.of(context).textTheme.titleLarge),
           Text(stats.summary),
+          Text(
+            strings.flashcardReviewsCount(
+              decks
+                  .expand((d) => d.cards)
+                  .fold<int>(0, (total, card) => total + card.reviewCount),
+            ),
+          ),
           ListTile(
             title: const Text('Conquistas'),
             leading: const Icon(Icons.emoji_events_outlined),

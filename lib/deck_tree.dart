@@ -78,21 +78,21 @@ extension _FolderActions on _FlashcardsPageState {
 
 List<FlashcardDeck> withInbox(List<FlashcardDeck> decks) {
   // Recover paths saved as a single name by older imports, keeping card IDs.
-  final flat = decks
-      .where(
-        (d) =>
-            !d.folder &&
-            !d.inbox &&
-            d.parentId == null &&
-            d.name.contains(RegExp(r'::|\x1f')),
-      )
-      .toList();
+  final separator = RegExp(r'::|\x1f');
+  final roots = decks.where((d) => !d.folder && !d.inbox && d.parentId == null);
+  final prefixes = {
+    for (final d in roots)
+      if (d.name.contains(separator)) d.name.split(separator).first.trim(),
+  };
+  final flat = roots
+      .where((d) => d.name.contains(separator) || prefixes.contains(d.name))
+      .toSet();
   final kept = decks.where((d) => !d.inbox && !flat.contains(d)).toList();
   return [
     decks.where((d) => d.inbox).firstOrNull ??
         FlashcardDeck(id: 'readcon-inbox', name: 'Inbox'),
     ...kept,
-    ...importDeckPaths(flat, kept),
+    ...importDeckPaths(flat.toList(), kept),
   ];
 }
 

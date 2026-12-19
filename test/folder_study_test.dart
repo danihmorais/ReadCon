@@ -24,6 +24,9 @@ void main() {
     final recovered = withInbox([...decks, legacy]);
     expect(legacy.pathIn(recovered), 'Saúde::Anatomia::Nervos');
     expect(withInbox(recovered).length, recovered.length);
+    final parent = FlashcardDeck(name: 'Curso');
+    final migrated = withInbox([parent, FlashcardDeck(name: 'Curso\u001fA')]);
+    expect(parent.pathIn(migrated), 'Curso::Geral');
   });
 
   test('empty folders and decks survive an APKG round trip', () async {
