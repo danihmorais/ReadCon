@@ -230,10 +230,10 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
       maxOutputSize: _ankiMediaLimit,
     );
   }
-  // The bundled SQLite WASM cannot read WAL headers. A checkpointed
-  // standalone database has the same pages in both journal modes.
-  if (kIsWeb &&
-      collectionBytes.length >= 100 &&
+  // WASM lacks WAL support and the native read-only VFS cannot open WAL
+  // sidecar files. A checkpointed standalone database has the same pages
+  // in both journal modes.
+  if (collectionBytes.length >= 100 &&
       collectionBytes[18] == 2 &&
       collectionBytes[19] == 2 &&
       _bytesEqual(
