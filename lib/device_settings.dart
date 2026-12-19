@@ -52,22 +52,25 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
     leading: const Icon(Icons.devices),
     title: const Text('Neste dispositivo'),
     children: [
-      if (desktopBars(context))
-        for (final group in {
-          'Barra lateral': sideLabels(context),
-          'Editor de cartões': editorLabels,
-        }.entries)
-          ExpansionTile(
-            title: Text(group.key),
-            children: [
-              for (final item in group.value.entries)
-                CheckboxListTile(
-                  title: Text(item.value),
-                  value: barVisible(context, item.key),
-                  onChanged: (v) => toggle('hide.${item.key}', v != true),
-                ),
-            ],
-          ),
+      if (!desktopBars(context))
+        const Text(
+          'A barra lateral aparece em janelas a partir de 1024 px. O editor pode ser personalizado em qualquer tela.',
+        ),
+      for (final group in {
+        if (desktopBars(context)) 'Barra lateral': sideLabels(context),
+        'Editor de cartões': editorLabels,
+      }.entries)
+        ExpansionTile(
+          title: Text(group.key),
+          children: [
+            for (final item in group.value.entries)
+              CheckboxListTile(
+                title: Text(item.value),
+                value: barVisible(context, item.key),
+                onChanged: (v) => toggle('hide.${item.key}', v != true),
+              ),
+          ],
+        ),
       SwitchListTile(
         title: const Text('Links em janela separada'),
         subtitle: const Text(
@@ -136,7 +139,7 @@ bool desktopBars(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= 1024;
 
 bool barVisible(BuildContext context, String key) =>
-    !desktopBars(context) || deviceValue('hide.$key') != 'on';
+    deviceValue('hide.$key') != 'on';
 
 Map<String, String> sideLabels(BuildContext context) {
   final strings = _appStrings(context);

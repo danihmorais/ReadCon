@@ -26,6 +26,8 @@ Não é necessário criar uma conta para utilizar a biblioteca. A sincronizaçã
 - Sincronização opcional com Google Drive e OneDrive. O OneDrive usa a pasta exclusiva do aplicativo e permite renovar o acesso pelo Worker.
 
 
+Na **Biblioteca**, abra o menu do livro e escolha **Coleção**. É possível usar uma coleção existente, digitar um nome novo ou retirar o livro da coleção. Combine esse filtro com a busca e o estado de leitura. A ordenação por título ou progresso mantém a ordem original dos dados salvos.
+
 ### Flashcards e compatibilidade
 
 A [arquitetura de estudo](docs/ARQUITETURA.md) descreve como o leitor, os baralhos e a fila de revisão se comunicam. A partir da versão 2 dos dados de estudo, cada nova resposta registra o tempo até a nota e o agendamento anterior e posterior. O histórico acompanha o cartão no backup JSON e pode crescer além de 200 revisões. O aplicativo não reconstrói medições ausentes em revisões antigas.
@@ -34,21 +36,21 @@ Backups com `schema: 2` sem `schemaVersion` continuam aceitos. A migração pres
 
 ### Organizar e estudar cartões
 
-- Use o menu de um baralho para mover ou arquivar. Uma pasta pode conter outras pastas. Ao excluí-la, os filhos sobem um nível. O Inbox recebe os cartões sem destino.
-- Em **Configurar estudo**, defina limite, tags, cronômetro, repetição de erros, meta do dia, fonte e fundo. O valor zero para o limite mantém a fila de vencidos e até vinte novos. A repetição acrescenta as erradas ao fim da fila. A meta conta cartões distintos por dia.
-- Em **Grade**, filtre por palavras, ordene pelo cabeçalho e selecione os resultados para copiar, excluir ou alterar tags. As cópias começam sem revisões.
+- Use o menu do baralho para mover, fixar ou arquivar. Segure o título para selecionar vários itens ou segure o ícone para arrastar até uma pasta visível. No seletor, expanda uma pasta pela seta, pesquise pelo caminho ou use o ícone de nova pasta. Nomes repetidos recebem um número. Ao excluir uma pasta, confira o destino dos filhos e use **Desfazer** se precisar. O Inbox recebe cartões sem destino.
+- Em **Configurar estudo**, defina limite, tags, cronômetro, repetição de erros, meta do dia, fonte e fundo. Com o limite por sessão desligado, o baralho mantém a fila de vencidos e até vinte novos. A repetição acrescenta as erradas ao fim da fila. A meta conta cartões distintos por dia.
+- Em **Grade**, filtre e selecione os cartões para mover, copiar, excluir ou alterar tags. No celular, use a seta de ordenação. **Mover** mantém histórico, agendamento e mídia. As cópias começam sem revisões.
 - O editor usa HTML com barra de formatação e prévia. Selecione texto para aplicar negrito, itálico, listas ou cor. Insira imagens, código e TeX. A PWA carrega KaTeX e highlight.js locais preparados por `npm install`. A captura de voz e foto exige HTTPS ou localhost e permissão do navegador. A gravação de voz usa Opus quando disponível.
-- **Campos** cria modelos por baralho com texto, imagem, áudio, cloze, lacuna ou múltipla escolha. Use `{{Termo}}` para inserir um campo. Separe as alternativas com `|` e coloque a correta primeiro. A revisão embaralha as opções. Toque na imagem para marcar um ponto e digite a legenda. A edição de uma nota atualiza seus cartões vinculados. Em **Modelos**, configure tipo e aparência de cada lado.
+- Em **Campos e modelos**, **Campos** cria modelos por baralho com texto, imagem, áudio, cloze, lacuna ou múltipla escolha. Use `{{Termo}}` para inserir um campo. Separe as alternativas com `|` e coloque a correta primeiro. A revisão embaralha as opções. Toque na imagem para marcar um ponto e digite a legenda. A edição de uma nota atualiza seus cartões vinculados. Em **Modelos**, configure tipo e aparência de cada lado.
 - **Armazenamento** mostra o tamanho em bytes da representação JSON por baralho. O cache da PWA é compartilhado. Limpar esse cache pode exigir conexão na próxima abertura. A operação preserva os dados no IndexedDB.
 
 ### Revisão espaçada e planos de estudo
 
 - Em **Configurar estudo**, escolha FSRS e a retenção desejada (70% a 99%, padrão de 90%). Na migração, a estabilidade inicial usa o intervalo anterior em dias e a dificuldade usa o fator de facilidade. O botão de informações mostra essas estimativas, a probabilidade de lembrar e o vencimento.
-- Toque para revelar. Deslize para a esquerda para repetir ou para a direita para marcar uma boa resposta. Espaço revela e 1 a 4 atribuem notas. Personalize as teclas, a ordem, a altura e os intervalos dos botões nas opções do baralho.
+- Toque para revelar. Deslize para a esquerda para repetir ou para a direita para marcar uma boa resposta. Use **Desfazer** na barra superior para reverter a última nota, inclusive no resumo. Espaço revela e 1 a 4 atribuem notas. Personalize as teclas, a ordem, a altura e os intervalos dos botões nas opções do baralho.
 - Pause ou saia e reabra a mesma revisão no mesmo navegador para retomar a fila. A sessão local guarda o lado do cartão, os exercícios e o tempo ativo. O cronômetro é salvo a cada cinco segundos e a cada interação. O resumo mostra tempo e notas.
-- Em **Revisão combinada**, selecione baralhos e tags. Informe um limite positivo para estudar apenas os vencidos mais antigos. Zero inclui os novos. Salve um filtro pelo nome para reutilizar os critérios com o agendamento atualizado.
+- Em **Revisão combinada, cursos e filtros**, selecione baralhos e tags. Ative **Somente vencidos** para limitar a fila aos vencidos mais antigos. Desative para incluir também os novos. Salve um filtro pelo nome para reutilizar os critérios com o agendamento atualizado.
 - Em **Estatísticas de estudo**, confira sete dias de atividade, calendário mensal, mapa anual, conquistas por baralho e previsão de 30 dias. A sequência conta dias locais consecutivos com revisão, independentemente da leitura. Tentativas repetidas contam no histórico. A retenção mede a porcentagem de respostas diferentes de repetir, excluindo primeiras apresentações identificáveis. Durações ausentes não somam tempo. O percentual diário usa a meta atual de cada baralho.
-- Em **Planos de estudo e cursos**, crie seções por baralho e tag opcional. A última nota salva libera a próxima seção. Revisitar seções altera o agendamento dos cartões. Cursos e filtros ficam nas configurações do Inbox e acompanham o backup JSON.
+- Em **Planos de estudo e cursos**, crie seções por baralho e tag opcional. A última nota salva libera a próxima seção. Revisitar seções altera o agendamento dos cartões. Cursos e filtros são acessados nessa tela e acompanham o backup JSON.
 
 Para validar a fase 2, rode `flutter test test/srs_test.dart` e `bash tool/test_cards_web.sh`. A suíte simula uma semana entre dezembro e janeiro e compara o histórico, o calendário e os vencimentos. A fila interrompida fica no dispositivo. Conteúdos de idiomas e serviços de tradução ficam fora desta fase.
 
@@ -64,7 +66,7 @@ Para conferir o modo offline, abra a PWA com uma voz local instalada, desconecte
 
 ### Intercâmbio e limites
 
-Em **Flashcards**, use **Importar pacote Anki (.apkg)** ou **Exportar pacote Anki (.apkg)**. A exportação gera `readcon.apkg`. Se o iPhone desabilitar o arquivo, tente **⋮ → Importar Anki (todos os arquivos)**. Também é possível duplicar o APKG no app Arquivos e mudar só a extensão da cópia para `.zip`, sem compactar ou extrair. O ReadCon valida o conteúdo do pacote. As opções de backup JSON ficam no menu **⋮**.
+Em **Flashcards → Importar e exportar** (duas setas), use **Importar pacote Anki (.apkg)** ou **Exportar pacote Anki (.apkg)**. A exportação gera `readcon.apkg`. Se o iPhone desabilitar o arquivo, tente **Importar e exportar → Importar Anki (todos os arquivos)**. Também é possível duplicar o APKG no app Arquivos e mudar só a extensão da cópia para `.zip`, sem compactar ou extrair. O ReadCon valida o conteúdo do pacote. As opções de backup JSON ficam no mesmo menu, em **Backup do ReadCon**.
 
 O backup JSON preserva os campos e o histórico. O APKG transfere o conteúdo renderizado, as mídias compatíveis e o caminho com `::`. Use JSON para preservar os vínculos de modelos, exercícios interativos e configurações do ReadCon. O renderizador suporta um subconjunto de HTML e não executa scripts dos cartões. O tamanho informado exclui a sobrecarga interna do navegador.
 
@@ -72,7 +74,7 @@ Para validar, importe um APKG em um perfil de teste, mova o baralho para uma sub
 
 ### Recursos da PWA por navegador
 
-Em **Aparência → Neste dispositivo**, configure o lembrete diário, a vibração e a abertura de links. Em janelas com pelo menos 1024 pixels lógicos, também é possível ocultar atalhos da barra lateral e ferramentas do editor de cartões. Os três destinos de navegação continuam acessíveis. As escolhas ficam no armazenamento local do navegador, fora do backup sincronizado.
+Em **Aparência → Neste dispositivo**, configure o lembrete diário, a vibração e a abertura de links. Personalize o editor de cartões em qualquer largura. A partir de 1024 pixels lógicos, também é possível ocultar atalhos da barra lateral. Os três destinos de navegação continuam acessíveis. As escolhas ficam no armazenamento local do navegador, fora do backup sincronizado.
 
 | Recurso | Chrome e Edge no desktop | Chrome no Android | Safari no iPhone e iPad | Firefox no desktop |
 | --- | --- | --- | --- | --- |
@@ -82,7 +84,7 @@ Em **Aparência → Neste dispositivo**, configure o lembrete diário, a vibraç
 | Abrir APKG ou CSV pelo sistema | PWA instalada com associação autorizada e suporte a file handlers | Importação manual | Importação manual | Importação manual |
 | Janela separada | Opcional | Pode abrir uma aba | Pode abrir uma aba | Opcional |
 | Aviso de outra aba | Sim | Sim | Sim, no mesmo armazenamento | Sim |
-| Barras personalizadas | A partir de 1024 px | Conforme a largura | Conforme a largura | A partir de 1024 px |
+| Barras personalizadas | Editor e barra lateral a partir de 1024 px | Editor | Editor | Editor e barra lateral a partir de 1024 px |
 | Convite para avaliar | Sim | Sim | Sim | Sim |
 
 - **Lembretes.** A PWA verifica o horário local a cada 15 segundos enquanto o navegador executa a página. Há tolerância de até 15 minutos ao retornar. O aviso ocorre no máximo uma vez por dia. Ao tocar na notificação, o service worker tenta focar ou abrir o app. Sem autorização, o aviso aparece na página visível.

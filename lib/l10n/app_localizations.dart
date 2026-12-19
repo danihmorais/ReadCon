@@ -701,20 +701,52 @@ abstract class AppLocalizations {
   /// **'Restaurar cópia'**
   String get restoreCopy;
 
+  /// No description provided for @driveDisconnect.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desconectar Google Drive neste dispositivo'**
   String get driveDisconnect;
 
+  /// No description provided for @oneDriveInterval.
+  ///
+  /// In pt, this message translates to:
+  /// **'Intervalo do OneDrive'**
   String get oneDriveInterval;
 
+  /// No description provided for @oneDriveDisconnect.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desconectar OneDrive neste dispositivo'**
   String get oneDriveDisconnect;
 
+  /// No description provided for @oneDriveWorking.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sincronizando com o OneDrive'**
   String get oneDriveWorking;
 
+  /// No description provided for @driveInterval.
+  ///
+  /// In pt, this message translates to:
+  /// **'Intervalo do Google Drive'**
   String get driveInterval;
 
+  /// No description provided for @driveManualOnly.
+  ///
+  /// In pt, this message translates to:
+  /// **'Somente manual'**
   String get driveManualOnly;
 
+  /// No description provided for @driveWorking.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sincronizando com o Google Drive'**
   String get driveWorking;
 
+  /// No description provided for @drivePending.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sincronização pendente. Toque para tentar de novo.'**
   String get drivePending;
 
   /// No description provided for @syncGoogleDrive.
@@ -3308,6 +3340,654 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Usar OneDrive'**
   String get useOneDrive;
+
+  /// No description provided for @move.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mover'**
+  String get move;
+
+  /// No description provided for @moveTo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mover para'**
+  String get moveTo;
+
+  /// No description provided for @movedTo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Movido para {path}'**
+  String movedTo(Object path);
+
+  /// No description provided for @undo.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desfazer'**
+  String get undo;
+
+  /// No description provided for @rootFolder.
+  ///
+  /// In pt, this message translates to:
+  /// **'Raiz'**
+  String get rootFolder;
+
+  /// No description provided for @currentLocation.
+  ///
+  /// In pt, this message translates to:
+  /// **'Local atual'**
+  String get currentLocation;
+
+  /// No description provided for @newFolder.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nova pasta'**
+  String get newFolder;
+
+  /// No description provided for @newSubfolder.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nova subpasta'**
+  String get newSubfolder;
+
+  /// No description provided for @renameFolder.
+  ///
+  /// In pt, this message translates to:
+  /// **'Renomear pasta'**
+  String get renameFolder;
+
+  /// No description provided for @deleteFolder.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir pasta'**
+  String get deleteFolder;
+
+  /// No description provided for @folderImpact.
+  ///
+  /// In pt, this message translates to:
+  /// **'A pasta será excluída. O destino dos itens será {path}.\nBaralhos · {decks}\nSubpastas · {folders}'**
+  String folderImpact(Object decks, Object folders, Object path);
+
+  /// No description provided for @folderRemoved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pasta excluída'**
+  String get folderRemoved;
+
+  /// No description provided for @newDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Novo baralho'**
+  String get newDeck;
+
+  /// No description provided for @newCard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Novo cartão'**
+  String get newCard;
+
+  /// No description provided for @archiveDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Arquivar'**
+  String get archiveDeck;
+
+  /// No description provided for @archivedDecks.
+  ///
+  /// In pt, this message translates to:
+  /// **'Arquivados'**
+  String get archivedDecks;
+
+  /// No description provided for @restoreDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Restaurar'**
+  String get restoreDeck;
+
+  /// No description provided for @reviewNow.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revisar agora'**
+  String get reviewNow;
+
+  /// No description provided for @reviewFolder.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revisar pasta'**
+  String get reviewFolder;
+
+  /// No description provided for @includesChildren.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inclui os baralhos ativos das subpastas.'**
+  String get includesChildren;
+
+  /// No description provided for @inboxHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aqui ficam os cartões criados sem escolher um baralho.'**
+  String get inboxHint;
+
+  /// No description provided for @transfer.
+  ///
+  /// In pt, this message translates to:
+  /// **'Importar e exportar'**
+  String get transfer;
+
+  /// No description provided for @backupHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Backup do ReadCon'**
+  String get backupHint;
+
+  /// No description provided for @studyHub.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revisão combinada, cursos e filtros'**
+  String get studyHub;
+
+  /// No description provided for @deckStorage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Armazenamento'**
+  String get deckStorage;
+
+  /// No description provided for @studySetup.
+  ///
+  /// In pt, this message translates to:
+  /// **'Configurar estudo'**
+  String get studySetup;
+
+  /// No description provided for @fieldsModels.
+  ///
+  /// In pt, this message translates to:
+  /// **'Campos e modelos'**
+  String get fieldsModels;
+
+  /// No description provided for @noteFields.
+  ///
+  /// In pt, this message translates to:
+  /// **'Campos'**
+  String get noteFields;
+
+  /// No description provided for @cardGrid.
+  ///
+  /// In pt, this message translates to:
+  /// **'Grade'**
+  String get cardGrid;
+
+  /// No description provided for @shareCsv.
+  ///
+  /// In pt, this message translates to:
+  /// **'Compartilhar CSV'**
+  String get shareCsv;
+
+  /// No description provided for @sortBy.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ordenar por'**
+  String get sortBy;
+
+  /// No description provided for @sortDue.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mais vencidos'**
+  String get sortDue;
+
+  /// No description provided for @sortRecent.
+  ///
+  /// In pt, this message translates to:
+  /// **'Estudados recentemente'**
+  String get sortRecent;
+
+  /// No description provided for @sortCreated.
+  ///
+  /// In pt, this message translates to:
+  /// **'Criação'**
+  String get sortCreated;
+
+  /// No description provided for @dueDate.
+  ///
+  /// In pt, this message translates to:
+  /// **'Vencimento'**
+  String get dueDate;
+
+  /// No description provided for @cardSideA.
+  ///
+  /// In pt, this message translates to:
+  /// **'Frente'**
+  String get cardSideA;
+
+  /// No description provided for @cardSideB.
+  ///
+  /// In pt, this message translates to:
+  /// **'Verso'**
+  String get cardSideB;
+
+  /// No description provided for @gradeLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nota'**
+  String get gradeLabel;
+
+  /// No description provided for @selectedItems.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecionados · {count}'**
+  String selectedItems(Object count);
+
+  /// No description provided for @searchResults.
+  ///
+  /// In pt, this message translates to:
+  /// **'Resultados · {count}'**
+  String searchResults(Object count);
+
+  /// No description provided for @addTags.
+  ///
+  /// In pt, this message translates to:
+  /// **'Adicionar tags'**
+  String get addTags;
+
+  /// No description provided for @removeTags.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover tags'**
+  String get removeTags;
+
+  /// No description provided for @copyCards.
+  ///
+  /// In pt, this message translates to:
+  /// **'Copiar'**
+  String get copyCards;
+
+  /// No description provided for @confirmAction.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confirmar'**
+  String get confirmAction;
+
+  /// No description provided for @deleteSelection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir os cartões selecionados e o histórico deles?'**
+  String get deleteSelection;
+
+  /// No description provided for @commaTags.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tags separadas por vírgulas'**
+  String get commaTags;
+
+  /// No description provided for @gridSearch.
+  ///
+  /// In pt, this message translates to:
+  /// **'Frente, verso, tags ou nota'**
+  String get gridSearch;
+
+  /// No description provided for @duplicateId.
+  ///
+  /// In pt, this message translates to:
+  /// **'O destino já contém um cartão com o mesmo identificador.'**
+  String get duplicateId;
+
+  /// No description provided for @pinDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fixar'**
+  String get pinDeck;
+
+  /// No description provided for @unpinDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desafixar'**
+  String get unpinDeck;
+
+  /// No description provided for @deckType.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tipo de baralho'**
+  String get deckType;
+
+  /// No description provided for @frontLayout.
+  ///
+  /// In pt, this message translates to:
+  /// **'Layout da frente'**
+  String get frontLayout;
+
+  /// No description provided for @backLayout.
+  ///
+  /// In pt, this message translates to:
+  /// **'Layout do verso'**
+  String get backLayout;
+
+  /// No description provided for @kindBasic.
+  ///
+  /// In pt, this message translates to:
+  /// **'Padrão'**
+  String get kindBasic;
+
+  /// No description provided for @kindLanguage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Idioma'**
+  String get kindLanguage;
+
+  /// No description provided for @kindCode.
+  ///
+  /// In pt, this message translates to:
+  /// **'Código'**
+  String get kindCode;
+
+  /// No description provided for @kindCustom.
+  ///
+  /// In pt, this message translates to:
+  /// **'Personalizado'**
+  String get kindCustom;
+
+  /// No description provided for @styleAuto.
+  ///
+  /// In pt, this message translates to:
+  /// **'Usar tipo do baralho'**
+  String get styleAuto;
+
+  /// No description provided for @styleCenter.
+  ///
+  /// In pt, this message translates to:
+  /// **'Centralizado'**
+  String get styleCenter;
+
+  /// No description provided for @styleLeft.
+  ///
+  /// In pt, this message translates to:
+  /// **'À esquerda'**
+  String get styleLeft;
+
+  /// No description provided for @styleCode.
+  ///
+  /// In pt, this message translates to:
+  /// **'Monoespaçado'**
+  String get styleCode;
+
+  /// No description provided for @styleLarge.
+  ///
+  /// In pt, this message translates to:
+  /// **'Destaque'**
+  String get styleLarge;
+
+  /// No description provided for @swatchBlue.
+  ///
+  /// In pt, this message translates to:
+  /// **'Azul'**
+  String get swatchBlue;
+
+  /// No description provided for @swatchBlack.
+  ///
+  /// In pt, this message translates to:
+  /// **'Preto'**
+  String get swatchBlack;
+
+  /// No description provided for @swatchRed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Vermelho'**
+  String get swatchRed;
+
+  /// No description provided for @swatchGreen.
+  ///
+  /// In pt, this message translates to:
+  /// **'Verde'**
+  String get swatchGreen;
+
+  /// No description provided for @swatchPurple.
+  ///
+  /// In pt, this message translates to:
+  /// **'Roxo'**
+  String get swatchPurple;
+
+  /// No description provided for @swatchOrange.
+  ///
+  /// In pt, this message translates to:
+  /// **'Laranja'**
+  String get swatchOrange;
+
+  /// No description provided for @swatchYellow.
+  ///
+  /// In pt, this message translates to:
+  /// **'Amarelo'**
+  String get swatchYellow;
+
+  /// No description provided for @swatchTeal.
+  ///
+  /// In pt, this message translates to:
+  /// **'Verde-azulado'**
+  String get swatchTeal;
+
+  /// No description provided for @swatchPink.
+  ///
+  /// In pt, this message translates to:
+  /// **'Rosa'**
+  String get swatchPink;
+
+  /// No description provided for @swatchViolet.
+  ///
+  /// In pt, this message translates to:
+  /// **'Violeta'**
+  String get swatchViolet;
+
+  /// No description provided for @swatchRust.
+  ///
+  /// In pt, this message translates to:
+  /// **'Laranja escuro'**
+  String get swatchRust;
+
+  /// No description provided for @queueLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fila'**
+  String get queueLabel;
+
+  /// No description provided for @scheduleLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Agendamento'**
+  String get scheduleLabel;
+
+  /// No description provided for @buttonsLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Botões e teclas'**
+  String get buttonsLabel;
+
+  /// No description provided for @resetOptions.
+  ///
+  /// In pt, this message translates to:
+  /// **'Restaurar padrão'**
+  String get resetOptions;
+
+  /// No description provided for @defaultQueue.
+  ///
+  /// In pt, this message translates to:
+  /// **'Vencidos e até 20 novos'**
+  String get defaultQueue;
+
+  /// No description provided for @sessionLimit.
+  ///
+  /// In pt, this message translates to:
+  /// **'Limite por sessão'**
+  String get sessionLimit;
+
+  /// No description provided for @allEligible.
+  ///
+  /// In pt, this message translates to:
+  /// **'Todos os vencidos e novos'**
+  String get allEligible;
+
+  /// No description provided for @quickReview.
+  ///
+  /// In pt, this message translates to:
+  /// **'Somente vencidos'**
+  String get quickReview;
+
+  /// No description provided for @sortTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Título'**
+  String get sortTitle;
+
+  /// No description provided for @sortProgress.
+  ///
+  /// In pt, this message translates to:
+  /// **'Progresso'**
+  String get sortProgress;
+
+  /// No description provided for @importOrder.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ordem de importação'**
+  String get importOrder;
+
+  /// No description provided for @allBooks.
+  ///
+  /// In pt, this message translates to:
+  /// **'Todos'**
+  String get allBooks;
+
+  /// No description provided for @notStarted.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não iniciados'**
+  String get notStarted;
+
+  /// No description provided for @readingNow.
+  ///
+  /// In pt, this message translates to:
+  /// **'Em leitura'**
+  String get readingNow;
+
+  /// No description provided for @finishedBooks.
+  ///
+  /// In pt, this message translates to:
+  /// **'Concluídos'**
+  String get finishedBooks;
+
+  /// No description provided for @keyboardOptions.
+  ///
+  /// In pt, this message translates to:
+  /// **'Atalhos de teclado'**
+  String get keyboardOptions;
+
+  /// No description provided for @showIntervals.
+  ///
+  /// In pt, this message translates to:
+  /// **'Prever intervalos'**
+  String get showIntervals;
+
+  /// No description provided for @reverseRatings.
+  ///
+  /// In pt, this message translates to:
+  /// **'Inverter ordem das notas'**
+  String get reverseRatings;
+
+  /// No description provided for @largeRatings.
+  ///
+  /// In pt, this message translates to:
+  /// **'Botões grandes'**
+  String get largeRatings;
+
+  /// No description provided for @repeatErrors.
+  ///
+  /// In pt, this message translates to:
+  /// **'Repetir erradas'**
+  String get repeatErrors;
+
+  /// No description provided for @timerLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cronômetro'**
+  String get timerLabel;
+
+  /// No description provided for @goalSetting.
+  ///
+  /// In pt, this message translates to:
+  /// **'Meta diária (0 desativa)'**
+  String get goalSetting;
+
+  /// No description provided for @fontSetting.
+  ///
+  /// In pt, this message translates to:
+  /// **'Fonte (12–60)'**
+  String get fontSetting;
+
+  /// No description provided for @invalidSetting.
+  ///
+  /// In pt, this message translates to:
+  /// **'Valor inválido'**
+  String get invalidSetting;
+
+  /// No description provided for @retentionLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Retenção desejada'**
+  String get retentionLabel;
+
+  /// No description provided for @lastSynced.
+  ///
+  /// In pt, this message translates to:
+  /// **'Última sincronização'**
+  String get lastSynced;
+
+  /// No description provided for @bookCollection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Coleção'**
+  String get bookCollection;
+
+  /// No description provided for @noCollection.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sem coleção'**
+  String get noCollection;
+
+  /// No description provided for @allCollections.
+  ///
+  /// In pt, this message translates to:
+  /// **'Todas as coleções'**
+  String get allCollections;
+
+  /// No description provided for @emptyBookSearch.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nenhum livro encontrado.'**
+  String get emptyBookSearch;
+
+  /// No description provided for @pureBlack.
+  ///
+  /// In pt, this message translates to:
+  /// **'Preto puro no tema escuro'**
+  String get pureBlack;
+
+  /// No description provided for @moveLinked.
+  ///
+  /// In pt, this message translates to:
+  /// **'Para manter a edição conjunta, os cartões vinculados à mesma nota também serão movidos. Total de cartões — {count}.'**
+  String moveLinked(Object count);
+
+  /// No description provided for @deleteBatch.
+  ///
+  /// In pt, this message translates to:
+  /// **'Excluir os {count} baralhos selecionados com todos os cartões e históricos?'**
+  String deleteBatch(Object count);
+
+  /// No description provided for @deleteBatchDone.
+  ///
+  /// In pt, this message translates to:
+  /// **'Baralhos excluídos'**
+  String get deleteBatchDone;
+
+  /// No description provided for @newFolderHere.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nova pasta aqui'**
+  String get newFolderHere;
 }
 
 class _AppLocalizationsDelegate

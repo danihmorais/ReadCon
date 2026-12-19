@@ -56,9 +56,9 @@ class _ReadConAppState extends State<ReadConApp> {
       brightness: brightness,
     ),
     useMaterial3: true,
-    scaffoldBackgroundColor: brightness == Brightness.dark
-        ? const Color(0xff111827)
-        : const Color(0xfff5f8fc),
+    scaffoldBackgroundColor: preferences.pureBlack && brightness == Brightness.dark
+        ? Colors.black
+        : null,
   );
 
   @override
@@ -253,6 +253,7 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final prefs = await PreferencesStore.getInstance();
       drivePrefs = prefs;
+      _installHidden = prefs.getBool('install.reminder.hidden') ?? false;
       final savedBooks = prefs.getStringList('books') ?? [];
       for (final item in savedBooks) {
         try {
@@ -886,46 +887,16 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         NavigationDestination(
           icon: const Icon(Icons.explore_outlined),
+          selectedIcon: const Icon(Icons.explore),
           label: _appStrings(context).discover,
         ),
       ],
     ),
     floatingActionButton: tab == 0
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (!_installHidden && !updateAvailable && _canInstall &&
-                  const {'chrome-ios', 'ios', 'prompt'}.contains(pwaInstallMode())) ...[
-                Material(
-                  elevation: 3,
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(24),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    TextButton.icon(
-                      onPressed: _showInstall,
-                      icon: const Icon(Icons.install_mobile_outlined),
-                      label: Text(_appStrings(context).pwaInstall),
-                    ),
-                    IconButton(
-                      tooltip: _appStrings(context).close,
-                      onPressed: () => setState(() => _installHidden = true),
-                      icon: const Icon(Icons.close, size: 18),
-                    ),
-                  ]),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (updateAvailable) ...[
-                _updateAvailableCard(),
-                const SizedBox(height: 12),
-              ],
-              FloatingActionButton.extended(
-                onPressed: _import,
-                icon: const Icon(Icons.add),
-                label: Text(_appStrings(context).import),
-              ),
-            ],
+        ? FloatingActionButton.extended(
+            onPressed: _import,
+            icon: const Icon(Icons.upload_file),
+            label: Text(_appStrings(context).import),
           )
         : null,
   );
@@ -1006,9 +977,62 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
     ),
   );
-  Widget _library() => ListView(
+  Future<void> _dismissInstall() async {
+    setState(() => _installHidden = true);
+    try {
+      final prefs = await PreferencesStore.getInstance();
+      await prefs.setBool('install.reminder.hidden', true);
+    } catch (e) {
+      debugPrint('$e');
+    }
+  }
+
+  int _bookOrder = 0, _bookStatus = 0;
+  String? _collection;
+
+  Widget _library() {
+    final strings = _appStrings(context);
+    final collections = books.map((b) => b.collection).toSet().toList()..sort();
+    final current = collections.contains(_collection) ? _collection : null;
+    final visible = books.where((b) {
+      final status = b.progress >= 1 ? 3 : b.progress > 0 ? 2 : 1;
+      return (_bookStatus == 0 || _bookStatus == status) &&
+          (current == null || b.collection == current) &&
+          b.name.toLowerCase().contains(searchQuery);
+    }).toList();
+    if (_bookOrder != 0) {
+      visible.sort((a,b) => _bookOrder == 1
+          ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+          : b.progress.compareTo(a.progress));
+    }
+    return ListView(
     padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
     children: [
+      if (updateAvailable) ...[
+        _updateAvailableCard(),
+        const SizedBox(height: 12),
+      ],
+      if (!_installHidden && !updateAvailable && _canInstall &&
+          const {'chrome-ios', 'ios', 'prompt'}.contains(pwaInstallMode())) ...[
+        Material(
+          elevation: 3,
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          child: Wrap(alignment: WrapAlignment.center, children: [
+            TextButton.icon(
+              onPressed: _showInstall,
+              icon: const Icon(Icons.install_mobile_outlined),
+              label: Text(_appStrings(context).pwaInstall),
+            ),
+            IconButton(
+              tooltip: _appStrings(context).close,
+              onPressed: () => _dismissInstall(),
+              icon: const Icon(Icons.close, size: 18),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+      ],
       if (_loadWarning != null)
         Container(
           margin: const EdgeInsets.only(bottom: 14),
@@ -1053,14 +1077,36 @@ class _LibraryPageState extends State<LibraryPage> {
         borderRadius: BorderRadius.circular(8),
       ),
       const SizedBox(height: 28),
-      TextField(
-        onChanged: (v) => setState(() => searchQuery = v.toLowerCase()),
-        decoration: InputDecoration(
-          prefixIcon: const Icon(Icons.search),
-          hintText: _appStrings(context).searchLibrary,
-          border: OutlineInputBorder(),
+      Row(children: [
+        Expanded(child: _SearchBox(strings.searchLibrary,
+            (v) => setState(() => searchQuery = v.toLowerCase()),initial:searchQuery)),
+        PopupMenuButton<int>(
+          icon: const Icon(Icons.sort), tooltip: strings.sortBy,
+          initialValue: _bookOrder,
+          onSelected: (v) => setState(() => _bookOrder = v),
+          itemBuilder: (_) => [
+            for (final (i,title) in [strings.importOrder, strings.sortTitle, strings.sortProgress].indexed)
+              PopupMenuItem(value: i, child: Text(title)),
+          ],
         ),
-      ),
+      ]),
+      if (books.isNotEmpty) Wrap(spacing: 8, children: [
+        for (final (i,title) in [strings.allBooks, strings.notStarted, strings.readingNow, strings.finishedBooks].indexed)
+          ChoiceChip(label: Text(title), selected: _bookStatus == i,
+            onSelected: (v) => setState(() => _bookStatus = v ? i : 0)),
+        if (collections.any((name) => name.isNotEmpty))
+          PopupMenuButton<int>(
+            initialValue: current == null ? -1 : collections.indexOf(current),
+            onSelected: (i) => setState(() => _collection = i < 0 ? null : collections[i]),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: -1, child: Text(strings.allCollections)),
+              for (final (i,name) in collections.indexed)
+                PopupMenuItem(value: i, child: Text(name.isEmpty ? strings.noCollection : name)),
+            ],
+            child: Chip(avatar: const Icon(Icons.folder_outlined),
+              label: Text(current == null ? strings.allCollections : current.isEmpty ? strings.noCollection : current)),
+          ),
+      ]),
       const SizedBox(height: 12),
       Row(
         children: [
@@ -1070,16 +1116,16 @@ class _LibraryPageState extends State<LibraryPage> {
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const Spacer(),
-          Text(_appStrings(context).bookCount(books.length)),
+          Text(_appStrings(context).bookCount(visible.length)),
         ],
       ),
       const SizedBox(height: 14),
       if (books.isEmpty)
         _empty()
+      else if (visible.isEmpty)
+        Text(strings.emptyBookSearch)
       else
-        ...books
-            .where((b) => b.name.toLowerCase().contains(searchQuery))
-            .map(
+        ...visible.map(
               (b) => Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
@@ -1125,6 +1171,8 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
     ],
   );
+  }
+
   Widget _empty() => Container(
     padding: const EdgeInsets.all(28),
     decoration: BoxDecoration(
@@ -1973,11 +2021,15 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!mounted) return;
     final strings = _appStrings(context);
     final current = DriveSchedule.seconds(prefs.getInt(intervalKey));
+    final last = prefs.getInt('${prefix}_last_success');
     final selected = await showDialog<int>(
       context: context,
       builder: (dialog) => SimpleDialog(
         title: Text(oneDrive ? strings.oneDriveInterval : strings.driveInterval),
         children: [
+          if (last != null)
+            ListTile(title: Text(strings.lastSynced),
+              subtitle: Text('${MaterialLocalizations.of(dialog).formatShortDate(DateTime.fromMillisecondsSinceEpoch(last))} · ${TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(last)).format(dialog)}')),
           for (final seconds in DriveSchedule.options)
             ListTile(
               selected: current == seconds,
@@ -2013,6 +2065,7 @@ class _LibraryPageState extends State<LibraryPage> {
           await prefs.setBool('${prefix}_linked', false);
           await prefs.remove('${prefix}_checksum');
           await prefs.remove('${prefix}_synced_revision');
+          await prefs.remove('${prefix}_last_success');
           schedule.cancel();
           _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
         } catch (error) {
@@ -2062,13 +2115,20 @@ class _LibraryPageState extends State<LibraryPage> {
       }
     });
     final done = status == _DriveStatus.done;
+    if (done) {
+      final key = oneDrive ? 'readcon_onedrive_app_last_success' : 'readcon_google_drive_last_success';
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      unawaited(PreferencesStore.getInstance().then((prefs) =>
+          prefs.setInt(key, timestamp)).catchError((Object e) {debugPrint('$e');}));
+    }
     if (!done && status != _DriveStatus.syncing) return;
     final description = label ?? (oneDrive ? _appStrings(context).oneDriveWorking : _appStrings(context).driveWorking);
     final entry = OverlayEntry(
       builder: (context) => Positioned(
         right: 16,
-        bottom: 20,
-        child: IgnorePointer(
+        bottom: 104,
+        child: Tooltip(
+          message: description,
           child: SafeArea(
             child: Semantics(
               liveRegion: true,
@@ -2077,8 +2137,11 @@ class _LibraryPageState extends State<LibraryPage> {
                 shape: const CircleBorder(),
                 elevation: 3,
                 color: Theme.of(context).colorScheme.surface,
-                child: SizedBox.square(
-                  dimension: 38,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => _chooseDriveInterval(oneDrive: oneDrive),
+                  child: SizedBox.square(
+                  dimension: 48,
                   child: Center(
                     child: done
                         ? const Icon(Icons.check_rounded, color: Color(0xff16834a))
@@ -2086,6 +2149,7 @@ class _LibraryPageState extends State<LibraryPage> {
                             dimension: 20,
                             child: CircularProgressIndicator(strokeWidth: 2.5),
                           ),
+                  ),
                   ),
                 ),
               ),
@@ -3190,11 +3254,56 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  Future<void> _assignCollection(Book book) async {
+    final strings = _appStrings(context);
+    var name = book.collection;
+    final names = books.map((b) => b.collection).where((n) => n.isNotEmpty).toSet().toList()..sort();
+    final next = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(strings.bookCollection),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(initialValue: name, onChanged: (v) => name = v.trim(),
+            decoration: InputDecoration(labelText: strings.bookCollection)),
+          for (final n in names)
+            ListTile(title: Text(n), onTap: () => Navigator.pop(ctx, n)),
+          TextButton(onPressed: () => Navigator.pop(ctx, ''), child: Text(strings.noCollection)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(strings.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, name), child: Text(strings.saveButton)),
+        ],
+      ),
+    );
+    if (next == null || next == book.collection || !mounted) return;
+    final old = book.collection;
+    setState(() => book.collection = next);
+    try {
+      await _save();
+    } catch (e) {
+      book.collection = old;
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
   void _bookMenu(Book b) => showModalBottomSheet(
     context: context,
     builder: (c) => SafeArea(
       child: Wrap(
         children: [
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(_appStrings(context).bookCollection),
+            subtitle: Text(b.collection.isEmpty ? _appStrings(context).noCollection : b.collection),
+            onTap: () {
+              Navigator.pop(c);
+              _assignCollection(b);
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.edit_note),
             title: Text(AppLocalizations.of(context)!.bookAnnotationsTitle),

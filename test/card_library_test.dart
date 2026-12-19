@@ -36,17 +36,18 @@ void main() {
     expect(decks.single.cards.single.back, 'Verso');
     expect(bytes, orderedEquals(before));
   });
-  testWidgets('APKG actions are visible and JSON is in the menu', (tester) async {
+  testWidgets('APKG and JSON actions share the transfer menu', (tester) async {
     await tester.pumpWidget(
       host(FlashcardsPage(decks: [], onSave: () async {})),
     );
     await tester.pumpAndSettle();
     final strings = lookupAppLocalizations(const Locale('pt'));
+    expect(find.text(strings.newDeck), findsOneWidget);
+    expect(find.textContaining('(.json)'), findsNothing);
+    await tester.tap(find.byTooltip(strings.transfer));
+    await tester.pumpAndSettle();
     expect(find.text(strings.importAnkiPackage), findsOneWidget);
     expect(find.text(strings.exportAnkiPackage), findsOneWidget);
-    expect(find.textContaining('(.json)'), findsNothing);
-    await tester.tap(find.byIcon(Icons.more_vert).first);
-    await tester.pumpAndSettle();
     expect(find.text('${strings.importFlashcards} (.json)'), findsOneWidget);
     expect(find.text('${strings.exportFlashcards} (.json)'), findsOneWidget);
   });
@@ -136,7 +137,7 @@ void main() {
       await tester.pumpWidget(
         host(FlashcardDeckPage(deck: deck, onSave: () async {})),
       );
-      await tester.tap(find.text('Termo 1'));
+      await tester.tap(find.text('Termo 1').first);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).at(1), 'novo');
       await tester.pumpAndSettle();

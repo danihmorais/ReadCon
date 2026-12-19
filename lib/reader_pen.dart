@@ -176,8 +176,15 @@ class _PenSurfaceState extends State<_PenSurface> {
           child: IgnorePointer(
             child: ValueListenableBuilder<bool>(
               valueListenable: reader._hoverReady,
-              builder: (_, ready, _) =>
-                  CustomPaint(painter: _PenCursor(hover, ready: ready)),
+              builder: (_, ready, _) => CustomPaint(
+                painter: _PenCursor(
+                  hover,
+                  ready: ready,
+                  action: readerToolFromName(
+                    reader.widget.preferences.stylusButtonTool,
+                  )?.icon,
+                ),
+              ),
             ),
           ),
         ),
@@ -187,14 +194,40 @@ class _PenSurfaceState extends State<_PenSurface> {
 }
 
 class _PenCursor extends CustomPainter {
-  const _PenCursor(this.point, {this.ready = false});
+  const _PenCursor(this.point, {this.ready = false, this.action});
   final bool ready;
+  final IconData? action;
   final Offset? point;
   @override
   void paint(Canvas canvas, Size size) {
     if (point == null) return;
     final paint = Paint()..style = PaintingStyle.stroke;
     if (ready) {
+      final icon = action;
+      if (icon != null) {
+        final center =
+            point! +
+            Offset(
+              point!.dx + 38 < size.width ? 24 : -24,
+              point!.dy > 34 ? -20 : 20,
+            );
+        canvas.drawCircle(center, 13, Paint()..color = Colors.white);
+        canvas.drawCircle(center, 12, Paint()..color = Colors.black);
+        final label = TextPainter(
+          textDirection: TextDirection.ltr,
+          text: TextSpan(
+            text: String.fromCharCode(icon.codePoint),
+            style: TextStyle(
+              fontFamily: icon.fontFamily,
+              package: icon.fontPackage,
+              fontSize: 16,
+              color: Colors.white,
+            ),
+          ),
+        )..layout();
+        label.paint(canvas, center - Offset(label.width / 2, label.height / 2));
+        label.dispose();
+      }
       canvas.drawCircle(
         point!,
         11,
@@ -221,5 +254,7 @@ class _PenCursor extends CustomPainter {
 
   @override
   bool shouldRepaint(_PenCursor oldDelegate) =>
-      point != oldDelegate.point || ready != oldDelegate.ready;
+      point != oldDelegate.point ||
+      ready != oldDelegate.ready ||
+      action != oldDelegate.action;
 }

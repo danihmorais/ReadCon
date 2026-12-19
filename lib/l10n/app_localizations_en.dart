@@ -1891,4 +1891,342 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get useOneDrive => 'Use OneDrive';
+
+  @override
+  String get move => 'Move';
+
+  @override
+  String get moveTo => 'Move to';
+
+  @override
+  String movedTo(Object path) {
+    return 'Moved to $path';
+  }
+
+  @override
+  String get undo => 'Undo';
+
+  @override
+  String get rootFolder => 'Root';
+
+  @override
+  String get currentLocation => 'Current location';
+
+  @override
+  String get newFolder => 'New folder';
+
+  @override
+  String get newSubfolder => 'New subfolder';
+
+  @override
+  String get renameFolder => 'Rename folder';
+
+  @override
+  String get deleteFolder => 'Delete folder';
+
+  @override
+  String folderImpact(Object decks, Object folders, Object path) {
+    return 'The folder will be removed. Decks moved to $path — $decks. Subfolders moved — $folders.';
+  }
+
+  @override
+  String get folderRemoved => 'Folder deleted';
+
+  @override
+  String get newDeck => 'New deck';
+
+  @override
+  String get newCard => 'New card';
+
+  @override
+  String get archiveDeck => 'Archive';
+
+  @override
+  String get archivedDecks => 'Archived';
+
+  @override
+  String get restoreDeck => 'Restore';
+
+  @override
+  String get reviewNow => 'Review now';
+
+  @override
+  String get reviewFolder => 'Review folder';
+
+  @override
+  String get includesChildren => 'Includes active decks in subfolders.';
+
+  @override
+  String get inboxHint => 'Cards created without choosing a deck go here.';
+
+  @override
+  String get transfer => 'Import and export';
+
+  @override
+  String get backupHint => 'ReadCon backup';
+
+  @override
+  String get studyHub => 'Combined review, courses and filters';
+
+  @override
+  String get deckStorage => 'Storage';
+
+  @override
+  String get studySetup => 'Study settings';
+
+  @override
+  String get fieldsModels => 'Fields and templates';
+
+  @override
+  String get noteFields => 'Fields';
+
+  @override
+  String get cardGrid => 'Grid';
+
+  @override
+  String get shareCsv => 'Share CSV';
+
+  @override
+  String get sortBy => 'Sort by';
+
+  @override
+  String get sortDue => 'Most due';
+
+  @override
+  String get sortRecent => 'Recently studied';
+
+  @override
+  String get sortCreated => 'Created';
+
+  @override
+  String get dueDate => 'Due date';
+
+  @override
+  String get cardSideA => 'Front';
+
+  @override
+  String get cardSideB => 'Back';
+
+  @override
+  String get gradeLabel => 'Rating';
+
+  @override
+  String selectedItems(Object count) {
+    return 'Selected · $count';
+  }
+
+  @override
+  String searchResults(Object count) {
+    return 'Results · $count';
+  }
+
+  @override
+  String get addTags => 'Add tags';
+
+  @override
+  String get removeTags => 'Remove tags';
+
+  @override
+  String get copyCards => 'Copy';
+
+  @override
+  String get confirmAction => 'Confirm';
+
+  @override
+  String get deleteSelection =>
+      'Delete the selected cards and their review history?';
+
+  @override
+  String get commaTags => 'Comma-separated tags';
+
+  @override
+  String get gridSearch => 'Front, back, tags or rating';
+
+  @override
+  String get duplicateId =>
+      'The destination already has a card with the same ID.';
+
+  @override
+  String get pinDeck => 'Pin';
+
+  @override
+  String get unpinDeck => 'Unpin';
+
+  @override
+  String get deckType => 'Deck type';
+
+  @override
+  String get frontLayout => 'Front layout';
+
+  @override
+  String get backLayout => 'Back layout';
+
+  @override
+  String get kindBasic => 'Default';
+
+  @override
+  String get kindLanguage => 'Language';
+
+  @override
+  String get kindCode => 'Code';
+
+  @override
+  String get kindCustom => 'Custom';
+
+  @override
+  String get styleAuto => 'Use deck type';
+
+  @override
+  String get styleCenter => 'Centered';
+
+  @override
+  String get styleLeft => 'Left aligned';
+
+  @override
+  String get styleCode => 'Monospace';
+
+  @override
+  String get styleLarge => 'Large';
+
+  @override
+  String get swatchBlue => 'Blue';
+
+  @override
+  String get swatchBlack => 'Black';
+
+  @override
+  String get swatchRed => 'Red';
+
+  @override
+  String get swatchGreen => 'Green';
+
+  @override
+  String get swatchPurple => 'Purple';
+
+  @override
+  String get swatchOrange => 'Orange';
+
+  @override
+  String get swatchYellow => 'Yellow';
+
+  @override
+  String get swatchTeal => 'Teal';
+
+  @override
+  String get swatchPink => 'Pink';
+
+  @override
+  String get swatchViolet => 'Violet';
+
+  @override
+  String get swatchRust => 'Dark orange';
+
+  @override
+  String get queueLabel => 'Queue';
+
+  @override
+  String get scheduleLabel => 'Scheduling';
+
+  @override
+  String get buttonsLabel => 'Buttons and keys';
+
+  @override
+  String get resetOptions => 'Restore defaults';
+
+  @override
+  String get defaultQueue => 'Due cards and up to 20 new cards';
+
+  @override
+  String get sessionLimit => 'Session limit';
+
+  @override
+  String get allEligible => 'All due and new cards';
+
+  @override
+  String get quickReview => 'Due only';
+
+  @override
+  String get sortTitle => 'Title';
+
+  @override
+  String get sortProgress => 'Progress';
+
+  @override
+  String get importOrder => 'Import order';
+
+  @override
+  String get allBooks => 'All';
+
+  @override
+  String get notStarted => 'Not started';
+
+  @override
+  String get readingNow => 'Reading';
+
+  @override
+  String get finishedBooks => 'Finished';
+
+  @override
+  String get keyboardOptions => 'Keyboard shortcuts';
+
+  @override
+  String get showIntervals => 'Show intervals';
+
+  @override
+  String get reverseRatings => 'Reverse rating order';
+
+  @override
+  String get largeRatings => 'Large buttons';
+
+  @override
+  String get repeatErrors => 'Repeat missed cards';
+
+  @override
+  String get timerLabel => 'Timer';
+
+  @override
+  String get goalSetting => 'Daily goal (0 disables)';
+
+  @override
+  String get fontSetting => 'Font size (12–60)';
+
+  @override
+  String get invalidSetting => 'Invalid value';
+
+  @override
+  String get retentionLabel => 'Target retention';
+
+  @override
+  String get lastSynced => 'Last sync';
+
+  @override
+  String get bookCollection => 'Collection';
+
+  @override
+  String get noCollection => 'Unfiled';
+
+  @override
+  String get allCollections => 'All collections';
+
+  @override
+  String get emptyBookSearch => 'No books found.';
+
+  @override
+  String get pureBlack => 'Pure black in dark mode';
+
+  @override
+  String moveLinked(Object count) {
+    return 'Linked cards will move with their note so they can still be edited together. Total cards — $count.';
+  }
+
+  @override
+  String deleteBatch(Object count) {
+    return 'Delete all $count selected decks with their cards and review histories?';
+  }
+
+  @override
+  String get deleteBatchDone => 'Decks deleted';
+
+  @override
+  String get newFolderHere => 'New folder here';
 }

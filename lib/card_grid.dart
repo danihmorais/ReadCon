@@ -51,7 +51,8 @@ BookFlashcard duplicateCard(BookFlashcard card) => BookFlashcard.fromJson({
 });
 
 class _Grid extends StatefulWidget {
-  const _Grid(this.deck, this.save);
+  const _Grid(this.deck, this.save, this.decks);
+  final List<FlashcardDeck> decks;
   final FlashcardDeck deck;
   final Future<void> Function() save;
   @override
@@ -64,30 +65,59 @@ class _GridState extends State<_Grid> {
   int sort = 0;
   bool asc = true, busy = false;
   Future<void> apply(String action) async {
+    final s = AppLocalizations.of(context)!;
+    if (action == 'move') {
+      await _moveCards(
+        context,
+        widget.decks,
+        widget.deck,
+        selected,
+        () async {
+          if (mounted) setState(() => busy = true);
+          try {
+            await widget.save();
+          } finally {
+            if (mounted) setState(() => busy = false);
+          }
+        },
+        () {
+          if (mounted) setState(selected.clear);
+        },
+      );
+      return;
+    }
     String tags = '';
     if (action != 'copy') {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('$action · ${selected.length}'),
-          content: action == 'Excluir'
-              ? const Text(
-                  'Excluir os cartões selecionados e o histórico deles?',
-                )
+          title: Text(
+            '${action == 'delete'
+                ? s.deleteButton
+                : action == 'add'
+                ? s.addTags
+                : s.removeTags} · ${selected.length}',
+          ),
+          content: action == 'delete'
+              ? Text(s.deleteSelection)
               : TextField(
                   onChanged: (s) => tags = s,
-                  decoration: const InputDecoration(
-                    labelText: 'Tags separadas por vírgulas',
-                  ),
+                  decoration: InputDecoration(labelText: s.commaTags),
                 ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
+              child: Text(s.cancel),
             ),
             FilledButton(
+              style: action == 'delete'
+                  ? FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                      foregroundColor: Theme.of(context).colorScheme.onError,
+                    )
+                  : null,
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Confirmar'),
+              child: Text(s.confirmAction),
             ),
           ],
         ),
@@ -103,7 +133,7 @@ class _GridState extends State<_Grid> {
     try {
       if (action == 'copy') {
         cards.addAll(selected.map(duplicateCard));
-      } else if (action == 'Excluir') {
+      } else if (action == 'delete') {
         cards.removeWhere(selected.contains);
       } else {
         final edits = tags
@@ -113,7 +143,7 @@ class _GridState extends State<_Grid> {
             .toSet();
         for (final c in selected) {
           final next = c.tags.toSet();
-          if (action == 'Adicionar tags') {
+          if (action == 'add') {
             next.addAll(edits);
           } else {
             next.removeAll(edits);
@@ -148,128 +178,205 @@ class _GridState extends State<_Grid> {
   @override
   Widget build(BuildContext context) {
     final rows = gridCards(widget.deck, query, sort, asc);
+    final s = AppLocalizations.of(context)!;
+    final titles = [
+      s.cardSideA,
+      s.cardSideB,
+      s.tagsLabel,
+      s.dueDate,
+      s.gradeLabel,
+    ];
+    final narrow = MediaQuery.sizeOf(context).width < 940;
+    void changeSort(int i) => setState(() {
+      asc = i != sort || !asc;
+      sort = i;
+    });
+    void toggle(BookFlashcard c) => setState(() {
+      if (!selected.add(c)) selected.remove(c);
+    });
+    final all = Checkbox(
+      value: rows.isNotEmpty && selected.length == rows.length,
+      onChanged: (v) => setState(() {
+        if (v == true) {
+          selected.addAll(rows);
+        } else {
+          selected.clear();
+        }
+      }),
+    );
     return PopScope(
       canPop: !busy,
       child: Scaffold(
         appBar: AppBar(
-          title: Text('Grade · ${selected.length}/${rows.length}'),
+          title: Text(
+            selected.isEmpty
+                ? '${s.cardGrid} · ${rows.length}'
+                : s.selectedItems(selected.length),
+          ),
         ),
         body: AbsorbPointer(
           absorbing: busy,
           child: Column(
             children: [
-              TextField(
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Frente, verso, tags ou nota',
-                ),
-                onChanged: (v) => setState(() {
-                  query = v;
-                  selected.clear();
-                }),
-              ),
-              Wrap(
+              Row(
                 children: [
-                  for (final action in [
-                    'Adicionar tags',
-                    'Remover tags',
-                    'copy',
-                    'Excluir',
-                  ])
-                    TextButton(
-                      onPressed: selected.isEmpty ? null : () => apply(action),
-                      child: Text(action == 'copy' ? 'Copiar' : action),
+                  if (narrow) all,
+                  Expanded(
+                    child: _SearchBox(
+                      s.gridSearch,
+                      (v) => setState(() {
+                        query = v;
+                        selected.clear();
+                      }),
+                    ),
+                  ),
+                  if (narrow)
+                    PopupMenuButton<int>(
+                      tooltip: s.sortBy,
+                      initialValue: sort,
+                      icon: Icon(
+                        asc ? Icons.arrow_upward : Icons.arrow_downward,
+                      ),
+                      onSelected: changeSort,
+                      itemBuilder: (_) => [
+                        for (final (i, title) in titles.indexed)
+                          PopupMenuItem(value: i, child: Text(title)),
+                      ],
                     ),
                 ],
               ),
-              if (busy) const LinearProgressIndicator(),
-              Expanded(
-                child: SingleChildScrollView(
+              if (selected.isNotEmpty)
+                SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: 940,
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Checkbox(
-                              value:
-                                  rows.isNotEmpty &&
-                                  selected.length == rows.length,
-                              onChanged: (v) => setState(() {
-                                if (v == true) {
-                                  selected.addAll(rows);
-                                } else {
-                                  selected.clear();
-                                }
-                              }),
+                  child: Row(
+                    children: [
+                      for (final (key, icon, label) in [
+                        if (widget.decks.any(
+                          (d) => d != widget.deck && !d.folder && !d.archived,
+                        ))
+                          ('move', Icons.drive_file_move_outline, s.move),
+                        ('add', Icons.label_outline, s.addTags),
+                        ('remove', Icons.label_off_outlined, s.removeTags),
+                        ('copy', Icons.copy, s.copyCards),
+                        ('delete', Icons.delete_outline, s.deleteButton),
+                      ]) ...[
+                        if (key == 'delete')
+                          const SizedBox(height: 26, child: VerticalDivider()),
+                        if (MediaQuery.sizeOf(context).width < 620 &&
+                            key != 'move')
+                          IconButton(
+                            onPressed: () => apply(key),
+                            tooltip: label,
+                            icon: Icon(
+                              icon,
+                              color: key == 'delete'
+                                  ? Theme.of(context).colorScheme.error
+                                  : null,
                             ),
-                            for (final (i, title) in [
-                              'Frente',
-                              'Verso',
-                              'Tags',
-                              'Vencimento',
-                              'Nota',
-                            ].indexed)
-                              Expanded(
-                                child: TextButton(
-                                  onPressed: () => setState(() {
-                                    asc = i != sort || !asc;
-                                    sort = i;
-                                  }),
-                                  child: Text(
-                                    '$title${sort == i ? (asc ? ' ↑' : ' ↓') : ''}',
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        Expanded(
-                          child: ListView.builder(
-                            itemCount: rows.length,
-                            itemExtent: 60,
-                            itemBuilder: (ctx, i) {
-                              final c = rows[i];
-                              void toggle() => setState(() {
-                                if (!selected.add(c)) selected.remove(c);
-                              });
-                              return InkWell(
-                                onTap: toggle,
-                                child: Row(
-                                  children: [
-                                    Checkbox(
-                                      value: selected.contains(c),
-                                      onChanged: (_) => toggle(),
-                                    ),
-                                    for (final s in [
-                                      c.front,
-                                      c.back,
-                                      c.tags.join(', '),
-                                      c.dueAt
-                                              ?.toLocal()
-                                              .toString()
-                                              .split('.')
-                                              .first ??
-                                          '—',
-                                      c.reviews.lastOrNull?.rating.name ?? '—',
-                                    ])
-                                      Expanded(
-                                        child: Text(
-                                          s,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              );
-                            },
+                          )
+                        else
+                          TextButton.icon(
+                            style: key == 'delete'
+                                ? TextButton.styleFrom(
+                                    foregroundColor: Theme.of(context)
+                                        .colorScheme
+                                        .error,
+                                  )
+                                : null,
+                            onPressed: () => apply(key),
+                            icon: Icon(icon),
+                            label: Text(label),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+              if (busy) const LinearProgressIndicator(),
+              if (!narrow)
+                Row(
+                  children: [
+                    all,
+                    for (final (i, title) in titles.indexed)
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => changeSort(i),
+                          child: Text(
+                            '$title${sort == i ? (asc ? ' ↑' : ' ↓') : ''}',
                           ),
                         ),
-                      ],
-                    ),
-                  ),
+                      ),
+                  ],
+                ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (ctx, i) {
+                    final c = rows[i];
+                    final due = c.dueAt == null
+                        ? '—'
+                        : MaterialLocalizations.of(ctx)
+                              .formatShortDate(c.dueAt!.toLocal());
+                    final grade = switch (c.reviews.lastOrNull?.rating) {
+                      FlashcardRating.again => s.again,
+                      FlashcardRating.hard => s.hard,
+                      FlashcardRating.good => s.good,
+                      FlashcardRating.easy => s.easy,
+                      null => '—',
+                    };
+                    if (narrow) {
+                      return CheckboxListTile(
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: selected.contains(c),
+                        onChanged: (_) => toggle(c),
+                        title: Text(
+                          c.front,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c.back,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              [...c.tags, due, grade].join(' · '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return InkWell(
+                      onTap: () => toggle(c),
+                      child: Row(
+                        children: [
+                          Checkbox(
+                            value: selected.contains(c),
+                            onChanged: (_) => toggle(c),
+                          ),
+                          for (final cell in [
+                            c.front,
+                            c.back,
+                            c.tags.join(', '),
+                            due,
+                            grade,
+                          ])
+                            Expanded(
+                              child: Text(
+                                cell,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
