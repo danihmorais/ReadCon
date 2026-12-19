@@ -9,7 +9,7 @@ class FlashcardsPage extends StatefulWidget {
   State<FlashcardsPage> createState() => _FlashcardsPageState();
 }
 
-enum _CollectionAction { filteredAnki, restoreJson, saveJson }
+enum _CollectionAction { unfilteredAnki, restoreJson, saveJson }
 
 class _FlashcardsPageState extends State<FlashcardsPage> {
   bool showArchived = false;
@@ -324,7 +324,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     }
   }
 
-  Future<void> _importAnkiPackage({bool filtered = false}) async {
+  Future<void> _importAnkiPackage({bool filtered = true}) async {
     try {
       final Uint8List bytes;
       if (kIsWeb) {
@@ -434,8 +434,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             icon: const Icon(Icons.more_vert),
             onSelected: (action) {
               switch (action) {
-                case _CollectionAction.filteredAnki:
-                  unawaited(_importAnkiPackage(filtered: true));
+                case _CollectionAction.unfilteredAnki:
+                  unawaited(_importAnkiPackage(filtered: false));
                 case _CollectionAction.restoreJson:
                   unawaited(_importDeckCollection());
                 case _CollectionAction.saveJson:
@@ -445,8 +445,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             itemBuilder: (_) => [
               if (kIsWeb)
                 PopupMenuItem(
-                  value: _CollectionAction.filteredAnki,
-                  child: Text('${strings.import} (.apkg, .zip)'),
+                  value: _CollectionAction.unfilteredAnki,
+                  child: Text(strings.importAnkiAllFiles),
                 ),
               PopupMenuItem(
                 value: _CollectionAction.restoreJson,

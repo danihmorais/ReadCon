@@ -105,12 +105,14 @@
       return error.name === 'AbortError' ? 'cancel' : 'download'
     }
   }
-  async function pickAnkiBytes(filtered = false) {
-    // Leave accept unset so Files on iOS can select unregistered types like APKG.
+  async function pickAnkiBytes(filtered = true) {
+    // Document types skip the iOS camera/photo menu. Keep an unrestricted
+    // fallback for providers that don't recognize the APKG extension.
     const input = document.createElement('input')
     input.type = 'file'
-    if (filtered) input.accept = '.apkg,.zip,application/zip'
-    input.hidden = true
+    if (filtered) input.accept = '.apkg,.zip,application/zip,application/octet-stream'
+    input.tabIndex = -1
+    input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
     document.body.append(input)
     try {
       const file = await new Promise(resolve => {
