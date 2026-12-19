@@ -230,6 +230,26 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
       maxOutputSize: _ankiMediaLimit,
     );
   }
+  // The bundled SQLite WASM cannot read WAL headers. A checkpointed
+  // standalone database has the same pages in both journal modes.
+  if (kIsWeb &&
+      collectionBytes.length >= 100 &&
+      collectionBytes[18] == 2 &&
+      collectionBytes[19] == 2 &&
+      _bytesEqual(
+        Uint8List.sublistView(collectionBytes, 0, 16),
+        utf8.encode('SQLite format 3\x00'),
+      )) {
+    final wal = archive.findFile('$collectionName-wal');
+    if (wal != null && wal.size > 0) {
+      throw const FormatException(
+        'Anki package contains a separate WAL. Re-export the deck from Anki.',
+      );
+    }
+    // Only change the private decompressed copy, never the original APKG.
+    collectionBytes[18] = 1;
+    collectionBytes[19] = 1;
+  }
   final media = _readAnkiMedia(archive, version);
   final sqlite = await anki_sqlite.loadApkgSqlite();
   final vfs = InMemoryFileSystem(

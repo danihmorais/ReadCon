@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+
 import 'card_test_assets.dart';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +17,25 @@ Widget host(Widget home) => MaterialApp(
 
 void main() {
   configureCardTests();
+  test('imports a checkpointed Anki collection with WAL header', () async {
+    final original = await buildAnkiApkg([
+      FlashcardDeck(
+        name: 'WAL',
+        cards: [BookFlashcard(front: 'Frente', back: 'Verso')],
+      ),
+    ]);
+    final archive = ZipDecoder().decodeBytes(original);
+    final db = Uint8List.fromList(archive.findFile('collection.anki2')!.content);
+    db[18] = db[19] = 2;
+    final package = Archive()
+      ..addFile(ArchiveFile('collection.anki2', db.length, db));
+    final bytes = Uint8List.fromList(ZipEncoder().encode(package));
+    final before = Uint8List.fromList(bytes);
+    final decks = await parseAnkiApkg(bytes);
+    expect(decks.single.cards.single.front, 'Frente');
+    expect(decks.single.cards.single.back, 'Verso');
+    expect(bytes, orderedEquals(before));
+  });
   testWidgets('APKG actions are visible and JSON is in the menu', (tester) async {
     await tester.pumpWidget(
       host(FlashcardsPage(decks: [], onSave: () async {})),

@@ -458,6 +458,7 @@
   "backTemplate": "Modelo do verso",
   "importAnkiText": "Importar TSV/CSV do Anki",
   "importAnkiPackage": "Importar pacote Anki (.apkg)",
+  "importAnkiAllFiles": "Importar Anki (todos os arquivos)",
   "exportAnkiPackage": "Exportar pacote Anki (.apkg)",
   "exportFlashcards": "Exportar coleção",
   "importFlashcards": "Importar coleção ReadCon",

@@ -458,6 +458,7 @@
   "backTemplate": "Back template",
   "importAnkiText": "Import Anki TSV/CSV",
   "importAnkiPackage": "Import Anki package (.apkg)",
+  "importAnkiAllFiles": "Import Anki (all files)",
   "exportAnkiPackage": "Export Anki package (.apkg)",
   "exportFlashcards": "Export collection",
   "importFlashcards": "Import ReadCon collection",

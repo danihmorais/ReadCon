@@ -1294,6 +1294,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importAnkiPackage => 'Import Anki package (.apkg)';
 
   @override
+  String get importAnkiAllFiles => 'Import Anki (all files)';
+
+  @override
   String get exportAnkiPackage => 'Export Anki package (.apkg)';
 
   @override

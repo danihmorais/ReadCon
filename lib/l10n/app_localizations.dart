@@ -2271,6 +2271,12 @@ abstract class AppLocalizations {
   /// **'Importar pacote Anki (.apkg)'**
   String get importAnkiPackage;
 
+  /// No description provided for @importAnkiAllFiles.
+  ///
+  /// In pt, this message translates to:
+  /// **'Importar Anki (todos os arquivos)'**
+  String get importAnkiAllFiles;
+
   /// No description provided for @exportAnkiPackage.
   ///
   /// In pt, this message translates to:
