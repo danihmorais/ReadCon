@@ -85,8 +85,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Revisar agora'), findsOneWidget);
-    await tester.ensureVisible(find.text('Curso'));
-    await tester.tap(find.text('Curso'));
+    final folder = find.widgetWithText(ListTile, 'Curso');
+    await Scrollable.ensureVisible(tester.element(folder), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(folder.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Revisar pasta'), findsOneWidget);
     expect(find.text('Nova subpasta'), findsOneWidget);

@@ -623,6 +623,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                     _createDeck(folder: true, parentId: folder?.id),
                 icon: const Icon(Icons.create_new_folder_outlined),
               ),
+              FilledButton.tonalIcon(
+                onPressed: () => _createDeck(parentId: folder?.id),
+                icon: const Icon(Icons.add),
+                label: Text(strings.createFlashcardDeck),
+              ),
               FilterChip(
                 label: const Text('Arquivados'),
                 selected: showArchived,
@@ -723,11 +728,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ),
             ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _createDeck(parentId: folder?.id),
-        icon: const Icon(Icons.add),
-        label: Text(strings.createFlashcardDeck),
       ),
     );
   }
