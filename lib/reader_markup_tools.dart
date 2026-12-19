@@ -2,6 +2,56 @@
 
 part of 'main.dart';
 
+bool _pathsAreNear(
+  List<Offset> first,
+  List<Offset> second,
+  double tolerance,
+) {
+  if (first.isEmpty || second.isEmpty) return false;
+
+  bool pointNearPath(Offset point, List<Offset> path) {
+    if (path.length == 1) return (point - path.first).distance <= tolerance;
+    for (var index = 1; index < path.length; index++) {
+      final start = path[index - 1];
+      final segment = path[index] - start;
+      final lengthSquared = segment.dx * segment.dx + segment.dy * segment.dy;
+      final projection = lengthSquared == 0
+          ? 0.0
+          : (((point.dx - start.dx) * segment.dx +
+                        (point.dy - start.dy) * segment.dy) /
+                    lengthSquared)
+                .clamp(0.0, 1.0)
+                .toDouble();
+      final nearest = start + segment * projection;
+      if ((point - nearest).distance <= tolerance) return true;
+    }
+    return false;
+  }
+
+  double cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
+  bool segmentsCross(Offset a, Offset b, Offset c, Offset d) {
+    final ab = b - a;
+    final cd = d - c;
+    final firstSide = cross(ab, c - a);
+    final secondSide = cross(ab, d - a);
+    final thirdSide = cross(cd, a - c);
+    final fourthSide = cross(cd, b - c);
+    return (firstSide < 0 && secondSide > 0 ||
+            firstSide > 0 && secondSide < 0) &&
+        (thirdSide < 0 && fourthSide > 0 || thirdSide > 0 && fourthSide < 0);
+  }
+
+  for (var i = 1; i < first.length; i++) {
+    for (var j = 1; j < second.length; j++) {
+      if (segmentsCross(first[i - 1], first[i], second[j - 1], second[j])) {
+        return true;
+      }
+    }
+  }
+  return first.any((point) => pointNearPath(point, second)) ||
+      second.any((point) => pointNearPath(point, first));
+}
+
 List<Offset> _simplifyMarkupPoints(List<Offset> points, Size size) {
   if (points.length < 3 || size.width <= 0 || size.height <= 0) return points;
   final pixelPoints = points
@@ -448,56 +498,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
       return null;
     }
     return value;
-  }
-
-  bool _pathsAreNear(
-    List<Offset> first,
-    List<Offset> second,
-    double tolerance,
-  ) {
-    if (first.isEmpty || second.isEmpty) return false;
-
-    bool pointNearPath(Offset point, List<Offset> path) {
-      if (path.length == 1) return (point - path.first).distance <= tolerance;
-      for (var index = 1; index < path.length; index++) {
-        final start = path[index - 1];
-        final segment = path[index] - start;
-        final lengthSquared = segment.dx * segment.dx + segment.dy * segment.dy;
-        final projection = lengthSquared == 0
-            ? 0.0
-            : (((point.dx - start.dx) * segment.dx +
-                          (point.dy - start.dy) * segment.dy) /
-                      lengthSquared)
-                  .clamp(0.0, 1.0)
-                  .toDouble();
-        final nearest = start + segment * projection;
-        if ((point - nearest).distance <= tolerance) return true;
-      }
-      return false;
-    }
-
-    double cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
-    bool segmentsCross(Offset a, Offset b, Offset c, Offset d) {
-      final ab = b - a;
-      final cd = d - c;
-      final firstSide = cross(ab, c - a);
-      final secondSide = cross(ab, d - a);
-      final thirdSide = cross(cd, a - c);
-      final fourthSide = cross(cd, b - c);
-      return (firstSide < 0 && secondSide > 0 ||
-              firstSide > 0 && secondSide < 0) &&
-          (thirdSide < 0 && fourthSide > 0 || thirdSide > 0 && fourthSide < 0);
-    }
-
-    for (var i = 1; i < first.length; i++) {
-      for (var j = 1; j < second.length; j++) {
-        if (segmentsCross(first[i - 1], first[i], second[j - 1], second[j])) {
-          return true;
-        }
-      }
-    }
-    return first.any((point) => pointNearPath(point, second)) ||
-        second.any((point) => pointNearPath(point, first));
   }
 
   void _previewEraser(Size pageArea) {

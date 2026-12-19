@@ -53,7 +53,13 @@ class _NoteNode {
 }
 
 class NotebooksPage extends StatefulWidget {
-  const NotebooksPage({super.key});
+  const NotebooksPage({
+    super.key,
+    this.preferences = const AppPreferences(),
+    this.observe = observePenHover,
+  });
+  final AppPreferences preferences;
+  final VoidCallback Function(PenHoverButton) observe;
   @override
   State<NotebooksPage> createState() => _NotebooksPageState();
 }
@@ -465,6 +471,10 @@ class _NotebooksPageState extends State<NotebooksPage> {
       Expanded(
         child: page.board
             ? _NotebookBoard(
+                observe: widget.observe,
+                shortcut: readerToolFromName(
+                  widget.preferences.stylusButtonTool,
+                ),
                 page: page,
                 block: block,
                 transform: transform,

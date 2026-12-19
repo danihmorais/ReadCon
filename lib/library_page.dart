@@ -909,7 +909,7 @@ class _LibraryPageState extends State<LibraryPage> {
           warnings: _syncWarnings(),
         )
       : tab == 3
-      ? const NotebooksPage()
+      ? NotebooksPage(preferences: widget.preferences)
       : _discover();
 
   Widget _sidebar() {
