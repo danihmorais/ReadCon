@@ -76,44 +76,105 @@ extension _FolderActions on _FlashcardsPageState {
   }
 }
 
-List<FlashcardDeck> withInbox(List<FlashcardDeck> decks) => [
-  decks.where((d) => d.inbox).firstOrNull ??
-      FlashcardDeck(id: 'readcon-inbox', name: 'Inbox'),
-  ...decks.where((d) => !d.inbox),
-];
+List<FlashcardDeck> withInbox(List<FlashcardDeck> decks) {
+  // Recover paths saved as a single name by older imports, keeping card IDs.
+  final separator = RegExp(r'::|\x1f');
+  final roots = decks.where((d) => !d.folder && !d.inbox && d.parentId == null);
+  final prefixes = {
+    for (final d in roots)
+      if (d.name.contains(separator)) d.name.split(separator).first.trim(),
+  };
+  final flat = roots
+      .where((d) => d.name.contains(separator) || prefixes.contains(d.name))
+      .toSet();
+  final kept = decks.where((d) => !d.inbox && !flat.contains(d)).toList();
+  return [
+    decks.where((d) => d.inbox).firstOrNull ??
+        FlashcardDeck(id: 'readcon-inbox', name: 'Inbox'),
+    ...kept,
+    ...importDeckPaths(flat.toList(), kept),
+  ];
+}
+
+List<FlashcardDeck> studyScope(
+  List<FlashcardDeck> decks,
+  FlashcardDeck? folder,
+) => decks
+    .where(
+      (d) =>
+          !d.folder &&
+          !d.archived &&
+          (folder == null || d.ancestors(decks).contains(folder)),
+    )
+    .toList();
+
+List<StudyTarget> scopeQueue(List<FlashcardDeck> decks, DateTime now) {
+  final due = <StudyTarget>[], fresh = <StudyTarget>[];
+  for (final deck in decks) {
+    final ids = deck.session(now).toSet();
+    for (final card in deck.cards) {
+      if (ids.contains(card.id)) {
+        (card.isNew ? fresh : due).add(StudyTarget(deck, card.id));
+      }
+    }
+  }
+  return [...due, ...fresh];
+}
 
 List<FlashcardDeck> importDeckPaths(
   List<FlashcardDeck> sources,
   List<FlashcardDeck> existing,
 ) {
   final added = <FlashcardDeck>[];
-  for (final deck in sources) {
-    final parts = deck.name
-        .split('::')
-        .map((n) => n.trim())
-        .where((n) => n.isNotEmpty)
-        .toList();
-    String? parent;
-    for (final name in parts.take(parts.isEmpty ? 0 : parts.length - 1)) {
-      final found = [...existing, ...added]
-          .where((d) => d.folder && d.parentId == parent && d.name == name)
-          .firstOrNull;
-      final folder =
-          found ?? FlashcardDeck(name: name, type: 'folder', parentId: parent);
-      if (found == null) added.add(folder);
-      parent = folder.id;
-    }
-    final base = parts.lastOrNull ?? 'Deck';
+  final paths = {
+    for (final deck in sources)
+      deck: deck.name
+          .split(RegExp(r'::|\x1f'))
+          .map((n) => n.trim())
+          .where((n) => n.isNotEmpty)
+          .toList(),
+  };
+  // A parent in Anki can also hold cards. Keep those inside its folder.
+  final branches = <String>{
+    for (final entry in paths.entries)
+      for (var i = 1; i < entry.value.length + (entry.key.folder ? 1 : 0); i++)
+        entry.value.take(i).join('::'),
+  };
+  final folders = {
+    for (final d in existing)
+      if (d.folder) (d.parentId, d.name): d,
+  };
+  final names = {for (final d in existing) (d.parentId, d.name)};
+  String unique(String? parent, String base) {
     var name = base;
     var suffix = 2;
-    while ([
-      ...existing,
-      ...added,
-    ].any((d) => d.parentId == parent && d.name == name)) {
+    while (!names.add((parent, name))) {
       name = '$base (${suffix++})';
     }
+    return name;
+  }
+
+  for (final deck in sources) {
+    final parts = paths[deck]!;
+    final branch = branches.contains(parts.join('::'));
+    String? parent;
+    for (final name in parts.take(
+      branch ? parts.length : math.max(0, parts.length - 1),
+    )) {
+      final folder = folders.putIfAbsent((parent, name), () {
+        final value = FlashcardDeck(
+          name: unique(parent, name),
+          type: 'folder',
+          parentId: parent,
+        );
+        added.add(value);
+        return value;
+      });
+      parent = folder.id;
+    }
+    if (deck.folder) continue;
     deck
-      ..name = name
+      ..name = unique(parent, branch ? 'Geral' : parts.lastOrNull ?? 'Deck')
       ..parentId = parent;
     added.add(deck);
   }

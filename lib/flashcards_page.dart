@@ -1,7 +1,13 @@
 part of 'main.dart';
 
 class FlashcardsPage extends StatefulWidget {
-  const FlashcardsPage({super.key, required this.decks, required this.onSave});
+  const FlashcardsPage({
+    super.key,
+    required this.decks,
+    required this.onSave,
+    this.folder,
+  });
+  final FlashcardDeck? folder;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
 
@@ -13,26 +19,21 @@ enum _CollectionAction { unfilteredAnki, restoreJson, saveJson }
 
 class _FlashcardsPageState extends State<FlashcardsPage> {
   bool showArchived = false;
-  final collapsed = <String>{};
+
   void refreshTree() => setState(() {});
   String query = '';
 
-  int get _cardCount =>
-      widget.decks.fold(0, (total, deck) => total + deck.cards.length);
-
-  int get _dueCount => widget.decks.fold(
-    0,
-    (total, deck) => total + deck.dueCount(DateTime.now()),
-  );
-
-  int get _newCount =>
-      widget.decks.fold(0, (total, deck) => total + deck.newCount);
-
-  int get _reviewCount => widget.decks.fold(
-    0,
-    (total, deck) =>
-        total + deck.cards.fold(0, (sum, card) => sum + card.reviewCount),
-  );
+  Future<void> _review(List<FlashcardDeck> decks) async {
+    if (decks.isEmpty) return;
+    await launchStudy(
+      context,
+      decks,
+      scopeQueue(decks, DateTime.now()),
+      widget.folder == null ? 'library' : 'folder.${widget.folder!.id}',
+      widget.onSave,
+    );
+    if (mounted) setState(() {});
+  }
 
   Future<void> _createDeck({bool folder = false, String? parentId}) async {
     final name = TextEditingController();
@@ -93,7 +94,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       if (mounted) {
         setState(() {
           showArchived = false;
-          collapsed.remove(parentId);
         });
       }
     } catch (error) {
@@ -108,7 +108,13 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => FlashcardDeckPage(deck: deck, onSave: widget.onSave),
+        builder: (_) => deck.folder
+            ? FlashcardsPage(
+                decks: widget.decks,
+                onSave: widget.onSave,
+                folder: deck,
+              )
+            : FlashcardDeckPage(deck: deck, onSave: widget.onSave),
       ),
     );
     if (mounted) setState(() {});
@@ -268,8 +274,10 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       for (final source in parsed) {
         var name = source.name;
         var suffix = 2;
-        while (widget.decks.any((deck) => deck.name == name) ||
-            imported.any((deck) => deck.name == name)) {
+        while ([
+          ...widget.decks,
+          ...imported,
+        ].any((d) => d.parentId == ids[source.parentId] && d.name == name)) {
           name = '${source.name} ($suffix)';
           suffix++;
         }
@@ -403,83 +411,94 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    final visibleDecks = orderedDecks(widget.decks)
-        .where(
-          (d) =>
-              d.archived == showArchived &&
-              _matches(d) &&
-              (showArchived ||
-                  query.isNotEmpty ||
-                  !d
-                      .ancestors(widget.decks)
-                      .any((a) => collapsed.contains(a.id))),
-        )
-        .toList();
+    final folder = widget.folder;
+    final scope = studyScope(widget.decks, folder);
     final today = DateTime.now();
-    final reviewsToday = widget.decks
-        .expand((deck) => deck.cards)
-        .expand((card) => card.reviews)
-        .where(
-          (review) =>
-              review.reviewedAt.year == today.year &&
-              review.reviewedAt.month == today.month &&
-              review.reviewedAt.day == today.day,
-        )
-        .length;
+    final searching = query.trim().isNotEmpty;
+    final visibleDecks =
+        orderedDecks(widget.decks).where((d) {
+          if (d.archived != showArchived || !_matches(d)) return false;
+          final parents = d.ancestors(widget.decks);
+          if (searching || showArchived) {
+            return folder == null || parents.contains(folder);
+          }
+          return parents.lastOrNull == folder;
+        }).toList()..sort(
+          (a, b) => a.folder == b.folder
+              ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+              : a.folder
+              ? -1
+              : 1,
+        );
+    final counts = <String, int>{};
+    for (final deck in scope) {
+      for (final parent in deck.ancestors(widget.decks)) {
+        counts.update(parent.id, (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
     return Scaffold(
       appBar: AppBar(
-        title: Text(strings.flashcardLibraryTitle),
+        title: Text(folder?.name ?? strings.flashcardLibraryTitle),
         actions: [
-          PopupMenuButton<_CollectionAction>(
-            icon: const Icon(Icons.more_vert),
-            onSelected: (action) {
-              switch (action) {
-                case _CollectionAction.unfilteredAnki:
-                  unawaited(_importAnkiPackage(filtered: false));
-                case _CollectionAction.restoreJson:
-                  unawaited(_importDeckCollection());
-                case _CollectionAction.saveJson:
-                  unawaited(_exportCollection(widget.decks));
-              }
-            },
-            itemBuilder: (_) => [
-              if (kIsWeb)
+          if (folder == null)
+            PopupMenuButton<_CollectionAction>(
+              icon: const Icon(Icons.more_vert),
+              onSelected: (action) {
+                switch (action) {
+                  case _CollectionAction.unfilteredAnki:
+                    unawaited(_importAnkiPackage(filtered: false));
+                  case _CollectionAction.restoreJson:
+                    unawaited(_importDeckCollection());
+                  case _CollectionAction.saveJson:
+                    unawaited(_exportCollection(widget.decks));
+                }
+              },
+              itemBuilder: (_) => [
+                if (kIsWeb)
+                  PopupMenuItem(
+                    value: _CollectionAction.unfilteredAnki,
+                    child: Text(strings.importAnkiAllFiles),
+                  ),
                 PopupMenuItem(
-                  value: _CollectionAction.unfilteredAnki,
-                  child: Text(strings.importAnkiAllFiles),
+                  value: _CollectionAction.restoreJson,
+                  child: Text('${strings.importFlashcards} (.json)'),
                 ),
-              PopupMenuItem(
-                value: _CollectionAction.restoreJson,
-                child: Text('${strings.importFlashcards} (.json)'),
-              ),
-              PopupMenuItem(
-                value: _CollectionAction.saveJson,
-                child: Text('${strings.exportFlashcards} (.json)'),
-              ),
-            ],
-          ),
+                PopupMenuItem(
+                  value: _CollectionAction.saveJson,
+                  child: Text('${strings.exportFlashcards} (.json)'),
+                ),
+              ],
+            ),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
         children: [
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _importAnkiPackage(),
-                icon: const Icon(Icons.file_download_outlined),
-                label: Text(strings.importAnkiPackage),
+          if (folder != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                folder.pathIn(widget.decks).replaceAll('::', '  ›  '),
               ),
-              OutlinedButton.icon(
-                onPressed: _exportAnkiPackage,
-                icon: const Icon(Icons.file_upload_outlined),
-                label: Text(strings.exportAnkiPackage),
-              ),
-            ],
-          ),
+            )
+          else
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _importAnkiPackage(),
+                  icon: const Icon(Icons.file_download_outlined),
+                  label: Text(strings.importAnkiPackage),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _exportAnkiPackage,
+                  icon: const Icon(Icons.file_upload_outlined),
+                  label: Text(strings.exportAnkiPackage),
+                ),
+              ],
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -498,52 +517,87 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                       _StudyCountChip(
                         icon: Icons.schedule,
                         label: strings.dueCards,
-                        count: _dueCount,
+                        count: scope.fold<int>(
+                          0,
+                          (n, d) => n + d.dueCount(today),
+                        ),
                       ),
                       _StudyCountChip(
                         icon: Icons.fiber_new,
                         label: strings.newCards,
-                        count: _newCount,
+                        count: scope.fold<int>(0, (n, d) => n + d.newCount),
                       ),
                       _StudyCountChip(
                         icon: Icons.style_outlined,
                         label: strings.totalCards,
-                        count: _cardCount,
+                        count: scope.fold<int>(0, (n, d) => n + d.cards.length),
                       ),
                       _StudyCountChip(
                         icon: Icons.done_all,
                         label: strings.reviewsToday,
-                        count: reviewsToday,
+                        count: scope.fold<int>(
+                          0,
+                          (n, d) => n + d.todayReviews(today),
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Text(strings.flashcardReviewsCount(_reviewCount)),
-                  Wrap(children: [
-                    TextButton.icon(
-                      icon: const Icon(Icons.layers_outlined),
-                      label: const Text('Revisão combinada'),
-                      onPressed: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => _StudyLibrary(widget.decks, widget.onSave),
-                          ),
-                        );
-                        if (mounted) setState(() {});
-                      },
-                    ),
-                    TextButton.icon(
-                      icon: const Icon(Icons.storage),
-                      label: const Text('Armazenamento'),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => _StoragePage(widget.decks),
+                  if (folder != null)
+                    const Text('Inclui os baralhos ativos das subpastas.'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: scope.isEmpty ? null : () => _review(scope),
+                        icon: const Icon(Icons.play_arrow),
+                        label: Text(
+                          folder == null ? 'Revisar agora' : 'Revisar pasta',
                         ),
                       ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.insights),
+                        label: const Text('Estatísticas'),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                StudyDashboard(scope, title: folder?.name),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (folder == null)
+                    Wrap(
+                      children: [
+                        TextButton.icon(
+                          icon: const Icon(Icons.layers_outlined),
+                          label: const Text('Revisão combinada'),
+                          onPressed: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    _StudyLibrary(widget.decks, widget.onSave),
+                              ),
+                            );
+                            if (mounted) setState(() {});
+                          },
+                        ),
+                        TextButton.icon(
+                          icon: const Icon(Icons.storage),
+                          label: const Text('Armazenamento'),
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => _StoragePage(widget.decks),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ]),
                 ],
               ),
             ),
@@ -558,26 +612,26 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
-              Expanded(
-                child: Text(
-                  strings.decksTitle,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
+              OutlinedButton.icon(
+                label: Text(folder == null ? 'Nova pasta' : 'Nova subpasta'),
+                onPressed: () =>
+                    _createDeck(folder: true, parentId: folder?.id),
+                icon: const Icon(Icons.create_new_folder_outlined),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: () => _createDeck(parentId: folder?.id),
+                icon: const Icon(Icons.add),
+                label: Text(strings.createFlashcardDeck),
               ),
               FilterChip(
                 label: const Text('Arquivados'),
                 selected: showArchived,
                 onSelected: (v) => setState(() => showArchived = v),
-              ),
-              IconButton(
-                tooltip: 'Nova pasta',
-                onPressed: () => _createDeck(folder: true),
-                icon: const Icon(Icons.create_new_folder_outlined),
-              ),
-              Text(
-                strings.deckCount(widget.decks.where((d) => !d.folder).length),
               ),
             ],
           ),
@@ -594,31 +648,24 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           for (final deck in visibleDecks)
             Card(
               child: ListTile(
-                contentPadding: EdgeInsets.only(
-                  left:
-                      12 +
-                      12.0 * deck.ancestors(widget.decks).length.clamp(0, 5),
-                ),
                 leading: Icon(
-                  deck.folder
-                      ? (collapsed.contains(deck.id)
-                            ? Icons.folder
-                            : Icons.folder_open)
-                      : Icons.style_outlined,
+                  deck.folder ? Icons.folder : Icons.style_outlined,
                 ),
                 title: Text(deck.name),
-                subtitle: deck.folder
-                    ? Text(
-                        strings.deckCount(
-                          widget.decks
-                              .where((d) => d.parentId == deck.id)
-                              .length,
-                        ),
-                      )
-                    : Text(
-                        '${strings.deckCardCount(deck.cards.length)} · '
-                        '${strings.reviewQueueCounts(deck.dueCount(DateTime.now()), deck.newCount)}',
-                      ),
+                subtitle: Text(
+                  [
+                    if ((searching || showArchived) && deck.parentId != null)
+                      deck
+                          .ancestors(widget.decks)
+                          .map((d) => d.name)
+                          .join(' › '),
+                    if (deck.folder)
+                      strings.deckCount(counts[deck.id] ?? 0)
+                    else
+                      '${strings.deckCardCount(deck.cards.length)} · '
+                          '${strings.reviewQueueCounts(deck.dueCount(today), deck.newCount)}',
+                  ].join('\n'),
+                ),
                 trailing: deck.inbox
                     ? const Icon(Icons.inbox_outlined)
                     : PopupMenuButton<String>(
@@ -677,23 +724,10 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                           ),
                         ],
                       ),
-                onTap: () {
-                  if (deck.folder) {
-                    setState(() {
-                      if (!collapsed.add(deck.id)) collapsed.remove(deck.id);
-                    });
-                  } else {
-                    _openDeck(deck);
-                  }
-                },
+                onTap: () => _openDeck(deck),
               ),
             ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _createDeck,
-        icon: const Icon(Icons.add),
-        label: Text(strings.createFlashcardDeck),
       ),
     );
   }
@@ -751,9 +785,13 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
 
   Future<void> _study() async {
     final deck = widget.deck;
-    await launchStudy(context, [deck], [
-      for (final id in deck.session(DateTime.now())) StudyTarget(deck, id),
-    ], 'deck.${deck.id}', widget.onSave);
+    await launchStudy(
+      context,
+      [deck],
+      [for (final id in deck.session(DateTime.now())) StudyTarget(deck, id)],
+      'deck.${deck.id}',
+      widget.onSave,
+    );
     if (mounted) setState(() {});
   }
 
@@ -1136,7 +1174,9 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   }
 
   Future<void> _share() async {
-    final title = widget.deck.name.replaceAll(RegExp(r'[^a-zA-Z0-9À-ÿ _-]'), '_').trim();
+    final title = widget.deck.name
+        .replaceAll(RegExp(r'[^a-zA-Z0-9À-ÿ _-]'), '_')
+        .trim();
     final name = '${title.isEmpty ? "readcon" : title}.csv';
     final csv = exportAnkiText(widget.deck, csv: true);
     try {
@@ -1213,11 +1253,16 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
               children: [
                 Wrap(
                   children: [
-                    IconButton(
-                      tooltip: 'Previsão e estatísticas',
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(
-                        builder: (_) => StudyDashboard([widget.deck]),
-                      )),
+                    OutlinedButton.icon(
+                      label: const Text('Estatísticas'),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => StudyDashboard([
+                            widget.deck,
+                          ], title: widget.deck.name),
+                        ),
+                      ),
                       icon: const Icon(Icons.insights),
                     ),
                     OutlinedButton.icon(
@@ -1445,14 +1490,16 @@ List<String> _parseDelimitedLine(String line, String delimiter) {
 Future<List<FlashcardDeck>> openedDecks(String name, Uint8List bytes) async {
   final ext = name.split('.').last.toLowerCase();
   final decks = switch (ext) {
-    'csv' => [FlashcardDeck(
-      name: name.substring(0, name.length - 4),
-      cards: parseAnkiText(utf8.decode(bytes)),
-    )],
+    'csv' => [
+      FlashcardDeck(
+        name: name.substring(0, name.length - 4),
+        cards: parseAnkiText(utf8.decode(bytes)),
+      ),
+    ],
     'apkg' => await parseAnkiApkg(bytes),
     _ => throw const FormatException('Escolha APKG ou CSV.'),
   };
-  if (!decks.any((d) => d.cards.isNotEmpty)) {
+  if (decks.isEmpty || (ext == 'csv' && decks.first.cards.isEmpty)) {
     throw const FormatException('Nenhum cartão encontrado.');
   }
   return decks;

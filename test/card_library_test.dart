@@ -204,8 +204,10 @@ void main() {
         host(FlashcardsPage(decks: decks, onSave: () async {})),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Folder').first);
-      await tester.tap(find.byType(PopupMenuButton<String>).first);
+      final menu = find.byType(PopupMenuButton<String>).first;
+      await Scrollable.ensureVisible(tester.element(menu), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(menu.hitTestable());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Excluir pasta'));
       await tester.pumpAndSettle();

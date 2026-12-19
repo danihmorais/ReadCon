@@ -63,7 +63,8 @@ class _Bars extends StatelessWidget {
 }
 
 class StudyDashboard extends StatelessWidget {
-  const StudyDashboard(this.decks, {super.key});
+  const StudyDashboard(this.decks, {super.key, this.title});
+  final String? title;
   final List<FlashcardDeck> decks;
   @override
   Widget build(BuildContext context) {
@@ -78,11 +79,20 @@ class StudyDashboard extends StatelessWidget {
     final labels = dates.map(_dateLabel).toList();
     final strings = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: const Text('Estudo')),
+      appBar: AppBar(title: const Text('Estatísticas')),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
+          if (title != null)
+            Text(title!, style: Theme.of(context).textTheme.titleLarge),
           Text(stats.summary),
+          Text(
+            strings.flashcardReviewsCount(
+              decks
+                  .expand((d) => d.cards)
+                  .fold<int>(0, (total, card) => total + card.reviewCount),
+            ),
+          ),
           ListTile(
             title: const Text('Conquistas'),
             leading: const Icon(Icons.emoji_events_outlined),
