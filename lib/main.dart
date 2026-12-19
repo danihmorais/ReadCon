@@ -1,3 +1,4 @@
+import 'notebook_stub.dart' if (dart.library.js_interop) 'notebook_web.dart';
 import 'pen_probe.dart';
 import 'device_stub.dart' if (dart.library.js_interop) 'device_web.dart';
 import 'card_voices_stub.dart' if (dart.library.js_interop) 'card_voices_web.dart';
@@ -88,6 +89,7 @@ part 'appearance_settings.dart';
 part 'device_settings.dart';
 part 'library_page.dart';
 part 'notebooks.dart';
+part 'notebook_actions.dart';
 part 'notebook_board.dart';
 part 'pwa_dialogs.dart';
 part 'reader_utils.dart';

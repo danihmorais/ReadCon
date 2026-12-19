@@ -57,6 +57,12 @@ jobs:
 
       - run: flutter pub get
       - run: flutter gen-l10n
+      - name: Preparar editor local dos Cadernos
+        working-directory: tool/notebook
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node build.mjs
+          rm -rf node_modules
       - run: npm install --no-audit --no-fund
       - name: Preparar autenticação do OneDrive
         run: |

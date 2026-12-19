@@ -30,26 +30,111 @@ class _NoteBlock {
 }
 
 class _NoteNode {
-  _NoteNode(this.name);
+  _NoteNode(this.name, {String? id}) : id = id ?? DocumentStorage.createId();
+  String id;
+  bool favorite = false;
+  Map<String, dynamic>? rich;
+  String indexText = '';
+  String? book;
+  final links = <String>{};
+  final versions = <Map<String, dynamic>>[];
+  String get content =>
+      rich == null ? blocks.map((b) => b.text).join('\n') : indexText;
+
+  Map<String, dynamic> snapshot() => {
+    'time': DateTime.now().millisecondsSinceEpoch,
+    'name': name,
+    'rich': rich,
+    'text': indexText,
+    'board': board,
+    'blocks': blocks.map((b) => b.toJson()).toList(),
+    'ink': ink.map((s) => s.toJson()).toList(),
+    'links': links.toList(),
+    'book': book,
+  };
+  void checkpoint() {
+    versions.insert(0, snapshot());
+    if (versions.length > 10) versions.removeLast();
+  }
+
+  void restore(Map<String, dynamic> data) {
+    name = data['name'];
+    rich = data['rich'];
+    indexText = data['text'] ?? '';
+    board = data['board'];
+    book = data['book'];
+    links
+      ..clear()
+      ..addAll(List<String>.from(data['links'] ?? []));
+    blocks
+      ..clear()
+      ..addAll((data['blocks'] as List).map((v) => _NoteBlock.read(v)));
+    ink
+      ..clear()
+      ..addAll((data['ink'] as List).map((v) => InkStroke.fromJson(v)));
+  }
+
   String name;
   final children = <_NoteNode>[];
   final blocks = <_NoteBlock>[];
   final ink = <InkStroke>[];
   bool board = false;
 
-  Map<String, dynamic> toJson() => {
-    'name': name,
-    'children': children,
-    'blocks': blocks,
-    'ink': ink,
-    'board': board,
-  };
+  Map<String, dynamic> toJson() {
+    // BlockSuite addresses blobs by content. Store identical files once
+    // across all revisions of this page, including any deleted attachments.
+    final assets = <String, dynamic>{};
+    Map<String, dynamic> pack(Map<String, dynamic> state) {
+      final document = state['rich'] as Map<String, dynamic>?;
+      if (document == null) return state;
+      final files = Map<String, dynamic>.from(document['files'] as Map);
+      assets.addAll(files);
+      return {
+        ...state,
+        'rich': {...document, 'files': files.keys.toList()},
+      };
+    }
 
-  factory _NoteNode.read(Map<String, dynamic> m) => _NoteNode(m['name'])
-    ..board = m['board']
-    ..children.addAll((m['children'] as List).map((v) => _NoteNode.read(v)))
-    ..blocks.addAll((m['blocks'] as List).map((v) => _NoteBlock.read(v)))
-    ..ink.addAll((m['ink'] as List).map((v) => InkStroke.fromJson(v)));
+    return {
+      ...pack(snapshot()..remove('time')),
+      'id': id,
+      'favorite': favorite,
+      'children': children,
+      'versions': versions.map(pack).toList(),
+      if (assets.isNotEmpty) 'assets': assets,
+    };
+  }
+
+  factory _NoteNode.read(Map<String, dynamic> m) {
+    Map<String, dynamic> unpack(Map<String, dynamic> state) {
+      final rich = state['rich'] as Map<String, dynamic>?;
+      if (rich == null) return state;
+      if (rich['data'] is! String) {
+        throw const FormatException('Missing editor data');
+      }
+      if (rich['files'] is Map) return state;
+      final files = <String, dynamic>{};
+      for (final id in rich['files'] as List) {
+        final file = m['assets']?[id];
+        if (file is! Map || file['data'] is! String) {
+          throw const FormatException('Missing attachment');
+        }
+        files[id] = file;
+      }
+      return {
+        ...state,
+        'rich': {...rich, 'files': files},
+      };
+    }
+
+    return _NoteNode(m['name'], id: m['id'])
+      ..restore(unpack(m))
+      ..favorite = m['favorite'] ?? false
+      ..versions.addAll(
+        List<Map<String, dynamic>>.from(m['versions'] ?? []).map(unpack),
+      )
+      ..children.addAll((m['children'] as List).map((v) => _NoteNode.read(v)));
+  }
 }
 
 class NotebooksPage extends StatefulWidget {
@@ -57,7 +142,19 @@ class NotebooksPage extends StatefulWidget {
     super.key,
     this.preferences = const AppPreferences(),
     this.observe = observePenHover,
+    this.books = const [],
+    this.decks = const [],
+    this.onBook,
+    this.onCard,
+    this.persist,
+    this.writes,
   });
+  final List<Book> books;
+  final List<FlashcardDeck> decks;
+  final void Function(Book)? onBook;
+  final Future<void> Function(String, BookFlashcard)? onCard;
+  final Future<void> Function(String)? persist;
+  final SerialTasks? writes;
   final AppPreferences preferences;
   final VoidCallback Function(PenHoverButton) observe;
   @override
@@ -66,11 +163,17 @@ class NotebooksPage extends StatefulWidget {
 
 class _NotebooksPageState extends State<NotebooksPage> {
   static const storageKey = 'readcon_notebooks_v1';
-  static final writes = SerialTasks();
+  late final writes = widget.writes ?? SerialTasks();
   final path = <_NoteNode>[];
   bool failed = false;
   bool saving = false;
   int revision = 0;
+  int editorGeneration = 0;
+  Object? editorFrame;
+  bool editorFailed = false;
+  DateTime? lastVersion;
+  bool get richMode => kIsWeb;
+
   String query = '';
   final scroll = ScrollController();
   final transform = TransformationController();
@@ -113,6 +216,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
 
   void save() {
     final version = ++revision;
+    final persist = widget.persist;
     setState(() => saving = true);
     writes
         .run(() async {
@@ -126,7 +230,11 @@ class _NotebooksPageState extends State<NotebooksPage> {
                 path[i - 1].children.indexOf(path[i]),
             ],
           });
-          await store.setString(storageKey, data);
+          if (persist == null) {
+            await store.setString(storageKey, data);
+          } else {
+            await persist(data);
+          }
         })
         .then(
           (_) => finish(version, false),
@@ -149,6 +257,10 @@ class _NotebooksPageState extends State<NotebooksPage> {
       ..clear()
       ..addAll(next);
     query = '';
+    editorGeneration++;
+    editorFrame = null;
+    editorFailed = false;
+    lastVersion = null;
     save();
   }
 
@@ -159,7 +271,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
     t('Página', 'Page'),
   ];
 
-  Future<void> nameDialog({_NoteNode? node}) async {
+  Future<void> nameDialog({_NoteNode? node, List<String>? template}) async {
     final level = path.length - (node == null ? 0 : 1);
     var value = node?.name ?? '';
     final result = await showDialog<String>(
@@ -193,12 +305,29 @@ class _NotebooksPageState extends State<NotebooksPage> {
     if (result == null || !mounted) return;
     if (node != null) {
       node.name = result;
+      editorGeneration++;
+      editorFrame = null;
       save();
       return;
     }
     final child = _NoteNode(result);
     if (level == 3) {
-      child.blocks.add(_NoteBlock(_BlockKind.text, const Offset(24, 24)));
+      for (final heading in template ?? ['']) {
+        if (heading.isNotEmpty) {
+          child.blocks.add(
+            _NoteBlock(
+              _BlockKind.heading,
+              Offset(24, 24 + child.blocks.length * 152.0),
+            )..text = heading,
+          );
+        }
+        child.blocks.add(
+          _NoteBlock(
+            _BlockKind.text,
+            Offset(24, 24 + child.blocks.length * 152.0),
+          ),
+        );
+      }
     }
     page.children.add(child);
     navigate([...path, child]);
@@ -237,7 +366,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
     for (final node in prefix.last.children) {
       final next = [...prefix, node];
       if (node.name.toLowerCase().contains(query) ||
-          node.blocks.any((b) => b.text.toLowerCase().contains(query))) {
+          node.content.toLowerCase().contains(query)) {
         yield next;
       }
       if (query.isNotEmpty) yield* matches(next);
@@ -248,6 +377,9 @@ class _NotebooksPageState extends State<NotebooksPage> {
     final results = matches([...path])
         .where((p) => query.isNotEmpty || p.length == path.length + 1)
         .toList();
+    final pinned = results.where((p) => p.last.favorite).toList();
+    results.removeWhere((p) => p.last.favorite);
+    results.insertAll(0, pinned);
     return Column(
       children: [
         Padding(
@@ -295,6 +427,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
                   ][next.length - 1],
                 ),
                 title: Text(next.last.name),
+                selected: next.last.favorite,
                 subtitle: next.length > path.length + 1
                     ? Text(
                         next
@@ -304,7 +437,16 @@ class _NotebooksPageState extends State<NotebooksPage> {
                             .join(' › '),
                       )
                     : null,
-                trailing: const Icon(Icons.chevron_right),
+                trailing: IconButton(
+                  tooltip: t('Favorito', 'Favorite'),
+                  icon: Icon(
+                    next.last.favorite ? Icons.star : Icons.star_border,
+                  ),
+                  onPressed: () {
+                    next.last.favorite = !next.last.favorite;
+                    save();
+                  },
+                ),
                 onTap: () => navigate(next),
               );
             },
@@ -564,31 +706,17 @@ class _NotebooksPageState extends State<NotebooksPage> {
                     semanticLabel: t('Armazenamento local', 'Local storage'),
                     size: 18,
                   ),
-                if (path.length > 1)
-                  PopupMenuButton<String>(
-                    onSelected: (v) {
-                      if (v == 'rename') {
-                        nameDialog(node: page);
-                      } else {
-                        remove();
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'rename',
-                        child: Text(t('Renomear', 'Rename')),
-                      ),
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Text(t('Excluir', 'Delete')),
-                      ),
-                    ],
-                  ),
+                actionsMenu(),
               ],
             ),
           ),
           const Divider(height: 1),
-          Expanded(child: path.length == 4 ? editor() : browser()),
+          if (path.length == 4) references(),
+          Expanded(
+            child: path.length == 4
+                ? (richMode ? webEditor() : editor())
+                : browser(),
+          ),
         ],
       ),
     );

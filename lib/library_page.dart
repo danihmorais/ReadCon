@@ -107,6 +107,8 @@ class _LibraryPageState extends State<LibraryPage> {
   bool loading = true;
   final _cloudSync = SerialTasks();
   final _localWrites = SerialTasks();
+  int _notebookGeneration = 0;
+  final _notebookWrites = SerialTasks();
   bool updateAvailable = false;
   bool _installHidden = false;
   final _driveSchedule = DriveSchedule();
@@ -909,7 +911,20 @@ class _LibraryPageState extends State<LibraryPage> {
           warnings: _syncWarnings(),
         )
       : tab == 3
-      ? NotebooksPage(preferences: widget.preferences)
+      ? NotebooksPage(
+          key: ValueKey(_notebookGeneration),
+          writes: _notebookWrites,
+          preferences: widget.preferences,
+          books: books,
+          decks: flashcardDecks,
+          onBook: _open,
+          onCard: _addFlashcard,
+          persist: (value) => _localWrites.run(() async {
+            final prefs = await PreferencesStore.getInstance();
+            await prefs.setString(_NotebooksPageState.storageKey, value);
+            await _recordLocalChange();
+          }),
+        )
       : _discover();
 
   Widget _sidebar() {
@@ -1670,6 +1685,9 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<Map<String, dynamic>> _backupPayload() async {
+    await _notebookWrites.checkpoint();
+    final prefs = await PreferencesStore.getInstance();
+    final notes = prefs.getString(_NotebooksPageState.storageKey);
     final bookPayloads = <Map<String, dynamic>>[];
     for (final book in books) {
       final payload = book.toJson();
@@ -1687,6 +1705,7 @@ class _LibraryPageState extends State<LibraryPage> {
       'schema': 2,
       'schemaVersion': StudySchema.version,
       'books': bookPayloads,
+      if (notes != null) 'notebooks': jsonDecode(notes),
       'flashcardDecks': _study.exportDecks(),
       'preferences': widget.preferences.toJson(),
       'minutes': minutes,
@@ -1696,6 +1715,40 @@ class _LibraryPageState extends State<LibraryPage> {
       'catalogs': catalogs,
       'unreadableDeckEntries': _unreadableDeckEntries,
     };
+  }
+
+  Map<String, dynamic>? _decodeNotebookBackup(Map<String, dynamic> data) {
+    if (!data.containsKey('notebooks')) return null;
+    final notes = Map<String, dynamic>.from(data['notebooks'] as Map);
+    var current = _NoteNode.read(notes);
+    for (final index in notes['path'] as List) {
+      current = current.children[index as int];
+    }
+    return notes;
+  }
+
+  Future<void> _restoreNotebooks(Map<String, dynamic>? data,
+      List<Map<String, dynamic>> payloads, List<Book> restored) async {
+    if (data == null) return; // A pre-notebook backup must preserve local pages.
+    final ids = <String, String>{
+      for (var i = 0; i < restored.length; i++)
+        if (payloads[i]['storageId'] is String)
+          payloads[i]['storageId'] as String: restored[i].storageId,
+    };
+    void remap(Map<String, dynamic> node) {
+      final id = node['book'];
+      if (ids.containsKey(id)) node['book'] = ids[id];
+      for (final child in node['children'] ?? []) {
+        remap(child);
+      }
+      for (final version in node['versions'] ?? []) {
+        remap(version);
+      }
+    }
+    remap(data);
+    final prefs = await PreferencesStore.getInstance();
+    await prefs.setString(_NotebooksPageState.storageKey, jsonEncode(data));
+    _notebookGeneration++;
   }
 
   Future<List<Book>> _restoreBooksFromPayload(List<dynamic> payloads) async {
@@ -1811,7 +1864,10 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       if (!mounted || yes != true) return;
 
+      final notebookData = _decodeNotebookBackup(data);
       final restored = await _restoreBooksFromPayload(bookPayloads);
+      await _restoreNotebooks(notebookData, bookPayloads, restored);
+      if (!mounted) return;
       final restoredDecks = _study.decode(
         data['flashcardDecks'] as List?,
         unreadableEntries: restoredUnreadableDecks,
@@ -2788,7 +2844,12 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _ensureCloudBackupSupportsCurrentDocuments() async {
     const maximumDriveBackupBytes = 8 * 1024 * 1024;
-    var totalBytes = 0;
+    final prefs = await PreferencesStore.getInstance();
+    final notes = prefs.getString(_NotebooksPageState.storageKey);
+    var totalBytes = notes == null ? 0 : utf8.encode(notes).length;
+    if (totalBytes > maximumDriveBackupBytes) {
+      throw StateError('Cadernos acima do limite de 8 MiB. Exporte uma cópia local.');
+    }
     for (final book in books) {
       totalBytes += await DocumentStorage.length(book.storageId);
       final outputId = book.pdfOutputStorageId;
@@ -2805,7 +2866,8 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _applyCloudBackup(Map<String, dynamic> data, int checkpoint) async {
     const message = 'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
-    bool canApply() => mounted &&
+    // A page may still be producing editor updates while a download is in flight.
+    bool canApply() => mounted && tab != 3 &&
         _localWrites.isCurrent(checkpoint) &&
         (ModalRoute.of(context)?.isCurrent ?? true);
     if (!canApply()) throw StateError(message);
@@ -2836,6 +2898,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final preferences = data['preferences'] is Map
         ? AppPreferences.fromJson(Map<String, dynamic>.from(data['preferences'] as Map))
         : null;
+    final notebookData = _decodeNotebookBackup(data);
     final restored = await _restoreBooksFromPayload(bookPayloads);
     if (!canApply()) {
       for (final book in restored) {
@@ -2872,6 +2935,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ..addAll(restoredCatalogs);
     });
     await _localWrites.run(() async {
+      await _restoreNotebooks(notebookData, bookPayloads, restored);
       if (preferences != null) await widget.onPreferencesChanged(preferences);
       await _saveNow(scheduleSync: false);
     });
@@ -2946,6 +3010,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
                 books.isNotEmpty ||
+                prefs.getString(_NotebooksPageState.storageKey) != null ||
                 flashcardDecks.any(
                   (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||
@@ -3235,6 +3300,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
                 books.isNotEmpty ||
+                prefs.getString(_NotebooksPageState.storageKey) != null ||
                 flashcardDecks.any(
                   (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||

@@ -62,7 +62,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.endsWith('/drive-callback.html') ||
       url.pathname.endsWith('/onedrive-callback.html')) return;
 
-  if (request.mode === 'navigate') {
+  if (request.mode === 'navigate' && !url.pathname.endsWith('/notebook.html')) {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);

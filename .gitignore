@@ -44,3 +44,6 @@ app.*.map.json
 
 /node_modules/
 /web/card-assets/
+
+/tool/notebook/node_modules/
+/web/notebook-assets/

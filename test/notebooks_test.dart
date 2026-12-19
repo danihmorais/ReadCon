@@ -114,4 +114,73 @@ void main() {
     await tap(find.text('Algebra'));
     expect(find.text('Quadratic equations'), findsOneWidget);
   });
+
+  testWidgets(
+    'Version recovery, backlinks, books and cards use the same page',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final source = Book(name: 'Geometry.pdf', ext: 'pdf', storageId: 'book1');
+      final deck = FlashcardDeck(name: 'Proofs');
+      Book? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NotebooksPage(
+              books: [source],
+              decks: [deck],
+              onBook: (b) => opened = b,
+              onCard: (id, card) async {
+                expect(id, deck.id);
+                deck.cards.add(card);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> create(String kind, String name) async {
+        await tap(find.text(kind));
+        await tester.enterText(find.byType(TextFormField), name);
+        await tap(find.text('Save'));
+      }
+
+      Future<void> menu(String action) async {
+        await tap(find.byType(PopupMenuButton<String>));
+        await tap(find.text(action));
+      }
+
+      await create('New notebook', 'Study');
+      await create('New section', 'Math');
+      await create('New page', 'Triangle');
+      await tester.enterText(find.byType(TextFormField), 'Three sides');
+      await menu('Save version');
+      await tester.enterText(find.byType(TextFormField), 'Revised');
+      await menu('Version history');
+      await tap(find.textContaining('· Triangle'));
+      await tap(find.text('Restore'));
+      expect(find.text('Three sides'), findsOneWidget);
+      await menu('Link book');
+      await tap(find.text('Geometry.pdf'));
+      await tap(find.text('Geometry.pdf'));
+      expect(opened, source);
+      await menu('Create flashcard');
+      await tap(find.text('Proofs'));
+      await tap(find.text('Create'));
+      expect(deck.cards.single.front, 'Triangle');
+      expect(deck.cards.single.back, 'Three sides');
+      await tap(find.byType(BackButton));
+      await create('New page', 'Shapes');
+      await menu('Link page');
+      await tap(find.text('Study › Math › Triangle'));
+      await tap(find.text('Triangle'));
+      expect(find.text('Shapes'), findsOneWidget);
+      expect(find.text('Three sides'), findsOneWidget);
+    },
+  );
 }
