@@ -83,8 +83,9 @@ class _StudyLibraryState extends State<_StudyLibrary> {
       deck.settings = old;
       if (existing == null) widget.decks.remove(deck);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Erro ao salvar: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_appStrings(context).flashcardSaveError(e))),
+        );
       }
       return false;
     } finally {
@@ -93,31 +94,47 @@ class _StudyLibraryState extends State<_StudyLibrary> {
   }
 
   Future<void> nameFilter(StudyFilter filter) async {
-    var name = '';
+    final s = _appStrings(context);
     final saved = records('savedReviews');
+    final key = GlobalKey<FormState>();
+    var name = '';
     final result = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Salvar revisão'),
-        content: TextField(
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Nome da revisão'),
-          onChanged: (s) => name = s.trim(),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, name),
-            child: const Text('Salvar'),
+      builder: (ctx) {
+        void submit() {
+          if (key.currentState!.validate()) Navigator.pop(ctx, name);
+        }
+
+        return AlertDialog(
+          title: Text(s.saveReviewName),
+          content: Form(
+            key: key,
+            child: TextFormField(
+              autofocus: true,
+              decoration: InputDecoration(labelText: s.reviewName),
+              onChanged: (v) => name = v.trim(),
+              onFieldSubmitted: (_) => submit(),
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: (_) =>
+                  name.isEmpty ||
+                      saved.keys.any(
+                        (k) => k.toLowerCase() == name.toLowerCase(),
+                      )
+                  ? s.uniqueReview
+                  : null,
+            ),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.cancel),
+            ),
+            FilledButton(onPressed: submit, child: Text(s.saveButton)),
+          ],
+        );
+      },
     );
     if (!mounted || result == null) return;
-    if (result.isEmpty || saved.containsKey(result)) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Escolha um nome novo.')));
-      return;
-    }
     await write('savedReviews', saved..[result] = filter.toJson());
   }
 
@@ -142,11 +159,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
     final queue = course.sections[index].queue(widget.decks);
     if (queue.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Seção sem cartões disponíveis. Verifique o baralho e a tag.',
-          ),
-        ),
+        SnackBar(content: Text(_appStrings(context).sectionEmpty)),
       );
       return;
     }
@@ -182,8 +195,8 @@ class _StudyLibraryState extends State<_StudyLibrary> {
     title: Text(course.title),
     subtitle: Text(
       course.done
-          ? 'Concluído'
-          : '${course.position} de ${course.sections.length} seções concluídas',
+          ? _appStrings(context).courseDone
+          : '${_appStrings(context).courseSections} · ${course.position}/${course.sections.length}',
     ),
     children: [
       for (final (i, s) in course.sections.indexed)
@@ -192,7 +205,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
           subtitle: Text(
             [
               widget.decks.where((d) => d.id == s.deckId).firstOrNull?.name ??
-                  'Baralho ausente',
+                  _appStrings(context).missingDeck,
               if (s.tag.isNotEmpty) s.tag,
             ].join(' · '),
           ),
@@ -223,41 +236,101 @@ class _StudyLibraryState extends State<_StudyLibrary> {
 
   @override
   Widget build(BuildContext context) {
-    final filter = StudyFilter(selected, tags.text, limit);
+    final s = _appStrings(context);
+    final filter = StudyFilter(Set.of(selected), tags.text, limit);
+    final count = quick && limit <= 0
+        ? 0
+        : filter.select(widget.decks, DateTime.now()).length;
+    final tree = orderedDecks(widget.decks);
+    Widget branch(FlashcardDeck d) {
+      if (!d.folder) {
+        return CheckboxListTile(
+          value: selected.contains(d.id),
+          title: Text(d.name),
+          subtitle: Text(
+            s.reviewQueueCounts(d.dueCount(DateTime.now()), d.newCount),
+          ),
+          onChanged: (v) => setState(() {
+            if (v == true) {
+              selected.add(d.id);
+            } else {
+              selected.remove(d.id);
+            }
+          }),
+        );
+      }
+      final ids = studyScope(widget.decks, d).map((e) => e.id).toSet();
+      final marked = ids.intersection(selected).length;
+      return ExpansionTile(
+        key: PageStorageKey(d.id),
+        tilePadding: EdgeInsets.zero,
+        leading: Checkbox(
+          tristate: true,
+          value: marked == 0
+              ? false
+              : marked == ids.length
+              ? true
+              : null,
+          onChanged: ids.isEmpty
+              ? null
+              : (_) => setState(() {
+                  if (marked == ids.length) {
+                    selected.removeAll(ids);
+                  } else {
+                    selected.addAll(ids);
+                  }
+                }),
+        ),
+        title: Text(d.name),
+        subtitle: Text('$marked / ${ids.length}'),
+        children: [
+          for (final child in tree.where(
+            (e) => !e.archived && e.parentId == d.id,
+          ))
+            branch(child),
+        ],
+      );
+    }
+
+    String details(StudyFilter f) => [
+      s.deckCount(f.ids.length),
+      if (f.limit > 0) '${s.sessionLimit} · ${f.limit}',
+      if (f.tags.isNotEmpty) f.tags,
+    ].join(' · ');
+
     final saved = records('savedReviews');
     return Scaffold(
-      appBar: AppBar(title: const Text('Revisão combinada')),
+      appBar: AppBar(title: Text(s.studyHub)),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FilledButton(
+            onPressed: saving || count == 0 ? null : () => start(filter),
+            child: Text('${s.studyAction} ($count)'),
+          ),
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          ListTile(
-            leading: const Icon(Icons.insights),
-            title: const Text('Estatísticas de estudo'),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => StudyDashboard(widget.decks)),
-            ),
+          TextButton(
+            onPressed: () => setState(() {
+              if (selected.isEmpty) {
+                selected.addAll(active.map((d) => d.id));
+              } else {
+                selected.clear();
+              }
+            }),
+            child: Text(selected.isEmpty ? s.selectEvery : s.clearSelected),
           ),
-          ExpansionTile(
-            leading: const Icon(Icons.school),
-            title: const Text('Planos de estudo e cursos'),
-            children: [
-              const Text(
-                'Estude todos os cartões ativos da seção, inclusive os que ainda não venceram. Cada nota atualiza o agendamento.',
-              ),
-              for (final entry in records('courses').entries)
-                courseView(entry.key, StudyCourse.read(entry.value)),
-              OutlinedButton(
-                onPressed: saving || active.isEmpty ? null : createCourse,
-                child: const Text('Novo curso'),
-              ),
-            ],
-          ),
+          for (final d in tree.where(
+            (e) => !e.archived && e.ancestors(widget.decks).isEmpty,
+          ))
+            branch(d),
+          const Divider(),
           TextField(
             controller: tags,
-            decoration: const InputDecoration(
-              labelText: 'Qualquer tag (separe por vírgulas)',
-            ),
+            decoration: InputDecoration(labelText: s.tagList),
             onChanged: (_) => setState(() {}),
           ),
           SwitchListTile(
@@ -288,54 +361,59 @@ class _StudyLibraryState extends State<_StudyLibrary> {
             onPressed: saving || quick && limit <= 0 || selected.isEmpty
                 ? null
                 : () => nameFilter(filter),
-            child: const Text('Salvar revisão'),
+            child: Text(s.saveReviewName),
           ),
           for (final entry in saved.entries)
             ListTile(
               title: Text(entry.key),
-              subtitle: Text(StudyFilter.read(entry.value).tags),
+              subtitle: Text(details(StudyFilter.read(entry.value))),
               leading: const Icon(Icons.play_arrow),
-              onTap: () => start(StudyFilter.read(entry.value)),
+              onTap: saving ? null : () => start(StudyFilter.read(entry.value)),
               trailing: IconButton(
+                tooltip: s.deleteButton,
                 icon: const Icon(Icons.delete_outline),
                 onPressed: saving
                     ? null
-                    : () => write('savedReviews', saved..remove(entry.key)),
+                    : () async {
+                        final ok = await write(
+                          'savedReviews',
+                          saved..remove(entry.key),
+                        );
+                        if (!ok || !context.mounted) return;
+                        _offerUndo(context, s.reviewDeleted, () async {
+                          if (!mounted) return;
+                          final now = records('savedReviews');
+                          if (!now.containsKey(entry.key)) {
+                            await write(
+                              'savedReviews',
+                              now..[entry.key] = entry.value,
+                            );
+                          }
+                        });
+                      },
               ),
             ),
-          FilledButton(
-            onPressed: selected.isEmpty || quick && limit <= 0
-                ? null
-                : () => start(filter),
-            child: Text(
-              'Revisar (${quick && limit <= 0 ? 0 : filter.select(widget.decks, DateTime.now()).length})',
+          ListTile(
+            leading: const Icon(Icons.insights),
+            title: Text(s.statistics),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => StudyDashboard(widget.decks)),
             ),
           ),
-          TextButton(
-            onPressed: () => setState(() {
-              if (selected.isEmpty) {
-                selected.addAll(active.map((d) => d.id));
-              } else {
-                selected.clear();
-              }
-            }),
-            child: Text(
-              selected.isEmpty ? 'Selecionar todos' : 'Limpar seleção',
-            ),
+          ExpansionTile(
+            leading: const Icon(Icons.school),
+            title: Text(s.coursePlans),
+            children: [
+              Text(s.courseHint),
+              for (final entry in records('courses').entries)
+                courseView(entry.key, StudyCourse.read(entry.value)),
+              OutlinedButton(
+                onPressed: saving || active.isEmpty ? null : createCourse,
+                child: Text(s.createCourseLabel),
+              ),
+            ],
           ),
-          for (final d in active)
-            CheckboxListTile(
-              value: selected.contains(d.id),
-              title: Text(d.pathIn(widget.decks)),
-              subtitle: Text(StudyStats([d], DateTime.now()).summary),
-              onChanged: (v) => setState(() {
-                if (v == true) {
-                  selected.add(d.id);
-                } else {
-                  selected.remove(d.id);
-                }
-              }),
-            ),
         ],
       ),
     );

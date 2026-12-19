@@ -72,13 +72,24 @@ Future<String?> _chooseDestination(
 }) {
   final s = AppLocalizations.of(context)!;
   final expanded = <String>{};
+  String? destination;
   var query = '';
   return showModalBottomSheet<String>(
     context: context,
     useSafeArea: true,
+    showDragHandle: true,
     isScrollControlled: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) {
+        final path = destination == null
+            ? ''
+            : destination == ''
+            ? s.rootFolder
+            : decks
+                      .where((d) => d.id == destination)
+                      .map((d) => _trail(d, decks))
+                      .firstOrNull ??
+                  '';
         final candidates = orderedDecks(decks).where(
           (d) =>
               !d.archived &&
@@ -96,6 +107,8 @@ Future<String?> _chooseDestination(
             if (!expanded.add(id)) expanded.remove(id);
           });
           return ListTile(
+            selected: destination == id || destination == null && current,
+            selectedTileColor: Theme.of(ctx).colorScheme.secondaryContainer,
             contentPadding: EdgeInsets.only(
               left: 12 + math.min(4, d?.ancestors(decks).length ?? 0) * 14.0,
               right: 8,
@@ -114,7 +127,14 @@ Future<String?> _chooseDestination(
                   ? d.name
                   : _trail(d, decks),
             ),
-            subtitle: current ? Text(s.currentLocation) : null,
+            subtitle: current
+                ? Row(
+                    children: [
+                      const Icon(Icons.check, size: 16),
+                      Expanded(child: Text(s.currentLocation)),
+                    ],
+                  )
+                : null,
             trailing: folder && create != null
                 ? IconButton(
                     tooltip: s.newFolderHere,
@@ -124,15 +144,16 @@ Future<String?> _chooseDestination(
                       if (ctx.mounted) update(() => expanded.add(id));
                     },
                   )
-                : current
-                ? const Icon(Icons.check)
                 : null,
             enabled: !current || folder,
             onTap: folder && source != null || current && folder && d != null
                 ? toggle
                 : current
                 ? null
-                : () => Navigator.pop(ctx, id),
+                : () {
+                    FocusScope.of(ctx).unfocus();
+                    update(() => destination = id);
+                  },
           );
         }
 
@@ -142,18 +163,23 @@ Future<String?> _chooseDestination(
             heightFactor: 0.9,
             child: Column(
               children: [
-                ListTile(
-                  title: Text(
-                    s.moveTo,
-                    style: Theme.of(ctx).textTheme.titleLarge,
+                if (MediaQuery.viewInsetsOf(ctx).bottom == 0)
+                  ListTile(
+                    title: Text(
+                      s.moveTo,
+                      style: Theme.of(ctx).textTheme.titleLarge,
+                    ),
+                    trailing: CloseButton(onPressed: () => Navigator.pop(ctx)),
                   ),
-                  trailing: CloseButton(onPressed: () => Navigator.pop(ctx)),
-                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: _SearchBox(
-                    s.searchFlashcards,
-                    (v) => update(() => query = v.trim().toLowerCase()),
+                    source == null ? s.searchFolders : s.searchDecks,
+                    (v) => update(() {
+                      query = v.trim().toLowerCase();
+                      destination = null;
+                    }),
+                    autofocus: MediaQuery.sizeOf(ctx).width >= 900,
                   ),
                 ),
                 Expanded(
@@ -168,6 +194,35 @@ Future<String?> _chooseDestination(
                                   .every((p) => expanded.contains(p.id)))
                           row(d),
                     ],
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Tooltip(
+                            message: path,
+                            child: Text(
+                              path,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        FilledButton(
+                          onPressed: destination == null
+                              ? null
+                              : () => Navigator.pop(ctx, destination),
+                          child: Text(s.moveHere),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],

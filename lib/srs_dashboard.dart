@@ -22,7 +22,8 @@ List<int> forecast(Iterable<FlashcardDeck> decks, DateTime now) {
 }
 
 class _Bars extends StatelessWidget {
-  const _Bars(this.labels, this.values);
+  const _Bars(this.labels, this.values, {this.grades = false});
+  final bool grades;
   final List<String> labels;
   final List<num> values;
   @override
@@ -35,9 +36,16 @@ class _Bars extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
+                if (grades)
+                  Icon(
+                    _gradeIcons[i],
+                    size: 18,
+                    color: _gradeColors(context)[i],
+                  ),
                 SizedBox(width: 82, child: Text(labels[i])),
                 Expanded(
                   child: LinearProgressIndicator(
+                    color: grades ? _gradeColors(context)[i] : null,
                     value: math.max(0, n) / peak,
                     minHeight: 10,
                     borderRadius: BorderRadius.circular(6),
@@ -78,14 +86,57 @@ class StudyDashboard extends StatelessWidget {
     final rows = [for (final d in dates) stats.days[d] ?? StudyDayStats()];
     final labels = dates.map(_dateLabel).toList();
     final strings = AppLocalizations.of(context)!;
+    final attempts = rows.fold<int>(0, (n, r) => n + r.attempts);
+    final remembered = rows.fold<int>(0, (n, r) => n + r.remembered);
+    final peak = load.fold<int>(1, math.max);
+    final week = [
+      (
+        strings.reviewsMetric,
+        rows.fold<int>(0, (n, r) => n + r.reviews).toString(),
+      ),
+      (
+        strings.minutesMetric,
+        rows.fold<double>(0, (n, r) => n + r.minutes).toStringAsFixed(1),
+      ),
+      (
+        strings.retentionMetric,
+        attempts == 0 ? '—' : '${(100 * remembered / attempts).round()}%',
+      ),
+      (strings.streakMetric, stats.streak.toString()),
+    ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Estatísticas')),
+      appBar: AppBar(title: Text(strings.statistics)),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
           if (title != null)
             Text(title!, style: Theme.of(context).textTheme.titleLarge),
-          Text(stats.summary),
+          Text(strings.weekly, style: Theme.of(context).textTheme.titleMedium),
+          LayoutBuilder(
+            builder: (ctx, box) => Wrap(
+              children: [
+                for (final metric in week)
+                  SizedBox(
+                    width: box.maxWidth / (box.maxWidth >= 540 ? 4 : 2),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          children: [
+                            Text(
+                              metric.$2,
+                              style: Theme.of(ctx).textTheme.headlineSmall,
+                            ),
+                            Text(metric.$1),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Text('${strings.todayLabel} · ${stats.progress}'),
           Text(
             strings.flashcardReviewsCount(
               decks
@@ -94,7 +145,7 @@ class StudyDashboard extends StatelessWidget {
             ),
           ),
           ListTile(
-            title: const Text('Conquistas'),
+            title: Text(strings.awardsTitle),
             leading: const Icon(Icons.emoji_events_outlined),
             onTap: () => Navigator.push(
               context,
@@ -103,15 +154,15 @@ class StudyDashboard extends StatelessWidget {
           ),
           _Calendar(stats),
           const SizedBox(height: 16),
-          Text('Últimos 7 dias', style: Theme.of(context).textTheme.titleLarge),
-          const Text(
-            'Retenção exclui a primeira apresentação identificada. A conclusão usa as metas atuais. Traço indica ausência de dados.',
-          ),
+          Text(strings.weekly, style: Theme.of(context).textTheme.titleLarge),
+          Text(strings.weeklyHelp),
           for (final metric in <String, List<num>>{
-            'Revisões': [for (final r in rows) r.reviews],
-            'Minutos': [for (final r in rows) r.minutes],
-            'Retenção (%)': [for (final r in rows) r.retention ?? -1],
-            'Meta concluída (%)': [
+            strings.reviewsMetric: [for (final r in rows) r.reviews],
+            strings.minutesMetric: [for (final r in rows) r.minutes],
+            '${strings.retentionMetric} (%)': [
+              for (final r in rows) r.retention ?? -1,
+            ],
+            '${strings.dailyGoal} (%)': [
               for (final r in rows) stats.completion(r) ?? -1,
             ],
           }.entries)
@@ -120,7 +171,7 @@ class StudyDashboard extends StatelessWidget {
               children: [_Bars(labels, metric.value)],
             ),
           ExpansionTile(
-            title: const Text('Notas'),
+            title: Text(strings.gradeLabel),
             children: [
               _Bars(
                 [strings.again, strings.hard, strings.good, strings.easy],
@@ -128,22 +179,50 @@ class StudyDashboard extends StatelessWidget {
                   for (var i = 0; i < 4; i++)
                     rows.fold<int>(0, (a, r) => a + r.grades[i]),
                 ],
+                grades: true,
               ),
             ],
           ),
           const SizedBox(height: 16),
           Text(
-            'Próximos 30 dias',
+            strings.forecastTitle,
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const Text(
-            'Vencimentos atuais. Hoje inclui atrasados. Cartões novos e suspensos ficam de fora.',
+          Text(strings.forecastHelp),
+          SizedBox(
+            height: 132,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final (i, count) in load.indexed)
+                  Expanded(
+                    child: Tooltip(
+                      triggerMode: TooltipTriggerMode.tap,
+                      message:
+                          '${_dateLabel(today.add(Duration(days: i)))} · $count',
+                      child: Container(
+                        alignment: Alignment.bottomCenter,
+                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        child: Container(
+                          height: 2 + 116 * count / peak,
+                          color: count == 0
+                              ? Theme.of(context).colorScheme.outlineVariant
+                              : Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-          const SizedBox(height: 14),
-          _Bars([
-            for (var i = 0; i < 30; i++)
-              i == 0 ? 'Hoje' : _dateLabel(today.add(Duration(days: i))),
-          ], load),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(strings.todayLabel),
+              for (final i in [7, 14, 21, 29])
+                Text(_dateLabel(today.add(Duration(days: i)))),
+            ],
+          ),
         ],
       ),
     );
@@ -152,6 +231,7 @@ class StudyDashboard extends StatelessWidget {
 
 void showMemory(BuildContext context, FlashcardDeck deck, BookFlashcard card) {
   final now = DateTime.now();
+  final s = _appStrings(context);
   final state = memoryFor(card, now);
   final recall = deck.scheduler.getCardRetrievability(
     state,
@@ -160,30 +240,35 @@ void showMemory(BuildContext context, FlashcardDeck deck, BookFlashcard card) {
   showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: Text(deck.usesFsrs ? 'FSRS' : 'SM-2'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (card.tags.isNotEmpty)
+            Wrap(
+              spacing: 4,
+              children: [for (final tag in card.tags) Chip(label: Text(tag))],
+            ),
           Text(
-            'Vencimento: ${card.dueAt?.toLocal().toString().split('.').first ?? 'Novo'}',
+            '${s.dueDate} · ${card.dueAt == null ? s.freshLabel : MaterialLocalizations.of(ctx).formatMediumDate(card.dueAt!.toLocal())}',
           ),
           if (deck.usesFsrs && state.stability != null) ...[
-            Text('Estabilidade: ${state.stability!.toStringAsFixed(2)} dias'),
-            Text('Dificuldade: ${state.difficulty!.toStringAsFixed(2)} / 10'),
             Text(
-              'Probabilidade de lembrar: ${(recall * 100).toStringAsFixed(1)}%',
+              '${s.stabilityLabel} · ${state.stability!.toStringAsFixed(2)}',
             ),
-            Text('Retenção alvo: ${deck.targetRetention}%'),
+            Text(
+              '${s.difficultyLabel} · ${state.difficulty!.toStringAsFixed(2)} / 10',
+            ),
+            Text('${s.recallLabel} · ${(recall * 100).toStringAsFixed(1)}%'),
+            Text('${s.retentionLabel} · ${deck.targetRetention}%'),
           ] else if (deck.usesFsrs)
-            const Text('A primeira nota inicia as estimativas.'),
+            Text(s.firstRatingHint),
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Fechar'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.close)),
       ],
     ),
   );

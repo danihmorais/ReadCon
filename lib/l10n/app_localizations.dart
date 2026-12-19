@@ -3482,7 +3482,7 @@ abstract class AppLocalizations {
   /// No description provided for @studyHub.
   ///
   /// In pt, this message translates to:
-  /// **'Revisão combinada, cursos e filtros'**
+  /// **'Revisão personalizada'**
   String get studyHub;
 
   /// No description provided for @deckStorage.
@@ -3988,6 +3988,618 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Nova pasta aqui'**
   String get newFolderHere;
+
+  /// No description provided for @searchFolders.
+  ///
+  /// In pt, this message translates to:
+  /// **'Buscar pasta'**
+  String get searchFolders;
+
+  /// No description provided for @searchDecks.
+  ///
+  /// In pt, this message translates to:
+  /// **'Buscar deck'**
+  String get searchDecks;
+
+  /// No description provided for @moveHere.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mover para aqui'**
+  String get moveHere;
+
+  /// No description provided for @deckRemoved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Deck excluído'**
+  String get deckRemoved;
+
+  /// No description provided for @cardsRemoved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cartões excluídos'**
+  String get cardsRemoved;
+
+  /// No description provided for @cardsCopied.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cartões copiados'**
+  String get cardsCopied;
+
+  /// No description provided for @selectItem.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecionar'**
+  String get selectItem;
+
+  /// No description provided for @selectEvery.
+  ///
+  /// In pt, this message translates to:
+  /// **'Selecionar todos'**
+  String get selectEvery;
+
+  /// No description provided for @clearSelected.
+  ///
+  /// In pt, this message translates to:
+  /// **'Limpar seleção'**
+  String get clearSelected;
+
+  /// No description provided for @onlyDecks.
+  ///
+  /// In pt, this message translates to:
+  /// **'Disponível apenas para decks'**
+  String get onlyDecks;
+
+  /// No description provided for @simpleCard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cartão simples'**
+  String get simpleCard;
+
+  /// No description provided for @fieldCard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cartão com campos'**
+  String get fieldCard;
+
+  /// No description provided for @newestFirst.
+  ///
+  /// In pt, this message translates to:
+  /// **'Mais recentes primeiro'**
+  String get newestFirst;
+
+  /// No description provided for @previewLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Prévia'**
+  String get previewLabel;
+
+  /// No description provided for @captureFailed.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível capturar a mídia. Verifique as permissões do navegador.'**
+  String get captureFailed;
+
+  /// No description provided for @inlineImage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Imagem no texto'**
+  String get inlineImage;
+
+  /// No description provided for @clearColor.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover cor'**
+  String get clearColor;
+
+  /// No description provided for @studyPause.
+  ///
+  /// In pt, this message translates to:
+  /// **'Pausar'**
+  String get studyPause;
+
+  /// No description provided for @studyPaused.
+  ///
+  /// In pt, this message translates to:
+  /// **'Sessão pausada'**
+  String get studyPaused;
+
+  /// No description provided for @studyResume.
+  ///
+  /// In pt, this message translates to:
+  /// **'Retomar'**
+  String get studyResume;
+
+  /// No description provided for @cardDetails.
+  ///
+  /// In pt, this message translates to:
+  /// **'Informações do cartão'**
+  String get cardDetails;
+
+  /// No description provided for @hideAnswer.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ocultar resposta'**
+  String get hideAnswer;
+
+  /// No description provided for @perAnswer.
+  ///
+  /// In pt, this message translates to:
+  /// **'por resposta'**
+  String get perAnswer;
+
+  /// No description provided for @rateApp.
+  ///
+  /// In pt, this message translates to:
+  /// **'Avaliar o ReadCon no GitHub'**
+  String get rateApp;
+
+  /// No description provided for @dismissInvite.
+  ///
+  /// In pt, this message translates to:
+  /// **'Dispensar'**
+  String get dismissInvite;
+
+  /// No description provided for @weekly.
+  ///
+  /// In pt, this message translates to:
+  /// **'Últimos 7 dias'**
+  String get weekly;
+
+  /// No description provided for @reviewsMetric.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revisões'**
+  String get reviewsMetric;
+
+  /// No description provided for @minutesMetric.
+  ///
+  /// In pt, this message translates to:
+  /// **'Minutos'**
+  String get minutesMetric;
+
+  /// No description provided for @retentionMetric.
+  ///
+  /// In pt, this message translates to:
+  /// **'Retenção'**
+  String get retentionMetric;
+
+  /// No description provided for @streakMetric.
+  ///
+  /// In pt, this message translates to:
+  /// **'Dias seguidos'**
+  String get streakMetric;
+
+  /// No description provided for @forecastTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Próximos 30 dias'**
+  String get forecastTitle;
+
+  /// No description provided for @forecastHelp.
+  ///
+  /// In pt, this message translates to:
+  /// **'Hoje inclui atrasados. Cartões novos e suspensos ficam de fora.'**
+  String get forecastHelp;
+
+  /// No description provided for @awardsTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Conquistas'**
+  String get awardsTitle;
+
+  /// No description provided for @weeklyHelp.
+  ///
+  /// In pt, this message translates to:
+  /// **'A retenção exclui a primeira apresentação. O traço indica ausência de dados.'**
+  String get weeklyHelp;
+
+  /// No description provided for @stabilityLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Estabilidade (dias)'**
+  String get stabilityLabel;
+
+  /// No description provided for @difficultyLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Dificuldade'**
+  String get difficultyLabel;
+
+  /// No description provided for @recallLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Probabilidade de lembrar'**
+  String get recallLabel;
+
+  /// No description provided for @firstRatingHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'A primeira nota inicia as estimativas.'**
+  String get firstRatingHint;
+
+  /// No description provided for @freshLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Novo'**
+  String get freshLabel;
+
+  /// No description provided for @todayLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Hoje'**
+  String get todayLabel;
+
+  /// No description provided for @fieldTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Campo'**
+  String get fieldTitle;
+
+  /// No description provided for @fieldText.
+  ///
+  /// In pt, this message translates to:
+  /// **'Texto'**
+  String get fieldText;
+
+  /// No description provided for @fieldTts.
+  ///
+  /// In pt, this message translates to:
+  /// **'Leitura em voz alta'**
+  String get fieldTts;
+
+  /// No description provided for @fieldImage.
+  ///
+  /// In pt, this message translates to:
+  /// **'Imagem'**
+  String get fieldImage;
+
+  /// No description provided for @fieldAudio.
+  ///
+  /// In pt, this message translates to:
+  /// **'Áudio'**
+  String get fieldAudio;
+
+  /// No description provided for @fieldBlank.
+  ///
+  /// In pt, this message translates to:
+  /// **'Lacuna'**
+  String get fieldBlank;
+
+  /// No description provided for @fieldChoice.
+  ///
+  /// In pt, this message translates to:
+  /// **'Múltipla escolha'**
+  String get fieldChoice;
+
+  /// No description provided for @editModel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Editar modelo'**
+  String get editModel;
+
+  /// No description provided for @fillCard.
+  ///
+  /// In pt, this message translates to:
+  /// **'Preencher cartão'**
+  String get fillCard;
+
+  /// No description provided for @optionalField.
+  ///
+  /// In pt, this message translates to:
+  /// **'Opcional'**
+  String get optionalField;
+
+  /// No description provided for @fieldRequired.
+  ///
+  /// In pt, this message translates to:
+  /// **'Preencha este campo'**
+  String get fieldRequired;
+
+  /// No description provided for @fieldNameError.
+  ///
+  /// In pt, this message translates to:
+  /// **'Use um nome exclusivo sem @ nem chaves.'**
+  String get fieldNameError;
+
+  /// No description provided for @removeField.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover campo'**
+  String get removeField;
+
+  /// No description provided for @changeField.
+  ///
+  /// In pt, this message translates to:
+  /// **'Descartar o conteúdo deste campo?'**
+  String get changeField;
+
+  /// No description provided for @chooseMedia.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolher arquivo'**
+  String get chooseMedia;
+
+  /// No description provided for @ttsHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Lido ao revelar a resposta. Ajuste a voz em Configurar estudo.'**
+  String get ttsHint;
+
+  /// No description provided for @choiceHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Resposta correta primeiro. Separe as opções com uma barra vertical.'**
+  String get choiceHint;
+
+  /// No description provided for @alsoReverse.
+  ///
+  /// In pt, this message translates to:
+  /// **'Gerar também o inverso'**
+  String get alsoReverse;
+
+  /// No description provided for @reverseLocked.
+  ///
+  /// In pt, this message translates to:
+  /// **'Disponível apenas na criação do cartão.'**
+  String get reverseLocked;
+
+  /// No description provided for @unknownField.
+  ///
+  /// In pt, this message translates to:
+  /// **'Campo desconhecido no modelo'**
+  String get unknownField;
+
+  /// No description provided for @missingField.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confira os nomes e valores dos campos obrigatórios.'**
+  String get missingField;
+
+  /// No description provided for @missingMedia.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolha a mídia do campo'**
+  String get missingMedia;
+
+  /// No description provided for @exerciseReverse.
+  ///
+  /// In pt, this message translates to:
+  /// **'Desative o inverso para exercícios'**
+  String get exerciseReverse;
+
+  /// No description provided for @differentOptions.
+  ///
+  /// In pt, this message translates to:
+  /// **'Separe opções distintas com uma barra vertical.'**
+  String get differentOptions;
+
+  /// No description provided for @markCaption.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escreva a legenda da marcação'**
+  String get markCaption;
+
+  /// No description provided for @fillTemplates.
+  ///
+  /// In pt, this message translates to:
+  /// **'Preencha os dois modelos'**
+  String get fillTemplates;
+
+  /// No description provided for @clozeFront.
+  ///
+  /// In pt, this message translates to:
+  /// **'Coloque o cloze na frente e desative o inverso'**
+  String get clozeFront;
+
+  /// No description provided for @termName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Termo'**
+  String get termName;
+
+  /// No description provided for @meaningName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Significado'**
+  String get meaningName;
+
+  /// No description provided for @exampleName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Exemplo'**
+  String get exampleName;
+
+  /// No description provided for @saveReviewName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Salvar revisão'**
+  String get saveReviewName;
+
+  /// No description provided for @reviewName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Nome da revisão'**
+  String get reviewName;
+
+  /// No description provided for @uniqueReview.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escolha um nome novo.'**
+  String get uniqueReview;
+
+  /// No description provided for @reviewDeleted.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revisão excluída'**
+  String get reviewDeleted;
+
+  /// No description provided for @coursePlans.
+  ///
+  /// In pt, this message translates to:
+  /// **'Planos de estudo e cursos'**
+  String get coursePlans;
+
+  /// No description provided for @courseHint.
+  ///
+  /// In pt, this message translates to:
+  /// **'Estude todos os cartões ativos da seção, mesmo antes do vencimento. Cada nota atualiza o agendamento.'**
+  String get courseHint;
+
+  /// No description provided for @createCourseLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Novo curso'**
+  String get createCourseLabel;
+
+  /// No description provided for @tagList.
+  ///
+  /// In pt, this message translates to:
+  /// **'Qualquer tag (separe por vírgulas)'**
+  String get tagList;
+
+  /// No description provided for @studyAction.
+  ///
+  /// In pt, this message translates to:
+  /// **'Revisar'**
+  String get studyAction;
+
+  /// No description provided for @courseDone.
+  ///
+  /// In pt, this message translates to:
+  /// **'Concluído'**
+  String get courseDone;
+
+  /// No description provided for @courseSections.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seções concluídas'**
+  String get courseSections;
+
+  /// No description provided for @missingDeck.
+  ///
+  /// In pt, this message translates to:
+  /// **'Deck ausente'**
+  String get missingDeck;
+
+  /// No description provided for @sectionEmpty.
+  ///
+  /// In pt, this message translates to:
+  /// **'Seção sem cartões disponíveis. Verifique o deck e a tag.'**
+  String get sectionEmpty;
+
+  /// No description provided for @catalogRemoved.
+  ///
+  /// In pt, this message translates to:
+  /// **'Catálogo removido'**
+  String get catalogRemoved;
+
+  /// No description provided for @readingSample.
+  ///
+  /// In pt, this message translates to:
+  /// **'Uma boa leitura começa com uma página confortável para os olhos.'**
+  String get readingSample;
+
+  /// No description provided for @slateSwatch.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cinza azulado'**
+  String get slateSwatch;
+
+  /// No description provided for @indigoSwatch.
+  ///
+  /// In pt, this message translates to:
+  /// **'Índigo'**
+  String get indigoSwatch;
+
+  /// No description provided for @originalColor.
+  ///
+  /// In pt, this message translates to:
+  /// **'Cor anterior'**
+  String get originalColor;
+
+  /// No description provided for @catalogSaveFailure.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível salvar os catálogos.'**
+  String get catalogSaveFailure;
+
+  /// No description provided for @importAnkiShort.
+  ///
+  /// In pt, this message translates to:
+  /// **'Importar do Anki'**
+  String get importAnkiShort;
+
+  /// No description provided for @swipeLabel.
+  ///
+  /// In pt, this message translates to:
+  /// **'Deslize'**
+  String get swipeLabel;
+
+  /// No description provided for @listenAgain.
+  ///
+  /// In pt, this message translates to:
+  /// **'Ouvir novamente'**
+  String get listenAgain;
+
+  /// No description provided for @editorCode.
+  ///
+  /// In pt, this message translates to:
+  /// **'Código'**
+  String get editorCode;
+
+  /// No description provided for @editorBold.
+  ///
+  /// In pt, this message translates to:
+  /// **'Negrito'**
+  String get editorBold;
+
+  /// No description provided for @editorItalic.
+  ///
+  /// In pt, this message translates to:
+  /// **'Itálico'**
+  String get editorItalic;
+
+  /// No description provided for @editorList.
+  ///
+  /// In pt, this message translates to:
+  /// **'Lista'**
+  String get editorList;
+
+  /// No description provided for @editorNumbered.
+  ///
+  /// In pt, this message translates to:
+  /// **'Lista numerada'**
+  String get editorNumbered;
+
+  /// No description provided for @editorCamera.
+  ///
+  /// In pt, this message translates to:
+  /// **'Tirar foto'**
+  String get editorCamera;
+
+  /// No description provided for @editorMic.
+  ///
+  /// In pt, this message translates to:
+  /// **'Gravar áudio'**
+  String get editorMic;
+
+  /// No description provided for @firstStudyTitle.
+  ///
+  /// In pt, this message translates to:
+  /// **'Primeira revisão'**
+  String get firstStudyTitle;
+
+  /// No description provided for @firstStudyHelp.
+  ///
+  /// In pt, this message translates to:
+  /// **'Toque para revelar a resposta. Use os botões para dar uma nota ou deslize na direção indicada na tela. Volte à mesma revisão para continuar de onde parou.'**
+  String get firstStudyHelp;
+
+  /// No description provided for @startSession.
+  ///
+  /// In pt, this message translates to:
+  /// **'Começar'**
+  String get startSession;
 }
 
 class _AppLocalizationsDelegate

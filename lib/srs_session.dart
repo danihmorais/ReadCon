@@ -90,14 +90,12 @@ Future<bool?> launchStudy(
     final start = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Primeira revisão'),
-        content: const Text(
-          'Toque para revelar a resposta. Depois, deslize para a esquerda para repetir ou para a direita se lembrou bem. Use os botões para escolher qualquer nota. Volte à mesma revisão para continuar de onde parou.',
-        ),
+        title: Text(_appStrings(ctx).firstStudyTitle),
+        content: Text(_appStrings(ctx).firstStudyHelp),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Começar'),
+            child: Text(_appStrings(ctx).startSession),
           ),
         ],
       ),

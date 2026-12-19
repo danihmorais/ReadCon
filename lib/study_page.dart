@@ -2,6 +2,27 @@
 
 part of 'main.dart';
 
+const _gradeIcons = [
+  Icons.replay,
+  Icons.priority_high,
+  Icons.check,
+  Icons.done_all,
+];
+List<Color> _gradeColors(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? const [
+        Color(0xffffab91),
+        Color(0xffffe082),
+        Color(0xff90caf9),
+        Color(0xff80cbc4),
+      ]
+    : const [
+        Color(0xffad3616),
+        Color(0xff805800),
+        Color(0xff1558a6),
+        Color(0xff00695c),
+      ];
+
 class StudyPage extends StatefulWidget {
   const StudyPage({
     super.key,
@@ -34,11 +55,6 @@ class _StudyPageState extends State<StudyPage> {
   bool _saving = false;
   double _drag = 0;
   Future<void> Function()? _undo;
-  static const _again = Color(0xffb3261e),
-      _hard = Color(0xff984600),
-      _good = Color(0xff146c43),
-      _easy = Color(0xff1558a6);
-
   bool _invite = false;
   bool get _revealed => run.revealed;
   int get _index => run.grades.fold(0, (a, b) => a + b);
@@ -376,6 +392,7 @@ class _StudyPageState extends State<StudyPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Icon(_gradeIcons[rating.index], size: 18),
               Text(
                 label,
                 textAlign: TextAlign.center,
@@ -407,6 +424,9 @@ class _StudyPageState extends State<StudyPage> {
 
   @override
   Widget build(BuildContext context) {
+    final [againColor, hardColor, goodColor, easyColor] = _gradeColors(context);
+    final reversed = _deck.settings['reverse'] == true;
+    bool isAgain(double distance) => (distance < 0) != reversed;
     final layout = _deck.layout(_revealed);
     final bg = _deck.option('background');
     final goal = _deck.option('goal');
@@ -418,20 +438,20 @@ class _StudyPageState extends State<StudyPage> {
         appBar: AppBar(
           title: Text(_deck.name),
           actions: [
-            if (_undo != null && !run.paused)
-              IconButton(
-                tooltip: strings.undo,
-                icon: const Icon(Icons.undo),
-                onPressed: _saving ? null : _undo,
-              ),
+            IconButton(
+              tooltip: strings.undo,
+              icon: const Icon(Icons.undo),
+              onPressed: _saving || run.paused ? null : _undo,
+            ),
             if (card != null)
               IconButton(
+                tooltip: run.paused ? strings.studyResume : strings.studyPause,
                 onPressed: _saving ? null : _pause,
                 icon: Icon(run.paused ? Icons.play_arrow : Icons.pause),
               ),
             if (card != null && !run.paused)
               IconButton(
-                tooltip: 'Informações do cartão',
+                tooltip: strings.cardDetails,
                 icon: const Icon(Icons.info_outline),
                 onPressed: () => showMemory(context, _deck, card),
               ),
@@ -450,9 +470,25 @@ class _StudyPageState extends State<StudyPage> {
         ),
         body: run.paused
             ? Center(
-                child: FilledButton(
-                  onPressed: _pause,
-                  child: const Text('Retomar'),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        strings.studyPaused,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      Text('${elapsed.inSeconds} s'),
+                      FilledButton(
+                        onPressed: _pause,
+                        child: Text(strings.studyResume),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, _index > 0),
+                        child: Text(strings.close),
+                      ),
+                    ],
+                  ),
                 ),
               )
             : card == null
@@ -480,7 +516,21 @@ class _StudyPageState extends State<StudyPage> {
                           strings.good,
                           strings.easy,
                         ].indexed)
-                          Text('$label: ${run.grades[i]}'),
+                          ListTile(
+                            leading: Icon(
+                              _gradeIcons[i],
+                              color: _gradeColors(context)[i],
+                            ),
+                            title: Text(label),
+                            subtitle: LinearProgressIndicator(
+                              value: run.grades[i] / _index,
+                              color: _gradeColors(context)[i],
+                            ),
+                            trailing: Text('${run.grades[i]}'),
+                          ),
+                        Text(
+                          '${(run.completedMs / 1000 / _index).toStringAsFixed(1)} s ${strings.perAnswer}',
+                        ),
                       ],
                       if (_invite)
                         Wrap(
@@ -488,26 +538,26 @@ class _StudyPageState extends State<StudyPage> {
                           children: [
                             TextButton.icon(
                               icon: const Icon(Icons.star_border),
-                              label: const Text('Avaliar o ReadCon no GitHub'),
+                              label: Text(strings.rateApp),
                               onPressed: _openRepository,
                             ),
                             TextButton(
                               onPressed: () => setState(() => _invite = false),
-                              child: const Text('Dispensar'),
+                              child: Text(strings.dismissInvite),
                             ),
                           ],
                         ),
                       OutlinedButton.icon(
                         onPressed: () => Navigator.pop(context, _index > 0),
                         icon: const Icon(Icons.done),
-                        label: const Text('Fechar'),
+                        label: Text(strings.close),
                       ),
                     ],
                   ),
                 ),
               )
-            : Padding(
-                padding: const EdgeInsets.all(12),
+            : SafeArea(
+                minimum: const EdgeInsets.all(12),
                 child: Column(
                   children: [
                     if (goal > 0 || _deck.settings['timer'] == true)
@@ -519,22 +569,9 @@ class _StudyPageState extends State<StudyPage> {
                             '${elapsed.inSeconds} s',
                         ].join(' · '),
                       ),
-                    Text(
-                      strings.reviewQueueCounts(
-                        _deck.dueCount(DateTime.now()),
-                        _deck.newCount,
-                      ),
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
                     LinearProgressIndicator(
                       value: _index / (_index + run.queue.length),
                     ),
-                    if (card.tags.isNotEmpty)
-                      Tooltip(
-                        triggerMode: TooltipTriggerMode.tap,
-                        message: card.tags.join(', '),
-                        child: const Icon(Icons.label_outline, size: 24),
-                      ),
                     const SizedBox(height: 8),
                     Expanded(
                       child: GestureDetector(
@@ -558,7 +595,7 @@ class _StudyPageState extends State<StudyPage> {
                           }
                           unawaited(
                             _rate(
-                              distance < 0
+                              isAgain(distance)
                                   ? FlashcardRating.again
                                   : FlashcardRating.good,
                             ),
@@ -569,7 +606,7 @@ class _StudyPageState extends State<StudyPage> {
                           children: [
                             Positioned.fill(
                               child: InkWell(
-                                onTap: _flip,
+                                onTap: _revealed ? null : _flip,
                                 borderRadius: BorderRadius.circular(20),
                                 child: Card(
                                   color: bg != 0
@@ -666,11 +703,25 @@ class _StudyPageState extends State<StudyPage> {
                                               icon: const Icon(
                                                 Icons.volume_up_outlined,
                                               ),
-                                              label: const Text(
-                                                'Ouvir novamente',
-                                              ),
+                                              label: Text(strings.listenAgain),
                                             ),
                                           _cardMedia(card),
+                                          if (_revealed)
+                                            TextButton.icon(
+                                              style: TextButton.styleFrom(
+                                                foregroundColor: bg == 0
+                                                    ? Theme.of(context)
+                                                          .colorScheme
+                                                          .primary
+                                                    : _inkFor(Color(bg)),
+                                              ),
+                                              onPressed: _saving ? null : _flip,
+                                              icon: const Icon(
+                                                Icons.visibility_off_outlined,
+                                              ),
+                                              label: Text(strings.hideAnswer),
+                                            ),
+
                                           if (!_revealed) ...[
                                             const SizedBox(height: 16),
                                             Text(
@@ -696,35 +747,47 @@ class _StudyPageState extends State<StudyPage> {
                                     borderRadius: BorderRadius.circular(16),
                                     color:
                                         (!_revealed
-                                                ? _easy
-                                                : _drag < 0
-                                                ? _again
-                                                : _good)
+                                                ? easyColor
+                                                : isAgain(_drag)
+                                                ? againColor
+                                                : goodColor)
                                             .withValues(alpha: 0.14),
                                   ),
                                   alignment: Alignment.topCenter,
                                   child: Chip(
                                     backgroundColor: !_revealed
-                                        ? _easy
-                                        : _drag < 0
-                                        ? _again
-                                        : _good,
+                                        ? easyColor
+                                        : isAgain(_drag)
+                                        ? againColor
+                                        : goodColor,
                                     avatar: Icon(
                                       !_revealed
                                           ? Icons.visibility
-                                          : _drag < 0
+                                          : isAgain(_drag)
                                           ? Icons.replay
                                           : Icons.check,
-                                      color: Colors.white,
+                                      color: _inkFor(
+                                        !_revealed
+                                            ? easyColor
+                                            : isAgain(_drag)
+                                            ? againColor
+                                            : goodColor,
+                                      ),
                                     ),
                                     label: Text(
                                       !_revealed
                                           ? strings.showAnswer
-                                          : _drag < 0
+                                          : isAgain(_drag)
                                           ? strings.again
                                           : strings.good,
-                                      style: const TextStyle(
-                                        color: Colors.white,
+                                      style: TextStyle(
+                                        color: _inkFor(
+                                          !_revealed
+                                              ? easyColor
+                                              : isAgain(_drag)
+                                              ? againColor
+                                              : goodColor,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -735,43 +798,71 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (_revealed)
-                      Row(
-                        textDirection: _deck.settings['reverse'] == true
-                            ? TextDirection.rtl
-                            : TextDirection.ltr,
-                        children: [
-                          _ratingButton(
-                            FlashcardRating.again,
-                            strings.again,
-                            _again,
-                          ),
-                          const SizedBox(width: 6),
-                          _ratingButton(
-                            FlashcardRating.hard,
-                            strings.hard,
-                            _hard,
-                          ),
-                          const SizedBox(width: 6),
-                          _ratingButton(
-                            FlashcardRating.good,
-                            strings.good,
-                            _good,
-                          ),
-                          const SizedBox(width: 6),
-                          _ratingButton(
-                            FlashcardRating.easy,
-                            strings.easy,
-                            _easy,
-                          ),
-                        ],
-                      )
-                    else
-                      FilledButton.icon(
-                        onPressed: _flip,
-                        icon: const Icon(Icons.visibility_outlined),
-                        label: Text(strings.showAnswer),
+                    if ((_index == 0 || reversed) &&
+                        MediaQuery.sizeOf(context).height >= 500)
+                      Visibility(
+                        visible: _revealed,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: Text(
+                          '${strings.swipeLabel}   ← ${reversed ? strings.good : strings.again}    ${reversed ? strings.again : strings.good} →',
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
                       ),
+                    IndexedStack(
+                      index: _revealed ? 1 : 0,
+                      sizing: StackFit.loose,
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              minimumSize: Size(
+                                0,
+                                _deck.settings['largeButtons'] == true
+                                    ? 76
+                                    : 60,
+                              ),
+                            ),
+                            onPressed: _flip,
+                            icon: const Icon(Icons.visibility_outlined),
+                            label: Text(strings.showAnswer),
+                          ),
+                        ),
+                        Row(
+                          textDirection: reversed
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
+                          children: [
+                            _ratingButton(
+                              FlashcardRating.again,
+                              strings.again,
+                              againColor,
+                            ),
+                            const SizedBox(width: 6),
+                            _ratingButton(
+                              FlashcardRating.hard,
+                              strings.hard,
+                              hardColor,
+                            ),
+                            const SizedBox(width: 6),
+                            _ratingButton(
+                              FlashcardRating.good,
+                              strings.good,
+                              goodColor,
+                            ),
+                            const SizedBox(width: 6),
+                            _ratingButton(
+                              FlashcardRating.easy,
+                              strings.easy,
+                              easyColor,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),

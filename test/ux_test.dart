@@ -32,6 +32,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('B'));
     await t.pumpAndSettle();
+    await t.tap(find.text('Mover para aqui'));
+    await t.pumpAndSettle();
     expect(a.cards, isEmpty);
     expect(b.cards.single, same(card));
     expect(b.cards.single.toJson(), before);
@@ -92,12 +94,14 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Grade'));
       await t.pumpAndSettle();
-      expect(find.byType(CheckboxListTile), findsNWidgets(3));
+      expect(find.byType(Checkbox), findsNWidgets(4));
       await t.tap(find.byType(Checkbox).first);
       await t.pumpAndSettle();
-      await t.tap(find.text('Mover'));
+      await t.tap(find.byTooltip('Mover'));
       await t.pumpAndSettle();
       await t.tap(find.text('Target'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mover para aqui'));
       await t.pumpAndSettle();
       expect(b.cards, isEmpty);
       expect(a.cards, cards);
@@ -123,6 +127,8 @@ void main() {
       await t.tap(find.byTooltip('Mover'));
       await t.pumpAndSettle();
       await t.tap(find.text('French').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mover para aqui'));
       await t.pumpAndSettle();
       expect(deck.parentId, folder.id);
       expect(deck.name, 'Basics (2)');
@@ -173,9 +179,11 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byType(Checkbox).first);
     await t.pumpAndSettle();
-    await t.tap(find.text('Mover'));
+    await t.tap(find.byTooltip('Mover'));
     await t.pumpAndSettle();
     await t.tap(find.text('Target'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Mover para aqui'));
     await t.pumpAndSettle();
     expect(b.cards, hasLength(1));
     await t.tap(find.text('Desfazer'));
@@ -183,7 +191,7 @@ void main() {
     expect(b.cards, isEmpty);
     await t.tap(find.byType(Checkbox).first);
     await t.pumpAndSettle();
-    expect(find.text('Mover'), findsOneWidget);
+    expect(find.byTooltip('Mover'), findsOneWidget);
   });
   testWidgets(
     'course undo reverses completion and preserves the next grade on save failure',
@@ -285,6 +293,8 @@ void main() {
       await t.enterText(find.byType(TextField).last, 'music');
       await t.pumpAndSettle();
       await t.tap(find.text('B › Music'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mover para aqui'));
       await t.pumpAndSettle();
       expect(a.parentId, dest.id);
       expect(sub.parentId, a.id);

@@ -6,8 +6,10 @@ class FlashcardsPage extends StatefulWidget {
     required this.decks,
     required this.onSave,
     this.folder,
+    this.warnings = const [],
   });
   final FlashcardDeck? folder;
+  final List<Widget> warnings;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
 
@@ -28,6 +30,40 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
 
   final selected = <FlashcardDeck>{};
   int order = 0;
+  bool _changedOrder = false;
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadOrder());
+  }
+
+  Future<void> _loadOrder() async {
+    try {
+      final value = (await PreferencesStore.getInstance()).getInt('deckOrder');
+      if (mounted &&
+          !_changedOrder &&
+          value != null &&
+          value >= 0 &&
+          value <= 2) {
+        setState(() => order = value);
+      }
+    } catch (e) {
+      debugPrint(e.toString());
+    }
+  }
+
+  Future<void> _changeOrder(int value) async {
+    setState(() {
+      order = value;
+      _changedOrder = true;
+    });
+    try {
+      await (await PreferencesStore.getInstance()).setInt('deckOrder', value);
+    } catch (e) {
+      if (mounted) _showError(e);
+    }
+  }
+
   void refreshTree() => setState(selected.clear);
   void selectDeck(FlashcardDeck d) => setState(() {
     if (!selected.add(d)) selected.remove(d);
@@ -64,7 +100,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     final name = TextEditingController();
     final description = TextEditingController();
     try {
-      final accepted = await showDialog<bool>(
+      final accepted = await _editorDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           scrollable: true,
@@ -78,6 +114,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             children: [
               TextField(
                 controller: name,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (v) {
+                  if (v.trim().isNotEmpty) Navigator.pop(dialogContext, true);
+                },
                 autofocus: true,
                 decoration: InputDecoration(
                   labelText: AppLocalizations.of(context)!.deckName,
@@ -96,10 +137,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               onPressed: () => Navigator.pop(dialogContext, false),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(AppLocalizations.of(context)!.createButton),
-            ),
+            _RequiredTextButton(name, _appStrings(context).createButton),
           ],
         ),
       );
@@ -148,14 +186,19 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ),
       ),
     );
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    if (deck.folder) {
+      _changedOrder = false;
+      await _loadOrder();
+    }
   }
 
   Future<void> _editDeck(FlashcardDeck deck) async {
     final name = TextEditingController(text: deck.name);
     final description = TextEditingController(text: deck.description);
     try {
-      final accepted = await showDialog<bool>(
+      final accepted = await _editorDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           scrollable: true,
@@ -169,6 +212,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             children: [
               TextField(
                 controller: name,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (v) {
+                  if (v.trim().isNotEmpty) Navigator.pop(dialogContext, true);
+                },
                 decoration: InputDecoration(
                   labelText: AppLocalizations.of(context)!.deckName,
                 ),
@@ -186,10 +234,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               onPressed: () => Navigator.pop(dialogContext, false),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(AppLocalizations.of(context)!.saveButton),
-            ),
+            _RequiredTextButton(name, _appStrings(context).saveButton),
           ],
         ),
       );
@@ -354,9 +399,12 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     }
     if (!mounted) return;
     refreshTree();
-    if (deck.folder) {
-      _offerUndo(context, strings.folderRemoved, () async {
+    _offerUndo(
+      context,
+      deck.folder ? strings.folderRemoved : strings.deckRemoved,
+      () async {
         if (!mounted ||
+            widget.decks.any((d) => d.id == deck.id) ||
             children.any(
               (d) => !widget.decks.contains(d) || d.parentId != deck.parentId,
             )) {
@@ -370,8 +418,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           if (mounted) _showError(e);
         }
         if (mounted) refreshTree();
-      });
-    }
+      },
+    );
   }
 
   Future<void> _importDeckCollection() async {
@@ -529,19 +577,52 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         deck.description.toLowerCase().contains(value) ||
         deck.cards.any(
           (card) =>
-              card.front.toLowerCase().contains(value) ||
-              card.back.toLowerCase().contains(value) ||
+              cardListText(card.front).toLowerCase().contains(value) ||
+              cardListText(card.back).toLowerCase().contains(value) ||
               card.tags.any((tag) => tag.toLowerCase().contains(value)),
         );
   }
 
+  EdgeDraggingAutoScroller? _scroller;
+  void _stopDrag() {
+    _scroller?.stopAutoScroll();
+    _scroller = null;
+  }
+
+  @override
+  void dispose() {
+    _stopDrag();
+    super.dispose();
+  }
+
   Widget _handle(FlashcardDeck d) {
-    final icon = Icon(
-      d.settings['pinned'] == true
-          ? Icons.push_pin
-          : d.folder
-          ? Icons.folder
-          : Icons.style_outlined,
+    final colors = Theme.of(context).colorScheme;
+    final icon = Stack(
+      alignment: Alignment.center,
+      children: [
+        CircleAvatar(
+          radius: 19,
+          backgroundColor: d.folder
+              ? colors.tertiaryContainer
+              : colors.surfaceContainerHighest,
+          child: Icon(
+            d.folder ? Icons.folder : Icons.style_outlined,
+            color: d.folder
+                ? colors.onTertiaryContainer
+                : colors.onSurfaceVariant,
+          ),
+        ),
+        if (d.settings['pinned'] == true)
+          Positioned(
+            top: 0,
+            right: 0,
+            child: CircleAvatar(
+              radius: 8,
+              backgroundColor: colors.primary,
+              child: Icon(Icons.push_pin, size: 12, color: colors.onPrimary),
+            ),
+          ),
+      ],
     );
     if (d.inbox) return icon;
     final active = selected.contains(d);
@@ -555,12 +636,30 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         child: Text(items.length == 1 ? d.name : s.selectedItems(items.length)),
       ),
     );
-    return LongPressDraggable<List<FlashcardDeck>>(
-      data: items,
-      feedback: feedback,
-      child: selected.isNotEmpty
-          ? Checkbox(value: active, onChanged: (_) => selectDeck(d))
-          : SizedBox.square(dimension: 40, child: icon),
+    return Builder(
+      builder: (ctx) => LongPressDraggable<List<FlashcardDeck>>(
+        onDragStarted: () {
+          _scroller = EdgeDraggingAutoScroller(
+            Scrollable.of(ctx),
+            velocityScalar: 10,
+          );
+        },
+        onDragUpdate: (e) => _scroller?.startAutoScrollIfNecessary(
+          Rect.fromCenter(center: e.globalPosition, width: 48, height: 84),
+        ),
+        onDragEnd: (_) => _stopDrag(),
+        data: items,
+        feedback: feedback,
+        child: selected.isNotEmpty
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.drag_indicator, size: 18),
+                  Checkbox(value: active, onChanged: (_) => selectDeck(d)),
+                ],
+              )
+            : SizedBox.square(dimension: 40, child: icon),
+      ),
     );
   }
 
@@ -572,12 +671,22 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           details.data.any((item) => item.parentId != d.id),
       onAcceptWithDetails: (details) =>
           moveDecks(details.data, destination: d.id),
-      builder: (ctx, candidates, _) => DecoratedBox(
+      builder: (ctx, candidates, rejected) => DecoratedBox(
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           color: candidates.isEmpty
               ? Colors.transparent
-              : Theme.of(ctx).colorScheme.primary,
-          borderRadius: BorderRadius.circular(16),
+              : Theme.of(ctx).colorScheme.primaryContainer
+                    .withValues(alpha: 0.35),
+          border: Border.all(
+            width: 2,
+            color: rejected.isNotEmpty
+                ? Theme.of(ctx).colorScheme.error
+                : candidates.isEmpty
+                ? Colors.transparent
+                : Theme.of(ctx).colorScheme.primary,
+          ),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: child,
       ),
@@ -591,23 +700,29 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     final scope = studyScope(widget.decks, folder);
     final today = DateTime.now();
     final searching = query.trim().isNotEmpty;
-    final scores = <FlashcardDeck, int>{};
-    if (order != 0) {
-      for (final d in scope) {
-        final score = order == 1
-            ? d.dueCount(today)
-            : d.cards.fold<int>(
-                0,
-                (v, c) =>
-                    math.max(v, c.lastReviewedAt?.millisecondsSinceEpoch ?? 0),
-              );
-        for (final item in [d, ...d.ancestors(widget.decks)]) {
-          scores[item] = order == 1
-              ? (scores[item] ?? 0) + score
-              : math.max(scores[item] ?? 0, score);
+    final due = <FlashcardDeck, int>{},
+        fresh = <FlashcardDeck, int>{},
+        recent = <FlashcardDeck, int>{};
+    final counts = <String, int>{};
+    for (final d in scope) {
+      final count = d.dueCount(today), newCount = d.newCount;
+      final last = order == 2
+          ? d.cards.fold<int>(
+              0,
+              (v, c) =>
+                  math.max(v, c.lastReviewedAt?.millisecondsSinceEpoch ?? 0),
+            )
+          : 0;
+      for (final parent in [d, ...d.ancestors(widget.decks)]) {
+        if (parent.folder) {
+          counts.update(parent.id, (n) => n + 1, ifAbsent: () => 1);
         }
+        due[parent] = (due[parent] ?? 0) + count;
+        fresh[parent] = (fresh[parent] ?? 0) + newCount;
+        if (order == 2) recent[parent] = math.max(recent[parent] ?? 0, last);
       }
     }
+    final scores = order == 1 ? due : recent;
     final visibleDecks =
         orderedDecks(widget.decks).where((d) {
           if (d.archived != showArchived || !_matches(d)) return false;
@@ -629,14 +744,22 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ? -1
               : 1;
         });
-    final counts = <String, int>{};
-    for (final deck in scope) {
-      for (final parent in deck.ancestors(widget.decks)) {
-        counts.update(parent.id, (n) => n + 1, ifAbsent: () => 1);
-      }
-    }
+    final decksOnly = selected.every((d) => !d.folder && !d.inbox);
     return Scaffold(
       appBar: AppBar(
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: _SearchBox(
+              strings.searchFlashcards,
+              (v) => setState(() {
+                query = v;
+                selected.clear();
+              }),
+            ),
+          ),
+        ),
         leading: selected.isEmpty ? null : CloseButton(onPressed: refreshTree),
         title: Text(
           selected.isEmpty
@@ -646,30 +769,59 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         actions: [
           if (selected.isNotEmpty) ...[
             IconButton(
+              tooltip: strings.selectEvery,
+              icon: const Icon(Icons.select_all),
+              onPressed: () => setState(
+                () => selected.addAll(visibleDecks.where((d) => !d.inbox)),
+              ),
+            ),
+            IconButton(
               tooltip: strings.move,
               onPressed: () => moveDecks(selected.toList()),
               icon: const Icon(Icons.drive_file_move_outline),
             ),
-            if (selected.every((d) => !d.folder))
-              IconButton(
-                tooltip: showArchived
-                    ? strings.restoreDeck
-                    : strings.archiveDeck,
-                onPressed: () => _toggleSetting(selected.toList(), 'archived'),
-                icon: Icon(
-                  showArchived ? Icons.unarchive : Icons.archive_outlined,
-                ),
+            IconButton(
+              tooltip: !decksOnly
+                  ? strings.onlyDecks
+                  : showArchived
+                  ? strings.restoreDeck
+                  : strings.archiveDeck,
+              onPressed: !decksOnly
+                  ? null
+                  : () => _toggleSetting(selected.toList(), 'archived'),
+              icon: Icon(
+                showArchived ? Icons.unarchive : Icons.archive_outlined,
               ),
-            if (selected.every((d) => !d.folder && !d.inbox))
-              IconButton(
-                tooltip: strings.deleteButton,
-                onPressed: _deleteSelected,
-                icon: Icon(
-                  Icons.delete_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
+            ),
+            IconButton(
+              tooltip: decksOnly ? strings.deleteButton : strings.onlyDecks,
+              onPressed: decksOnly ? _deleteSelected : null,
+              icon: Icon(
+                Icons.delete_outline,
+                color: decksOnly ? Theme.of(context).colorScheme.error : null,
               ),
-          ] else if (folder == null)
+            ),
+          ] else if (folder == null) ...[
+            ...widget.warnings,
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.layers_outlined),
+              tooltip: strings.studyHub,
+              onSelected: (action) async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => action == 'hub'
+                        ? _StudyLibrary(widget.decks, widget.onSave)
+                        : _StoragePage(widget.decks),
+                  ),
+                );
+                if (mounted) setState(() {});
+              },
+              itemBuilder: (_) => [
+                _action('hub', Icons.layers_outlined, strings.studyHub),
+                _action('storage', Icons.storage, strings.deckStorage),
+              ],
+            ),
             PopupMenuButton<_CollectionAction>(
               tooltip: strings.transfer,
               icon: const Icon(Icons.import_export),
@@ -714,6 +866,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 ),
               ],
             ),
+          ],
         ],
       ),
       floatingActionButton: selected.isNotEmpty
@@ -764,118 +917,44 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 Text(folder.name),
               ],
             ),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.flashcardStudyOverview,
-                    style: Theme.of(context).textTheme.titleLarge,
+          if (!showArchived && !searching) ...[
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _StudyCountChip(
+                  icon: Icons.schedule,
+                  label: strings.dueCards,
+                  count: scope.fold<int>(0, (n, d) => n + (due[d] ?? 0)),
+                ),
+                _StudyCountChip(
+                  icon: Icons.fiber_new,
+                  label: strings.newCards,
+                  count: scope.fold<int>(0, (n, d) => n + (fresh[d] ?? 0)),
+                ),
+                FilledButton.icon(
+                  onPressed: scope.isEmpty ? null : () => _review(scope),
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(
+                    folder == null ? strings.reviewNow : strings.reviewFolder,
                   ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _StudyCountChip(
-                        icon: Icons.schedule,
-                        label: strings.dueCards,
-                        count: scope.fold<int>(
-                          0,
-                          (n, d) => n + d.dueCount(today),
-                        ),
-                      ),
-                      _StudyCountChip(
-                        icon: Icons.fiber_new,
-                        label: strings.newCards,
-                        count: scope.fold<int>(0, (n, d) => n + d.newCount),
-                      ),
-                      _StudyCountChip(
-                        icon: Icons.style_outlined,
-                        label: strings.totalCards,
-                        count: scope.fold<int>(0, (n, d) => n + d.cards.length),
-                      ),
-                      _StudyCountChip(
-                        icon: Icons.done_all,
-                        label: strings.reviewsToday,
-                        count: scope.fold<int>(
-                          0,
-                          (n, d) => n + d.todayReviews(today),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (folder != null) Text(strings.includesChildren),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: scope.isEmpty ? null : () => _review(scope),
-                        icon: const Icon(Icons.play_arrow),
-                        label: Text(
-                          folder == null
-                              ? strings.reviewNow
-                              : strings.reviewFolder,
-                        ),
-                      ),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.insights),
-                        label: Text(strings.statistics),
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                StudyDashboard(scope, title: folder?.name),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (folder == null)
-                    Wrap(
-                      children: [
-                        TextButton.icon(
-                          icon: const Icon(Icons.layers_outlined),
-                          label: Text(strings.studyHub),
-                          onPressed: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    _StudyLibrary(widget.decks, widget.onSave),
-                              ),
-                            );
-                            if (mounted) setState(() {});
-                          },
-                        ),
-                        TextButton.icon(
-                          icon: const Icon(Icons.storage),
-                          label: Text(strings.deckStorage),
-                          onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => _StoragePage(widget.decks),
-                            ),
-                          ),
-                        ),
-                      ],
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.insights),
+                  label: Text(strings.statistics),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          StudyDashboard(scope, title: folder?.name),
                     ),
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 12),
-          _SearchBox(
-            strings.searchFlashcards,
-            (v) => setState(() {
-              query = v;
-              selected.clear();
-            }),
-          ),
+            if (folder != null) Text(strings.includesChildren),
+          ],
           if (searching) Text(strings.searchResults(visibleDecks.length)),
           const SizedBox(height: 12),
           Wrap(
@@ -893,9 +972,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ),
               PopupMenuButton<int>(
                 tooltip: strings.sortBy,
-                icon: const Icon(Icons.sort),
+                icon: Icon(
+                  [Icons.sort_by_alpha, Icons.schedule, Icons.history][order],
+                ),
                 initialValue: order,
-                onSelected: (v) => setState(() => order = v),
+                onSelected: _changeOrder,
                 itemBuilder: (_) => [
                   for (final (i, t) in [
                     'A–Z',
@@ -915,7 +996,22 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ),
             ],
           ),
-          if (visibleDecks.isEmpty)
+          if (!searching &&
+              !showArchived &&
+              folder == null &&
+              widget.decks.every((d) => d.inbox && d.cards.isEmpty))
+            Column(
+              children: [
+                const Icon(Icons.style_outlined, size: 44),
+                Text(strings.noFlashcardDecks),
+                TextButton.icon(
+                  onPressed: () => _importAnkiPackage(),
+                  icon: const Icon(Icons.file_download_outlined),
+                  label: Text(strings.importAnkiShort),
+                ),
+              ],
+            )
+          else if (visibleDecks.isEmpty)
             Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
@@ -934,20 +1030,39 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   onLongPress: deck.inbox ? null : () => selectDeck(deck),
                   leading: _handle(deck),
                   title: Text(deck.name),
-                  subtitle: Text(
-                    [
-                      if ((searching || showArchived) && deck.parentId != null)
-                        deck
-                            .ancestors(widget.decks)
-                            .map((d) => d.name)
-                            .join(' › '),
-                      if (deck.inbox) strings.inboxHint,
-                      if (deck.folder)
-                        strings.deckCount(counts[deck.id] ?? 0)
-                      else
-                        '${strings.deckCardCount(deck.cards.length)} · '
-                            '${strings.reviewQueueCounts(deck.dueCount(today), deck.newCount)}',
-                    ].join('\n'),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [
+                          if ((searching || showArchived) &&
+                              deck.parentId != null)
+                            deck
+                                .ancestors(widget.decks)
+                                .map((d) => d.name)
+                                .join(' › '),
+                          if (deck.inbox) strings.inboxHint,
+                          if (deck.folder)
+                            strings.deckCount(counts[deck.id] ?? 0)
+                          else
+                            strings.deckCardCount(deck.cards.length),
+                        ].join('\n'),
+                      ),
+                      if (!showArchived &&
+                          ((due[deck] ?? 0) > 0 || (fresh[deck] ?? 0) > 0))
+                        Text(
+                          strings.reviewQueueCounts(
+                            due[deck] ?? 0,
+                            fresh[deck] ?? 0,
+                          ),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: (due[deck] ?? 0) > 0
+                                ? Theme.of(context).colorScheme.tertiary
+                                : Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                    ],
                   ),
                   trailing: selected.isNotEmpty
                       ? null
@@ -955,7 +1070,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                       ? const Icon(Icons.inbox_outlined)
                       : PopupMenuButton<String>(
                           onSelected: (action) {
-                            if (action == 'archive') {
+                            if (action == 'select') {
+                              selectDeck(deck);
+                            } else if (action == 'archive') {
                               _toggleSetting([deck], 'archived');
                             } else if (action == 'move') {
                               moveDecks([deck]);
@@ -972,6 +1089,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                             }
                           },
                           itemBuilder: (_) => [
+                            _action(
+                              'select',
+                              Icons.check_box_outlined,
+                              strings.selectItem,
+                            ),
                             if (deck.folder) ...[
                               _action(
                                 'folder',
@@ -1053,8 +1175,44 @@ PopupMenuItem<String> _action(
   ),
 );
 
+Future<T?> _editorDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<T>(
+    context: context,
+    builder: builder,
+    themes: InheritedTheme.capture(from: context, to: navigator.context),
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+  );
+  final value = await navigator.push(route);
+  await route.completed;
+  return value;
+}
+
+class _RequiredTextButton extends StatelessWidget {
+  const _RequiredTextButton(this.controller, this.label);
+  final TextEditingController controller;
+  final String label;
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: controller,
+    builder: (ctx, v, _) => FilledButton(
+      onPressed: v.text.trim().isEmpty ? null : () => Navigator.pop(ctx, true),
+      child: Text(label),
+    ),
+  );
+}
+
 class _SearchBox extends StatefulWidget {
-  const _SearchBox(this.hint, this.changed, {this.initial = ''});
+  const _SearchBox(
+    this.hint,
+    this.changed, {
+    this.initial = '',
+    this.autofocus = false,
+  });
+  final bool autofocus;
   final String initial;
   final String hint;
   final ValueChanged<String> changed;
@@ -1073,6 +1231,7 @@ class _SearchBoxState extends State<_SearchBox> {
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
+    autofocus: widget.autofocus,
     onChanged: (v) {
       setState(() {});
       widget.changed(v);
@@ -1114,7 +1273,7 @@ class _StudyCountChip extends StatelessWidget {
         icon,
         size: 18,
         color: icon == Icons.schedule && count > 0
-            ? Theme.of(context).colorScheme.error
+            ? Theme.of(context).colorScheme.tertiary
             : null,
       ),
       const SizedBox(width: 4),
@@ -1182,7 +1341,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         : 'custom';
     final settings = Map.of(widget.deck.settings);
     try {
-      final accepted = await showDialog<bool>(
+      final accepted = await _editorDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text(AppLocalizations.of(context)!.cardTemplates),
@@ -1299,7 +1458,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     final media = List<FlashcardMedia>.of(card?.media ?? const []);
     var type = card?.type ?? 'basic';
     try {
-      final accepted = await showDialog<bool>(
+      final accepted = await _editorDialog<bool>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (dialogContext, setDialogState) => AlertDialog(
@@ -1418,10 +1577,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                 onPressed: () => Navigator.pop(dialogContext, false),
                 child: Text(AppLocalizations.of(context)!.cancel),
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(AppLocalizations.of(context)!.saveButton),
-              ),
+              _RequiredTextButton(front, _appStrings(context).saveButton),
             ],
           ),
         ),
@@ -1481,12 +1637,22 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
 
   Future<void> _deleteCard(BookFlashcard card) async {
     final index = widget.deck.cards.indexOf(card);
+    if (index < 0) return;
     widget.deck.cards.remove(card);
     try {
       await widget.onSave();
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        _undoCards(
+          context,
+          widget.deck,
+          {card: index},
+          widget.onSave,
+          () => setState(() {}),
+        );
+      }
     } catch (error) {
-      widget.deck.cards.insert(index, card);
+      widget.deck.cards.insert(math.min(index, widget.deck.cards.length), card);
       if (mounted) {
         setState(() {});
         _showError(error);
@@ -1593,20 +1759,55 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     final visibleCards = widget.deck.cards.where((card) {
       final value = query.trim().toLowerCase();
       if (value.isEmpty) return true;
-      return card.front.toLowerCase().contains(value) ||
-          card.back.toLowerCase().contains(value) ||
+      return cardListText(card.front).toLowerCase().contains(value) ||
+          cardListText(card.back).toLowerCase().contains(value) ||
           card.tags.any((tag) => tag.toLowerCase().contains(value));
     }).toList();
     final now = DateTime.now();
+    final cache = <String, String>{};
+    String clean(String raw) =>
+        cache.putIfAbsent(raw, () => cardListText(raw).toLowerCase());
     visibleCards.sort(
       (a, b) => switch (sort) {
         1 => (a.dueAt ?? now).compareTo(b.dueAt ?? now),
-        2 => a.front.toLowerCase().compareTo(b.front.toLowerCase()),
-        _ => a.createdAt.compareTo(b.createdAt),
+        2 => clean(a.front).compareTo(clean(b.front)),
+        3 => a.createdAt.compareTo(b.createdAt),
+        _ => b.createdAt.compareTo(a.createdAt),
       },
     );
     return Scaffold(
       appBar: AppBar(
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _SearchBox(
+                    strings.searchFlashcards,
+                    (v) => setState(() => query = v),
+                  ),
+                ),
+                PopupMenuButton<int>(
+                  tooltip: strings.sortBy,
+                  initialValue: sort,
+                  icon: const Icon(Icons.sort),
+                  onSelected: (v) => setState(() => sort = v),
+                  itemBuilder: (_) => [
+                    for (final (i, title) in [
+                      strings.newestFirst,
+                      strings.dueDate,
+                      strings.cardSideA,
+                      strings.sortCreated,
+                    ].indexed)
+                      PopupMenuItem(value: i, child: Text(title)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
         title: Text(widget.deck.name),
         actions: [
           IconButton(
@@ -1647,7 +1848,35 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: null,
-        onPressed: () => _editCard(),
+        onPressed: () async {
+          final fields = await showModalBottomSheet<bool>(
+            context: context,
+            showDragHandle: true,
+            builder: (ctx) => SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.style_outlined),
+                    title: Text(strings.simpleCard),
+                    onTap: () => Navigator.pop(ctx, false),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.dynamic_form),
+                    title: Text(strings.fieldCard),
+                    onTap: () => Navigator.pop(ctx, true),
+                  ),
+                ],
+              ),
+            ),
+          );
+          if (!mounted || fields == null) return;
+          if (fields) {
+            await _note();
+          } else {
+            await _editCard();
+          }
+        },
         label: Text(strings.newCard),
         icon: const Icon(Icons.add),
       ),
@@ -1680,38 +1909,22 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    PopupMenuButton<String>(
-                      onSelected: (v) {
-                        if (v == 'fields') {
-                          _note();
-                        } else {
-                          _editDeckTemplates();
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        _action(
-                          'fields',
-                          Icons.dynamic_form,
-                          strings.noteFields,
-                        ),
-                        _action(
-                          'templates',
-                          Icons.dashboard_customize_outlined,
-                          strings.cardTemplates,
-                        ),
-                      ],
-                      child: Chip(
-                        avatar: const Icon(Icons.arrow_drop_down),
-                        label: Text(strings.fieldsModels),
-                      ),
+                    OutlinedButton.icon(
+                      onPressed: _editDeckTemplates,
+                      icon: const Icon(Icons.dashboard_customize_outlined),
+                      label: Text(strings.cardTemplates),
                     ),
                     OutlinedButton.icon(
                       onPressed: () async {
                         await Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) =>
-                                _Grid(widget.deck, widget.onSave, widget.decks),
+                            builder: (_) => _Grid(
+                              widget.deck,
+                              widget.onSave,
+                              widget.decks,
+                              (card) => _editCard(card: card),
+                            ),
                           ),
                         );
                         if (mounted) setState(() {});
@@ -1727,30 +1940,6 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _SearchBox(
-                        strings.searchFlashcards,
-                        (v) => setState(() => query = v),
-                      ),
-                    ),
-                    PopupMenuButton<int>(
-                      tooltip: strings.sortBy,
-                      initialValue: sort,
-                      icon: const Icon(Icons.sort),
-                      onSelected: (v) => setState(() => sort = v),
-                      itemBuilder: (_) => [
-                        for (final (i, title) in [
-                          strings.sortCreated,
-                          strings.dueDate,
-                          strings.cardSideA,
-                        ].indexed)
-                          PopupMenuItem(value: i, child: Text(title)),
-                      ],
-                    ),
-                  ],
-                ),
                 if (query.isNotEmpty)
                   Text(strings.searchResults(visibleCards.length)),
                 if (visibleCards.isEmpty)
@@ -1780,14 +1969,11 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                     : card.isNew
                     ? Theme.of(context).colorScheme.primary
                     : card.isDue(now)
-                    ? Theme.of(context).colorScheme.error
+                    ? Theme.of(context).colorScheme.tertiary
                     : null,
               ),
               title: Text(
-                card.front.replaceAllMapped(
-                  RegExp(r'\{\{c\d+::(.*?)(?:::[^}]*)?\}\}', dotAll: true),
-                  (match) => '[${match.group(1) ?? ''}]',
-                ),
+                cardListText(card.front),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -1796,7 +1982,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                 children: [
                   if (card.back.isNotEmpty)
                     Text(
-                      card.back,
+                      cardListText(card.back),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

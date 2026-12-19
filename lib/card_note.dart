@@ -1,20 +1,11 @@
 part of 'main.dart';
 
-const fieldTypes = {
-  'text': 'Texto',
-  'tts': 'Leitura em voz alta (TTS)',
-  'image': 'Imagem',
-  'audio': 'Áudio',
-  'cloze': 'Cloze',
-  'blank': 'Lacuna',
-  'choice': 'Múltipla escolha',
-};
-
 class FieldDraft {
   FieldDraft(this.name, this.kind, this.value);
   String name, kind, value;
   double? x, y;
   String caption = '';
+  bool optional = false;
 }
 
 class CardNote {
@@ -28,7 +19,7 @@ class CardNote {
         [
           FieldDraft('Termo', 'text', ''),
           FieldDraft('Significado', 'text', ''),
-          FieldDraft('Exemplo', 'text', ''),
+          FieldDraft('Exemplo', 'text', '')..optional = true,
         ],
         '{{Termo}}',
         '{{Significado}}<br>{{Exemplo}}',
@@ -39,6 +30,12 @@ class CardNote {
       [
         for (final k in data.keys.where((k) => k.startsWith('@type:')))
           FieldDraft(k.substring(6), data[k]!, data[k.substring(6)] ?? '')
+            ..optional =
+                data['@optional:${k.substring(6)}'] == 'true' ||
+                (k == '@type:Exemplo' &&
+                    data[k] == 'text' &&
+                    data['@back'] == '{{Significado}}<br>{{Exemplo}}' &&
+                    !data.containsKey('@optional:Exemplo'))
             ..x = double.tryParse(data['@x:${k.substring(6)}'] ?? '')
             ..y = double.tryParse(data['@y:${k.substring(6)}'] ?? '')
             ..caption = data['@caption:${k.substring(6)}'] ?? '',
@@ -53,6 +50,8 @@ class CardNote {
     '@back': answer,
     '@reverse': reverse.toString(),
     for (final f in fields) '@type:${f.name}': f.kind,
+    for (final f in fields.where((f) => f.kind == 'text'))
+      '@optional:${f.name}': f.optional.toString(),
     if (values)
       for (final f in fields.where((f) => f.x != null)) ...{
         '@x:${f.name}': f.x.toString(),
@@ -82,7 +81,10 @@ class CardNote {
       if (f.name.trim().isEmpty ||
           f.name.contains(RegExp(r'[@{}]')) ||
           !names.add(f.name) ||
-          f.value.trim().isEmpty) {
+          (f.value.trim().isEmpty &&
+              !(f.optional &&
+                  f.kind == 'text' &&
+                  !question.contains('{{${f.name}}}')))) {
         throw const FormatException(
           'Preencha todos os campos com nomes únicos',
         );
@@ -113,7 +115,15 @@ class CardNote {
       }
     }
     final front = expand(question),
-        back = [expand(answer), ...answers].join('<br>');
+        back = [expand(answer), ...answers]
+            .join('<br>')
+            .replaceAll(
+              RegExp(
+                r'^(?:\s*<br\s*/?>)+|(?:<br\s*/?>\s*)+$',
+                caseSensitive: false,
+              ),
+              '',
+            );
     if (front.trim().isEmpty || back.trim().isEmpty) {
       throw const FormatException('Preencha os dois modelos');
     }
@@ -171,9 +181,53 @@ Future<void> editNote(
   final note = CardNote.read(
     card?.fields ?? (stored is Map ? Map<String, String>.from(stored) : null),
   );
+  final s = _appStrings(context);
+  if (card == null && stored is! Map) {
+    note.fields[0].name = s.termName;
+    note.fields[1].name = s.meaningName;
+    note.fields[2].name = s.exampleName;
+    note.question = '{{${s.termName}}}';
+    note.answer = '{{${s.meaningName}}}<br>{{${s.exampleName}}}';
+  }
+  var model = false, submitted = false;
+  final fieldTypes = {
+    'text': s.fieldText,
+    'tts': s.fieldTts,
+    'image': s.fieldImage,
+    'audio': s.fieldAudio,
+    'cloze': 'Cloze',
+    'blank': s.fieldBlank,
+    'choice': s.fieldChoice,
+  };
+  final front = TextEditingController(text: note.question),
+      back = TextEditingController(text: note.answer);
+  final names = {for (final f in note.fields) f: f.name};
+  bool validName(FieldDraft f) =>
+      f.name.trim().isNotEmpty &&
+      !f.name.contains(RegExp(r'[@{}]')) &&
+      note.fields.where((e) => e.name == f.name).length == 1;
+  Future<bool> discard(BuildContext ctx, FieldDraft f) async =>
+      f.value.isEmpty ||
+      await showDialog<bool>(
+            context: ctx,
+            builder: (d) => AlertDialog(
+              title: Text(s.changeField),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(d),
+                  child: Text(s.cancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(d, true),
+                  child: Text(s.confirmAction),
+                ),
+              ],
+            ),
+          ) ==
+          true;
   final media = List<FlashcardMedia>.of(card?.media ?? []);
   final group = card?.fields?['@group'];
-  final result = await showDialog<List<BookFlashcard>>(
+  final result = await _editorDialog<List<BookFlashcard>>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) {
@@ -182,10 +236,29 @@ Future<void> editNote(
         try {
           preview = note.generate(media, group: group);
         } on FormatException catch (e) {
-          error = e.message;
+          error = switch (e.message) {
+            'Campo desconhecido no modelo' => s.unknownField,
+            'Escolha a mídia do campo' => s.missingMedia,
+            'Desative o inverso para exercícios' => s.exerciseReverse,
+            'Separe opções diferentes por |' => s.differentOptions,
+            'Escreva a legenda da marcação' => s.markCaption,
+            'Preencha os dois modelos' => s.fillTemplates,
+            'Coloque o cloze na frente e desative o inverso' => s.clozeFront,
+            _ => s.missingField,
+          };
         }
         return AlertDialog(
-          title: const Text('Campos e modelo'),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(s.fieldCard),
+              TextButton.icon(
+                icon: Icon(model ? Icons.edit_note : Icons.tune),
+                label: Text(model ? s.fillCard : s.editModel),
+                onPressed: () => update(() => model = !model),
+              ),
+            ],
+          ),
           content: SizedBox(
             width: 540,
             child: SingleChildScrollView(
@@ -199,47 +272,104 @@ Future<void> editNote(
                         padding: const EdgeInsets.all(10),
                         child: Column(
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextFormField(
-                                    initialValue: f.name,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Campo',
+                            if (model) ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextFormField(
+                                      initialValue: f.name,
+                                      decoration: InputDecoration(
+                                        labelText: s.fieldTitle,
+                                        errorText: submitted && !validName(f)
+                                            ? s.fieldNameError
+                                            : null,
+                                      ),
+                                      onChanged: (v) => update(() {
+                                        f.name = v;
+                                        if (!validName(f)) return;
+                                        final old = names[f];
+                                        if (old != null && old.isNotEmpty) {
+                                          for (final c in [front, back]) {
+                                            c.text = c.text.replaceAll(
+                                              '{{$old}}',
+                                              '{{$v}}',
+                                            );
+                                          }
+                                          note.question = front.text;
+                                          note.answer = back.text;
+                                        }
+                                        names[f] = v;
+                                      }),
                                     ),
-                                    onChanged: (v) => update(() => f.name = v),
                                   ),
-                                ),
-                                IconButton(
-                                  onPressed: note.fields.length < 2
-                                      ? null
-                                      : () =>
-                                            update(() => note.fields.remove(f)),
-                                  icon: const Icon(Icons.remove_circle_outline),
-                                ),
-                              ],
-                            ),
-                            DropdownButtonFormField<String>(
-                              initialValue: f.kind,
-                              items: [
-                                for (final e in fieldTypes.entries)
-                                  DropdownMenuItem(
-                                    value: e.key,
-                                    child: Text(e.value),
+                                  IconButton(
+                                    tooltip: s.removeField,
+                                    onPressed: note.fields.length < 2
+                                        ? null
+                                        : () async {
+                                            if (await discard(ctx, f) &&
+                                                ctx.mounted) {
+                                              update(
+                                                () => note.fields.remove(f),
+                                              );
+                                            }
+                                          },
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                    ),
                                   ),
-                              ],
-                              onChanged: (v) => update(() {
-                                f.kind = v!;
-                                f.value = '';
-                              }),
-                            ),
+                                ],
+                              ),
+                              DropdownButtonFormField<String>(
+                                key: UniqueKey(),
+                                initialValue: f.kind,
+                                isExpanded: true,
+                                items: [
+                                  for (final e in fieldTypes.entries)
+                                    DropdownMenuItem(
+                                      value: e.key,
+                                      child: Text(e.value),
+                                    ),
+                                ],
+                                onChanged: (v) async {
+                                  if (v == null || v == f.kind) return;
+                                  final reset =
+                                      ['image', 'audio'].contains(f.kind) ||
+                                      ['image', 'audio'].contains(v);
+                                  if (reset && !await discard(ctx, f)) {
+                                    if (ctx.mounted) update(() {});
+                                    return;
+                                  }
+                                  if (ctx.mounted) {
+                                    update(() {
+                                      f.kind = v;
+                                      f.optional = false;
+                                      if (reset) {
+                                        f.value = '';
+                                        f.x = null;
+                                        f.y = null;
+                                        f.caption = '';
+                                      }
+                                    });
+                                  }
+                                },
+                              ),
+                              if (f.kind == 'text' &&
+                                  !note.question.contains('{{${f.name}}}'))
+                                CheckboxListTile(
+                                  value: f.optional,
+                                  title: Text(s.optionalField),
+                                  onChanged: (v) =>
+                                      update(() => f.optional = v!),
+                                ),
+                            ],
+                            if (['image', 'audio'].contains(f.kind))
+                              Text(f.name),
                             if (['image', 'audio'].contains(f.kind))
                               TextButton.icon(
                                 icon: const Icon(Icons.attach_file),
                                 label: Text(
-                                  f.value.isEmpty
-                                      ? 'Escolher arquivo'
-                                      : f.value,
+                                  f.value.isEmpty ? s.chooseMedia : f.value,
                                 ),
                                 onPressed: () async {
                                   final picked = await FilePicker.pickFiles(
@@ -272,12 +402,28 @@ Future<void> editNote(
                                 initialValue: f.value,
                                 maxLines: null,
                                 decoration: InputDecoration(
+                                  helperMaxLines: 3,
                                   helperText: f.kind == 'tts'
-                                      ? 'Lido ao revelar a resposta. Ajuste a voz em Configurar estudo.'
+                                      ? s.ttsHint
+                                      : f.kind == 'choice'
+                                      ? s.choiceHint
                                       : null,
-                                  labelText: f.kind == 'choice'
-                                      ? 'Correta | alternativa | alternativa'
-                                      : 'Valor',
+                                  labelText:
+                                      f.optional &&
+                                          !note.question.contains(
+                                            '{{${f.name}}}',
+                                          )
+                                      ? '${f.name} (${s.optionalField})'
+                                      : f.name,
+                                  errorText:
+                                      submitted &&
+                                          f.value.trim().isEmpty &&
+                                          (!f.optional ||
+                                              note.question.contains(
+                                                '{{${f.name}}}',
+                                              ))
+                                      ? s.fieldRequired
+                                      : null,
                                 ),
                                 onChanged: (v) => update(() => f.value = v),
                               ),
@@ -290,67 +436,99 @@ Future<void> editNote(
                         ),
                       ),
                     ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.add),
-                    label: const Text('Campo'),
-                    onPressed: () => update(
-                      () => note.fields.add(FieldDraft('', 'text', '')),
+                  if (model) ...[
+                    TextButton.icon(
+                      icon: const Icon(Icons.add),
+                      label: Text(s.fieldTitle),
+                      onPressed: () => update(
+                        () => note.fields.add(FieldDraft('', 'text', '')),
+                      ),
                     ),
-                  ),
-                  const Text('Use {{Nome do campo}} em cada modelo.'),
-                  TextFormField(
-                    initialValue: note.question,
-                    maxLines: null,
-                    decoration: const InputDecoration(
-                      labelText: 'Modelo da frente',
-                    ),
-                    onChanged: (v) => update(() => note.question = v),
-                  ),
-                  TextFormField(
-                    initialValue: note.answer,
-                    maxLines: null,
-                    decoration: const InputDecoration(
-                      labelText: 'Modelo do verso',
-                    ),
-                    onChanged: (v) => update(() => note.answer = v),
-                  ),
+                    for (final c in [front, back]) ...[
+                      TextField(
+                        controller: c,
+                        maxLines: null,
+                        decoration: InputDecoration(
+                          labelText: c == front
+                              ? s.frontTemplate
+                              : s.backTemplate,
+                        ),
+                        onChanged: (v) => update(() {
+                          note.question = front.text;
+                          note.answer = back.text;
+                        }),
+                      ),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final f in note.fields.where(validName))
+                            ActionChip(
+                              label: Text(f.name),
+                              onPressed: () => update(() {
+                                insertMarkup(
+                                  c,
+                                  '{{${f.name}}}',
+                                  '',
+                                  placeholder: '',
+                                );
+                                note.question = front.text;
+                                note.answer = back.text;
+                              }),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
                   CheckboxListTile(
-                    title: const Text('Gerar também o inverso'),
+                    title: Text(s.alsoReverse),
+                    subtitle: card == null ? null : Text(s.reverseLocked),
                     value: note.reverse,
                     onChanged: card != null
                         ? null
                         : (v) => update(() => note.reverse = v!),
                   ),
-                  if (error != null)
-                    Text(error)
-                  else
-                    for (final c in preview)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: CardContent('${c.front}<hr>${c.back}', media),
-                        ),
+                  if (error == null) Text(s.previewLabel),
+                  for (final c in preview)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: CardContent('${c.front}<hr>${c.back}', media),
                       ),
+                    ),
                 ],
               ),
             ),
           ),
           actions: [
+            if (submitted && error != null)
+              Text(
+                error,
+                style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+              ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
+              child: Text(s.cancel),
             ),
             FilledButton(
               onPressed: error != null
-                  ? null
+                  ? () => update(() {
+                      submitted = true;
+                      if (note.fields.any((f) => !validName(f)) ||
+                          error == s.unknownField ||
+                          error == s.fillTemplates) {
+                        model = true;
+                      }
+                    })
                   : () => Navigator.pop(ctx, preview),
-              child: const Text('Salvar'),
+              child: Text(s.saveButton),
             ),
           ],
         );
       },
     ),
   );
+  front.dispose();
+  back.dispose();
   if (result == null) return;
   final old = List.of(deck.cards);
   final settings = Map.of(deck.settings);

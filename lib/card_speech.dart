@@ -43,24 +43,28 @@ class CardSpeechOptions {
     } else {
       return '';
     }
-    if (raw.isEmpty) return '';
-    final fragment = html.parseFragment(
-      raw.replaceAll(RegExp(r'\[sound:[^\]]+\]', caseSensitive: false), ' '),
-    );
-    for (final node in fragment.querySelectorAll(
-      'script, style, audio, video, template',
-    )) {
-      node.remove();
-    }
-    for (final node in fragment.querySelectorAll('br, p, div, li, tr')) {
-      node.append(dom.Text(' '));
-    }
-    return fragment.nodes
-        .map((n) => n.text ?? '')
-        .join()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    return _visibleText(raw);
   }
+}
+
+String _visibleText(String raw) {
+  if (raw.isEmpty) return '';
+  final fragment = html.parseFragment(
+    raw.replaceAll(RegExp(r'\[sound:[^\]]+\]', caseSensitive: false), ' '),
+  );
+  for (final node in fragment.querySelectorAll(
+    'script, style, audio, video, template',
+  )) {
+    node.remove();
+  }
+  for (final node in fragment.querySelectorAll('br, p, div, li, tr')) {
+    node.append(dom.Text(' '));
+  }
+  return fragment.nodes
+      .map((n) => n.text ?? '')
+      .join()
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 }
 
 class CardSpeech {

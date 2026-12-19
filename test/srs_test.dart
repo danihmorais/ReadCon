@@ -403,7 +403,12 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(host(StudyRun.restore(saved, decks)!));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Retomar'));
+      await tester.tap(
+        find.text(
+          AppLocalizations.of(tester.element(find.byType(StudyPage)))!
+              .studyResume,
+        ),
+      );
       await tester.pumpAndSettle();
       for (final d in decks) {
         if (d != decks.first) {

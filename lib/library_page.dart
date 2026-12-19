@@ -633,265 +633,224 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.asset(
-              'assets/readcon_logo.webp',
-              width: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
-              height: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
-              fit: BoxFit.cover,
+    appBar: tab == 1 && !loading
+        ? null
+        : AppBar(
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset(
+                    'assets/readcon_logo.webp',
+                    width: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
+                    height: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'ReadCon',
+                  style: TextStyle(
+                    fontSize: MediaQuery.sizeOf(context).width < 600 ? 20 : 25,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -1,
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            'ReadCon',
-            style: TextStyle(
-              fontSize: MediaQuery.sizeOf(context).width < 600 ? 20 : 25,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -1,
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        if (_oneStatus == _DriveStatus.reconnect || _oneStatus == _DriveStatus.failed)
-          IconButton(
-            tooltip: _oneStatus == _DriveStatus.reconnect
-                ? _appStrings(context).oneDriveAuthorizationExpired
-                : _appStrings(context).oneDriveSyncError,
-            icon: Icon(
-              _oneStatus == _DriveStatus.reconnect
-                  ? Icons.cloud_off_outlined
-                  : Icons.sync_problem,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () => _syncOneDrive(),
-          ),
-        if (_driveStatus == _DriveStatus.reconnect ||
-            _driveStatus == _DriveStatus.failed)
-          IconButton(
-            tooltip: _driveStatus == _DriveStatus.reconnect
-                ? _appStrings(context).driveAuthorizationExpired
-                : _appStrings(context).drivePending,
-            icon: Icon(
-              _driveStatus == _DriveStatus.reconnect
-                  ? Icons.cloud_off_outlined
-                  : Icons.sync_problem,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () => _syncGoogleDrive(),
-          ),
-        if (MediaQuery.sizeOf(context).width < 600)
-          PopupMenuButton<String>(
-            tooltip: 'Menu',
-            onSelected: (value) {
-              switch (value) {
-                case 'search':
-                  _searchAnnotations();
-                case 'install':
-                  _showInstall();
-                case 'updates':
-                  _checkForUpdates();
-                case 'stats':
-                  _stats();
-                case 'backup':
-                  _backup();
-                case 'restore':
-                  _restore();
-                case 'drive-interval':
-                  _chooseDriveInterval();
-                case 'drive-sync':
-                  _syncGoogleDrive();
-                case 'onedrive-interval':
-                  _chooseDriveInterval(oneDrive: true);
-                case 'onedrive-sync':
-                  _syncOneDrive();
-                case 'feedback':
-                  _sendFeedback();
-                case 'theme-system':
-                  _updatePreferences(widget.preferences.copyWith(themeMode: ThemeMode.system));
-                case 'theme-light':
-                  _updatePreferences(widget.preferences.copyWith(themeMode: ThemeMode.light));
-                case 'theme-dark':
-                  _updatePreferences(widget.preferences.copyWith(themeMode: ThemeMode.dark));
-                case 'appearance':
-                  _openAppearanceSettings();
-                case 'goal':
-                  _goal();
-              }
-            },
-            itemBuilder: (menuContext) => [
-              PopupMenuItem(value: 'search', child: Text(_appStrings(menuContext).searchAnnotations)),
-              if (_canInstall) PopupMenuItem(value: 'install', child: Text(_appStrings(menuContext).pwaInstall)),
-              PopupMenuItem(value: 'updates', child: Text(_appStrings(menuContext).checkForUpdates)),
-              PopupMenuItem(value: 'stats', child: Text(_appStrings(menuContext).statistics)),
-              const PopupMenuDivider(),
-              PopupMenuItem(value: 'backup', child: Text(_appStrings(menuContext).exportCopy)),
-              PopupMenuItem(value: 'restore', child: Text(_appStrings(menuContext).restoreCopy)),
-              PopupMenuItem(value: 'drive-sync', child: Text(_appStrings(menuContext).syncGoogleDrive)),
-              PopupMenuItem(value: 'drive-interval', child: Text(_appStrings(menuContext).driveInterval)),
-              PopupMenuItem(value: 'onedrive-sync', child: Text(_appStrings(menuContext).oneDriveSync)),
-              PopupMenuItem(value: 'onedrive-interval', child: Text(_appStrings(menuContext).oneDriveInterval)),
-              PopupMenuItem(value: 'feedback', child: Text(_appStrings(menuContext).sendFeedback)),
-              const PopupMenuDivider(),
-              PopupMenuItem(value: 'theme-system', child: Text(_appStrings(menuContext).followSystem)),
-              PopupMenuItem(value: 'theme-light', child: Text(_appStrings(menuContext).lightTheme)),
-              PopupMenuItem(value: 'theme-dark', child: Text(_appStrings(menuContext).darkTheme)),
-              PopupMenuItem(value: 'appearance', child: Text(_appStrings(menuContext).appearanceSettings)),
-              PopupMenuItem(value: 'goal', child: Text(_appStrings(menuContext).dailyGoal)),
-            ],
-          )
-        else if (!desktopBars(context))
-          IconButton(
-            tooltip: _appStrings(context).searchAnnotations,
-            onPressed: _searchAnnotations,
-            icon: const Icon(Icons.manage_search),
-          ),
-        if (MediaQuery.sizeOf(context).width >= 600) ...[
-        if (!desktopBars(context)) ...[
-          IconButton(
-            tooltip: _appStrings(context).checkForUpdates,
-            onPressed: _checkForUpdates,
-            icon: const Icon(Icons.system_update_alt),
-          ),
-          IconButton(
-            tooltip: _appStrings(context).statistics,
-            onPressed: _stats,
-            icon: const Icon(Icons.insights_outlined),
-          ),
-        ],
-        PopupMenuButton<String>(
-          tooltip: _appStrings(context).backupSyncUpdates,
-          onSelected: (v) {
-            if (v == 'install') {
-              _showInstall();
-            } else if (v == 'backup') {
-              _backup();
-            } else if (v == 'restore') {
-              _restore();
-            } else if (v == 'drive-interval') {
-              _chooseDriveInterval();
-            } else if (v == 'drive-sync') {
-              _syncGoogleDrive();
-            } else if (v == 'onedrive-interval') {
-              _chooseDriveInterval(oneDrive: true);
-            } else if (v == 'onedrive-sync') {
-              _syncOneDrive();
-            } else if (v == 'feedback') {
-              _sendFeedback();
-            }
-          },
-          itemBuilder: (_) => [
-            if (_canInstall)
-              PopupMenuItem(value: 'install', child: Text(_appStrings(context).pwaInstall)),
-            PopupMenuItem(
-              value: 'backup',
-              child: Text(_appStrings(context).exportCopy),
-            ),
-            PopupMenuItem(
-              value: 'restore',
-              child: Text(_appStrings(context).restoreCopy),
-            ),
-            PopupMenuDivider(),
-            PopupMenuItem(
-              value: 'drive-sync',
-              child: Text(_appStrings(context).syncGoogleDrive),
-            ),
-            PopupMenuItem(
-              value: 'drive-interval',
-              child: Text(_appStrings(context).driveInterval),
-            ),
-            PopupMenuItem(
-              value: 'onedrive-sync',
-              child: Text(_appStrings(context).oneDriveSync),
-            ),
-            PopupMenuItem(
-              value: 'onedrive-interval',
-              child: Text(_appStrings(context).oneDriveInterval),
-            ),
-            PopupMenuDivider(),
-            PopupMenuItem(
-              value: 'feedback',
-              child: Row(
-                children: [
-                  const Icon(Icons.feedback_outlined, size: 20),
-                  const SizedBox(width: 12),
-                  Text(_appStrings(context).sendFeedback),
+            actions: [
+              ..._syncWarnings(),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.cloud_outlined),
+                tooltip: _appStrings(context).backupSyncUpdates,
+                onSelected: (v) {
+                  if (v == 'install') {
+                    _showInstall();
+                  } else if (v == 'backup') {
+                    _backup();
+                  } else if (v == 'restore') {
+                    _restore();
+                  } else if (v == 'drive-interval') {
+                    _chooseDriveInterval();
+                  } else if (v == 'drive-sync') {
+                    _syncGoogleDrive();
+                  } else if (v == 'onedrive-interval') {
+                    _chooseDriveInterval(oneDrive: true);
+                  } else if (v == 'onedrive-sync') {
+                    _syncOneDrive();
+                  } else if (v == 'feedback') {
+                    _sendFeedback();
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (MediaQuery.sizeOf(context).width >= 600 && _canInstall)
+                    PopupMenuItem(
+                      value: 'install',
+                      child: Text(_appStrings(context).pwaInstall),
+                    ),
+                  PopupMenuItem(
+                    value: 'backup',
+                    child: Text(_appStrings(context).exportCopy),
+                  ),
+                  PopupMenuItem(
+                    value: 'restore',
+                    child: Text(_appStrings(context).restoreCopy),
+                  ),
+                  PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'drive-sync',
+                    child: Text(_appStrings(context).syncGoogleDrive),
+                  ),
+                  PopupMenuItem(
+                    value: 'drive-interval',
+                    child: Text(_appStrings(context).driveInterval),
+                  ),
+                  PopupMenuItem(
+                    value: 'onedrive-sync',
+                    child: Text(_appStrings(context).oneDriveSync),
+                  ),
+                  PopupMenuItem(
+                    value: 'onedrive-interval',
+                    child: Text(_appStrings(context).oneDriveInterval),
+                  ),
+                  if (MediaQuery.sizeOf(context).width >= 600)
+                    PopupMenuItem(
+                      value: 'feedback',
+                      child: Text(_appStrings(context).sendFeedback),
+                    ),
                 ],
               ),
-            ),
-            PopupMenuDivider(),
-          ],
-        ),
-        PopupMenuButton<ThemeMode>(
-          tooltip: _appStrings(context).appTheme,
-          icon: const Icon(Icons.brightness_6_outlined),
-          onSelected: (mode) =>
-              _updatePreferences(widget.preferences.copyWith(themeMode: mode)),
-          itemBuilder: (menuContext) => [
-            PopupMenuItem(
-              value: ThemeMode.system,
-              child: Text(_appStrings(menuContext).followSystem),
-            ),
-            PopupMenuItem(
-              value: ThemeMode.light,
-              child: Text(_appStrings(menuContext).lightTheme),
-            ),
-            PopupMenuItem(
-              value: ThemeMode.dark,
-              child: Text(_appStrings(menuContext).darkTheme),
-            ),
-          ],
-        ),
-        IconButton(
-          tooltip: _appStrings(context).appearanceSettings,
-          onPressed: _openAppearanceSettings,
-          icon: const Icon(Icons.tune),
-        ),
-        if (!desktopBars(context))
-          IconButton(
-            tooltip: _appStrings(context).dailyGoal,
-            onPressed: _goal,
-            icon: const Icon(Icons.track_changes),
-          ),
 
-        ],
+              if (MediaQuery.sizeOf(context).width < 600)
+                PopupMenuButton<String>(
+                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'search':
+                        _searchAnnotations();
+                      case 'install':
+                        _showInstall();
+                      case 'updates':
+                        _checkForUpdates();
+                      case 'stats':
+                        _stats();
+                      case 'feedback':
+                        _sendFeedback();
+                      case 'appearance':
+                        _openAppearanceSettings();
+                      case 'goal':
+                        _goal();
+                    }
+                  },
+                  itemBuilder: (menuContext) => [
+                    PopupMenuItem(
+                      value: 'search',
+                      child: Text(_appStrings(menuContext).searchAnnotations),
+                    ),
+                    if (_canInstall)
+                      PopupMenuItem(
+                        value: 'install',
+                        child: Text(_appStrings(menuContext).pwaInstall),
+                      ),
+                    PopupMenuItem(
+                      value: 'updates',
+                      child: Text(_appStrings(menuContext).checkForUpdates),
+                    ),
+                    PopupMenuItem(
+                      value: 'stats',
+                      child: Text(_appStrings(menuContext).statistics),
+                    ),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'feedback',
+                      child: Text(_appStrings(menuContext).sendFeedback),
+                    ),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'appearance',
+                      child: Text(_appStrings(menuContext).appearanceSettings),
+                    ),
+                    PopupMenuItem(
+                      value: 'goal',
+                      child: Text(_appStrings(menuContext).dailyGoal),
+                    ),
+                  ],
+                )
+              else if (!desktopBars(context))
+                IconButton(
+                  tooltip: _appStrings(context).searchAnnotations,
+                  onPressed: _searchAnnotations,
+                  icon: const Icon(Icons.manage_search),
+                ),
+              if (MediaQuery.sizeOf(context).width >= 600) ...[
+                if (!desktopBars(context)) ...[
+                  IconButton(
+                    tooltip: _appStrings(context).checkForUpdates,
+                    onPressed: _checkForUpdates,
+                    icon: const Icon(Icons.system_update_alt),
+                  ),
+                  IconButton(
+                    tooltip: _appStrings(context).statistics,
+                    onPressed: _stats,
+                    icon: const Icon(Icons.insights_outlined),
+                  ),
+                ],
+                IconButton(
+                  tooltip: _appStrings(context).appearanceSettings,
+                  onPressed: _openAppearanceSettings,
+                  icon: const Icon(Icons.tune),
+                ),
+                if (!desktopBars(context))
+                  IconButton(
+                    tooltip: _appStrings(context).dailyGoal,
+                    onPressed: _goal,
+                    icon: const Icon(Icons.track_changes),
+                  ),
+              ],
+            ],
+          ),
+    body: Column(
+      children: [
+        if (_loadingRequests > 0) const LinearProgressIndicator(),
+        Expanded(
+          child: desktopBars(context)
+              ? Row(
+                  children: [
+                    _sidebar(),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: _selectedTab()),
+                  ],
+                )
+              : _selectedTab(),
+        ),
       ],
     ),
-    body: desktopBars(context)
-        ? Row(children: [
-            _sidebar(),
-            const VerticalDivider(width: 1),
-            Expanded(child: _selectedTab()),
-          ])
-        : _selectedTab(),
-    bottomNavigationBar: desktopBars(context) ? null : NavigationBar(
-      height: 64,
-      selectedIndex: tab,
-      onDestinationSelected: (i) => setState(() => tab = i),
-      destinations: [
-        NavigationDestination(
-          icon: const Icon(Icons.menu_book_outlined),
-          selectedIcon: const Icon(Icons.menu_book),
-          label: _appStrings(context).library,
-        ),
-        NavigationDestination(
-          icon: const Icon(Icons.style_outlined),
-          selectedIcon: const Icon(Icons.style),
-          label: _appStrings(context).flashcardLibraryTitle,
-          tooltip: _appStrings(context).flashcardLibraryTitle,
-        ),
-        NavigationDestination(
-          icon: const Icon(Icons.explore_outlined),
-          selectedIcon: const Icon(Icons.explore),
-          label: _appStrings(context).discover,
-        ),
-      ],
-    ),
+    bottomNavigationBar: desktopBars(context)
+        ? null
+        : NavigationBar(
+            height: 64,
+            selectedIndex: tab,
+            onDestinationSelected: (i) => setState(() => tab = i),
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.menu_book_outlined),
+                selectedIcon: const Icon(Icons.menu_book),
+                label: _appStrings(context).library,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.style_outlined),
+                selectedIcon: const Icon(Icons.style),
+                label: _appStrings(context).flashcardLibraryTitle,
+                tooltip: _appStrings(context).flashcardLibraryTitle,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.explore_outlined),
+                selectedIcon: const Icon(Icons.explore),
+                label: _appStrings(context).discover,
+              ),
+            ],
+          ),
     floatingActionButton: tab == 0
         ? FloatingActionButton.extended(
             onPressed: _import,
@@ -901,13 +860,47 @@ class _LibraryPageState extends State<LibraryPage> {
         : null,
   );
 
+  List<Widget> _syncWarnings() => [
+    if (_oneStatus == _DriveStatus.reconnect ||
+        _oneStatus == _DriveStatus.failed)
+      IconButton(
+        tooltip: _oneStatus == _DriveStatus.reconnect
+            ? _appStrings(context).oneDriveAuthorizationExpired
+            : _appStrings(context).oneDriveSyncError,
+        icon: Icon(
+          _oneStatus == _DriveStatus.reconnect
+              ? Icons.cloud_off_outlined
+              : Icons.sync_problem,
+          color: Theme.of(context).colorScheme.error,
+        ),
+        onPressed: () => _syncOneDrive(),
+      ),
+    if (_driveStatus == _DriveStatus.reconnect ||
+        _driveStatus == _DriveStatus.failed)
+      IconButton(
+        tooltip: _driveStatus == _DriveStatus.reconnect
+            ? _appStrings(context).driveAuthorizationExpired
+            : _appStrings(context).drivePending,
+        icon: Icon(
+          _driveStatus == _DriveStatus.reconnect
+              ? Icons.cloud_off_outlined
+              : Icons.sync_problem,
+          color: Theme.of(context).colorScheme.error,
+        ),
+        onPressed: () => _syncGoogleDrive(),
+      ),
+  ];
   Widget _selectedTab() => loading
-        ? Center(child: CircularProgressIndicator())
-        : tab == 0
-        ? _library()
-        : tab == 1
-        ? FlashcardsPage(decks: flashcardDecks, onSave: _save)
-        : _discover();
+      ? Center(child: CircularProgressIndicator())
+      : tab == 0
+      ? _library()
+      : tab == 1
+      ? FlashcardsPage(
+          decks: flashcardDecks,
+          onSave: _save,
+          warnings: _syncWarnings(),
+        )
+      : _discover();
 
   Widget _sidebar() {
     final strings = _appStrings(context);
@@ -995,182 +988,241 @@ class _LibraryPageState extends State<LibraryPage> {
     final collections = books.map((b) => b.collection).toSet().toList()..sort();
     final current = collections.contains(_collection) ? _collection : null;
     final visible = books.where((b) {
-      final status = b.progress >= 1 ? 3 : b.progress > 0 ? 2 : 1;
+      final status = b.progress >= 1
+          ? 3
+          : b.progress > 0
+          ? 2
+          : 1;
       return (_bookStatus == 0 || _bookStatus == status) &&
           (current == null || b.collection == current) &&
           b.name.toLowerCase().contains(searchQuery);
     }).toList();
     if (_bookOrder != 0) {
-      visible.sort((a,b) => _bookOrder == 1
-          ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
-          : b.progress.compareTo(a.progress));
+      visible.sort(
+        (a, b) => _bookOrder == 1
+            ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+            : b.progress.compareTo(a.progress),
+      );
     }
     return ListView(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
-    children: [
-      if (updateAvailable) ...[
-        _updateAvailableCard(),
-        const SizedBox(height: 12),
-      ],
-      if (!_installHidden && !updateAvailable && _canInstall &&
-          const {'chrome-ios', 'ios', 'prompt'}.contains(pwaInstallMode())) ...[
-        Material(
-          elevation: 3,
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(24),
-          child: Wrap(alignment: WrapAlignment.center, children: [
-            TextButton.icon(
-              onPressed: _showInstall,
-              icon: const Icon(Icons.install_mobile_outlined),
-              label: Text(_appStrings(context).pwaInstall),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+      children: [
+        if (updateAvailable) ...[
+          _updateAvailableCard(),
+          const SizedBox(height: 12),
+        ],
+        if (!_installHidden &&
+            !updateAvailable &&
+            _canInstall &&
+            const {
+              'chrome-ios',
+              'ios',
+              'prompt',
+            }.contains(pwaInstallMode())) ...[
+          Material(
+            elevation: 3,
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(24),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton.icon(
+                  onPressed: _showInstall,
+                  icon: const Icon(Icons.install_mobile_outlined),
+                  label: Text(_appStrings(context).pwaInstall),
+                ),
+                IconButton(
+                  tooltip: _appStrings(context).close,
+                  onPressed: () => _dismissInstall(),
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+              ],
             ),
-            IconButton(
-              tooltip: _appStrings(context).close,
-              onPressed: () => _dismissInstall(),
-              icon: const Icon(Icons.close, size: 18),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 12),
-      ],
-      if (_loadWarning != null)
-        Container(
-          margin: const EdgeInsets.only(bottom: 14),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.errorContainer,
-            borderRadius: BorderRadius.circular(10),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.warning_amber_rounded,
-                color: Theme.of(context).colorScheme.onErrorContainer,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  _loadWarning!,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
+          const SizedBox(height: 12),
+        ],
+        if (_loadWarning != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _loadWarning!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
+        Text(
+          _appStrings(context).nextChapterStarts,
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
-      Text(
-        _appStrings(context).nextChapterStarts,
-        style: Theme.of(context).textTheme.headlineSmall
-            ?.copyWith(fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
-        style: Theme.of(context).textTheme.bodyMedium,
-      ),
-      const SizedBox(height: 12),
-      LinearProgressIndicator(
-        value: (_todayMinutes / dailyGoal).clamp(0.0, 1.0),
-        minHeight: 5,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      const SizedBox(height: 28),
-      Row(children: [
-        Expanded(child: _SearchBox(strings.searchLibrary,
-            (v) => setState(() => searchQuery = v.toLowerCase()),initial:searchQuery)),
-        PopupMenuButton<int>(
-          icon: const Icon(Icons.sort), tooltip: strings.sortBy,
-          initialValue: _bookOrder,
-          onSelected: (v) => setState(() => _bookOrder = v),
-          itemBuilder: (_) => [
-            for (final (i,title) in [strings.importOrder, strings.sortTitle, strings.sortProgress].indexed)
-              PopupMenuItem(value: i, child: Text(title)),
+        const SizedBox(height: 6),
+        Text(
+          _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 12),
+        LinearProgressIndicator(
+          value: (_todayMinutes / dailyGoal).clamp(0.0, 1.0),
+          minHeight: 5,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        const SizedBox(height: 28),
+        Row(
+          children: [
+            Expanded(
+              child: _SearchBox(
+                strings.searchLibrary,
+                (v) => setState(() => searchQuery = v.toLowerCase()),
+                initial: searchQuery,
+              ),
+            ),
+            PopupMenuButton<int>(
+              icon: const Icon(Icons.sort),
+              tooltip: strings.sortBy,
+              initialValue: _bookOrder,
+              onSelected: (v) => setState(() => _bookOrder = v),
+              itemBuilder: (_) => [
+                for (final (i, title) in [
+                  strings.importOrder,
+                  strings.sortTitle,
+                  strings.sortProgress,
+                ].indexed)
+                  PopupMenuItem(value: i, child: Text(title)),
+              ],
+            ),
           ],
         ),
-      ]),
-      if (books.isNotEmpty) Wrap(spacing: 8, children: [
-        for (final (i,title) in [strings.allBooks, strings.notStarted, strings.readingNow, strings.finishedBooks].indexed)
-          ChoiceChip(label: Text(title), selected: _bookStatus == i,
-            onSelected: (v) => setState(() => _bookStatus = v ? i : 0)),
-        if (collections.any((name) => name.isNotEmpty))
-          PopupMenuButton<int>(
-            initialValue: current == null ? -1 : collections.indexOf(current),
-            onSelected: (i) => setState(() => _collection = i < 0 ? null : collections[i]),
-            itemBuilder: (_) => [
-              PopupMenuItem(value: -1, child: Text(strings.allCollections)),
-              for (final (i,name) in collections.indexed)
-                PopupMenuItem(value: i, child: Text(name.isEmpty ? strings.noCollection : name)),
-            ],
-            child: Chip(avatar: const Icon(Icons.folder_outlined),
-              label: Text(current == null ? strings.allCollections : current.isEmpty ? strings.noCollection : current)),
-          ),
-      ]),
-      const SizedBox(height: 12),
-      Row(
-        children: [
-          Text(
-            _appStrings(context).myLibrary,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const Spacer(),
-          Text(_appStrings(context).bookCount(visible.length)),
-        ],
-      ),
-      const SizedBox(height: 14),
-      if (books.isEmpty)
-        _empty()
-      else if (visible.isEmpty)
-        Text(strings.emptyBookSearch)
-      else
-        ...visible.map(
-              (b) => Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: ListTile(
-                  leading: Container(
-                    width: 48,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      _icon(b.ext),
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                  title: Text(
-                    b.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _appStrings(context).readProgress(
-                          b.ext.toUpperCase(),
-                          (b.progress * 100).round(),
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      LinearProgressIndicator(value: b.progress, minHeight: 3),
-                    ],
-                  ),
-                  isThreeLine: true,
-                  trailing: IconButton(
-                    icon: const Icon(Icons.more_vert),
-                    onPressed: () => _bookMenu(b),
-                  ),
-                  onTap: () => _open(b),
+        if (books.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (i, title) in [
+                strings.allBooks,
+                strings.notStarted,
+                strings.readingNow,
+                strings.finishedBooks,
+              ].indexed)
+                ChoiceChip(
+                  label: Text(title),
+                  selected: _bookStatus == i,
+                  onSelected: (v) => setState(() => _bookStatus = v ? i : 0),
                 ),
+              if (collections.any((name) => name.isNotEmpty))
+                PopupMenuButton<int>(
+                  initialValue: current == null
+                      ? -1
+                      : collections.indexOf(current),
+                  onSelected: (i) => setState(
+                    () => _collection = i < 0 ? null : collections[i],
+                  ),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: -1,
+                      child: Text(strings.allCollections),
+                    ),
+                    for (final (i, name) in collections.indexed)
+                      PopupMenuItem(
+                        value: i,
+                        child: Text(name.isEmpty ? strings.noCollection : name),
+                      ),
+                  ],
+                  child: Chip(
+                    avatar: const Icon(Icons.arrow_drop_down),
+                    label: Text(
+                      current == null
+                          ? strings.allCollections
+                          : current.isEmpty
+                          ? strings.noCollection
+                          : current,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Text(
+              _appStrings(context).myLibrary,
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const Spacer(),
+            Text(_appStrings(context).bookCount(visible.length)),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (books.isEmpty)
+          _empty()
+        else if (visible.isEmpty)
+          Text(strings.emptyBookSearch)
+        else
+          ...visible.map(
+            (b) => Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: Container(
+                  width: 48,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    _icon(b.ext),
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                title: Text(
+                  b.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _appStrings(context).readProgress(
+                        b.ext.toUpperCase(),
+                        (b.progress * 100).round(),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    LinearProgressIndicator(value: b.progress, minHeight: 3),
+                  ],
+                ),
+                isThreeLine: true,
+                trailing: IconButton(
+                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () => _bookMenu(b),
+                ),
+                onTap: () => _open(b),
               ),
             ),
-    ],
-  );
+          ),
+      ],
+    );
   }
 
   Widget _empty() => Container(
@@ -1201,6 +1253,53 @@ class _LibraryPageState extends State<LibraryPage> {
       ],
     ),
   );
+  int _loadingRequests = 0;
+  Future<http.Response> _fetchArticleOrCatalog(Uri uri) async {
+    setState(() => _loadingRequests++);
+    try {
+      return await http.get(uri).timeout(const Duration(seconds: 20));
+    } finally {
+      if (mounted) setState(() => _loadingRequests--);
+    }
+  }
+
+  Future<void> _removeCatalog(String url) async {
+    final index = catalogs.indexOf(url);
+    if (index < 0) return;
+    void restore() {
+      if (!catalogs.contains(url))
+        catalogs.insert(math.min(index, catalogs.length), url);
+    }
+
+    final s = _appStrings(context);
+    setState(() => catalogs.remove(url));
+    try {
+      await _save();
+    } catch (e) {
+      restore();
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(s.catalogSaveFailure)));
+      }
+      return;
+    }
+    if (!mounted) return;
+    _offerUndo(context, s.catalogRemoved, () async {
+      if (!mounted || catalogs.contains(url)) return;
+      setState(restore);
+      try {
+        await _save();
+      } catch (e) {
+        if (mounted) {
+          setState(() => catalogs.remove(url));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(s.catalogSaveFailure)));
+        }
+      }
+    });
+  }
+
   Widget _discover() => ListView(
     padding: const EdgeInsets.all(22),
     children: [
@@ -1218,7 +1317,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
       ),
       FilledButton.icon(
-        onPressed: _addUrl,
+        onPressed: _loadingRequests > 0 ? null : _addUrl,
         icon: const Icon(Icons.link),
         label: Text(AppLocalizations.of(context)!.saveArticleByUrl),
       ),
@@ -1238,13 +1337,11 @@ class _LibraryPageState extends State<LibraryPage> {
           child: ListTile(
             leading: const Icon(Icons.rss_feed),
             title: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
-            onTap: () => _openCatalog(url),
+            onTap: _loadingRequests > 0 ? null : () => _openCatalog(url),
             trailing: IconButton(
               icon: const Icon(Icons.delete_outline),
-              onPressed: () {
-                setState(() => catalogs.remove(url));
-                _save();
-              },
+              tooltip: _appStrings(context).deleteButton,
+              onPressed: () => _removeCatalog(url),
             ),
           ),
         ),
@@ -1253,7 +1350,7 @@ class _LibraryPageState extends State<LibraryPage> {
   );
   Future<void> _addUrl() async {
     final c = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    final confirmed = await _editorDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.saveArticleTitle),
@@ -1280,7 +1377,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final uri = Uri.parse(articleUrl);
       if (!['https', 'http'].contains(uri.scheme) || uri.host.isEmpty)
         throw FormatException(AppLocalizations.of(context)!.invalidArticleUrl);
-      final response = await http.get(uri).timeout(const Duration(seconds: 20));
+      final response = await _fetchArticleOrCatalog(uri);
       if (!mounted) return;
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
@@ -1332,7 +1429,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _addCatalog() async {
     final c = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    final confirmed = await _editorDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.addOpdsCatalogTitle),
@@ -1369,7 +1466,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _openCatalog(String raw) async {
     try {
       final uri = Uri.parse(raw);
-      final response = await http.get(uri).timeout(const Duration(seconds: 20));
+      final response = await _fetchArticleOrCatalog(uri);
       if (!mounted) return;
       if (response.statusCode < 200 || response.statusCode >= 400) {
         throw Exception(
