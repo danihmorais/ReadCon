@@ -63,6 +63,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
       widget.decks.where((d) => !d.folder && !d.archived);
   late final selected = active.map((d) => d.id).toSet();
   int limit = 0;
+  bool quick = false;
   bool saving = false;
   FlashcardDeck? get inbox => widget.decks.where((d) => d.inbox).firstOrNull;
   Map<String, dynamic> records(String key) =>
@@ -155,6 +156,14 @@ class _StudyLibraryState extends State<_StudyLibrary> {
       queue,
       'course.$id.$index',
       widget.save,
+      undoFinish: () async {
+        if (!await write(
+          'courses',
+          records('courses')..[id] = course.toJson(),
+        )) {
+          throw StateError('Progresso não salvo');
+        }
+      },
       finish: () async {
         final next = course.advance(index);
         if (next == course) {
@@ -251,18 +260,32 @@ class _StudyLibraryState extends State<_StudyLibrary> {
             ),
             onChanged: (_) => setState(() {}),
           ),
-          TextFormField(
-            initialValue: '0',
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(
-              labelText: 'Revisão rápida • N vencidos',
-              helperText: '0 inclui todos os vencidos e novos',
-            ),
-            onChanged: (s) => setState(() => limit = int.tryParse(s) ?? 0),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: quick,
+            title: Text(AppLocalizations.of(context)!.quickReview),
+            subtitle: quick
+                ? null
+                : Text(AppLocalizations.of(context)!.allEligible),
+            onChanged: (v) => setState(() {
+              quick = v;
+              limit = v ? 20 : 0;
+            }),
           ),
+          if (quick)
+            TextFormField(
+              initialValue: '20',
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: AppLocalizations.of(context)!.sessionLimit,
+                helperText: AppLocalizations.of(context)!.quickReview,
+                errorText: limit <= 0 ? '≥ 1' : null,
+              ),
+              onChanged: (v) => setState(() => limit = int.tryParse(v) ?? 0),
+            ),
           OutlinedButton(
-            onPressed: saving || selected.isEmpty
+            onPressed: saving || quick && limit <= 0 || selected.isEmpty
                 ? null
                 : () => nameFilter(filter),
             child: const Text('Salvar revisão'),
@@ -281,9 +304,11 @@ class _StudyLibraryState extends State<_StudyLibrary> {
               ),
             ),
           FilledButton(
-            onPressed: selected.isEmpty ? null : () => start(filter),
+            onPressed: selected.isEmpty || quick && limit <= 0
+                ? null
+                : () => start(filter),
             child: Text(
-              'Revisar (${filter.select(widget.decks, DateTime.now()).length})',
+              'Revisar (${quick && limit <= 0 ? 0 : filter.select(widget.decks, DateTime.now()).length})',
             ),
           ),
           TextButton(

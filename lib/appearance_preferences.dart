@@ -53,6 +53,7 @@ AppLocalizations _appStrings(BuildContext context) =>
 class AppPreferences {
   const AppPreferences({
     this.themeMode = ThemeMode.system,
+    this.pureBlack = false,
     this.languageCode = 'pt',
     this.readerFontFamily = 'system',
     this.readerFontSize = 19,
@@ -67,6 +68,7 @@ class AppPreferences {
   });
 
   final ThemeMode themeMode;
+  final bool pureBlack;
   final String languageCode;
   final String readerFontFamily;
   final double readerFontSize;
@@ -81,6 +83,7 @@ class AppPreferences {
 
   AppPreferences copyWith({
     ThemeMode? themeMode,
+    bool? pureBlack,
     String? languageCode,
     String? readerFontFamily,
     double? readerFontSize,
@@ -94,6 +97,7 @@ class AppPreferences {
     List<String>? favoriteReaderTools,
   }) => AppPreferences(
     themeMode: themeMode ?? this.themeMode,
+    pureBlack: pureBlack ?? this.pureBlack,
     languageCode: languageCode ?? this.languageCode,
     readerFontFamily: readerFontFamily ?? this.readerFontFamily,
     readerFontSize: readerFontSize ?? this.readerFontSize,
@@ -111,6 +115,7 @@ class AppPreferences {
 
   Map<String, dynamic> toJson() => {
     'themeMode': themeMode.name,
+    'pureBlack': pureBlack,
     'languageCode': languageCode,
     'readerFontFamily': readerFontFamily,
     'readerFontSize': readerFontSize,
@@ -151,6 +156,7 @@ class AppPreferences {
 
     return AppPreferences(
       themeMode: themeMode ?? ThemeMode.system,
+      pureBlack: json['pureBlack'] == true,
       languageCode:
           RegExp(r'^(system|[a-z]{2}(-[A-Z]{2})?)$').hasMatch(requestedLanguage)
           ? requestedLanguage

@@ -42,7 +42,36 @@ Future<Map<String, Object?>?> studySettings(
   FlashcardDeck deck,
 ) {
   final draft = Map<String, Object?>.of(deck.settings);
-  final key = GlobalKey<FormState>();
+  var key = GlobalKey<FormState>();
+  final s = AppLocalizations.of(context)!;
+  var custom = deck.option('limit') > 0;
+  final backgrounds = {
+    0: s.appTheme,
+    0xfffff1cb: s.paperBackground,
+    0xfff1e7d1: s.sepiaBackground,
+    0xffd8f3dc: s.mintBackground,
+    0xffdbeafe: s.blueBackground,
+    0xff17191d: s.nightBackground,
+  };
+  Widget field(
+    String name,
+    String label,
+    int fallback, {
+    int min = 0,
+    int? max,
+  }) => TextFormField(
+    initialValue: (draft[name] ?? fallback).toString(),
+    keyboardType: TextInputType.number,
+    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+    decoration: InputDecoration(labelText: label),
+    validator: (v) {
+      final n = int.tryParse(v ?? '');
+      return n == null || n < min || max != null && n > max
+          ? s.invalidSetting
+          : null;
+    },
+    onChanged: (v) => draft[name] = int.tryParse(v),
+  );
   return showDialog<Map<String, Object?>>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -55,101 +84,159 @@ Future<Map<String, Object?>?> studySettings(
               mainAxisSize: MainAxisSize.min,
               children: [
                 _SpeechOptions(deck, draft),
-                TextButton.icon(
-                  onPressed: () => _configureKeys(context, draft),
-                  icon: const Icon(Icons.keyboard),
-                  label: const Text("Atalhos de teclado"),
-                ),
-                for (final item in {
-                  'intervals': 'Prever intervalos',
-                  'reverse': 'Inverter ordem das notas',
-                  'largeButtons': 'Botões grandes',
-                }.entries)
-                  SwitchListTile(
-                    title: Text(item.value),
-                    value: draft[item.key] == true,
-                    onChanged: (v) => update(() => draft[item.key] = v),
-                  ),
-                DropdownButtonFormField<String>(
-                  initialValue: deck.usesFsrs ? 'fsrs' : 'sm2',
-                  decoration: const InputDecoration(labelText: 'Agendamento'),
-                  items: const [
-                    DropdownMenuItem(value: 'sm2', child: Text('SM-2')),
-                    DropdownMenuItem(value: 'fsrs', child: Text('FSRS')),
-                  ],
-                  onChanged: (v) => update(() => draft['algorithm'] = v),
-                ),
-                if (draft['algorithm'] == 'fsrs') ...[
-                  Text(
-                    'Retenção desejada: ${draft['retention'] ?? deck.targetRetention}%',
-                  ),
-                  Slider(
-                    min: 70,
-                    max: 99,
-                    divisions: 29,
-                    value:
-                        ((draft['retention'] as num?) ?? deck.targetRetention)
-                            .clamp(70, 99)
-                            .toDouble(),
-                    onChanged: (v) =>
-                        update(() => draft['retention'] = v.round()),
-                  ),
-                ],
-                for (final entry in {
-                  'limit': 'Cartões por sessão (0 = padrão)',
-                  'goal': 'Meta diária (0 = desativada)',
-                  'size': 'Fonte (12–60)',
-                  'tags': 'Tags separadas por vírgulas',
-                }.entries)
-                  TextFormField(
-                    initialValue:
-                        (draft[entry.key] ??
-                                (entry.key == 'tags'
-                                    ? ''
-                                    : entry.key == 'size'
-                                    ? 24
-                                    : 0))
-                            .toString(),
-                    decoration: InputDecoration(labelText: entry.value),
-                    validator: (s) {
-                      if (entry.key == 'tags') return null;
-                      final n = int.tryParse(s ?? '');
-                      return n == null ||
-                              n < 0 ||
-                              (entry.key == 'size' && (n < 12 || n > 60))
-                          ? 'Valor inválido'
-                          : null;
-                    },
-                    onSaved: (s) => draft[entry.key] = entry.key == 'tags'
-                        ? s
-                        : int.parse(s!),
-                  ),
-                for (final entry in {
-                  'repeat': 'Repetir erradas',
-                  'timer': 'Cronômetro',
-                }.entries)
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(entry.value),
-                    value: draft[entry.key] == true,
-                    onChanged: (v) => update(() => draft[entry.key] = v),
-                  ),
-                DropdownButtonFormField<int>(
-                  initialValue: deck.option('background'),
-                  decoration: const InputDecoration(labelText: 'Fundo'),
-                  items: [
-                    for (final entry in {
-                      0: 'Tema',
-                      0xfffff1cb: 'Papel',
-                      0xffd8f3dc: 'Menta',
-                      0xffdbeafe: 'Azul',
+                ExpansionTile(
+                  maintainState: true,
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(s.queueLabel),
+                  subtitle: Text(custom ? s.sessionLimit : s.defaultQueue),
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.sessionLimit),
+                      value: custom,
+                      onChanged: (v) => update(() {
+                        custom = v;
+                        draft['limit'] = v ? 20 : 0;
+                      }),
+                    ),
+                    if (custom) field('limit', s.sessionLimit, 20, min: 1),
+                    field('goal', s.goalSetting, 0),
+                    TextFormField(
+                      initialValue: draft['tags']?.toString() ?? '',
+                      decoration: InputDecoration(labelText: s.commaTags),
+                      onChanged: (v) => draft['tags'] = v,
+                    ),
+                    for (final e in {
+                      'repeat': s.repeatErrors,
+                      'timer': s.timerLabel,
                     }.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(e.value),
+                        value: draft[e.key] == true,
+                        onChanged: (v) => update(() => draft[e.key] = v),
                       ),
                   ],
-                  onChanged: (v) => draft['background'] = v,
+                ),
+                ExpansionTile(
+                  maintainState: true,
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(s.buttonsLabel),
+                  subtitle: Text(studyKeys(draft).skip(1).join(' · ')),
+                  children: [
+                    TextButton.icon(
+                      onPressed: () async {
+                        await _configureKeys(context, draft);
+                        if (context.mounted) update(() {});
+                      },
+                      icon: const Icon(Icons.keyboard),
+                      label: Text(s.keyboardOptions),
+                    ),
+                    for (final item in {
+                      'intervals': s.showIntervals,
+                      'reverse': s.reverseRatings,
+                      'largeButtons': s.largeRatings,
+                    }.entries)
+                      SwitchListTile(
+                        title: Text(item.value),
+                        value: item.key == 'intervals'
+                            ? draft[item.key] != false
+                            : draft[item.key] == true,
+                        onChanged: (v) => update(() => draft[item.key] = v),
+                      ),
+                  ],
+                ),
+                ExpansionTile(
+                  maintainState: true,
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(s.scheduleLabel),
+                  subtitle: Text(
+                    draft['algorithm'] == 'fsrs' ? 'FSRS' : 'SM-2',
+                  ),
+                  children: [
+                    DropdownButtonFormField<String>(
+                      initialValue: draft['algorithm'] == 'fsrs'
+                          ? 'fsrs'
+                          : 'sm2',
+                      decoration: InputDecoration(labelText: s.scheduleLabel),
+                      items: const [
+                        DropdownMenuItem(value: 'sm2', child: Text('SM-2')),
+                        DropdownMenuItem(value: 'fsrs', child: Text('FSRS')),
+                      ],
+                      onChanged: (v) => update(() => draft['algorithm'] = v),
+                    ),
+                    if (draft['algorithm'] == 'fsrs') ...[
+                      Text(
+                        '${s.retentionLabel} · ${draft['retention'] ?? 90}%',
+                      ),
+                      Slider(
+                        min: 70,
+                        max: 99,
+                        divisions: 29,
+                        value: ((draft['retention'] as num?) ?? 90)
+                            .clamp(70, 99)
+                            .toDouble(),
+                        onChanged: (v) =>
+                            update(() => draft['retention'] = v.round()),
+                      ),
+                    ],
+                  ],
+                ),
+                ExpansionTile(
+                  maintainState: true,
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(s.appearanceSettings),
+                  subtitle: Text(
+                    backgrounds[draft['background']] ?? s.appTheme,
+                  ),
+                  children: [
+                    field('size', s.fontSetting, 24, min: 12, max: 60),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final e in backgrounds.entries)
+                          ChoiceChip(
+                            avatar: CircleAvatar(
+                              backgroundColor: e.key == 0
+                                  ? Theme.of(context).colorScheme.surface
+                                  : Color(e.key),
+                            ),
+                            label: Text(e.value),
+                            selected: (draft['background'] ?? 0) == e.key,
+                            onSelected: (_) =>
+                                update(() => draft['background'] = e.key),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                TextButton(
+                  onPressed: () => update(() {
+                    for (final k in [
+                      'algorithm',
+                      'retention',
+                      'size',
+                      'background',
+                      'limit',
+                      'tags',
+                      'timer',
+                      'repeat',
+                      'goal',
+                      'reverse',
+                      'intervals',
+                      'largeButtons',
+                      'shortcuts',
+                      'speechField',
+                      'speechLocale',
+                      'speechVoice',
+                      'speechRate',
+                    ]) {
+                      draft.remove(k);
+                    }
+                    custom = false;
+                    key = GlobalKey<FormState>();
+                  }),
+                  child: Text(s.resetOptions),
                 ),
               ],
             ),
@@ -165,6 +252,9 @@ Future<Map<String, Object?>?> studySettings(
               if (key.currentState!.validate()) {
                 key.currentState!.save();
                 Navigator.pop(ctx, draft);
+              } else {
+                ScaffoldMessenger.of(ctx)
+                    .showSnackBar(SnackBar(content: Text(s.invalidSetting)));
               }
             },
             child: Text(AppLocalizations.of(ctx)!.saveButton),

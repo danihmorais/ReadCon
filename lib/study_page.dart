@@ -8,11 +8,12 @@ class StudyPage extends StatefulWidget {
     required this.deck,
     required this.onSave,
     this.onFinish,
+    this.undoFinish,
     this.voices = installedVoices,
     this.run,
     this.checkpoint,
   });
-  final Future<void> Function()? onFinish;
+  final Future<void> Function()? onFinish, undoFinish;
   final List<CardVoice> Function() voices;
   final StudyRun? run;
   final Future<void> Function(String?)? checkpoint;
@@ -31,6 +32,13 @@ class _StudyPageState extends State<StudyPage> {
   Duration get elapsed =>
       _timer.elapsed + Duration(milliseconds: run.elapsedMs);
   bool _saving = false;
+  double _drag = 0;
+  Future<void> Function()? _undo;
+  static const _again = Color(0xffb3261e),
+      _hard = Color(0xff984600),
+      _good = Color(0xff146c43),
+      _easy = Color(0xff1558a6);
+
   bool _invite = false;
   bool get _revealed => run.revealed;
   int get _index => run.grades.fold(0, (a, b) => a + b);
@@ -194,7 +202,9 @@ class _StudyPageState extends State<StudyPage> {
       deck.settings = {...old, 'awards': studyAwards(deck, now)};
       final repeat =
           rating == FlashcardRating.again && deck.settings['repeat'] == true;
-      if (run.queue.length == 1 && !repeat && widget.onFinish != null) {
+      final finishing =
+          run.queue.length == 1 && !repeat && widget.onFinish != null;
+      if (finishing) {
         await widget.onFinish!();
       } else {
         await widget.onSave();
@@ -203,7 +213,9 @@ class _StudyPageState extends State<StudyPage> {
       vibrateReview();
       setState(() {
         _saving = false;
-        run.completedMs += elapsed.inMilliseconds;
+        final spent = elapsed.inMilliseconds;
+        final answers = run.answers;
+        run.completedMs += spent;
         run.elapsedMs = 0;
         _timer
           ..reset()
@@ -216,6 +228,51 @@ class _StudyPageState extends State<StudyPage> {
         _invite = recordDeviceReview(run.queue.isEmpty);
         run.revealed = false;
         run.answers = {};
+        _drag = 0;
+        _undo = finishing && widget.undoFinish == null
+            ? null
+            : () async {
+                if (_saving || run.paused) return;
+                setState(() => _saving = true);
+                _timer.stop();
+                unawaited(_speech.stop());
+                unawaited(_audioPlayer.stop());
+                final after = deck.cards[cardIndex];
+                final settings = deck.settings;
+                deck.cards[cardIndex] = before;
+                deck.settings = old;
+                try {
+                  await (finishing ? widget.undoFinish! : widget.onSave)();
+                  if (!mounted) return;
+                  if (repeat) run.queue.removeLast();
+                  run.queue.insert(0, target);
+                  run.grades[rating.index]--;
+                  run.completedMs -= spent;
+                  run.elapsedMs = spent;
+                  run.answers = answers;
+                  run.revealed = true;
+                  _invite = false;
+                  _undo = null;
+                  _timer.reset();
+                } catch (e) {
+                  deck.cards[cardIndex] = after;
+                  deck.settings = settings;
+                  if (mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          AppLocalizations.of(context)!.flashcardSaveError(e),
+                        ),
+                      ),
+                    );
+                } finally {
+                  if (mounted) {
+                    _timer.start();
+                    setState(() => _saving = false);
+                    _persist();
+                  }
+                }
+              };
       });
       _persist();
     } catch (error) {
@@ -308,18 +365,23 @@ class _StudyPageState extends State<StudyPage> {
         child: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: color,
+            foregroundColor: _inkFor(color),
             padding: const EdgeInsets.symmetric(horizontal: 3),
             minimumSize: Size(
               0,
-              _deck.settings["largeButtons"] == true ? 76 : 52,
+              _deck.settings["largeButtons"] == true ? 76 : 56,
             ),
           ),
           onPressed: _saving ? null : () => unawaited(_rate(rating)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              FittedBox(child: Text(label)),
-              if (_deck.settings['intervals'] == true)
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14),
+              ),
+              if (_deck.settings['intervals'] != false)
                 FittedBox(
                   child: Text(
                     _delayLabel(
@@ -356,6 +418,12 @@ class _StudyPageState extends State<StudyPage> {
         appBar: AppBar(
           title: Text(_deck.name),
           actions: [
+            if (_undo != null && !run.paused)
+              IconButton(
+                tooltip: strings.undo,
+                icon: const Icon(Icons.undo),
+                onPressed: _saving ? null : _undo,
+              ),
             if (card != null)
               IconButton(
                 onPressed: _saving ? null : _pause,
@@ -439,7 +507,7 @@ class _StudyPageState extends State<StudyPage> {
                 ),
               )
             : Padding(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(12),
                 child: Column(
                   children: [
                     if (goal > 0 || _deck.settings['timer'] == true)
@@ -458,135 +526,211 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                       style: Theme.of(context).textTheme.labelLarge,
                     ),
+                    LinearProgressIndicator(
+                      value: _index / (_index + run.queue.length),
+                    ),
                     if (card.tags.isNotEmpty)
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final tag in card.tags)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 3,
-                                ),
-                                child: Chip(label: Text(tag)),
-                              ),
-                          ],
-                        ),
+                      Tooltip(
+                        triggerMode: TooltipTriggerMode.tap,
+                        message: card.tags.join(', '),
+                        child: const Icon(Icons.label_outline, size: 24),
                       ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     Expanded(
                       child: GestureDetector(
+                        onHorizontalDragStart: (_) => _drag = 0,
+                        onHorizontalDragUpdate: (e) {
+                          if (!_saving) setState(() => _drag += e.delta.dx);
+                        },
+                        onHorizontalDragCancel: () => setState(() => _drag = 0),
                         onHorizontalDragEnd: (e) {
-                          if ((e.primaryVelocity ?? 0).abs() < 180) return;
+                          final distance = _drag;
+                          setState(() => _drag = 0);
+                          final width = MediaQuery.sizeOf(context).width;
+                          if (distance.abs() < math.min(120, width * 0.22))
+                            return;
+                          if (distance.abs() < math.min(200, width * 0.38) &&
+                              (e.primaryVelocity ?? 0) * distance.sign < 180)
+                            return;
                           if (!_revealed) {
                             _flip();
                             return;
                           }
                           unawaited(
                             _rate(
-                              e.primaryVelocity! < 0
+                              distance < 0
                                   ? FlashcardRating.again
                                   : FlashcardRating.good,
                             ),
                           );
                         },
-                        child: InkWell(
-                          onTap: _flip,
-                          borderRadius: BorderRadius.circular(20),
-                          child: Card(
-                            color: bg != 0
-                                ? Color(bg)
-                                : Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest,
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: SingleChildScrollView(
-                                padding: const EdgeInsets.all(28),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: CardContent(
-                                        _applyTemplate(
-                                          _revealed
-                                              ? _deck.backTemplate
-                                              : _deck.frontTemplate,
-                                          card,
-                                        ),
-                                        card.media,
-                                        align: ['code', 'left'].contains(layout)
-                                            ? TextAlign.start
-                                            : TextAlign.center,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .headlineSmall
-                                            ?.copyWith(
-                                              fontSize:
-                                                  _deck.option('size', 24) *
-                                                  (layout == 'large'
-                                                      ? 1.5
-                                                      : 1.0),
-                                              fontFamily: layout == 'code'
-                                                  ? 'monospace'
-                                                  : null,
-                                              fontWeight: layout == 'large'
-                                                  ? FontWeight.bold
-                                                  : null,
-                                              color: bg == 0
-                                                  ? null
-                                                  : Colors.black87,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Positioned.fill(
+                              child: InkWell(
+                                onTap: _flip,
+                                borderRadius: BorderRadius.circular(20),
+                                child: Card(
+                                  color: bg != 0
+                                      ? Color(bg)
+                                      : Theme.of(context)
+                                            .colorScheme
+                                            .surfaceContainerHighest,
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: SingleChildScrollView(
+                                      padding: const EdgeInsets.all(28),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: CardContent(
+                                              _applyTemplate(
+                                                _revealed
+                                                    ? _deck.backTemplate
+                                                    : _deck.frontTemplate,
+                                                card,
+                                              ),
+                                              card.media,
+                                              align:
+                                                  [
+                                                    'code',
+                                                    'left',
+                                                  ].contains(layout)
+                                                  ? TextAlign.start
+                                                  : TextAlign.center,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .headlineSmall
+                                                  ?.copyWith(
+                                                    fontSize:
+                                                        _deck.option(
+                                                          'size',
+                                                          24,
+                                                        ) *
+                                                        (layout == 'large'
+                                                            ? 1.5
+                                                            : 1.0),
+                                                    fontFamily: layout == 'code'
+                                                        ? 'monospace'
+                                                        : null,
+                                                    fontWeight:
+                                                        layout == 'large'
+                                                        ? FontWeight.bold
+                                                        : null,
+                                                    color: bg == 0
+                                                        ? null
+                                                        : _inkFor(Color(bg)),
+                                                  ),
                                             ),
+                                          ),
+                                          const SizedBox(height: 20),
+                                          if (card.templateId == 'fields-v1')
+                                            for (final field in CardNote.read(
+                                              card.fields,
+                                            ).fields) ...[
+                                              if (field.interactive)
+                                                _Exercise(
+                                                  field,
+                                                  _revealed,
+                                                  drafts: run.answers,
+                                                  onEdit: _persist,
+                                                  key: ValueKey((
+                                                    card.id,
+                                                    _index,
+                                                    field.name,
+                                                  )),
+                                                ),
+                                              if (field.kind == 'image' &&
+                                                  field.x != null)
+                                                for (final m
+                                                    in card.media.where(
+                                                      (m) =>
+                                                          m.name == field.value,
+                                                    ))
+                                                  _MarkedImage(
+                                                    m,
+                                                    field,
+                                                    revealed: _revealed,
+                                                  ),
+                                            ],
+                                          if (_revealed &&
+                                              _speechText(card).isNotEmpty)
+                                            TextButton.icon(
+                                              onPressed: _saving
+                                                  ? null
+                                                  : _readCard,
+                                              icon: const Icon(
+                                                Icons.volume_up_outlined,
+                                              ),
+                                              label: const Text(
+                                                'Ouvir novamente',
+                                              ),
+                                            ),
+                                          _cardMedia(card),
+                                          if (!_revealed) ...[
+                                            const SizedBox(height: 16),
+                                            Text(
+                                              strings.tapToRevealAnswer,
+                                              style: TextStyle(
+                                                color: bg == 0
+                                                    ? null
+                                                    : _inkFor(Color(bg)),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(height: 20),
-                                    if (card.templateId == 'fields-v1')
-                                      for (final field in CardNote.read(
-                                        card.fields,
-                                      ).fields) ...[
-                                        if (field.interactive)
-                                          _Exercise(
-                                            field,
-                                            _revealed,
-                                            drafts: run.answers,
-                                            onEdit: _persist,
-                                            key: ValueKey((
-                                              card.id,
-                                              _index,
-                                              field.name,
-                                            )),
-                                          ),
-                                        if (field.kind == 'image' &&
-                                            field.x != null)
-                                          for (final m in card.media.where(
-                                            (m) => m.name == field.value,
-                                          ))
-                                            _MarkedImage(
-                                              m,
-                                              field,
-                                              revealed: _revealed,
-                                            ),
-                                      ],
-                                    if (_revealed &&
-                                        _speechText(card).isNotEmpty)
-                                      TextButton.icon(
-                                        onPressed: _saving ? null : _readCard,
-                                        icon: const Icon(
-                                          Icons.volume_up_outlined,
-                                        ),
-                                        label: const Text('Ouvir novamente'),
-                                      ),
-                                    _cardMedia(card),
-                                    if (!_revealed) ...[
-                                      const SizedBox(height: 16),
-                                      Text(strings.tapToRevealAnswer),
-                                    ],
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                            if (_drag.abs() > 8)
+                              IgnorePointer(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(16),
+                                    color:
+                                        (!_revealed
+                                                ? _easy
+                                                : _drag < 0
+                                                ? _again
+                                                : _good)
+                                            .withValues(alpha: 0.14),
+                                  ),
+                                  alignment: Alignment.topCenter,
+                                  child: Chip(
+                                    backgroundColor: !_revealed
+                                        ? _easy
+                                        : _drag < 0
+                                        ? _again
+                                        : _good,
+                                    avatar: Icon(
+                                      !_revealed
+                                          ? Icons.visibility
+                                          : _drag < 0
+                                          ? Icons.replay
+                                          : Icons.check,
+                                      color: Colors.white,
+                                    ),
+                                    label: Text(
+                                      !_revealed
+                                          ? strings.showAnswer
+                                          : _drag < 0
+                                          ? strings.again
+                                          : strings.good,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
@@ -600,25 +744,25 @@ class _StudyPageState extends State<StudyPage> {
                           _ratingButton(
                             FlashcardRating.again,
                             strings.again,
-                            Theme.of(context).colorScheme.error,
+                            _again,
                           ),
                           const SizedBox(width: 6),
                           _ratingButton(
                             FlashcardRating.hard,
                             strings.hard,
-                            Theme.of(context).colorScheme.tertiary,
+                            _hard,
                           ),
                           const SizedBox(width: 6),
                           _ratingButton(
                             FlashcardRating.good,
                             strings.good,
-                            Theme.of(context).colorScheme.primary,
+                            _good,
                           ),
                           const SizedBox(width: 6),
                           _ratingButton(
                             FlashcardRating.easy,
                             strings.easy,
-                            Theme.of(context).colorScheme.secondary,
+                            _easy,
                           ),
                         ],
                       )

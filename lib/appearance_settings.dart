@@ -1,5 +1,21 @@
 part of 'main.dart';
 
+Color _inkFor(Color background) =>
+    background.computeLuminance() > 0.179 ? Colors.black : Colors.white;
+String _swatchName(int value, AppLocalizations s) => switch (value) {
+  0xff185d9b => s.swatchBlue,
+  0xff202020 => s.swatchBlack,
+  0xffc62828 => s.swatchRed,
+  0xff2e7d32 => s.swatchGreen,
+  0xff6a1b9a => s.swatchPurple,
+  0xffff9800 => s.swatchOrange,
+  0xffffeb3b => s.swatchYellow,
+  0xff087f8c => s.swatchTeal,
+  0xff6750a4 => s.swatchViolet,
+  0xffad1457 => s.swatchPink,
+  _ => s.swatchRust,
+};
+
 class AppearanceSettingsSheet extends StatefulWidget {
   const AppearanceSettingsSheet({
     super.key,
@@ -173,6 +189,14 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                             }
                           },
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(strings.pureBlack),
+                    value: preferences.pureBlack,
+                    onChanged: saving
+                        ? null
+                        : (v) => _update(preferences.copyWith(pureBlack: v)),
+                  ),
                   const SizedBox(height: 20),
                   Text(
                     strings.interfaceLanguage,
@@ -331,18 +355,38 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     spacing: 8,
                     children: markupColors.map((value) {
                       final selected = preferences.readerMarkupColor == value;
-                      return IconButton(
-                        tooltip: value.toRadixString(16),
-                        onPressed: saving
-                            ? null
-                            : () => _update(
-                                preferences.copyWith(readerMarkupColor: value),
+                      return Semantics(
+                        selected: selected,
+                        child: IconButton(
+                          tooltip: _swatchName(value, strings),
+                          onPressed: saving
+                              ? null
+                              : () => _update(
+                                  preferences.copyWith(
+                                    readerMarkupColor: value,
+                                  ),
+                                ),
+                          icon: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                width: 2,
+                                color: selected
+                                    ? Theme.of(context).colorScheme.onSurface
+                                    : Colors.transparent,
                               ),
-                        icon: CircleAvatar(
-                          backgroundColor: Color(value),
-                          child: selected
-                              ? const Icon(Icons.check, color: Colors.white)
-                              : null,
+                            ),
+                            child: CircleAvatar(
+                              backgroundColor: Color(value),
+                              child: selected
+                                  ? Icon(
+                                      Icons.check,
+                                      color: _inkFor(Color(value)),
+                                    )
+                                  : null,
+                            ),
+                          ),
                         ),
                       );
                     }).toList(),
@@ -389,18 +433,36 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     spacing: 12,
                     children: accentColors.map((value) {
                       final selected = preferences.accentColor == value;
-                      return IconButton(
-                        tooltip: value.toRadixString(16),
-                        onPressed: saving
-                            ? null
-                            : () => _update(
-                                preferences.copyWith(accentColor: value),
+                      return Semantics(
+                        selected: selected,
+                        child: IconButton(
+                          tooltip: _swatchName(value, strings),
+                          onPressed: saving
+                              ? null
+                              : () => _update(
+                                  preferences.copyWith(accentColor: value),
+                                ),
+                          icon: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                width: 2,
+                                color: selected
+                                    ? Theme.of(context).colorScheme.onSurface
+                                    : Colors.transparent,
                               ),
-                        icon: CircleAvatar(
-                          backgroundColor: Color(value),
-                          child: selected
-                              ? const Icon(Icons.check, color: Colors.white)
-                              : null,
+                            ),
+                            child: CircleAvatar(
+                              backgroundColor: Color(value),
+                              child: selected
+                                  ? Icon(
+                                      Icons.check,
+                                      color: _inkFor(Color(value)),
+                                    )
+                                  : null,
+                            ),
+                          ),
                         ),
                       );
                     }).toList(),

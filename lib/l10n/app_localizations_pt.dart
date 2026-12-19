@@ -353,7 +353,8 @@ class AppLocalizationsPt extends AppLocalizations {
   String get driveWorking => 'Sincronizando com o Google Drive';
 
   @override
-  String get drivePending => 'Sincronização pendente. Toque para tentar de novo.';
+  String get drivePending =>
+      'Sincronização pendente. Toque para tentar de novo.';
 
   @override
   String get syncGoogleDrive => 'Sincronizar Google Drive';
@@ -1901,4 +1902,343 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get useOneDrive => 'Usar OneDrive';
+
+  @override
+  String get move => 'Mover';
+
+  @override
+  String get moveTo => 'Mover para';
+
+  @override
+  String movedTo(Object path) {
+    return 'Movido para $path';
+  }
+
+  @override
+  String get undo => 'Desfazer';
+
+  @override
+  String get rootFolder => 'Raiz';
+
+  @override
+  String get currentLocation => 'Local atual';
+
+  @override
+  String get newFolder => 'Nova pasta';
+
+  @override
+  String get newSubfolder => 'Nova subpasta';
+
+  @override
+  String get renameFolder => 'Renomear pasta';
+
+  @override
+  String get deleteFolder => 'Excluir pasta';
+
+  @override
+  String folderImpact(Object decks, Object folders, Object path) {
+    return 'A pasta será excluída. O destino dos itens será $path.\nBaralhos · $decks\nSubpastas · $folders';
+  }
+
+  @override
+  String get folderRemoved => 'Pasta excluída';
+
+  @override
+  String get newDeck => 'Novo baralho';
+
+  @override
+  String get newCard => 'Novo cartão';
+
+  @override
+  String get archiveDeck => 'Arquivar';
+
+  @override
+  String get archivedDecks => 'Arquivados';
+
+  @override
+  String get restoreDeck => 'Restaurar';
+
+  @override
+  String get reviewNow => 'Revisar agora';
+
+  @override
+  String get reviewFolder => 'Revisar pasta';
+
+  @override
+  String get includesChildren => 'Inclui os baralhos ativos das subpastas.';
+
+  @override
+  String get inboxHint =>
+      'Aqui ficam os cartões criados sem escolher um baralho.';
+
+  @override
+  String get transfer => 'Importar e exportar';
+
+  @override
+  String get backupHint => 'Backup do ReadCon';
+
+  @override
+  String get studyHub => 'Revisão combinada, cursos e filtros';
+
+  @override
+  String get deckStorage => 'Armazenamento';
+
+  @override
+  String get studySetup => 'Configurar estudo';
+
+  @override
+  String get fieldsModels => 'Campos e modelos';
+
+  @override
+  String get noteFields => 'Campos';
+
+  @override
+  String get cardGrid => 'Grade';
+
+  @override
+  String get shareCsv => 'Compartilhar CSV';
+
+  @override
+  String get sortBy => 'Ordenar por';
+
+  @override
+  String get sortDue => 'Mais vencidos';
+
+  @override
+  String get sortRecent => 'Estudados recentemente';
+
+  @override
+  String get sortCreated => 'Criação';
+
+  @override
+  String get dueDate => 'Vencimento';
+
+  @override
+  String get cardSideA => 'Frente';
+
+  @override
+  String get cardSideB => 'Verso';
+
+  @override
+  String get gradeLabel => 'Nota';
+
+  @override
+  String selectedItems(Object count) {
+    return 'Selecionados · $count';
+  }
+
+  @override
+  String searchResults(Object count) {
+    return 'Resultados · $count';
+  }
+
+  @override
+  String get addTags => 'Adicionar tags';
+
+  @override
+  String get removeTags => 'Remover tags';
+
+  @override
+  String get copyCards => 'Copiar';
+
+  @override
+  String get confirmAction => 'Confirmar';
+
+  @override
+  String get deleteSelection =>
+      'Excluir os cartões selecionados e o histórico deles?';
+
+  @override
+  String get commaTags => 'Tags separadas por vírgulas';
+
+  @override
+  String get gridSearch => 'Frente, verso, tags ou nota';
+
+  @override
+  String get duplicateId =>
+      'O destino já contém um cartão com o mesmo identificador.';
+
+  @override
+  String get pinDeck => 'Fixar';
+
+  @override
+  String get unpinDeck => 'Desafixar';
+
+  @override
+  String get deckType => 'Tipo de baralho';
+
+  @override
+  String get frontLayout => 'Layout da frente';
+
+  @override
+  String get backLayout => 'Layout do verso';
+
+  @override
+  String get kindBasic => 'Padrão';
+
+  @override
+  String get kindLanguage => 'Idioma';
+
+  @override
+  String get kindCode => 'Código';
+
+  @override
+  String get kindCustom => 'Personalizado';
+
+  @override
+  String get styleAuto => 'Usar tipo do baralho';
+
+  @override
+  String get styleCenter => 'Centralizado';
+
+  @override
+  String get styleLeft => 'À esquerda';
+
+  @override
+  String get styleCode => 'Monoespaçado';
+
+  @override
+  String get styleLarge => 'Destaque';
+
+  @override
+  String get swatchBlue => 'Azul';
+
+  @override
+  String get swatchBlack => 'Preto';
+
+  @override
+  String get swatchRed => 'Vermelho';
+
+  @override
+  String get swatchGreen => 'Verde';
+
+  @override
+  String get swatchPurple => 'Roxo';
+
+  @override
+  String get swatchOrange => 'Laranja';
+
+  @override
+  String get swatchYellow => 'Amarelo';
+
+  @override
+  String get swatchTeal => 'Verde-azulado';
+
+  @override
+  String get swatchPink => 'Rosa';
+
+  @override
+  String get swatchViolet => 'Violeta';
+
+  @override
+  String get swatchRust => 'Laranja escuro';
+
+  @override
+  String get queueLabel => 'Fila';
+
+  @override
+  String get scheduleLabel => 'Agendamento';
+
+  @override
+  String get buttonsLabel => 'Botões e teclas';
+
+  @override
+  String get resetOptions => 'Restaurar padrão';
+
+  @override
+  String get defaultQueue => 'Vencidos e até 20 novos';
+
+  @override
+  String get sessionLimit => 'Limite por sessão';
+
+  @override
+  String get allEligible => 'Todos os vencidos e novos';
+
+  @override
+  String get quickReview => 'Somente vencidos';
+
+  @override
+  String get sortTitle => 'Título';
+
+  @override
+  String get sortProgress => 'Progresso';
+
+  @override
+  String get importOrder => 'Ordem de importação';
+
+  @override
+  String get allBooks => 'Todos';
+
+  @override
+  String get notStarted => 'Não iniciados';
+
+  @override
+  String get readingNow => 'Em leitura';
+
+  @override
+  String get finishedBooks => 'Concluídos';
+
+  @override
+  String get keyboardOptions => 'Atalhos de teclado';
+
+  @override
+  String get showIntervals => 'Prever intervalos';
+
+  @override
+  String get reverseRatings => 'Inverter ordem das notas';
+
+  @override
+  String get largeRatings => 'Botões grandes';
+
+  @override
+  String get repeatErrors => 'Repetir erradas';
+
+  @override
+  String get timerLabel => 'Cronômetro';
+
+  @override
+  String get goalSetting => 'Meta diária (0 desativa)';
+
+  @override
+  String get fontSetting => 'Fonte (12–60)';
+
+  @override
+  String get invalidSetting => 'Valor inválido';
+
+  @override
+  String get retentionLabel => 'Retenção desejada';
+
+  @override
+  String get lastSynced => 'Última sincronização';
+
+  @override
+  String get bookCollection => 'Coleção';
+
+  @override
+  String get noCollection => 'Sem coleção';
+
+  @override
+  String get allCollections => 'Todas as coleções';
+
+  @override
+  String get emptyBookSearch => 'Nenhum livro encontrado.';
+
+  @override
+  String get pureBlack => 'Preto puro no tema escuro';
+
+  @override
+  String moveLinked(Object count) {
+    return 'Para manter a edição conjunta, os cartões vinculados à mesma nota também serão movidos. Total de cartões — $count.';
+  }
+
+  @override
+  String deleteBatch(Object count) {
+    return 'Excluir os $count baralhos selecionados com todos os cartões e históricos?';
+  }
+
+  @override
+  String get deleteBatchDone => 'Baralhos excluídos';
+
+  @override
+  String get newFolderHere => 'Nova pasta aqui';
 }

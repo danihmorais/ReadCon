@@ -1,24 +1,24 @@
 part of 'main.dart';
 
-const deckKinds = {
-  'basic': 'Padrão',
-  'language': 'Idioma',
-  'code': 'Código',
-  'custom': 'Personalizado',
+Map<String, String> localizedKinds(AppLocalizations s) => {
+  'basic': s.kindBasic,
+  'language': s.kindLanguage,
+  'code': s.kindCode,
+  'custom': s.kindCustom,
 };
-const sideStyles = {
-  'auto': 'Usar tipo do baralho',
-  'center': 'Centralizado',
-  'left': 'À esquerda',
-  'code': 'Monoespaçado',
-  'large': 'Destaque',
+Map<String, String> localizedStyles(AppLocalizations s) => {
+  'auto': s.styleAuto,
+  'center': s.styleCenter,
+  'left': s.styleLeft,
+  'code': s.styleCode,
+  'large': s.styleLarge,
 };
 
 extension DeckLayout on FlashcardDeck {
   String layout(bool back) {
     final choice = settings[back ? 'backStyle' : 'frontStyle'];
     if (choice is String &&
-        sideStyles.containsKey(choice) &&
+        const {'center', 'left', 'code', 'large'}.contains(choice) &&
         choice != 'auto') {
       return choice;
     }

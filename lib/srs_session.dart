@@ -78,6 +78,7 @@ Future<bool?> launchStudy(
   String id,
   Future<void> Function() save, {
   Future<void> Function()? finish,
+  Future<void> Function()? undoFinish,
 }) async {
   final prefs = await PreferencesStore.getInstance();
   final key = 'study.run.$id';
@@ -113,6 +114,7 @@ Future<bool?> launchStudy(
         deck: run.queue.firstOrNull?.deck ?? decks.first,
         onSave: save,
         onFinish: finish,
+        undoFinish: undoFinish,
         run: run,
         checkpoint: (s) =>
             s == null ? prefs.remove(key) : prefs.setString(key, s),

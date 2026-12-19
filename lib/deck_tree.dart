@@ -43,37 +43,337 @@ List<FlashcardDeck> orderedDecks(List<FlashcardDeck> decks) {
   return result;
 }
 
-extension _FolderActions on _FlashcardsPageState {
-  Future<void> moveDeck(FlashcardDeck deck) async {
-    final target = await showDialog<String>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Mover para'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, ''),
-            child: const Text('Raiz'),
+String _availableName(
+  List<FlashcardDeck> decks,
+  String? parent,
+  String base, [
+  FlashcardDeck? except,
+]) {
+  final names = {
+    for (final d in decks)
+      if (d != except && d.parentId == parent) d.name.toLowerCase(),
+  };
+  var name = base;
+  for (var i = 2; names.contains(name.toLowerCase()); i++) {
+    name = '$base ($i)';
+  }
+  return name;
+}
+
+String _trail(FlashcardDeck d, List<FlashcardDeck> decks) =>
+    [...d.ancestors(decks), d].map((e) => e.name).join(' › ');
+
+Future<String?> _chooseDestination(
+  BuildContext context,
+  List<FlashcardDeck> decks, {
+  List<FlashcardDeck> moving = const [],
+  FlashcardDeck? source,
+  Future<void> Function(String?)? create,
+}) {
+  final s = AppLocalizations.of(context)!;
+  final expanded = <String>{};
+  var query = '';
+  return showModalBottomSheet<String>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, update) {
+        final candidates = orderedDecks(decks).where(
+          (d) =>
+              !d.archived &&
+              (source != null ||
+                  d.folder && moving.every((item) => d.accepts(item, decks))),
+        );
+        Widget row(FlashcardDeck? d) {
+          final folder = d == null || d.folder;
+          final current = source == null
+              ? moving.every((item) => item.parentId == d?.id)
+              : source == d;
+          final open = expanded.contains(d?.id);
+          final id = d?.id ?? '';
+          void toggle() => update(() {
+            if (!expanded.add(id)) expanded.remove(id);
+          });
+          return ListTile(
+            contentPadding: EdgeInsets.only(
+              left: 12 + math.min(4, d?.ancestors(decks).length ?? 0) * 14.0,
+              right: 8,
+            ),
+            leading: folder && d != null && query.isEmpty
+                ? IconButton(
+                    onPressed: toggle,
+                    icon: Icon(open ? Icons.expand_more : Icons.chevron_right),
+                    tooltip: d.name,
+                  )
+                : Icon(folder ? Icons.folder_outlined : Icons.style_outlined),
+            title: Text(
+              d == null
+                  ? s.rootFolder
+                  : query.isEmpty
+                  ? d.name
+                  : _trail(d, decks),
+            ),
+            subtitle: current ? Text(s.currentLocation) : null,
+            trailing: folder && create != null
+                ? IconButton(
+                    tooltip: s.newFolderHere,
+                    icon: const Icon(Icons.create_new_folder_outlined),
+                    onPressed: () async {
+                      await create(id.isEmpty ? null : id);
+                      if (ctx.mounted) update(() => expanded.add(id));
+                    },
+                  )
+                : current
+                ? const Icon(Icons.check)
+                : null,
+            enabled: !current || folder,
+            onTap: folder && source != null || current && folder && d != null
+                ? toggle
+                : current
+                ? null
+                : () => Navigator.pop(ctx, id),
+          );
+        }
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: FractionallySizedBox(
+            heightFactor: 0.9,
+            child: Column(
+              children: [
+                ListTile(
+                  title: Text(
+                    s.moveTo,
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                  trailing: CloseButton(onPressed: () => Navigator.pop(ctx)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _SearchBox(
+                    s.searchFlashcards,
+                    (v) => update(() => query = v.trim().toLowerCase()),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      if (source == null) row(null),
+                      for (final d in candidates)
+                        if (query.isNotEmpty
+                            ? _trail(d, decks).toLowerCase().contains(query)
+                            : d
+                                  .ancestors(decks)
+                                  .every((p) => expanded.contains(p.id)))
+                          row(d),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          for (final d in orderedDecks(widget.decks))
-            if (d.accepts(deck, widget.decks))
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, d.id),
-                child: Text(d.pathIn(widget.decks)),
-              ),
-        ],
+        );
+      },
+    ),
+  );
+}
+
+void _offerUndo(
+  BuildContext context,
+  String message,
+  Future<void> Function() undo,
+) {
+  ScaffoldMessenger.of(context)
+    ..removeCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: AppLocalizations.of(context)!.undo,
+          onPressed: () => unawaited(undo()),
+        ),
       ),
     );
+}
+
+extension _FolderActions on _FlashcardsPageState {
+  Future<void> moveDecks(
+    List<FlashcardDeck> items, {
+    String? destination,
+  }) async {
+    final decks = widget.decks;
+    final target =
+        destination ??
+        await _chooseDestination(
+          context,
+          decks,
+          moving: items,
+          create: (id) => _createDeck(folder: true, parentId: id),
+        );
     if (target == null || !mounted) return;
-    final old = deck.parentId;
-    deck.parentId = target.isEmpty ? null : target;
+    final parent = decks.where((d) => d.id == target).firstOrNull;
+    if (target.isNotEmpty &&
+        (parent == null || !items.every((d) => parent.accepts(d, decks)))) {
+      return;
+    }
+    final old = {
+      for (final d in items)
+        if (d.parentId != parent?.id) d: (d.parentId, d.name),
+    };
+    if (old.isEmpty) return;
+    void apply() {
+      for (final d in old.keys) {
+        d.name = _availableName(decks, parent?.id, d.name, d);
+        d.parentId = parent?.id;
+      }
+    }
+
+    void revert() {
+      old.forEach((d, v) {
+        d.parentId = v.$1;
+        d.name = v.$2;
+      });
+    }
+
+    apply();
     try {
       await widget.onSave();
     } catch (e) {
-      deck.parentId = old;
+      revert();
       if (mounted) _showError(e);
+      return;
     }
-    if (mounted) refreshTree();
+    if (!mounted) return;
+    refreshTree();
+    final s = AppLocalizations.of(context)!;
+    final names = {for (final d in old.keys) d: d.name};
+    _offerUndo(
+      context,
+      s.movedTo(parent == null ? s.rootFolder : _trail(parent, decks)),
+      () async {
+        if (!mounted ||
+            names.keys.any(
+              (d) =>
+                  !decks.contains(d) ||
+                  d.name != names[d] ||
+                  d.parentId != parent?.id,
+            )) {
+          return;
+        }
+        revert();
+        try {
+          await widget.onSave();
+        } catch (e) {
+          apply();
+          if (mounted) _showError(e);
+        }
+        if (mounted) refreshTree();
+      },
+    );
   }
+}
+
+Future<bool> _moveCards(
+  BuildContext context,
+  List<FlashcardDeck> decks,
+  FlashcardDeck source,
+  Iterable<BookFlashcard> cards,
+  Future<void> Function() save,
+  VoidCallback refresh,
+) async {
+  final s = AppLocalizations.of(context)!;
+  final selected = cards.toSet();
+  final groups = {
+    for (final c in selected)
+      if (c.templateId == 'fields-v1') c.fields?['@group'],
+  }..remove(null);
+  final linked = source.cards
+      .where(
+        (c) =>
+            !selected.contains(c) &&
+            c.templateId == 'fields-v1' &&
+            groups.contains(c.fields?['@group']),
+      )
+      .toList();
+  if (linked.isNotEmpty) {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.move),
+        content: Text(s.moveLinked(selected.length + linked.length)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.move),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted || ok != true) return false;
+    selected.addAll(linked);
+  }
+  final id = await _chooseDestination(context, decks, source: source);
+  if (!context.mounted || id == null) return false;
+  final dest = decks
+      .where((d) => d.id == id && !d.folder && !d.archived && d != source)
+      .firstOrNull;
+  if (dest == null || !decks.contains(source)) return false;
+  final positions = {
+    for (final (i, c) in source.cards.indexed)
+      if (selected.contains(c)) c: i,
+  };
+  final ids = dest.cards.map((c) => c.id).toSet();
+  if (positions.keys.any((c) => !ids.add(c.id))) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(s.duplicateId)));
+    return false;
+  }
+  void apply() {
+    source.cards.removeWhere(positions.containsKey);
+    dest.cards.addAll(positions.keys);
+  }
+
+  void revert() {
+    dest.cards.removeWhere(positions.containsKey);
+    positions.forEach(
+      (c, i) => source.cards.insert(math.min(i, source.cards.length), c),
+    );
+  }
+
+  Future<bool> commit(VoidCallback rollback) async {
+    try {
+      await save();
+      return true;
+    } catch (e) {
+      rollback();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(s.flashcardSaveError(e))));
+      }
+      return false;
+    }
+  }
+
+  apply();
+  if (!await commit(revert) || !context.mounted) return false;
+  refresh();
+  _offerUndo(context, s.movedTo(_trail(dest, decks)), () async {
+    if (!context.mounted ||
+        !decks.contains(source) ||
+        !decks.contains(dest) ||
+        !positions.keys.every(dest.cards.contains)) {
+      return;
+    }
+    revert();
+    await commit(apply);
+    if (context.mounted) refresh();
+  });
+  return true;
 }
 
 List<FlashcardDeck> withInbox(List<FlashcardDeck> decks) {
