@@ -112,3 +112,8 @@ void Function() observePenHover(PenHoverButton shortcut) {
     _unlistenPointer('blur', blur, false);
   };
 }
+
+@JS('navigator.maxTouchPoints')
+external int? get _maxTouchPoints;
+
+bool get hasTouchScreen => (_maxTouchPoints ?? 0) > 0;

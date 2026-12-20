@@ -2098,6 +2098,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
+            if (_PaneScope.maybeOf(context)?.splitReader case final split?)
+              IconButton(
+                tooltip: _noteText(context, 'Dividir tela', 'Split screen'),
+                onPressed: split,
+                icon: const Icon(Icons.vertical_split_outlined),
+              ),
             IconButton(
               tooltip: strings.savedMarkups,
               onPressed: _showHighlights,

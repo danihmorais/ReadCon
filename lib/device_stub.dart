@@ -14,3 +14,5 @@ void consumeFiles(Future<void> Function(String, Uint8List) receive) {}
 bool recordDeviceReview(bool finished) => false;
 
 void Function() observePenHover(PenHoverButton shortcut) => () {};
+
+bool get hasTouchScreen => false;

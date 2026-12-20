@@ -1,0 +1,207 @@
+import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:idb_shim/idb_shim.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:readcon/document_storage.dart';
+import 'package:readcon/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
+
+  Future<void> start(WidgetTester tester, Size size, {Book? book}) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      if (book != null) 'books': [jsonEncode(book.toJson())],
+    });
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> waitForBook(WidgetTester tester) async {
+    // DocumentStorage uses real async I/O outside the widget test clock.
+    for (var i = 0; i < 50 && find.byType(SelectableText).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.byType(SelectableText), findsWidgets);
+  }
+
+  Future<void> restart(WidgetTester tester, {bool withBook = false}) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const ReadConApp());
+    if (withBook) await waitForBook(tester);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('No split action on phones', (tester) async {
+    await start(tester, const Size(390, 844));
+    expect(find.byIcon(Icons.vertical_split_outlined), findsNothing);
+  });
+
+  testWidgets('Restores the last split and double-tap reset after restart',
+      (tester) async {
+    await start(tester, const Size(1200, 800));
+    final divider = find.byKey(const ValueKey('pane-divider'));
+    final notes = find.byType(NotebooksPage);
+
+    Future<void> split() async {
+      await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+      await tap(tester, find.descendant(
+        of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
+      ));
+    }
+
+    await split();
+    await tester.drag(divider, const Offset(180, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).width, closeTo(408, 1));
+    await tester.drag(divider, const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).width, closeTo(468, 1));
+
+    await restart(tester);
+    expect(tester.getSize(notes).width, closeTo(468, 1));
+    await tester.tap(divider);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(divider);
+    await tester.pumpAndSettle();
+    await restart(tester);
+    expect(tester.getSize(notes).width, 588);
+  });
+
+  testWidgets('Reopens the swapped areas in order and remembers leaving split',
+      (tester) async {
+    await start(tester, const Size(1200, 800));
+    await tap(tester, find.byIcon(Icons.style_outlined));
+    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+    await tap(tester, find.descendant(
+      of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
+    ));
+    await tap(tester, find.byIcon(Icons.swap_horiz));
+    await tester.drag(find.byKey(const ValueKey('pane-divider')), const Offset(120, 0));
+    await tester.pumpAndSettle();
+    final notes = find.byType(NotebooksPage);
+    final cards = find.byType(FlashcardsPage);
+    await restart(tester);
+    expect(tester.getTopLeft(notes).dx, 0);
+    expect(tester.getSize(notes).width, closeTo(708, 1));
+    expect(tester.getTopLeft(cards).dx, closeTo(732, 1));
+
+    tester.view.physicalSize = const Size(800, 1200);
+    await restart(tester);
+    expect(tester.getTopLeft(notes).dy, lessThan(tester.getTopLeft(cards).dy));
+    await tap(tester, find.byKey(const ValueKey('expand-3')));
+    await restart(tester);
+    expect(notes, findsOneWidget);
+    expect(cards, findsNothing);
+    expect(find.byKey(const ValueKey('pane-divider')), findsNothing);
+  });
+
+  testWidgets('Split, swap, rotate and expand without restarting notebooks',
+      (tester) async {
+    await start(tester, const Size(1200, 800));
+    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+    await tap(tester, find.descendant(
+      of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
+    ));
+    final notes = find.byType(NotebooksPage);
+    final state = tester.state(notes);
+    expect(tester.getSize(notes).width, 588);
+    expect(tester.getTopLeft(notes).dx, 612);
+    final divider = find.byKey(const ValueKey('pane-divider'));
+    await tester.drag(divider, const Offset(180, 0));
+    await tester.pumpAndSettle();
+    final resizedWidth = tester.getSize(notes).width;
+    expect(resizedWidth, closeTo(408, 1));
+    expect(tester.state(notes), same(state));
+    await tap(tester, find.byIcon(Icons.swap_horiz));
+    expect(tester.getTopLeft(notes).dx, 0);
+    tester.view.physicalSize = const Size(800, 1200);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).width, 800);
+    final height = tester.getSize(notes).height;
+    final total = 1200 - tester.getTopLeft(notes).dy - 24;
+    expect(height / total, closeTo(1 - resizedWidth / 1176, 0.001));
+    await tester.drag(divider, const Offset(0, -160), kind: PointerDeviceKind.stylus);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).height, closeTo(height - 160, 1));
+    await tester.tap(divider);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(divider);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).height, closeTo(total / 2, 1));
+    await tap(tester, find.byKey(const ValueKey('expand-3')));
+    expect(tester.state(notes), same(state));
+    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+    await tap(tester, find.descendant(
+      of: find.byType(SimpleDialog), matching: find.text('Flashcards'),
+    ));
+    expect(find.byType(FlashcardsPage), findsOneWidget);
+    expect(tester.state(notes), same(state));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(FlashcardsPage), findsNothing);
+    expect(tester.state(notes), same(state));
+  });
+
+  testWidgets('Open a second area while reading and keep the book mounted',
+      (tester) async {
+    // Closing the reader stops speech, even when no narration is active.
+    const speech = MethodChannel('flutter_tts');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      speech,
+      (call) async => call.method == 'stop' ? 1 : null,
+    );
+    final id = DocumentStorage.createId();
+    await tester.runAsync(
+      () => DocumentStorage.writeBytes(id, utf8.encode('Conteúdo do livro')),
+    );
+    final book = Book(name: 'Livro.txt', ext: 'txt', storageId: id);
+    await start(tester, const Size(1280, 900), book: book);
+    await tester.ensureVisible(find.text(book.name));
+    await tester.tap(find.text(book.name));
+    await waitForBook(tester);
+    await tester.pumpAndSettle();
+    final reader = find.byType(ReaderPage);
+    final state = tester.state(reader);
+    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+    await tap(tester, find.descendant(
+      of: find.byType(SimpleDialog), matching: find.text('Flashcards'),
+    ));
+    expect(tester.state(reader), same(state));
+    expect(tester.getSize(reader).width, 628);
+    expect(find.byType(FlashcardsPage), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('pane-divider')),
+      const Offset(-180, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(reader).width, closeTo(448, 1));
+    expect(tester.state(reader), same(state));
+    await tap(tester, find.byIcon(Icons.swap_horiz));
+    await restart(tester, withBook: true);
+    expect(tester.widget<ReaderPage>(reader).book.storageId, id);
+    expect(tester.getTopLeft(reader).dx, closeTo(472, 1));
+    expect(find.byType(FlashcardsPage), findsOneWidget);
+    final reopened = tester.state(reader);
+    await tap(tester, find.byKey(const ValueKey('expand-0')));
+    expect(tester.state(reader), same(reopened));
+    expect(tester.getSize(reader).width, 1280);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

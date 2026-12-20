@@ -152,6 +152,22 @@ class _LibraryPageState extends State<LibraryPage> {
   Timer? dailyMinutesResetTimer;
   bool pwaUpdateCheckInProgress = false;
   int tab = 0;
+  int? _secondTab;
+  bool _reversePanes = false;
+  final _paneKeys = List.generate(2, (_) => GlobalKey<NavigatorState>());
+  int _primary = 0;
+  int _activePane = 0;
+  final _workspaceWrites = SerialTasks();
+  String? _openBookId;
+
+  void _updateWorkspace(VoidCallback change) {
+    setState(change);
+    _saveWorkspace();
+  }
+
+  bool? _tablet;
+  bool get _split => _secondTab != null;
+  bool get _paneBusy => _paneKeys.any((key) => key.currentState?.canPop() == true);
   int dailyGoal = 20;
   int minutes = 0;
   final Map<String, int> readingMinutesByDay = {};
@@ -349,6 +365,9 @@ class _LibraryPageState extends State<LibraryPage> {
       minutes = loadedMinutes;
       dailyGoal = loadedGoal;
       loading = false;
+      if (_tablet == true && _loadWarning == null && drivePrefs != null) {
+        _restoreWorkspace(drivePrefs);
+      }
     });
     if (!_backupBlocked && drivePrefs != null) {
       final returning = returningDrive();
@@ -428,7 +447,7 @@ class _LibraryPageState extends State<LibraryPage> {
         rethrow;
       }
       if (!mounted) return;
-      _selectTab(1);
+      if (!_split && !_paneBusy) _selectTab(1);
       final count = added.fold<int>(0, (n, deck) => n + deck.cards.length);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -629,8 +648,19 @@ class _LibraryPageState extends State<LibraryPage> {
 
   void _open(Book b) {
     var readingSessionChanged = false;
-    Navigator.push(
-      context,
+    final index = _secondTab == 0 ? 1 - _primary : _primary;
+    final navigator = _paneKeys[index].currentState ?? Navigator.of(context);
+    if (_split && navigator.canPop()) {
+      _returnFirst();
+      return;
+    }
+    _activePane = index;
+    final rememberBook = _tablet == true && (tab == 0 || _secondTab == 0);
+    if (rememberBook) {
+      _openBookId = b.storageId;
+      _saveWorkspace();
+    }
+    navigator.push(
       MaterialPageRoute(
         builder: (_) => ReaderPage(
           book: b,
@@ -662,6 +692,10 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
     ).then((_) async {
       if (!mounted) return;
+      if (rememberBook) {
+        _openBookId = null;
+        _saveWorkspace();
+      }
       setState(() {});
       if (readingSessionChanged) {
         try {
@@ -677,7 +711,19 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final platform = Theme.of(context).platform;
+    // Keep the navigator mounted when the keyboard or browser changes size.
+    _tablet ??= size.shortestSide >= 600 &&
+        (platform == TargetPlatform.android ||
+            platform == TargetPlatform.iOS ||
+            hasTouchScreen);
+    if (!_tablet!) return _home(context, tab);
+    return _workspace(context);
+  }
+
+  Widget _home(BuildContext context, int tab) => Scaffold(
     appBar: (tab == 1 || tab == 3) && !loading
         ? null
         : AppBar(
@@ -859,19 +905,22 @@ class _LibraryPageState extends State<LibraryPage> {
       children: [
         if (_loadingRequests > 0) const LinearProgressIndicator(),
         Expanded(
-          child: desktopBars(context)
-              ? Row(
-                  children: [
-                    _sidebar(),
-                    const VerticalDivider(width: 1),
-                    Expanded(child: _selectedTab()),
-                  ],
-                )
-              : _selectedTab(),
+          child: Row(
+            children: [
+              if (!_split && desktopBars(context)) ...[
+                _sidebar(),
+                const VerticalDivider(width: 1),
+              ],
+              Expanded(
+                key: ValueKey(tab),
+                child: _selectedTab(context, tab),
+              ),
+            ],
+          ),
         ),
       ],
     ),
-    bottomNavigationBar: desktopBars(context)
+    bottomNavigationBar: _split || desktopBars(context)
         ? null
         : NavigationBar(
             height: 64,
@@ -879,7 +928,13 @@ class _LibraryPageState extends State<LibraryPage> {
                 ? NavigationDestinationLabelBehavior.onlyShowSelected
                 : NavigationDestinationLabelBehavior.alwaysShow,
             selectedIndex: tab,
-            onDestinationSelected: _selectTab,
+            onDestinationSelected: (index) {
+              if (index == 4) {
+                _choosePane();
+              } else {
+                _selectTab(index);
+              }
+            },
             destinations: [
               NavigationDestination(
                 icon: const Icon(Icons.menu_book_outlined),
@@ -902,6 +957,12 @@ class _LibraryPageState extends State<LibraryPage> {
                 selectedIcon: const Icon(Icons.auto_stories),
                 label: _noteText(context, 'Cadernos', 'Notebooks'),
               ),
+              if (_tablet == true && !loading && tab != 2)
+                NavigationDestination(
+                  icon: const Icon(Icons.vertical_split_outlined),
+                  label: _noteText(context, 'Dividir', 'Split'),
+                  tooltip: _noteText(context, 'Dividir tela', 'Split screen'),
+                ),
             ],
           ),
     floatingActionButton: tab == 0
@@ -945,13 +1006,13 @@ class _LibraryPageState extends State<LibraryPage> {
   ];
   void _selectTab(int index) {
     if (_notebookKey.currentState?.canLeaveEditor() == false) return;
-    setState(() => tab = index);
+    _updateWorkspace(() => tab = index);
   }
 
-  Widget _selectedTab() => loading
+  Widget _selectedTab(BuildContext context, int tab) => loading
       ? Center(child: CircularProgressIndicator())
       : tab == 0
-      ? _library()
+      ? _library(context)
       : tab == 1
       ? FlashcardsPage(
           decks: flashcardDecks,
@@ -1003,6 +1064,12 @@ class _LibraryPageState extends State<LibraryPage> {
                 borderRadius: BorderRadius.circular(16),
               ),
               onTap: () => _selectTab(i),
+            ),
+          if (_tablet == true && !loading && tab != 2)
+            ListTile(
+              leading: const Icon(Icons.vertical_split_outlined),
+              title: Text(_noteText(context, 'Dividir tela', 'Split screen')),
+              onTap: _choosePane,
             ),
           const Divider(),
           if (_canInstall)
@@ -1064,7 +1131,7 @@ class _LibraryPageState extends State<LibraryPage> {
   int _bookOrder = 0, _bookStatus = 0;
   String? _collection;
 
-  Widget _library() {
+  Widget _library(BuildContext context) {
     final strings = _appStrings(context);
     final collections = books.map((b) => b.collection).toSet().toList()..sort();
     final current = collections.contains(_collection) ? _collection : null;
@@ -1271,14 +1338,16 @@ class _LibraryPageState extends State<LibraryPage> {
             ],
           ),
         const SizedBox(height: 12),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
           children: [
             Text(
               _appStrings(context).myLibrary,
               style: Theme.of(context).textTheme.titleLarge
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const Spacer(),
             Text(_appStrings(context).bookCount(visible.length)),
           ],
         ),
@@ -3043,7 +3112,7 @@ class _LibraryPageState extends State<LibraryPage> {
     const message =
         'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
     // A page may still be producing editor updates while a download is in flight.
-    bool canApply() => mounted && (local || tab != 3) &&
+    bool canApply() => mounted && !_split && !_paneBusy && (local || tab != 3) &&
         _localWrites.isCurrent(checkpoint) &&
         (ModalRoute.of(context)?.isCurrent ?? true);
     if (!canApply()) throw StateError(message);
