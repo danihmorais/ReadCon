@@ -206,6 +206,7 @@ class _StudyPageState extends State<StudyPage> {
     final card = _currentCard;
     if (card == null || _saving || run.paused || !_revealed) return;
     unawaited(_speech.stop());
+    unawaited(_audioPlayer.stop());
     final cardIndex = _deck.cards.indexOf(card);
     final before = BookFlashcard.fromJson(card.toJson());
     setState(() => _saving = true);

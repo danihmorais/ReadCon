@@ -320,7 +320,14 @@ class _NotebooksPageState extends State<NotebooksPage>
       final root = data == null
           ? _NoteNode('')
           : _NoteNode.read(data, onInvalid: () => invalid++);
-      if (invalid == 0) original = null;
+      if (invalid == 0) {
+        original = null;
+        for (final p in walk([root])) {
+          if (p.length == 4 && store.getString('$pagePrefix${p.last.id}') != null) {
+            known.add(p.last);
+          }
+        }
+      }
       path.add(root);
       if (raw != null && invalid == 0 && data['path'] is List) {
         for (final index in data['path'] as List) {
@@ -337,14 +344,14 @@ class _NotebooksPageState extends State<NotebooksPage>
     }
   }
 
-  void save({bool rebuild = true}) {
+  Future<void> save({bool rebuild = true}) {
     pending?.cancel();
     pending = null;
     final version = ++revision;
     final persist = widget.persist;
     dirty.add(page);
     if (rebuild) setState(() => saving = true);
-    writes
+    return writes
         .run(() async {
           if (version != revision) return;
           final batch = <String, String?>{};
@@ -371,6 +378,7 @@ class _NotebooksPageState extends State<NotebooksPage>
 
           batch[storageKey] = jsonEncode({
             ...encode(path.first, 0),
+            'revision': DocumentStorage.createId(),
             'path': [
               for (int i = 1; i < path.length; i++)
                 path[i - 1].children.indexOf(path[i]),
@@ -464,6 +472,11 @@ class _NotebooksPageState extends State<NotebooksPage>
     );
     if (result == null || !mounted) return;
     if (node != null) {
+      if (node.rich?['bodyIndex'] != true && node.indexText.startsWith('${node.name}\n')) {
+        node.indexText = node.indexText.substring(node.name.length + 1);
+      } else if (node.rich?['bodyIndex'] != true && node.indexText == node.name) {
+        node.indexText = '';
+      }
       node.name = result;
       editorGeneration++;
       editorFrame = null;

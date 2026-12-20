@@ -251,11 +251,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     pdfController = PdfViewerController();
     pdfTextSearcher = PdfTextSearcher(pdfController)
       ..addListener(_onPdfSearchChanged);
-    readingTimer = Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => widget.onMinute(),
-    );
     unawaited(_loadDocument());
+  }
+
+  void _trackReading(AppLifecycleState? state) {
+    readingTimer?.cancel();
+    if (_documentLoading || _documentLoadError != null ||
+        (state != null && state != AppLifecycleState.resumed)) return;
+    readingTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) widget.onMinute();
+    });
   }
 
   Future<void> _loadDocument() async {
@@ -289,22 +294,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ).hasMatch(file.name),
                   )
                   .toList()
-                ..sort((a, b) => a.name.compareTo(b.name));
+                ..sort((a, b) => compareComicPaths(a.name, b.name));
         } else {
-          loadedText = archive.files
-              .where(
-                (file) =>
-                    file.isFile &&
-                    (file.name.endsWith('.xhtml') ||
-                        file.name.endsWith('.html')),
-              )
-              .map(
-                (file) => utf8.decode(
-                  file.content as List<int>,
-                  allowMalformed: true,
-                ),
-              )
-              .join('\n');
+          loadedText = epubReadingText(archive);
         }
       }
 
@@ -321,16 +313,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         );
       }
 
-      loadedText = loadedText
-          .replaceAll(
-            RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false),
-            ' ',
-          )
-          .replaceAll(RegExp(r'<[^>]+>'), ' ')
-          .replaceAll('&nbsp;', ' ')
-          .replaceAll('&amp;', '&')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
+      if (const {'html', 'htm'}.contains(widget.book.ext)) {
+        loadedText = readerHtmlText(loadedText);
+      }
 
       if (!mounted) return;
       setState(() {
@@ -342,6 +327,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _documentLoading = false;
       });
 
+      _trackReading(WidgetsBinding.instance.lifecycleState);
       if (loadedComicPageIndex > 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && comicController.hasClients) {
@@ -358,7 +344,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
         final position = _readerScrollPosition;
         if (position != null) {
-          final target = widget.book.currentPage == null
+          final target = widget.book.progress > 0 || widget.book.currentPage == null
               ? position.maxScrollExtent * widget.book.progress
               : (widget.book.currentPage! - 1) * position.viewportDimension;
           scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
@@ -436,8 +422,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _trackReading(state);
     if (state != AppLifecycleState.resumed) {
-      _saveCurrentReadingPosition();
+      if (!_documentLoading && _documentLoadError == null) {
+        _saveCurrentReadingPosition();
+      }
       if (_isRecordingAudio) unawaited(_stopAudioRecording());
     }
   }
@@ -456,6 +445,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       } catch (_) {}
     } else if (widget.book.ext == 'cbz') {
+      if (comicPages.isEmpty) return;
       widget.book.currentPage = comicPageIndex + 1;
       if (comicPages.isNotEmpty) {
         widget.book.progress = (comicPageIndex + 1) / comicPages.length;
@@ -3769,7 +3759,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
     }
 
-    widget.book.textAnnotations.add(_fitText(annotation));
+    final inserted = _fitText(annotation);
+    widget.book.textAnnotations.add(inserted);
     selectedTextAnnotationIndex = widget.book.textAnnotations.length - 1;
     insertTextMode = false;
     setState(() {});
@@ -3780,7 +3771,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         await widget.onSave();
       }
     } catch (error) {
-      widget.book.textAnnotations.remove(annotation);
+      widget.book.textAnnotations.remove(inserted);
       selectedTextAnnotationIndex = null;
       if (mounted) {
         setState(() {});
@@ -5853,17 +5844,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ((index % textSearchMatches.length) + textSearchMatches.length) %
         textSearchMatches.length;
     setState(() => textSearchIndex = next);
-    if (scroll.hasClients) {
-      final position = _readerScrollPosition;
-      if (position == null) return;
-      final target =
-          position.maxScrollExtent * (textSearchMatches[next] / text.length);
-      scroll.animateTo(
-        target.clamp(0.0, position.maxScrollExtent),
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOut,
-      );
-    }
+    unawaited(_goToOffset(textSearchMatches[next]));
   }
 
   void _clearBookSearch() {

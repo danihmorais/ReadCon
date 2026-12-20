@@ -71,7 +71,7 @@ function indexText(doc) {
     }
     for (const child of block.children) visit(child);
   }
-  visit(doc.root);
+  for (const child of doc.root.children) visit(child);
   return result.join('\n');
 }
 
@@ -131,6 +131,7 @@ window.readconStart = async (config, notify) => {
         title: doc.root.title.toString(),
         text: indexText(doc),
         rich: {
+          bodyIndex: true,
           paper,
           data: encode(Y.encodeStateAsUpdate(doc.spaceDoc)),
           files: Object.fromEntries(assets.files),
@@ -226,15 +227,21 @@ window.readconStart = async (config, notify) => {
     }
     notice(t('Selecione uma palavra ou trecho.', 'Select text first.'));
   }
-  let recording;
+  let recording, requesting = false;
   async function audio(button) {
     if (recording) {
       recording.stop();
       return;
     }
+    if (requesting) return;
+    requesting = true;
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!button.isConnected) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       const recorder = new MediaRecorder(stream);
       recording = recorder;
       const chunks = [];
@@ -259,6 +266,8 @@ window.readconStart = async (config, notify) => {
       stream?.getTracks().forEach((track) => track.stop());
       recording = null;
       notice(t('Microfone indisponível', 'Microphone unavailable'));
+    } finally {
+      requesting = false;
     }
   }
   let penColor = config.penColor ?? '#185d9b';

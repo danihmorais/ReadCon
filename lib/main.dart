@@ -38,6 +38,7 @@ import 'anki_sqlite_native.dart'
     if (dart.library.js_interop) 'anki_sqlite_web.dart' as anki_sqlite;
 
 import 'package:archive/archive.dart';
+import 'package:xml/xml.dart' as xml;
 import 'package:crypto/crypto.dart' show sha1, sha256;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';

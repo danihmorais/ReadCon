@@ -6,18 +6,18 @@ export function installPen(canvas, enabled) {
     previous,
     timer,
     contact = false;
-  const hits = new Set();
+  const hits = new Map();
   function finish(cancel) {
     clearTimeout(timer);
     tip.hidden = true;
     if (!active) return;
     const { gfx, doc } = active;
     active = null;
-    for (const model of hits) model.opacity = 1;
+    for (const [model, opacity] of hits) model.opacity = opacity;
     if (!cancel && hits.size) {
       doc.captureSync();
       doc.transact(() => {
-        for (const model of hits) gfx.deleteElement(model);
+        for (const model of hits.keys()) gfx.deleteElement(model);
       });
       doc.captureSync();
     }
@@ -67,7 +67,7 @@ export function installPen(canvas, enabled) {
         Math.hypot(near[0] - point[0], near[1] - point[1]) <= 11 / gfx.viewport.zoom ||
         (previous && model.getLineIntersections(previous, point))
       ) {
-        hits.add(model);
+        hits.set(model, model.opacity);
         model.opacity = 0.25;
       }
     }
@@ -86,7 +86,7 @@ export function installPen(canvas, enabled) {
     'mouseup',
   ])
     window.addEventListener(type, event, true);
-  window.addEventListener('blur', () => finish(false));
+  window.addEventListener('blur', () => { contact = false; finish(false) });
   window.addEventListener(
     'contextmenu',
     (e) => {
@@ -94,5 +94,5 @@ export function installPen(canvas, enabled) {
     },
     true,
   );
-  return { cancel: () => finish(true) };
+  return { cancel: () => { contact = false; finish(true) } };
 }

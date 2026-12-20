@@ -478,8 +478,11 @@ extension _NotebookActions on _NotebooksPageState {
               await makeCard();
             case 'snapshot':
               page.checkpoint();
-              save();
-              message(t('Versão salva', 'Version saved'));
+              final expected = revision + 1;
+              await save();
+              if (mounted && !failed && revision == expected) {
+                message(t('Versão salva', 'Version saved'));
+              }
             case 'history':
               final selected = await choose(title, page.versions, (v) {
                 final text = v['rich'] != null
