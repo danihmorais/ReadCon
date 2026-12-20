@@ -1184,8 +1184,38 @@ abstract class AppLocalizations {
   /// No description provided for @syncConflictDescription.
   ///
   /// In pt, this message translates to:
-  /// **'A biblioteca local e o arquivo do Google Drive mudaram desde a última sincronização. Qual versão deseja manter?'**
+  /// **'Qual versão da biblioteca você quer manter?'**
   String get syncConflictDescription;
+
+  /// No description provided for @syncLocalVersion.
+  ///
+  /// In pt, this message translates to:
+  /// **'Neste dispositivo'**
+  String get syncLocalVersion;
+
+  /// No description provided for @syncUnknownTime.
+  ///
+  /// In pt, this message translates to:
+  /// **'Data e hora indisponíveis'**
+  String get syncUnknownTime;
+
+  /// No description provided for @syncReplaceLocal.
+  ///
+  /// In pt, this message translates to:
+  /// **'A versão da nuvem substituirá a biblioteca neste dispositivo. Essa ação é irreversível.'**
+  String get syncReplaceLocal;
+
+  /// No description provided for @syncReplaceCloud.
+  ///
+  /// In pt, this message translates to:
+  /// **'A biblioteca deste dispositivo substituirá a versão na nuvem. Essa ação é irreversível.'**
+  String get syncReplaceCloud;
+
+  /// No description provided for @syncConfirm.
+  ///
+  /// In pt, this message translates to:
+  /// **'Confirmar substituição'**
+  String get syncConfirm;
 
   /// No description provided for @useLocalLibrary.
   ///
