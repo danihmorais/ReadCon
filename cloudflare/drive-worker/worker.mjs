@@ -1,3 +1,5 @@
+import {ratings} from './ratings.mjs';
+
 const scope = 'https://www.googleapis.com/auth/drive.appdata';
 const encoder = new TextEncoder();
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -31,17 +33,18 @@ async function unseal(env, id, ciphertext) {
 async function handle(request, env) {
   const origin = new URL(env.APP_URL).origin;
   if (request.headers.get('Origin') !== origin) return new Response(null, {status: 403});
+  const route = new URL(request.url).pathname;
   const headers = {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Methods': 'POST',
+    'Access-Control-Allow-Methods': route === '/ratings' ? 'GET, POST' : 'POST',
     'Access-Control-Max-Age': '3600',
     'Cache-Control': 'no-store',
     'Vary': 'Origin',
   };
   const reply = (status, data = {}) => Response.json(data, {status, headers});
   if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
-  const route = new URL(request.url).pathname;
+  if (route === '/ratings') return ratings(request, env, reply);
   const microsoft = route.startsWith('/microsoft/');
   const path = microsoft ? route.slice('/microsoft'.length) : route;
   const clientId = microsoft ? env.MICROSOFT_CLIENT_ID : env.GOOGLE_CLIENT_ID;

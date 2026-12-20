@@ -75,6 +75,28 @@
         <details><summary>Sincronização opcional</summary><p>Use a biblioteca local sem conta ou sincronize pelo Google Drive ou OneDrive para continuar os estudos em outro dispositivo.</p></details>
       </div>
     </section>
+    <section class="wrap rows rating" aria-labelledby="avaliacoes">
+      <div>
+        <h2 id="avaliacoes">Avaliações</h2>
+        <p id="average" aria-live="polite">Carregando avaliações…</p>
+      </div>
+      <div>
+        <fieldset disabled>
+          <legend>Como foi estudar com o ReadCon?</legend>
+          <div class="stars">
+            <label><input type="radio" name="stars" value="1" aria-label="1 estrela"><span aria-hidden="true">★</span></label>
+            <label><input type="radio" name="stars" value="2" aria-label="2 estrelas"><span aria-hidden="true">★</span></label>
+            <label><input type="radio" name="stars" value="3" aria-label="3 estrelas"><span aria-hidden="true">★</span></label>
+            <label><input type="radio" name="stars" value="4" aria-label="4 estrelas"><span aria-hidden="true">★</span></label>
+            <label><input type="radio" name="stars" value="5" aria-label="5 estrelas"><span aria-hidden="true">★</span></label>
+          </div>
+          <button class="open" id="vote" disabled>Enviar nota</button>
+          <button id="remove" hidden>Excluir nota</button>
+        </fieldset>
+        <p role="status" id="feedback"></p>
+        <span>Uma nota por navegador. Você pode alterá-la ou excluí-la enquanto mantiver os dados do site.</span>
+      </div>
+    </section>
     <section id="instalar" tabindex="-1" aria-labelledby="instalar-titulo">
       <div class="wrap rows">
         <div>

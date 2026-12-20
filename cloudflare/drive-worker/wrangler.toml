@@ -16,3 +16,8 @@ database_id = "REPLACE_WITH_DATABASE_ID"
 
 [triggers]
 crons = ["17 3 * * *"]
+
+[[ratelimits]]
+name = "RATING_LIMIT"
+namespace_id = "73421"
+simple = { limit = 10, period = 60 }
