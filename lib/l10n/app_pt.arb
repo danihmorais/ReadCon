@@ -1,0 +1,1253 @@
+{
+  "@@locale": "pt",
+  "appearanceSettings": "Personalizar aparência",
+  "appTheme": "Tema do aplicativo",
+  "followSystem": "Seguir sistema",
+  "lightTheme": "Claro",
+  "darkTheme": "Escuro",
+  "interfaceLanguage": "Idioma da interface",
+  "systemLanguage": "Idioma do dispositivo",
+  "portuguese": "Português",
+  "english": "Inglês",
+  "readerAppearance": "Aparência da leitura",
+  "readerPageFlow": "Modo de navegação",
+  "readerPageFlowAutomatic": "Automático",
+  "readerPageFlowVertical": "Rolagem vertical contínua",
+  "readerPageFlowHorizontal": "Passar páginas na horizontal",
+  "previousPage": "Página anterior",
+  "nextPage": "Próxima página",
+  "jumpToPage": "Ir para a página",
+  "goToPage": "Ir",
+  "pageNumber": "Número da página",
+  "pageNumberRangeError": "Digite um número entre 1 e {total}.",
+  "@pageNumberRangeError": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "readerPageIndicator": "Página {current} de {total}",
+  "@readerPageIndicator": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfTextSelectionError": "Não foi possível ler o texto selecionado: {error}",
+  "@pdfTextSelectionError": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "feedbackSendFailedStatus": "Não foi possível enviar o feedback (HTTP {status}). Verifique o serviço e tente novamente.",
+  "@feedbackSendFailedStatus": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "fontFamily": "Fonte",
+  "systemFont": "Padrão",
+  "serifFont": "Serifada",
+  "sansSerifFont": "Sem serifa",
+  "monospaceFont": "Monoespaçada",
+  "fontSize": "Tamanho do texto",
+  "rotation": "Rotação",
+  "lineSpacing": "Espaçamento entre linhas",
+  "pageBackground": "Fundo da página",
+  "paperBackground": "Papel claro",
+  "sepiaBackground": "Sépia",
+  "mintBackground": "Verde suave",
+  "blueBackground": "Azul suave",
+  "nightBackground": "Noturno",
+  "accentColor": "Cor de destaque",
+  "favoriteTools": "Atalhos da barra de ferramentas",
+  "markupTools": "Ferramentas de marcação",
+  "markupStrokeWidth": "Espessura do traço",
+  "stylusButtonTool": "Ação do botão da caneta",
+  "clearAllMarkupsConfirmation": "Isso apagará todas as marcações, desenhos, textos e imagens inseridos neste livro. Favoritos e notas de áudio serão preservados.",
+  "favoriteToolsHint": "Arraste para reordenar ou remova um atalho.",
+  "addFavoriteTool": "Adicionar atalho",
+  "removeFavoriteTool": "Remover atalho",
+  "noFavoriteTools": "Nenhum atalho selecionado.",
+  "appearanceSaveError": "Não foi possível salvar as preferências: {error}",
+  "@appearanceSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "searchInBook": "Buscar no livro",
+  "wordOrPhrase": "Palavra ou frase",
+  "search": "Buscar",
+  "dictionaryLookup": "Pesquisar termo no dicionário inglês",
+  "settings": "Configurações",
+  "decreaseText": "Diminuir texto",
+  "increaseText": "Aumentar texto",
+  "inkAndSelection": "Tinta e seleção",
+  "drawingAndShapes": "Desenho e formas",
+  "textAndReview": "Texto e revisão",
+  "externalSearch": "Pesquisar com…",
+  "toolSearchWithGoogle": "Pesquisar com o Google",
+  "toolSearchWithChatGpt": "Pesquisar com o ChatGPT",
+  "insert": "Inserir",
+  "measurementAndRedaction": "Medição e tratamento",
+  "tools": "Ferramentas",
+  "toolPickerTitle": "Ferramentas de leitura e marcação",
+  "toolPickerHint": "Toque em uma ferramenta para ativá-la.",
+  "browserPopupBlockedHint": "Se a janela não abrir automaticamente, toque em Abrir para tentar novamente.",
+  "cancel": "Cancelar",
+  "close": "Fechar",
+  "lookupTerm": "Pesquisar termo",
+  "englishTerm": "Termo em inglês",
+  "termHint": "Ex.: procurement",
+  "pdfLoading": "O PDF ainda está sendo carregado.",
+  "bookHasNoText": "Este arquivo não possui texto extraível. Em quadrinhos, use primeiro o OCR da página.",
+  "noSearchMatches": "Nenhuma ocorrência encontrada.",
+  "markedTools": "Marcações e textos salvos",
+  "readingTools": "Ferramentas de leitura e marcação",
+  "searchAnnotations": "Pesquisar todas as marcações e notas",
+  "statistics": "Estatísticas",
+  "backupSyncUpdates": "Cópias e sincronização",
+  "pwaInstall": "Instalar ReadCon",
+  "pwaIntro": "Abra sua biblioteca pela tela inicial e leia seus livros salvos mesmo sem internet.",
+  "pwaChromeIos": "No Chrome, toque em Compartilhar à direita da barra de endereço.",
+  "pwaIos": "Toque no botão Compartilhar do navegador.",
+  "pwaAdd": "Role o menu e escolha Adicionar à Tela de Início.",
+  "pwaConfirm": "Se aparecer a opção Abrir como App da Web, ative-a. Toque em Adicionar.",
+  "pwaIosFallback": "Se a opção não aparecer, abra esta página no Safari e use Compartilhar.",
+  "pwaAndroid": "Abra o menu do navegador e escolha Instalar aplicativo ou Adicionar à tela inicial.",
+  "pwaDesktop": "Procure o ícone de instalação na barra de endereço ou a opção de instalar no menu do navegador. Se ela não aparecer, tente o Chrome ou o Edge.",
+  "pwaMac": "No Safari, use Arquivo → Adicionar ao Dock.",
+  "pwaDownload": "Baixando atualização…",
+  "pwaActivating": "Aplicando atualização…",
+  "pwaTitle": "Atualização do ReadCon",
+  "pwaRetry": "Tentar novamente",
+  "pwaLater": "Agora não",
+  "pwaFiles": "arquivos",
+  "pwaInstalled": "O ReadCon já está instalado.",
+  "checkingUpdates": "Verificando atualizações…",
+  "checkUpdates": "Verificar atualizações",
+  "exportCopy": "Exportar cópia",
+  "restoreCopy": "Restaurar cópia",
+  "driveDisconnect": "Desconectar Google Drive neste dispositivo",
+  "oneDriveInterval": "Intervalo do OneDrive",
+  "oneDriveDisconnect": "Desconectar OneDrive neste dispositivo",
+  "oneDriveWorking": "Sincronizando com o OneDrive",
+  "driveInterval": "Intervalo do Google Drive",
+  "driveManualOnly": "Somente manual",
+  "driveWorking": "Sincronizando com o Google Drive",
+  "drivePending": "Sincronização pendente. Toque para tentar de novo.",
+  "syncGoogleDrive": "Sincronizar Google Drive",
+  "setDailyReminder": "Definir lembrete diário",
+  "disableDailyReminder": "Desativar lembrete",
+  "dailyGoal": "Meta diária",
+  "library": "Biblioteca",
+  "discover": "Descobrir",
+  "import": "Importar",
+  "nextChapterStarts": "Seu próximo capítulo começa aqui.",
+  "minutesAndGoal": "{minutes} min lidos hoje · Meta: {goal} min",
+  "@minutesAndGoal": {
+    "placeholders": {
+      "minutes": {},
+      "goal": {}
+    }
+  },
+  "searchLibrary": "Buscar na biblioteca",
+  "myLibrary": "Minha biblioteca",
+  "bookCount": "{count} livros",
+  "@bookCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "readProgress": "{extension} · {percent}% lido",
+  "@readProgress": {
+    "placeholders": {
+      "extension": {},
+      "percent": {}
+    }
+  },
+  "emptyShelf": "Sua estante está esperando",
+  "supportedFormats": "Importe EPUB, PDF, CBZ, TXT, Markdown ou HTML para começar.",
+  "chooseFiles": "Escolher arquivos",
+  "annotationTools": "Ferramentas de anotação",
+  "highlight": "Grifar",
+  "write": "Escrever",
+  "finishWriting": "Concluir escrita",
+  "insertText": "Inserir texto",
+  "cancelText": "Cancelar texto",
+  "stopReading": "Parar leitura",
+  "readSelectionOrPage": "Ler seleção ou página",
+  "comicOcr": "OCR da página do quadrinho",
+  "insertImagePdf": "Inserir imagem no PDF",
+  "savedMarkups": "Marcações e textos salvos",
+  "saveButton": "Salvar",
+  "addButton": "Adicionar",
+  "restoreButton": "Restaurar",
+  "bookNoteKind": "Nota do livro",
+  "highlighterNoteKind": "Marca-texto",
+  "markupNoteKind": "Nota da marcação",
+  "webReaderTitle": "Leitor web",
+  "webReaderDescription": "Salve artigos e capítulos como HTML para ler offline.",
+  "saveArticleByUrl": "Salvar artigo por URL",
+  "opdsCatalogs": "Catálogos OPDS",
+  "addCatalog": "Adicionar catálogo",
+  "saveArticleTitle": "Salvar artigo",
+  "articleSavedOffline": "Artigo salvo para leitura offline.",
+  "articleSaveError": "Não foi possível salvar o artigo: {error}",
+  "addOpdsCatalogTitle": "Adicionar catálogo OPDS",
+  "bookSingular": "Livro",
+  "booksCount": "Livros · {count}",
+  "catalogOpenError": "Falha ao abrir o catálogo: {error}",
+  "bookSizeLimit": "O livro excede o limite local de 8 MB.",
+  "downloadBookError": "Não foi possível baixar o livro: {error}",
+  "incompatibleBackupFile": "Arquivo de cópia incompatível.",
+  "restoreLibraryTitle": "Restaurar biblioteca?",
+  "restoreLibraryDescription": "A cópia contém {count} livros, marcações e notas de áudio incluídas. Ela substituirá a biblioteca atual.",
+  "restoreError": "Não foi possível restaurar: {error}",
+  "dailyReadingGoalTitle": "Meta diária de leitura",
+  "readingStatisticsTitle": "Estatísticas de leitura",
+  "currentStreakSingle": "Sequência atual: {count} dia",
+  "currentStreakPlural": "Sequência atual: {count} dias",
+  "readingDaysCount": "Dias com leitura: {count}",
+  "libraryBooksCount": "Livros na biblioteca: {count}",
+  "readingTimeExplanation": "O tempo é contado enquanto um livro está aberto.",
+  "searchMarkupsTitle": "Pesquisar marcações e notas",
+  "searchAllBooksHint": "Digite para pesquisar em todos os livros.",
+  "noMarkupResults": "Nenhuma marcação ou nota encontrada.",
+  "driveSettingsChanged": "A configuração interna do Google Drive mudou. Reinicie o ReadCon.",
+  "driveWebClientMissing": "A sincronização Web requer GOOGLE_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.",
+  "authWindowClosed": "A tela do ReadCon foi fechada durante a autenticação.",
+  "driveTapToAuthorize": "Toque em “Sincronizar Google Drive” e selecione sua conta Google.",
+  "driveAuthorizationExpired": "A autorização do Google Drive precisa ser renovada. Toque em “Sincronizar Google Drive”.",
+  "driveAuthorizationCanceled": "A autorização do Google Drive foi cancelada.",
+  "driveBackupPermission": "Permita que o ReadCon acesse somente a pasta privada de backups do aplicativo.",
+  "driveAuthorizationError": "Não foi possível autorizar o Drive: {error}",
+  "driveUploadInitError": "Não foi possível iniciar o envio ao Google Drive: {error}",
+  "driveTransferUrlMissing": "O Google Drive não retornou o endereço da transferência.",
+  "syncConflictTitle": "Duas versões foram alteradas",
+  "syncConflictDescription": "A biblioteca local e o arquivo do Google Drive mudaram desde a última sincronização. Qual versão deseja manter?",
+  "useLocalLibrary": "Usar biblioteca local",
+  "driveAlreadySynced": "Google Drive e biblioteca já estão sincronizados.",
+  "invalidDriveBackupId": "O arquivo de backup do Google Drive não possui um identificador válido.",
+  "driveDownloadError": "Falha ao baixar a cópia do Google Drive: {error}",
+  "driveBackupIncompatible": "A cópia do Google Drive não é compatível com esta versão do ReadCon.",
+  "driveLibraryDownloaded": "Biblioteca baixada do Google Drive.",
+  "driveLibraryUploaded": "Biblioteca enviada ao Google Drive.",
+  "driveSyncError": "Não foi possível sincronizar com o Google Drive: {error}",
+  "removeFromLibraryTitle": "Remover da biblioteca",
+  "bookAnnotationsTitle": "Anotações e destaques",
+  "bookNotesTitle": "Notas do livro",
+  "noteInputHint": "Guarde uma citação, destaque ou nota…",
+  "conversionNoText": "O arquivo não contém texto que possa ser convertido.",
+  "conversionError": "Não foi possível converter {name}: {error}",
+  "stylusModeEnabled": "Modo Caneta ativado. Escreva com a caneta e navegue com o dedo.",
+  "stylusModeDisabled": "Modo Caneta desativado.",
+  "textInsertionTapHint": "Toque no local da página em que deseja inserir o texto.",
+  "textInsertionDisabled": "Inserção de texto desativada.",
+  "undoStrokeError": "Não foi possível desfazer o traço: {error}",
+  "saveHandwritingError": "Não foi possível salvar a escrita: {error}",
+  "saveBookmarkError": "Não foi possível salvar o marcador: {error}",
+  "bookmarkAdded": "Marcador adicionado à página {page}.",
+  "imageOnlyPdf": "A inserção de imagem está disponível em páginas PDF.",
+  "freehandWriting": "Escrever à mão livre",
+  "undoLastStroke": "Desfazer último traço",
+  "readAloud": "Ler em voz alta",
+  "voiceSpeed": "Velocidade da voz",
+  "readingTimer": "Temporizador de leitura",
+  "bookAnnotation": "Anotação do livro",
+  "insertTextPageTitle": "Inserir texto na página",
+  "insertTextHint": "Digite o texto que deseja inserir",
+  "editInsertedTextTitle": "Editar texto",
+  "flashcardAdded": "Flashcard adicionado ao livro.",
+  "dictionarySearchPrompt": "Pesquise uma palavra ou expressão curta.",
+  "dictionaryEnglishInputInvalid": "Informe um termo em inglês usando letras, espaços ou hífen.",
+  "dictionaryNoDefinitionFound": "Nenhuma definição foi encontrada no dicionário inglês. Verifique a grafia ou tente pesquisar uma palavra isolada.",
+  "dictionaryNoDefinitionForTerm": "Nenhuma definição disponível para este termo.",
+  "dictionaryTitle": "Dicionário inglês · {query}",
+  "dictionarySource": "Fonte: Free Dictionary API",
+  "dictionaryLookupError": "Não foi possível consultar o dicionário. Verifique a conexão com a internet. ({error})",
+  "pageTextLanguage": "Idioma do texto da página",
+  "languageLatin": "Latino (português e inglês)",
+  "languageChinese": "Chinês",
+  "languageJapanese": "Japonês",
+  "languageDevanagari": "Devanágari",
+  "recognizedTextTitle": "Texto reconhecido",
+  "noTextRecognized": "Nenhum texto reconhecido nesta página.",
+  "ocrPageError": "Não consegui reconhecer esta página: {error}",
+  "noSavedAnnotations": "Ainda não há marcações, escrita ou marcadores salvos.",
+  "deleteSavedMarkupTooltip": "Excluir marcação salva",
+  "markupPageLabel": "Marcação · página {page}",
+  "audioNotePageLabel": "Nota de áudio · página {page}",
+  "bookmarkPageLabel": "Marcador · página {page}",
+  "handwritingPageLabel": "Página {page}",
+  "insertedTextPageLabel": "Texto inserido · página {page}",
+  "deleteHandwritingTooltip": "Excluir escrita salva",
+  "deleteInsertedTextTooltip": "Excluir texto salvo",
+  "playAudioNoteTooltip": "Reproduzir nota de áudio",
+  "ocrForReadAloudHint": "Execute o OCR da página para disponibilizar o texto para leitura em voz alta.",
+  "noReadableTextFound": "Não foi encontrado texto legível nesta página ou documento.",
+  "startReadAloudError": "Não foi possível iniciar a leitura em voz alta: {error}",
+  "readAloudSpeedTitle": "Velocidade da leitura em voz alta",
+  "stopVoiceAfter": "Parar a voz após",
+  "voiceStopsInMinutes": "A voz vai parar em {minutes} minutos.",
+  "occurrenceCounter": "{current} de {count} ocorrências",
+  "previousOccurrence": "Ocorrência anterior",
+  "nextOccurrence": "Próxima ocorrência",
+  "closeSearchTooltip": "Fechar pesquisa",
+  "hyperlinkAddress": "Endereço do hiperlink",
+  "enterContent": "Digite o conteúdo",
+  "invalidHttpAddress": "Informe um endereço HTTP ou HTTPS válido.",
+  "redactionPdfOnly": "A redação segura está disponível somente em PDFs.",
+  "redactionRegionTooSmall": "Desenhe uma região de redação maior.",
+  "redactionWarning": "O conteúdo da região desta página será removido e uma nova cópia do PDF será exportada. Ocorrências em outras páginas, metadados e anexos não são removidos automaticamente. Revise a cópia antes de compartilhá-la; o livro original não será alterado.",
+  "redactAndExportCopy": "Redigir e exportar cópia",
+  "drawLineToCalibrate": "Desenhe uma linha para calibrar a página.",
+  "calibratePageScale": "Calibrar escala da página",
+  "realDistance": "Distância real",
+  "positiveDistanceRequired": "Informe uma distância real positiva.",
+  "calibrationSaveError": "Não foi possível salvar a calibração: {error}",
+  "openButton": "Abrir",
+  "deleteButton": "Excluir",
+  "openHyperlinkError": "Não foi possível abrir o hiperlink.",
+  "openHyperlinkErrorDetails": "Não foi possível abrir o hiperlink: {error}",
+  "deleteStrokeError": "Não foi possível apagar o traço: {error}",
+  "removeMarkupError": "Não foi possível remover a marcação: {error}",
+  "saveMarkupError": "Não foi possível salvar a marcação: {error}",
+  "markupProperties": "Propriedades da marcação",
+  "contentLabel": "Conteúdo",
+  "saveMarkupPropertiesError": "Não foi possível salvar as propriedades: {error}",
+  "redactionExportCanceled": "Exportação cancelada; o PDF original permanece intacto.",
+  "redactedCopySaved": "Cópia redigida salva. Elementos removidos ou modificados: {count}.",
+  "selectRealPdfText": "Selecione texto real na página do PDF primeiro.",
+  "applyMarkupError": "Não foi possível aplicar a marcação: {error}",
+  "noTextMarkupsThisPage": "Não há marcações de texto nesta página.",
+  "clearMarkupsError": "Não foi possível limpar as marcações: {error}",
+  "chooseHighlighterColor": "Escolha a cor do marca-texto",
+  "saveHighlighterTitle": "Salvar marca-texto",
+  "applyRedactionError": "Não foi possível aplicar a redação segura: {error}",
+  "audioNotesPageTitle": "Notas de áudio · página {page}",
+  "audioNotesDriveSync": "Sincronizadas pelo Google Drive nos seus dispositivos.",
+  "noAudioNotesHere": "Nenhuma nota de áudio nesta página.",
+  "playButton": "Reproduzir",
+  "deleteAudioNoteTooltip": "Excluir nota de áudio",
+  "stopAndSaveAudio": "Parar e salvar",
+  "recordAudioNote": "Gravar nota",
+  "cancelAudioRecording": "Cancelar gravação",
+  "microphonePermissionDenied": "A permissão de microfone não foi concedida.",
+  "startAudioRecordingError": "Não foi possível iniciar a gravação: {error}",
+  "audioRecordingNoFile": "A gravação não produziu um arquivo de áudio.",
+  "audioRecordingSizeLimit": "A gravação está vazia ou excede o limite de 6 MB.",
+  "audioNoteName": "Nota de áudio {count}",
+  "audioNoteSaved": "Nota de áudio salva.",
+  "saveAudioRecordingError": "Não foi possível salvar a gravação: {error}",
+  "playAudioError": "Não foi possível reproduzir o áudio: {error}",
+  "deleteAudioNoteError": "Não foi possível excluir a nota de áudio: {error}",
+  "snapshotPageNotReady": "A página ainda não está pronta para captura.",
+  "snapshotImageGenerationError": "Não foi possível gerar a imagem da página.",
+  "snapshotSaved": "Captura da página salva.",
+  "snapshotError": "Não foi possível capturar a página: {error}",
+  "renderHandwritingError": "Falha ao renderizar a escrita.",
+  "renderInsertedTextError": "Falha ao renderizar o texto inserido.",
+  "renderMarkupError": "Falha ao renderizar as marcações.",
+  "renderHighlightError": "Falha ao renderizar o destaque.",
+  "openImageError": "Não foi possível abrir a imagem: {error}",
+  "insertImagePageTitle": "Inserir imagem · página {page}",
+  "imageCenteringHelp": "A imagem será centralizada na página. Informe a largura em pontos; a proporção original será mantida.",
+  "validImageWidth": "Informe uma largura válida, menor ou igual à largura da página.",
+  "imageTooLarge": "A imagem é maior que a página. Reduza a largura.",
+  "insertImageError": "Não foi possível inserir a imagem: {error}",
+  "flashcardsTitle": "Flashcards · {book}",
+  "firstFlashcardHint": "No leitor, selecione um trecho e toque em “Criar flashcard”. O trecho será a resposta; escreva uma pergunta para a frente do cartão.",
+  "flashcardLibraryTitle": "Flashcards",
+  "flashcardLibraryEmpty": "Ainda não há flashcards. No leitor, selecione um trecho e toque em “Criar flashcard”.",
+  "flashcardCreateButton": "Criar flashcard",
+  "flashcardCreationHint": "A pergunta fica na frente do cartão e a resposta no verso. O trecho selecionado aparece como resposta.",
+  "decksTitle": "Decks",
+  "createFlashcardDeck": "Criar deck",
+  "editFlashcardDeck": "Editar deck",
+  "deleteFlashcardDeck": "Excluir deck",
+  "deleteFlashcardDeckConfirmation": "Excluir “{deck}” e seus {count} cartões?",
+  "@deleteFlashcardDeckConfirmation": {
+    "placeholders": {
+      "deck": {},
+      "count": {}
+    }
+  },
+  "deckName": "Nome do deck",
+  "deckDescription": "Descrição",
+  "createButton": "Criar",
+  "flashcardStudyOverview": "Visão geral do estudo",
+  "dueCards": "Vencidos",
+  "newCards": "Novos",
+  "totalCards": "Cartões",
+  "reviewsToday": "Revisões hoje",
+  "searchFlashcards": "Buscar cartões, decks ou etiquetas",
+  "deckCount": "{count} decks",
+  "@deckCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "deckCardCount": "{count} cartões",
+  "@deckCardCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "noFlashcardDecks": "Nenhum deck ainda. Crie um deck para começar.",
+  "noMatchingFlashcards": "Nenhum cartão ou deck corresponde à busca.",
+  "noFlashcardsInDeck": "Este deck ainda não tem cartões.",
+  "reviewQueueCounts": "{due} vencidos · {newCount} novos",
+  "@reviewQueueCounts": {
+    "placeholders": {
+      "due": {},
+      "newCount": {}
+    }
+  },
+  "flashcardReviewsCount": "Revisões concluídas: {count}",
+  "@flashcardReviewsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "startReview": "Estudar agora",
+  "showAnswer": "Mostrar resposta",
+  "again": "De novo",
+  "hard": "Difícil",
+  "good": "Bom",
+  "easy": "Fácil",
+  "flashcardSessionComplete": "Sessão concluída: {count} cartões revisados.",
+  "@flashcardSessionComplete": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "noCardsToReview": "Nenhum cartão vencido ou novo para estudar agora.",
+  "refreshReviewQueue": "Atualizar fila",
+  "cardReviewCount": "{count} revisões",
+  "@cardReviewCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "suspendedCard": "Suspenso",
+  "suspendCard": "Suspender cartão",
+  "unsuspendCard": "Reativar cartão",
+  "deleteFlashcard": "Excluir cartão",
+  "addFlashcard": "Adicionar cartão",
+  "editFlashcard": "Editar cartão",
+  "cardTypeLabel": "Tipo do cartão",
+  "basicCard": "Básico",
+  "clozeCard": "Omissão (cloze)",
+  "clozeSyntaxHelp": "Use c1::resposta entre chaves duplas para ocultar o trecho durante a revisão.",
+  "tagsLabel": "Etiquetas",
+  "tagsHint": "Separe as etiquetas por vírgula",
+  "attachImage": "Anexar imagem",
+  "cardTemplates": "Modelos de cartão",
+  "templateTokensHelp": "Use os tokens Front, Back, FrontSide e Tags entre chaves duplas.",
+  "frontTemplate": "Modelo da frente",
+  "backTemplate": "Modelo do verso",
+  "importAnkiText": "Importar TSV/CSV do Anki",
+  "importAnkiPackage": "Importar pacote Anki (.apkg)",
+  "importAnkiAllFiles": "Importar Anki (todos os arquivos)",
+  "exportAnkiPackage": "Exportar pacote Anki (.apkg)",
+  "exportFlashcards": "Exportar coleção",
+  "importFlashcards": "Importar coleção ReadCon",
+  "importedFlashcards": "{count} cartões importados.",
+  "@importedFlashcards": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "flashcardSaveError": "Não foi possível salvar os flashcards: {error}",
+  "@flashcardSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pdfZoomError": "Não foi possível ajustar o zoom do PDF: {error}",
+  "@pdfZoomError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pdfNotReady": "O PDF ainda está carregando. Tente novamente em instantes.",
+  "answerLabel": "Resposta",
+  "tapToRevealAnswer": "Toque no cartão para ver a resposta",
+  "deleteFlashcardTooltip": "Excluir cartão",
+  "nextFlashcard": "Próximo",
+  "signInWithGoogle": "Entrar com Google",
+  "googleSignInError": "Falha na autenticação Google: {error}",
+  "toolPen": "Caneta",
+  "toolFreeHighlighter": "Marca-texto livre",
+  "toolEraser": "Borracha",
+  "toolLassoSelection": "Seleção retangular",
+  "toolSelectText": "Selecionar texto",
+  "toolEraseSelection": "Apagar seleção",
+  "toolSelectMarkup": "Selecionar marcação",
+  "toolMovePage": "Mover página",
+  "toolLine": "Linha",
+  "toolArrow": "Seta",
+  "toolPolyline": "Polilinha",
+  "toolRectangle": "Retângulo",
+  "toolEllipse": "Elipse",
+  "toolPolygon": "Triângulo",
+  "toolCloud": "Nuvem",
+  "toolLinearMeasure": "Medida linear",
+  "toolLaserPointer": "Ponteiro laser",
+  "toolInsertText": "Inserir texto",
+  "toolCallout": "Balão de texto",
+  "toolHighlightText": "Realçar texto",
+  "toolUnderlineText": "Sublinhar texto",
+  "toolWavyUnderline": "Sublinhado ondulado",
+  "toolStrikethroughText": "Tachar texto",
+  "toolClearTextMarkups": "Limpar marcações de texto da página",
+  "documentOpenFailure": "Não foi possível abrir este documento",
+  "redactedSuffix": "redigido",
+  "toolNote": "Nota",
+  "toolPin": "Alfinete",
+  "toolMarkupLibrary": "Biblioteca de marcações",
+  "toolInsertImage": "Inserir imagem",
+  "toolHyperlink": "Hiperlink",
+  "toolAudioNote": "Nota de áudio",
+  "toolCapturePage": "Capturar página",
+  "toolBookmark": "Adicionar/remover marcador",
+  "toolSignature": "Assinatura",
+  "toolStamp": "Carimbo",
+  "toolCalibrateMeasurement": "Calibrar medida",
+  "toolMeasureLength": "Medir comprimento",
+  "toolMeasurePerimeter": "Medir perímetro",
+  "toolMeasurePolyline": "Medir polilinha",
+  "toolMeasureArea": "Medir área",
+  "toolMeasureVolume": "Medir volume",
+  "toolMeasureRectangleArea": "Medir área do retângulo",
+  "toolRedactSafely": "Redigir com segurança",
+  "@articleSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@booksCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@catalogOpenError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@downloadBookError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@restoreLibraryDescription": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@restoreError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@currentStreakSingle": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@currentStreakPlural": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@readingDaysCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@libraryBooksCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@driveAuthorizationError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@driveUploadInitError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@driveDownloadError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@driveSyncError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@conversionError": {
+    "placeholders": {
+      "name": {},
+      "error": {}
+    }
+  },
+  "@undoStrokeError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveHandwritingError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveBookmarkError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@bookmarkAdded": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@dictionaryTitle": {
+    "placeholders": {
+      "query": {}
+    }
+  },
+  "@dictionaryLookupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@ocrPageError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@markupPageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@audioNotePageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@bookmarkPageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@handwritingPageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@insertedTextPageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@startReadAloudError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@voiceStopsInMinutes": {
+    "placeholders": {
+      "minutes": {}
+    }
+  },
+  "@occurrenceCounter": {
+    "placeholders": {
+      "current": {},
+      "count": {}
+    }
+  },
+  "@calibrationSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@openHyperlinkErrorDetails": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteStrokeError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@removeMarkupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveMarkupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveMarkupPropertiesError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@redactedCopySaved": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@applyMarkupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@clearMarkupsError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@applyRedactionError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@audioNotesPageTitle": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@startAudioRecordingError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@audioNoteName": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@saveAudioRecordingError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@playAudioError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteAudioNoteError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@snapshotError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@openImageError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@insertImagePageTitle": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@insertImageError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@flashcardsTitle": {
+    "placeholders": {
+      "book": {}
+    }
+  },
+  "@googleSignInError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pronunciation": "Pronúncia",
+  "insertTextError": "Não foi possível inserir o texto: {error}",
+  "editInsertedTextError": "Não foi possível salvar as alterações no texto: {error}",
+  "deleteMarkupError": "Não foi possível excluir a marcação: {error}",
+  "deleteHandwritingError": "Não foi possível excluir a escrita: {error}",
+  "deleteInsertedTextError": "Não foi possível excluir o texto: {error}",
+  "dictionaryResponseError": "O dicionário respondeu com HTTP {status}.",
+  "notificationsPermissionHint": "Permita notificações do ReadCon nas configurações do dispositivo.",
+  "reminderNotificationBody": "Reserve alguns minutos para continuar sua leitura.",
+  "reminderChannelName": "Lembretes de leitura",
+  "reminderChannelDescription": "Lembrete diário da sua meta de leitura",
+  "reminderSetConfirmation": "Lembrete diário definido para {time}.",
+  "reminderSetError": "Não foi possível definir o lembrete: {error}",
+  "@insertTextError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteMarkupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteHandwritingError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteInsertedTextError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@dictionaryResponseError": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "@reminderSetConfirmation": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "@reminderSetError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "bookmarkRemoved": "Marcador removido.",
+  "redactPermanently": "Redigir permanentemente",
+  "calibrate": "Calibrar",
+  "positiveDepthRequired": "Informe uma profundidade positiva.",
+  "applySecureRedactionError": "Não foi possível aplicar a redação segura: {error}",
+  "saveMarkupPdfError": "Não foi possível gravar a marcação no PDF: {error}",
+  "@applySecureRedactionError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveMarkupPdfError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "imageWidthPoints": "Largura (pt)",
+  "imageInsertedSavedPdf": "Imagem inserida e salva no PDF.",
+  "invalidArticleUrl": "Informe uma URL HTTP ou HTTPS.",
+  "createFlashcardFromSelection": "Criar flashcard com o trecho",
+  "zoomIn": "Aumentar zoom",
+  "zoomOut": "Diminuir zoom",
+  "normalSpeechSpeed": "{percent}% da velocidade normal",
+  "@normalSpeechSpeed": {
+    "placeholders": {
+      "percent": {}
+    }
+  },
+  "volumeDepthTitle": "Profundidade do volume",
+  "optionalNoteLabel": "Nota opcional",
+  "httpStatusError": "O servidor respondeu com HTTP {status}.",
+  "@httpStatusError": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "minutesSuffix": "minutos",
+  "readingTimeRecorded": "Tempo registrado: {minutes} minutos",
+  "@readingTimeRecorded": {
+    "placeholders": {
+      "minutes": {}
+    }
+  },
+  "highlightsCount": "Marca-textos: {count}",
+  "@highlightsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "flashcardsCount": "Flashcards: {count}",
+  "@flashcardsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "studyFlashcardsCount": "Estudar flashcards ({count})",
+  "@studyFlashcardsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "minutesValue": "{minutes} minutos",
+  "@minutesValue": {
+    "placeholders": {
+      "minutes": {}
+    }
+  },
+  "scaleSaved": "Escala salva: {value} unidades.",
+  "@scaleSaved": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "measurementDepthUnits": "Profundidade (unidades)",
+  "optionalAnswerLabel": "Resposta (opcional)",
+  "repliesCount": "{count} respostas",
+  "@repliesCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "hyperlinkPrefix": "Hiperlink: {url}",
+  "@hyperlinkPrefix": {
+    "placeholders": {
+      "url": {}
+    }
+  },
+  "selectedMarkup": "Selecionado: {kind}",
+  "@selectedMarkup": {
+    "placeholders": {
+      "kind": {}
+    }
+  },
+  "authorLabel": "Autor",
+  "colorLabel": "Cor",
+  "selectColorTooltip": "Selecionar cor",
+  "opacityLabel": "Opacidade",
+  "newFlashcardTitle": "Novo flashcard",
+  "fileSizeLimit": "{name}: limite local de 8 MB",
+  "@fileSizeLimit": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "authorizeGoogleDrive": "Autorizar Google Drive",
+  "authorizeAccess": "Autorizar acesso",
+  "useGoogleDrive": "Usar Google Drive",
+  "reminderDisabled": "Lembrete desativado.",
+  "readingReminderTitle": "Hora de ler",
+  "disableTimer": "Desativar temporizador",
+  "timerDisabled": "Temporizador desativado.",
+  "questionLabel": "Pergunta",
+  "calculateButton": "Calcular",
+  "decimalExample": "Ex.: 2.5",
+  "progressCounter": "{current} de {total}",
+  "@progressCounter": {
+    "placeholders": {
+      "current": {},
+      "total": {}
+    }
+  },
+  "languageKorean": "Coreano",
+  "playReading": "Iniciar leitura",
+  "pauseReading": "Pausar leitura",
+  "resumeReading": "Retomar leitura",
+  "penFallback": "Escrever também com toque e mouse",
+  "penDiagnostics": "Diagnóstico da caneta",
+  "penDiagnosticsHint": "Aproxime a ponta, mova no ar e faça um traço curto no quadro. Repita em B apertando o botão antes de tocar e solte depois de levantar a ponta.",
+  "penBaseline": "A · Sem botão",
+  "penPressed": "B · Com botão",
+  "penCopy": "Copiar teste",
+  "penCopied": "Teste copiado",
+  "penReset": "Reiniciar teste",
+  "penSignals": "Sinais observados",
+  "penCompare": "Teste as duas etapas para comparar.",
+  "penDifference": "Sinais só em B",
+  "penNoDifference": "Nenhum sinal exclusivo de B até agora.",
+  "penManualCopy": "Toque e segure para copiar o relatório.",
+  "stylusModeLabel": "Modo Caneta",
+  "selectTextToHighlight": "Selecione um trecho de texto para aplicar o marca-texto.",
+  "saveHighlightError": "Não foi possível salvar o marca-texto: {error}",
+  "insertedTextKind": "Texto inserido",
+  "@saveHighlightError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "driveContactSupport": "Não foi possível conectar ao Google Drive. Tente novamente. Se o problema continuar, envie um feedback pelo ReadCon.",
+  "checkForUpdates": "Verificar atualizações",
+  "updateAvailable": "Há uma atualização pronta. Use o botão Atualizar agora acima de Importar.",
+  "updateReady": "Uma atualização do ReadCon está pronta.",
+  "updateNow": "Atualizar agora",
+  "updateDownloading": "Uma atualização foi encontrada e está sendo baixada. O aviso aparecerá quando estiver pronta.",
+  "alreadyUpToDate": "O ReadCon já está atualizado.",
+  "updateCheckFailed": "Não foi possível verificar atualizações agora. Tente novamente.",
+  "sendFeedback": "Enviar feedback",
+  "feedbackTitle": "Enviar feedback",
+  "feedbackCategory": "Tipo de mensagem",
+  "feedbackBug": "Relatar um problema",
+  "feedbackFeature": "Sugerir uma funcionalidade",
+  "feedbackOther": "Outro assunto",
+  "feedbackDescription": "Comentário",
+  "feedbackDescriptionHint": "Conte o que aconteceu ou o que gostaria de ver no ReadCon.",
+  "feedbackAddScreenshot": "Adicionar captura de tela (opcional)",
+  "feedbackRemoveScreenshot": "Remover imagem",
+  "feedbackPrivacyNotice": "O relato, a imagem e informações técnicas do navegador/plataforma poderão ficar visíveis publicamente para acompanhamento do projeto. Não envie senhas, documentos ou informações pessoais.",
+  "feedbackSend": "Enviar",
+  "feedbackSent": "Feedback enviado. Obrigado por ajudar a melhorar o ReadCon!",
+  "feedbackUnavailable": "O envio de feedback não está disponível no momento. Tente novamente mais tarde.",
+  "feedbackSendFailed": "Não foi possível enviar o feedback. Verifique sua conexão e tente novamente.",
+  "feedbackSendFailedDetails": "Não foi possível enviar o feedback. Detalhe: {details}",
+  "@feedbackSendFailedDetails": {
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackDescriptionRequired": "Escreva um comentário com pelo menos 10 caracteres.",
+  "feedbackScreenshotTooLarge": "A imagem deve ter no máximo 7 MB.",
+  "feedbackScreenshotUnsupported": "Use uma imagem PNG, JPG ou WebP.",
+  "oneDriveSync": "Sincronizar OneDrive",
+  "oneDriveClientMissing": "A sincronização Web requer MICROSOFT_OAUTH_WEB_CLIENT_ID nas variáveis do repositório.",
+  "oneDriveLoginRequired": "Entre com sua conta Microsoft para sincronizar o OneDrive.",
+  "oneDriveAuthorizationExpired": "A autorização do OneDrive precisa ser renovada. Toque em “Sincronizar OneDrive”.",
+  "oneDriveAlreadySynced": "OneDrive e biblioteca já estão sincronizados.",
+  "oneDriveBackupIncompatible": "A cópia do OneDrive não é compatível com esta versão do ReadCon.",
+  "oneDriveLibraryDownloaded": "Biblioteca baixada do OneDrive.",
+  "oneDriveLibraryUploaded": "Biblioteca enviada ao OneDrive.",
+  "oneDriveSyncError": "Não foi possível sincronizar com o OneDrive. Verifique sua conexão e autorização e tente novamente.",
+  "oneDriveConcurrentChange": "O arquivo no OneDrive foi alterado durante a sincronização. Tente novamente.",
+  "useOneDrive": "Usar OneDrive",
+  "move": "Mover",
+  "moveTo": "Mover para",
+  "movedTo": "Movido para {path}",
+  "undo": "Desfazer",
+  "rootFolder": "Raiz",
+  "currentLocation": "Local atual",
+  "newFolder": "Nova pasta",
+  "newSubfolder": "Nova subpasta",
+  "renameFolder": "Renomear pasta",
+  "deleteFolder": "Excluir pasta",
+  "folderImpact": "A pasta será excluída. O destino dos itens será {path}.\nBaralhos · {decks}\nSubpastas · {folders}",
+  "folderRemoved": "Pasta excluída",
+  "newDeck": "Novo baralho",
+  "newCard": "Novo cartão",
+  "archiveDeck": "Arquivar",
+  "archivedDecks": "Arquivados",
+  "restoreDeck": "Restaurar",
+  "reviewNow": "Revisar agora",
+  "reviewFolder": "Revisar pasta",
+  "includesChildren": "Inclui os baralhos ativos das subpastas.",
+  "inboxHint": "Aqui ficam os cartões criados sem escolher um baralho.",
+  "transfer": "Importar e exportar",
+  "backupHint": "Backup do ReadCon",
+  "studyHub": "Revisão personalizada",
+  "deckStorage": "Armazenamento",
+  "studySetup": "Configurar estudo",
+  "fieldsModels": "Campos e modelos",
+  "noteFields": "Campos",
+  "cardGrid": "Grade",
+  "shareCsv": "Compartilhar CSV",
+  "sortBy": "Ordenar por",
+  "sortDue": "Mais vencidos",
+  "sortRecent": "Estudados recentemente",
+  "sortCreated": "Criação",
+  "dueDate": "Vencimento",
+  "cardSideA": "Frente",
+  "cardSideB": "Verso",
+  "gradeLabel": "Nota",
+  "selectedItems": "Selecionados · {count}",
+  "searchResults": "Resultados · {count}",
+  "addTags": "Adicionar tags",
+  "removeTags": "Remover tags",
+  "copyCards": "Copiar",
+  "confirmAction": "Confirmar",
+  "deleteSelection": "Excluir os cartões selecionados e o histórico deles?",
+  "commaTags": "Tags separadas por vírgulas",
+  "gridSearch": "Frente, verso, tags ou nota",
+  "duplicateId": "O destino já contém um cartão com o mesmo identificador.",
+  "pinDeck": "Fixar",
+  "unpinDeck": "Desafixar",
+  "deckType": "Tipo de baralho",
+  "frontLayout": "Layout da frente",
+  "backLayout": "Layout do verso",
+  "kindBasic": "Padrão",
+  "kindLanguage": "Idioma",
+  "kindCode": "Código",
+  "kindCustom": "Personalizado",
+  "styleAuto": "Usar tipo do baralho",
+  "styleCenter": "Centralizado",
+  "styleLeft": "À esquerda",
+  "styleCode": "Monoespaçado",
+  "styleLarge": "Destaque",
+  "swatchBlue": "Azul",
+  "swatchBlack": "Preto",
+  "swatchRed": "Vermelho",
+  "swatchGreen": "Verde",
+  "swatchPurple": "Roxo",
+  "swatchOrange": "Laranja",
+  "swatchYellow": "Amarelo",
+  "swatchTeal": "Verde-azulado",
+  "swatchPink": "Rosa",
+  "swatchViolet": "Violeta",
+  "swatchRust": "Laranja escuro",
+  "queueLabel": "Fila",
+  "scheduleLabel": "Agendamento",
+  "buttonsLabel": "Botões e teclas",
+  "resetOptions": "Restaurar padrão",
+  "defaultQueue": "Vencidos e até 20 novos",
+  "sessionLimit": "Limite por sessão",
+  "allEligible": "Todos os vencidos e novos",
+  "quickReview": "Somente vencidos",
+  "sortTitle": "Título",
+  "sortProgress": "Progresso",
+  "importOrder": "Ordem de importação",
+  "allBooks": "Todos",
+  "notStarted": "Não iniciados",
+  "readingNow": "Em leitura",
+  "finishedBooks": "Concluídos",
+  "keyboardOptions": "Atalhos de teclado",
+  "showIntervals": "Prever intervalos",
+  "reverseRatings": "Inverter ordem das notas",
+  "largeRatings": "Botões grandes",
+  "repeatErrors": "Repetir erradas",
+  "timerLabel": "Cronômetro",
+  "goalSetting": "Meta diária (0 desativa)",
+  "fontSetting": "Fonte (12–60)",
+  "invalidSetting": "Valor inválido",
+  "retentionLabel": "Retenção desejada",
+  "lastSynced": "Última sincronização",
+  "bookCollection": "Coleção",
+  "noCollection": "Sem coleção",
+  "allCollections": "Todas as coleções",
+  "emptyBookSearch": "Nenhum livro encontrado.",
+  "pureBlack": "Preto puro no tema escuro",
+  "moveLinked": "Para manter a edição conjunta, os cartões vinculados à mesma nota também serão movidos. Total de cartões — {count}.",
+  "deleteBatch": "Excluir os {count} baralhos selecionados com todos os cartões e históricos?",
+  "deleteBatchDone": "Baralhos excluídos",
+  "newFolderHere": "Nova pasta aqui",
+  "searchFolders": "Buscar pasta",
+  "searchDecks": "Buscar deck",
+  "moveHere": "Mover para aqui",
+  "deckRemoved": "Deck excluído",
+  "cardsRemoved": "Cartões excluídos",
+  "cardsCopied": "Cartões copiados",
+  "selectItem": "Selecionar",
+  "selectEvery": "Selecionar todos",
+  "clearSelected": "Limpar seleção",
+  "onlyDecks": "Disponível apenas para decks",
+  "simpleCard": "Cartão simples",
+  "fieldCard": "Cartão com campos",
+  "newestFirst": "Mais recentes primeiro",
+  "previewLabel": "Prévia",
+  "captureFailed": "Não foi possível capturar a mídia. Verifique as permissões do navegador.",
+  "inlineImage": "Imagem no texto",
+  "clearColor": "Remover cor",
+  "studyPause": "Pausar",
+  "studyPaused": "Sessão pausada",
+  "studyResume": "Retomar",
+  "cardDetails": "Informações do cartão",
+  "hideAnswer": "Ocultar resposta",
+  "perAnswer": "por resposta",
+  "rateApp": "Avaliar o ReadCon no GitHub",
+  "dismissInvite": "Dispensar",
+  "weekly": "Últimos 7 dias",
+  "reviewsMetric": "Revisões",
+  "minutesMetric": "Minutos",
+  "retentionMetric": "Retenção",
+  "streakMetric": "Dias seguidos",
+  "forecastTitle": "Próximos 30 dias",
+  "forecastHelp": "Hoje inclui atrasados. Cartões novos e suspensos ficam de fora.",
+  "awardsTitle": "Conquistas",
+  "weeklyHelp": "A retenção exclui a primeira apresentação. O traço indica ausência de dados.",
+  "stabilityLabel": "Estabilidade (dias)",
+  "difficultyLabel": "Dificuldade",
+  "recallLabel": "Probabilidade de lembrar",
+  "firstRatingHint": "A primeira nota inicia as estimativas.",
+  "freshLabel": "Novo",
+  "todayLabel": "Hoje",
+  "fieldTitle": "Campo",
+  "fieldText": "Texto",
+  "fieldTts": "Leitura em voz alta",
+  "fieldImage": "Imagem",
+  "fieldAudio": "Áudio",
+  "fieldBlank": "Lacuna",
+  "fieldChoice": "Múltipla escolha",
+  "editModel": "Editar modelo",
+  "fillCard": "Preencher cartão",
+  "optionalField": "Opcional",
+  "fieldRequired": "Preencha este campo",
+  "fieldNameError": "Use um nome exclusivo sem @ nem chaves.",
+  "removeField": "Remover campo",
+  "changeField": "Descartar o conteúdo deste campo?",
+  "chooseMedia": "Escolher arquivo",
+  "ttsHint": "Lido ao revelar a resposta. Ajuste a voz em Configurar estudo.",
+  "choiceHint": "Resposta correta primeiro. Separe as opções com uma barra vertical.",
+  "alsoReverse": "Gerar também o inverso",
+  "reverseLocked": "Disponível apenas na criação do cartão.",
+  "unknownField": "Campo desconhecido no modelo",
+  "missingField": "Confira os nomes e valores dos campos obrigatórios.",
+  "missingMedia": "Escolha a mídia do campo",
+  "exerciseReverse": "Desative o inverso para exercícios",
+  "differentOptions": "Separe opções distintas com uma barra vertical.",
+  "markCaption": "Escreva a legenda da marcação",
+  "fillTemplates": "Preencha os dois modelos",
+  "clozeFront": "Coloque o cloze na frente e desative o inverso",
+  "termName": "Termo",
+  "meaningName": "Significado",
+  "exampleName": "Exemplo",
+  "saveReviewName": "Salvar revisão",
+  "reviewName": "Nome da revisão",
+  "uniqueReview": "Escolha um nome novo.",
+  "reviewDeleted": "Revisão excluída",
+  "coursePlans": "Planos de estudo e cursos",
+  "courseHint": "Estude todos os cartões ativos da seção, mesmo antes do vencimento. Cada nota atualiza o agendamento.",
+  "createCourseLabel": "Novo curso",
+  "tagList": "Qualquer tag (separe por vírgulas)",
+  "studyAction": "Revisar",
+  "courseDone": "Concluído",
+  "courseSections": "Seções concluídas",
+  "missingDeck": "Deck ausente",
+  "sectionEmpty": "Seção sem cartões disponíveis. Verifique o deck e a tag.",
+  "catalogRemoved": "Catálogo removido",
+  "readingSample": "Uma boa leitura começa com uma página confortável para os olhos.",
+  "slateSwatch": "Cinza azulado",
+  "indigoSwatch": "Índigo",
+  "originalColor": "Cor anterior",
+  "catalogSaveFailure": "Não foi possível salvar os catálogos.",
+  "importAnkiShort": "Importar do Anki",
+  "swipeLabel": "Deslize",
+  "listenAgain": "Ouvir novamente",
+  "editorCode": "Código",
+  "editorBold": "Negrito",
+  "editorItalic": "Itálico",
+  "editorList": "Lista",
+  "editorNumbered": "Lista numerada",
+  "editorCamera": "Tirar foto",
+  "editorMic": "Gravar áudio",
+  "firstStudyTitle": "Primeira revisão",
+  "firstStudyHelp": "Toque para revelar a resposta. Use os botões para dar uma nota ou deslize na direção indicada na tela. Volte à mesma revisão para continuar de onde parou.",
+  "startSession": "Começar",
+  "customUnit": "un.",
+  "pointsUnit": "pt",
+  "unitName": "Unidade",
+  "scaleAll": "Aplicar a todas as páginas",
+  "clearScale": "Remover calibração",
+  "pdfMeasureOnly": "Medições disponíveis apenas em PDF",
+  "calibratedScale": "Escala calibrada"
+}

@@ -1,0 +1,873 @@
+// ignore_for_file: curly_braces_in_flow_control_structures
+
+part of 'main.dart';
+
+const _gradeIcons = [
+  Icons.replay,
+  Icons.priority_high,
+  Icons.check,
+  Icons.done_all,
+];
+List<Color> _gradeColors(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? const [
+        Color(0xffffab91),
+        Color(0xffffe082),
+        Color(0xff90caf9),
+        Color(0xff80cbc4),
+      ]
+    : const [
+        Color(0xffad3616),
+        Color(0xff805800),
+        Color(0xff1558a6),
+        Color(0xff00695c),
+      ];
+
+class StudyPage extends StatefulWidget {
+  const StudyPage({
+    super.key,
+    required this.deck,
+    required this.onSave,
+    this.onFinish,
+    this.undoFinish,
+    this.voices = installedVoices,
+    this.run,
+    this.checkpoint,
+  });
+  final Future<void> Function()? onFinish, undoFinish;
+  final List<CardVoice> Function() voices;
+  final StudyRun? run;
+  final Future<void> Function(String?)? checkpoint;
+  final FlashcardDeck deck;
+  final Future<void> Function() onSave;
+
+  @override
+  State<StudyPage> createState() => _StudyPageState();
+}
+
+class _StudyPageState extends State<StudyPage> {
+  Timer? _ticker;
+  late final StudyRun run;
+  FlashcardDeck get _deck => run.queue.firstOrNull?.deck ?? widget.deck;
+  final _timer = Stopwatch();
+  Duration get elapsed =>
+      _timer.elapsed + Duration(milliseconds: run.elapsedMs);
+  bool _saving = false;
+  double _drag = 0;
+  Future<void> Function()? _undo;
+  bool _invite = false;
+  bool get _revealed => run.revealed;
+  int get _index => run.grades.fold(0, (a, b) => a + b);
+  late final _speech = CardSpeech(() {
+    if (!mounted || !_revealed || run.paused) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Não foi possível falar. Confira a voz local em Configurar estudo.',
+        ),
+      ),
+    );
+  }, voices: widget.voices);
+
+  BookFlashcard? _spokenCard;
+  String _spokenText = '';
+
+  String _speechText(BookFlashcard card) {
+    if (!identical(_spokenCard, card)) {
+      _spokenCard = card;
+      _spokenText = CardSpeechOptions(_deck.settings).text(card);
+    }
+    return _spokenText;
+  }
+
+  void _readCard() {
+    final card = _currentCard;
+    if (card == null || _saving || run.paused || !_revealed) return;
+    final options = CardSpeechOptions(_deck.settings);
+    final text = _speechText(card);
+    if (text.isEmpty) return;
+    unawaited(_audioPlayer.stop());
+    unawaited(_speech.play(options, text));
+  }
+
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  BookFlashcard? get _currentCard => run.queue.firstOrNull?.card;
+  late final AppLifecycleListener listener;
+  @override
+  void initState() {
+    super.initState();
+    keys.HardwareKeyboard.instance.addHandler(_shortcut);
+    run =
+        widget.run ??
+        StudyRun([
+          for (final id in widget.deck.session(DateTime.now()))
+            StudyTarget(widget.deck, id),
+        ]);
+    listener = AppLifecycleListener(
+      onHide: () {
+        if (!run.paused && !_saving && _currentCard != null) _pause();
+      },
+    );
+    if (!run.paused) _timer.start();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || run.paused || _saving || _currentCard == null) return;
+      if (_deck.settings['timer'] == true) setState(() {});
+      if (_timer.elapsed.inSeconds % 5 == 0) _persist();
+    });
+    _persist();
+  }
+
+  void _persist() {
+    final save = widget.checkpoint;
+    if (save == null || _saving) return;
+    final offset = run.elapsedMs;
+    run.elapsedMs = elapsed.inMilliseconds;
+    final data = run.queue.isEmpty ? null : run.snapshot();
+    run.elapsedMs = offset;
+    unawaited(
+      save(data).catchError((Object e) {
+        if (mounted)
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Erro ao salvar sessão: $e')));
+      }),
+    );
+  }
+
+  void _pause() {
+    setState(() => run.paused = !run.paused);
+    if (run.paused) {
+      _timer.stop();
+      unawaited(_speech.stop());
+      unawaited(_audioPlayer.stop());
+    } else {
+      _timer.start();
+    }
+    _persist();
+  }
+
+  bool _shortcut(keys.KeyEvent event) {
+    final keyboard = keys.HardwareKeyboard.instance;
+    if (event is! keys.KeyDownEvent ||
+        _saving ||
+        run.paused ||
+        _currentCard == null ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed ||
+        FocusManager.instance.primaryFocus?.context
+                ?.findAncestorWidgetOfExactType<EditableText>() !=
+            null)
+      return false;
+    final action = studyKeys(_deck.settings)
+        .indexOf((event.character ?? event.logicalKey.keyLabel).toUpperCase());
+    if (action < 0) return false;
+    if (action == 0) {
+      _flip();
+    } else if (_revealed) {
+      unawaited(_rate(FlashcardRating.values[action - 1]));
+    }
+    return true;
+  }
+
+  void _flip() {
+    if (_saving || run.paused) return;
+    setState(() => run.revealed = !run.revealed);
+    if (_revealed) {
+      _readCard();
+    } else {
+      unawaited(_speech.stop());
+    }
+    _persist();
+  }
+
+  String _applyTemplate(String template, BookFlashcard card) {
+    final front = card.displayFront(
+      reveal: _revealed && card.isCloze && card.back.isNotEmpty,
+    );
+    final back = card.isCloze && card.back.trim().isEmpty
+        ? card.displayFront(reveal: true)
+        : card.back;
+    final values = <String, String>{
+      'Front': front,
+      'FrontSide': front,
+      'Back': back,
+      'Tags': card.tags.join(' '),
+    };
+    var result = template;
+    for (final entry in values.entries) {
+      result = result.replaceAll('{{${entry.key}}}', entry.value);
+    }
+    return result.trim();
+  }
+
+  Future<void> _rate(FlashcardRating rating) async {
+    final card = _currentCard;
+    if (card == null || _saving || run.paused || !_revealed) return;
+    unawaited(_speech.stop());
+    unawaited(_audioPlayer.stop());
+    final cardIndex = _deck.cards.indexOf(card);
+    final before = BookFlashcard.fromJson(card.toJson());
+    setState(() => _saving = true);
+    _timer.stop();
+    final deck = _deck;
+    final old = deck.settings;
+    final now = DateTime.now();
+    try {
+      deck.review(card, rating, now, duration: elapsed);
+      deck.settings = {...old, 'awards': studyAwards(deck, now)};
+      final repeat =
+          rating == FlashcardRating.again && deck.settings['repeat'] == true;
+      final finishing =
+          run.queue.length == 1 && !repeat && widget.onFinish != null;
+      if (finishing) {
+        await widget.onFinish!();
+      } else {
+        await widget.onSave();
+      }
+      if (!mounted) return;
+      vibrateReview();
+      setState(() {
+        _saving = false;
+        final spent = elapsed.inMilliseconds;
+        final answers = run.answers;
+        run.completedMs += spent;
+        run.elapsedMs = 0;
+        _timer
+          ..reset()
+          ..start();
+        final target = run.queue.removeAt(0);
+        if (repeat) {
+          run.queue.add(target);
+        }
+        run.grades[rating.index]++;
+        _invite = recordDeviceReview(run.queue.isEmpty);
+        run.revealed = false;
+        run.answers = {};
+        _drag = 0;
+        _undo = finishing && widget.undoFinish == null
+            ? null
+            : () async {
+                if (_saving || run.paused) return;
+                setState(() => _saving = true);
+                _timer.stop();
+                unawaited(_speech.stop());
+                unawaited(_audioPlayer.stop());
+                final after = deck.cards[cardIndex];
+                final settings = deck.settings;
+                deck.cards[cardIndex] = before;
+                deck.settings = old;
+                try {
+                  await (finishing ? widget.undoFinish! : widget.onSave)();
+                  if (!mounted) return;
+                  if (repeat) run.queue.removeLast();
+                  run.queue.insert(0, target);
+                  run.grades[rating.index]--;
+                  run.completedMs -= spent;
+                  run.elapsedMs = spent;
+                  run.answers = answers;
+                  run.revealed = true;
+                  _invite = false;
+                  _undo = null;
+                  _timer.reset();
+                } catch (e) {
+                  deck.cards[cardIndex] = after;
+                  deck.settings = settings;
+                  if (mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          AppLocalizations.of(context)!.flashcardSaveError(e),
+                        ),
+                      ),
+                    );
+                } finally {
+                  if (mounted) {
+                    _timer.start();
+                    setState(() => _saving = false);
+                    _persist();
+                  }
+                }
+              };
+      });
+      _persist();
+    } catch (error) {
+      deck.settings = old;
+      deck.cards[cardIndex] = before;
+      if (mounted) {
+        _timer.start();
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.flashcardSaveError(error),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _openRepository() async {
+    setState(() => _invite = false);
+    try {
+      if (await openLibraryLink(
+        Uri.https('github.com', '/danihmorais/ReadCon'),
+      ))
+        return;
+    } catch (error) {
+      debugPrint('GitHub: $error');
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Não foi possível abrir o GitHub.')),
+    );
+  }
+
+  Future<void> _playAudio(FlashcardMedia media) async {
+    await _speech.stop();
+    if (!mounted) return;
+    try {
+      await _audioPlayer.play(
+        BytesSource(base64Decode(media.data), mimeType: media.mimeType),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.flashcardSaveError(error),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _cardMedia(BookFlashcard card) {
+    if (card.media.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.center,
+      children: [
+        for (final item in card.media.where(
+          (m) => m.side == 'both' || m.side == (_revealed ? 'back' : 'front'),
+        ))
+          if (item.data.isNotEmpty &&
+              item.mimeType.startsWith('image/') &&
+              !card.front.contains(item.name) &&
+              !card.back.contains(item.name))
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.memory(
+                base64Decode(item.data),
+                height: 160,
+                fit: BoxFit.contain,
+              ),
+            )
+          else if (item.data.isNotEmpty && item.mimeType.startsWith('audio/'))
+            ActionChip(
+              avatar: const Icon(Icons.volume_up_outlined, size: 18),
+              label: Text(item.name),
+              onPressed: () => unawaited(_playAudio(item)),
+            ),
+      ],
+    );
+  }
+
+  Widget _ratingButton(FlashcardRating rating, String label, Color color) =>
+      Expanded(
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: color,
+            foregroundColor: _inkFor(color),
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            minimumSize: Size(
+              0,
+              _deck.settings["largeButtons"] == true ? 76 : 56,
+            ),
+          ),
+          onPressed: _saving ? null : () => unawaited(_rate(rating)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(_gradeIcons[rating.index], size: 18),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14),
+              ),
+              if (_deck.settings['intervals'] != false)
+                FittedBox(
+                  child: Text(
+                    _delayLabel(
+                      prediction(_deck, _currentCard!, rating, DateTime.now()),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+
+  @override
+  void dispose() {
+    keys.HardwareKeyboard.instance.removeHandler(_shortcut);
+    listener.dispose();
+    _persist();
+    _ticker?.cancel();
+    unawaited(_speech.dispose());
+    unawaited(_audioPlayer.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final [againColor, hardColor, goodColor, easyColor] = _gradeColors(context);
+    final reversed = _deck.settings['reverse'] == true;
+    bool isAgain(double distance) => (distance < 0) != reversed;
+    final layout = _deck.layout(_revealed);
+    final bg = _deck.option('background');
+    final goal = _deck.option('goal');
+    final strings = AppLocalizations.of(context)!;
+    final card = _currentCard;
+    return PopScope(
+      canPop: !_saving,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_deck.name),
+          actions: [
+            IconButton(
+              tooltip: strings.undo,
+              icon: const Icon(Icons.undo),
+              onPressed: _saving || run.paused ? null : _undo,
+            ),
+            if (card != null)
+              IconButton(
+                tooltip: run.paused ? strings.studyResume : strings.studyPause,
+                onPressed: _saving ? null : _pause,
+                icon: Icon(run.paused ? Icons.play_arrow : Icons.pause),
+              ),
+            if (card != null && !run.paused)
+              IconButton(
+                tooltip: strings.cardDetails,
+                icon: const Icon(Icons.info_outline),
+                onPressed: () => showMemory(context, _deck, card),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Center(
+                child: Text(
+                  strings.progressCounter(
+                    math.min(_index + 1, (_index + run.queue.length)),
+                    (_index + run.queue.length),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        body: run.paused
+            ? Center(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        strings.studyPaused,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      Text('${elapsed.inSeconds} s'),
+                      FilledButton(
+                        onPressed: _pause,
+                        child: Text(strings.studyResume),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, _index > 0),
+                        child: Text(strings.close),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : card == null
+            ? Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.check_circle_outline, size: 56),
+                      const SizedBox(height: 12),
+                      Text(
+                        _index > 0
+                            ? strings.flashcardSessionComplete(_index)
+                            : strings.noCardsToReview,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 16),
+                      if (_index > 0) ...[
+                        Text('${run.completedMs ~/ 1000} s'),
+                        for (final (i, label) in [
+                          strings.again,
+                          strings.hard,
+                          strings.good,
+                          strings.easy,
+                        ].indexed)
+                          ListTile(
+                            leading: Icon(
+                              _gradeIcons[i],
+                              color: _gradeColors(context)[i],
+                            ),
+                            title: Text(label),
+                            subtitle: LinearProgressIndicator(
+                              value: run.grades[i] / _index,
+                              color: _gradeColors(context)[i],
+                            ),
+                            trailing: Text('${run.grades[i]}'),
+                          ),
+                        Text(
+                          '${(run.completedMs / 1000 / _index).toStringAsFixed(1)} s ${strings.perAnswer}',
+                        ),
+                      ],
+                      if (_invite)
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          children: [
+                            TextButton.icon(
+                              icon: const Icon(Icons.star_border),
+                              label: Text(strings.rateApp),
+                              onPressed: _openRepository,
+                            ),
+                            TextButton(
+                              onPressed: () => setState(() => _invite = false),
+                              child: Text(strings.dismissInvite),
+                            ),
+                          ],
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.pop(context, _index > 0),
+                        icon: const Icon(Icons.done),
+                        label: Text(strings.close),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : SafeArea(
+                minimum: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    if (goal > 0 || _deck.settings['timer'] == true)
+                      Text(
+                        [
+                          if (goal > 0)
+                            'Meta: ${_deck.studiedCards(DateTime.now())}/$goal',
+                          if (_deck.settings['timer'] == true)
+                            '${elapsed.inSeconds} s',
+                        ].join(' · '),
+                      ),
+                    LinearProgressIndicator(
+                      value: _index / (_index + run.queue.length),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: GestureDetector(
+                        onHorizontalDragStart: (_) => _drag = 0,
+                        onHorizontalDragUpdate: (e) {
+                          if (!_saving) setState(() => _drag += e.delta.dx);
+                        },
+                        onHorizontalDragCancel: () => setState(() => _drag = 0),
+                        onHorizontalDragEnd: (e) {
+                          final distance = _drag;
+                          setState(() => _drag = 0);
+                          final width = MediaQuery.sizeOf(context).width;
+                          if (distance.abs() < math.min(120, width * 0.22))
+                            return;
+                          if (distance.abs() < math.min(200, width * 0.38) &&
+                              (e.primaryVelocity ?? 0) * distance.sign < 180)
+                            return;
+                          if (!_revealed) {
+                            _flip();
+                            return;
+                          }
+                          unawaited(
+                            _rate(
+                              isAgain(distance)
+                                  ? FlashcardRating.again
+                                  : FlashcardRating.good,
+                            ),
+                          );
+                        },
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Positioned.fill(
+                              child: InkWell(
+                                onTap: _revealed ? null : _flip,
+                                borderRadius: BorderRadius.circular(20),
+                                child: Card(
+                                  color: bg != 0
+                                      ? Color(bg)
+                                      : Theme.of(context)
+                                            .colorScheme
+                                            .surfaceContainerHighest,
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: SingleChildScrollView(
+                                      padding: const EdgeInsets.all(28),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: CardContent(
+                                              _applyTemplate(
+                                                _revealed
+                                                    ? _deck.backTemplate
+                                                    : _deck.frontTemplate,
+                                                card,
+                                              ),
+                                              card.media,
+                                              align:
+                                                  [
+                                                    'code',
+                                                    'left',
+                                                  ].contains(layout)
+                                                  ? TextAlign.start
+                                                  : TextAlign.center,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .headlineSmall
+                                                  ?.copyWith(
+                                                    fontSize:
+                                                        _deck.option(
+                                                          'size',
+                                                          24,
+                                                        ) *
+                                                        (layout == 'large'
+                                                            ? 1.5
+                                                            : 1.0),
+                                                    fontFamily: layout == 'code'
+                                                        ? 'monospace'
+                                                        : null,
+                                                    fontWeight:
+                                                        layout == 'large'
+                                                        ? FontWeight.bold
+                                                        : null,
+                                                    color: bg == 0
+                                                        ? null
+                                                        : _inkFor(Color(bg)),
+                                                  ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 20),
+                                          if (card.templateId == 'fields-v1')
+                                            for (final field in CardNote.read(
+                                              card.fields,
+                                            ).fields) ...[
+                                              if (field.interactive)
+                                                _Exercise(
+                                                  field,
+                                                  _revealed,
+                                                  drafts: run.answers,
+                                                  onEdit: _persist,
+                                                  key: ValueKey((
+                                                    card.id,
+                                                    _index,
+                                                    field.name,
+                                                  )),
+                                                ),
+                                              if (field.kind == 'image' &&
+                                                  field.x != null)
+                                                for (final m
+                                                    in card.media.where(
+                                                      (m) =>
+                                                          m.name == field.value,
+                                                    ))
+                                                  _MarkedImage(
+                                                    m,
+                                                    field,
+                                                    revealed: _revealed,
+                                                  ),
+                                            ],
+                                          if (_revealed &&
+                                              _speechText(card).isNotEmpty)
+                                            TextButton.icon(
+                                              onPressed: _saving
+                                                  ? null
+                                                  : _readCard,
+                                              icon: const Icon(
+                                                Icons.volume_up_outlined,
+                                              ),
+                                              label: Text(strings.listenAgain),
+                                            ),
+                                          _cardMedia(card),
+                                          if (_revealed)
+                                            TextButton.icon(
+                                              style: TextButton.styleFrom(
+                                                foregroundColor: bg == 0
+                                                    ? Theme.of(context)
+                                                          .colorScheme
+                                                          .primary
+                                                    : _inkFor(Color(bg)),
+                                              ),
+                                              onPressed: _saving ? null : _flip,
+                                              icon: const Icon(
+                                                Icons.visibility_off_outlined,
+                                              ),
+                                              label: Text(strings.hideAnswer),
+                                            ),
+
+                                          if (!_revealed) ...[
+                                            const SizedBox(height: 16),
+                                            Text(
+                                              strings.tapToRevealAnswer,
+                                              style: TextStyle(
+                                                color: bg == 0
+                                                    ? null
+                                                    : _inkFor(Color(bg)),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (_drag.abs() > 8)
+                              IgnorePointer(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(16),
+                                    color:
+                                        (!_revealed
+                                                ? easyColor
+                                                : isAgain(_drag)
+                                                ? againColor
+                                                : goodColor)
+                                            .withValues(alpha: 0.14),
+                                  ),
+                                  alignment: Alignment.topCenter,
+                                  child: Chip(
+                                    backgroundColor: !_revealed
+                                        ? easyColor
+                                        : isAgain(_drag)
+                                        ? againColor
+                                        : goodColor,
+                                    avatar: Icon(
+                                      !_revealed
+                                          ? Icons.visibility
+                                          : isAgain(_drag)
+                                          ? Icons.replay
+                                          : Icons.check,
+                                      color: _inkFor(
+                                        !_revealed
+                                            ? easyColor
+                                            : isAgain(_drag)
+                                            ? againColor
+                                            : goodColor,
+                                      ),
+                                    ),
+                                    label: Text(
+                                      !_revealed
+                                          ? strings.showAnswer
+                                          : isAgain(_drag)
+                                          ? strings.again
+                                          : strings.good,
+                                      style: TextStyle(
+                                        color: _inkFor(
+                                          !_revealed
+                                              ? easyColor
+                                              : isAgain(_drag)
+                                              ? againColor
+                                              : goodColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if ((_index == 0 || reversed) &&
+                        MediaQuery.sizeOf(context).height >= 500)
+                      Visibility(
+                        visible: _revealed,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: Text(
+                          '${strings.swipeLabel}   ← ${reversed ? strings.good : strings.again}    ${reversed ? strings.again : strings.good} →',
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                      ),
+                    IndexedStack(
+                      index: _revealed ? 1 : 0,
+                      sizing: StackFit.loose,
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              minimumSize: Size(
+                                0,
+                                _deck.settings['largeButtons'] == true
+                                    ? 76
+                                    : 60,
+                              ),
+                            ),
+                            onPressed: _flip,
+                            icon: const Icon(Icons.visibility_outlined),
+                            label: Text(strings.showAnswer),
+                          ),
+                        ),
+                        Row(
+                          textDirection: reversed
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
+                          children: [
+                            _ratingButton(
+                              FlashcardRating.again,
+                              strings.again,
+                              againColor,
+                            ),
+                            const SizedBox(width: 6),
+                            _ratingButton(
+                              FlashcardRating.hard,
+                              strings.hard,
+                              hardColor,
+                            ),
+                            const SizedBox(width: 6),
+                            _ratingButton(
+                              FlashcardRating.good,
+                              strings.good,
+                              goodColor,
+                            ),
+                            const SizedBox(width: 6),
+                            _ratingButton(
+                              FlashcardRating.easy,
+                              strings.easy,
+                              easyColor,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}

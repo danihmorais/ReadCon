@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  />
+  <title>ReadCon · Cadernos</title>
+  <link rel="stylesheet" href="notebook-assets/editor.css" />
+  <style>
+    body {
+      margin: 0;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font: 14px system-ui;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      padding: 4px 10px;
+      flex-shrink: 0;
+      scrollbar-width: thin;
+      border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    }
+    nav button,
+    nav select,
+    nav a {
+      white-space: nowrap;
+      flex-shrink: 0;
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: 0;
+      border-radius: 24px;
+      min-height: 40px;
+      padding: 0 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+    }
+    nav button:hover,
+    nav button[aria-pressed='true'],
+    nav select {
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+    main {
+      min-height: 0;
+      flex: 1;
+      position: relative;
+      background: var(--affine-background-primary-color);
+      color: var(--affine-text-primary-color);
+    }
+    affine-editor-container,
+    .affine-page-viewport {
+      display: block;
+      height: 100%;
+    }
+    [hidden]#tip,
+    [hidden]#notice {
+      display: none !important;
+    }
+    #tip {
+      position: fixed;
+      width: 18px;
+      height: 18px;
+      border: 4px solid #ff7800;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 100000;
+      box-shadow:
+        0 0 0 1px #333,
+        inset 0 0 0 2px white;
+    }
+    #notice {
+      position: absolute;
+      bottom: 10px;
+      left: 8px;
+      padding: 10px;
+      background: var(--accent);
+      color: var(--on-accent);
+      border-radius: 12px;
+      z-index: 10000;
+    }
+    @media (max-width: 600px) {
+      main {
+        --affine-editor-side-padding: 18px;
+      }
+      nav {
+        padding: 2px 6px;
+      }
+      nav button {
+        padding: 0 9px;
+      }
+    }
+    nav .bold {
+      font-weight: 800;
+    }
+    nav .italic {
+      font-style: italic;
+    }
+    nav .underline {
+      text-decoration: underline;
+    }
+    nav .strike {
+      text-decoration: line-through;
+    }
+    nav .background {
+      background: #ffe28a;
+      color: #503500;
+    }
+    [data-paper='lines'] .affine-page-viewport,
+    [data-paper='grid'] .affine-page-viewport {
+      --line: color-mix(in srgb, currentColor 10%, transparent);
+      background-image: linear-gradient(transparent 27px, var(--line) 27px);
+      background-size: 28px 28px;
+      background-attachment: local;
+    }
+    [data-paper='grid'] .affine-page-viewport {
+      background-image:
+        linear-gradient(transparent 27px, var(--line) 27px),
+        linear-gradient(90deg, transparent 27px, var(--line) 27px);
+    }
+    @media print {
+      nav,
+      #notice,
+      #tip {
+        display: none;
+      }
+      body,
+      main,
+      affine-editor-container,
+      .affine-page-viewport {
+        height: auto !important;
+        overflow: visible !important;
+        display: block;
+      }
+    }
+  </style>
+  <nav id="actions"></nav>
+  <main>Carregando…</main>
+  <input type="file" id="upload" style="display: none !important" />
+  <div id="tip" hidden></div>
+  <div id="notice" role="status" hidden></div>
+  <script type="module" src="notebook-assets/editor.js"></script>
+</html>

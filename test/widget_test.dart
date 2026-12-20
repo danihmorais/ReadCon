@@ -1,0 +1,2064 @@
+import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/gestures.dart'
+    show kPrimaryButton, kSecondaryStylusButton;
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:idb_shim/idb_shim.dart';
+import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:readcon/main.dart';
+import 'package:readcon/document_storage.dart';
+
+Future<String> storeTestDocument(WidgetTester tester, List<int> bytes) async {
+  final id = DocumentStorage.createId();
+  await tester.runAsync(
+    () => DocumentStorage.writeBytes(id, Uint8List.fromList(bytes)),
+  );
+  return id;
+}
+
+Future<void> waitForReaderDocument(WidgetTester tester, Book book) async {
+  final readerText = find.byType(SelectableText);
+  for (var attempt = 0; attempt < 50; attempt++) {
+    if (readerText.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(
+    readerText,
+    findsWidgets,
+    reason: 'O leitor não terminou de carregar ${book.name} do armazenamento.',
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
+
+  test('Audio numbers ignore gaps, custom names and language changes', () {
+    expect(
+      nextAudioNumber([
+        for (final name in ['Audio note 1', 'Nota de áudio 3', 'Chapter 10'])
+          BookAudioNote(
+            id: name,
+            page: 0,
+            data: '',
+            durationMs: 100,
+            name: name,
+          ),
+      ]),
+      4,
+    );
+    expect(foldReaderSearch('Reunião ÇÁFÉ'), 'reuniao cafe');
+  });
+  for (final hasRanges in [false, true]) {
+    testWidgets(
+      'Clear protects locks and restores multi-page notes (range text: $hasRanges)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final strings = lookupAppLocalizations(const Locale('pt'));
+        PdfHighlightBox box(int page) => PdfHighlightBox(
+          page: page,
+          rangeText: hasRanges ? (page == 0 ? 'Te' : 'xto') : null,
+          pageWidth: 200,
+          pageHeight: 500,
+          left: 12,
+          bottom: 20,
+          right: 52,
+          top: 40,
+        );
+        final shared = BookHighlight(
+          start: 0,
+          end: 5,
+          quote: 'Texto',
+          note: 'Nota',
+          pdfBoxes: [box(0), box(1)],
+        );
+        final other = BookHighlight(
+          start: 0,
+          end: 5,
+          quote: 'Texto',
+          pdfBoxes: [box(1)],
+        );
+        final locked = BookMarkup(
+          page: 0,
+          kind: 'textHighlight',
+          points: const [Offset(.1, .2), Offset(.2, .3)],
+          flags: PdfMarkupOperations.flagLocked,
+        );
+        final book = Book(
+          name: 'Test.txt',
+          ext: 'txt',
+          storageId: await storeTestDocument(tester, utf8.encode('Texto')),
+          markups: [locked],
+          highlights: [
+            shared,
+            other,
+            BookHighlight(start: 0, end: 5, quote: 'Texto'),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('pt'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+          ),
+        );
+        await waitForReaderDocument(tester, book);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip(strings.annotationTools));
+        await tester.pumpAndSettle();
+        final clear = find.text(strings.toolClearTextMarkups);
+        await tester.scrollUntilVisible(
+          clear,
+          250,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(clear);
+        await tester.tap(clear);
+        await tester.pumpAndSettle();
+        expect(find.text('${strings.toolClearTextMarkups} (2)?'), findsOneWidget);
+        expect(book.highlights, hasLength(3));
+        await tester.tap(find.text(strings.deleteButton));
+        await tester.pumpAndSettle();
+        expect(book.markups.single, locked);
+        expect(book.highlights, [shared, other]);
+        expect(shared.pdfBoxes.single.page, 1);
+        expect(shared.note, 'Nota');
+        expect(shared.quote, hasRanges ? 'xto' : 'Texto');
+        await tester.tap(find.text(strings.undo));
+        await tester.pumpAndSettle();
+        expect(shared.pdfBoxes, hasLength(2));
+        expect(shared.quote, 'Texto');
+        expect(shared.note, 'Nota');
+        expect(book.highlights, hasLength(3));
+      },
+    );
+  }
+
+  test('successive PDF edits always start from the original bytes', () async {
+    final book = Book(
+      name: 'Leitura.pdf',
+      ext: 'pdf',
+      storageId: DocumentStorage.createId(),
+    );
+    SharedPreferences.setMockInitialValues({});
+    final original = Uint8List.fromList([1, 2]);
+    await DocumentStorage.writeBytes(book.storageId, original);
+    await book.savePdfOutput(Uint8List.fromList([1, 2, 3]), () async {});
+    final first = book.pdfOutputStorageId!;
+    expect(await book.readPdfSource(), original);
+    late String failedOutput;
+    await expectLater(
+      book.savePdfOutput(original, () async {
+        failedOutput = book.pdfOutputStorageId!;
+        throw StateError('save');
+      }),
+      throwsStateError,
+    );
+    expect(book.pdfOutputStorageId, first);
+    await expectLater(DocumentStorage.length(failedOutput), throwsStateError);
+    expect(await DocumentStorage.readAll(first), [1, 2, 3]);
+    await book.savePdfOutput(await book.readPdfSource(), () async {});
+    expect(await DocumentStorage.readAll(book.pdfOutputStorageId!), original);
+    expect(await book.readPdfSource(), original);
+    await expectLater(DocumentStorage.length(first), throwsStateError);
+  });
+
+  test(
+    'erased PDF fragments can be marked again without duplicating others',
+    () {
+      PdfHighlightBox box(int page) => PdfHighlightBox(
+        page: page,
+        pageWidth: 100,
+        pageHeight: 200,
+        left: 10,
+        right: 20,
+        top: 70,
+        bottom: 50,
+      );
+      final boxes = [box(1), box(2)];
+      final marks = [
+        for (final fragment in boxes)
+          BookMarkup(
+            page: fragment.page,
+            kind: 'underline',
+            text: 'texto',
+            points: const [],
+            quads: [fragment.normalizedQuad],
+          ),
+      ];
+      Iterable<PdfHighlightBox> missing() =>
+          unmarkedPdfBoxes(marks, boxes, 'underline', 'texto');
+      expect(missing(), isEmpty);
+      marks.removeLast();
+      expect(missing(), [boxes.last]);
+      marks.clear();
+      expect(missing(), boxes);
+    },
+  );
+
+  test('PDF highlight geometry survives serialization', () {
+    final highlight = BookHighlight(
+      start: 0,
+      end: 5,
+      quote: 'Texto',
+      color: 0xffffeb3b,
+      note: 'Revisar',
+      pdfBoxes: [
+        PdfHighlightBox(
+          page: 2,
+          pageWidth: 595,
+          pageHeight: 842,
+          left: 72,
+          bottom: 700,
+          right: 180,
+          top: 716,
+        ),
+      ],
+    );
+    final restored = BookHighlight.fromJson(highlight.toJson());
+
+    expect(restored.quote, 'Texto');
+    expect(restored.note, 'Revisar');
+    expect(restored.pdfBoxes, hasLength(1));
+    expect(restored.pdfBoxes.single.page, 2);
+    expect(restored.pdfBoxes.single.left, 72);
+    expect(restored.pdfBoxes.single.top, 716);
+  });
+
+  test('typed text and freehand writing survive book serialization', () {
+    final book = Book(
+      name: 'Anotações.pdf',
+      ext: 'pdf',
+      storageId: 'serialized-book',
+      textAnnotations: [
+        BookTextAnnotation(
+          page: 2,
+          pageWidth: 595,
+          pageHeight: 842,
+          x: 72,
+          y: 120,
+          width: 260,
+          fontSize: 18,
+          text: 'Texto digitado',
+          rotation: .25,
+        ),
+      ],
+      images: [
+        BookImage(
+          name: 'Figura.png',
+          page: 2,
+          x: 80,
+          y: 120,
+          width: 160,
+          height: 90,
+          data: base64Encode([1, 2, 3]),
+          rotation: -.4,
+        ),
+      ],
+      inkStrokes: [
+        InkStroke(page: 2, points: const [Offset(.1, .2), Offset(.3, .4)]),
+      ],
+    );
+
+    final encoded = jsonEncode(book.toJson());
+    final restored = Book.fromJson(
+      Map<String, dynamic>.from(jsonDecode(encoded) as Map),
+    );
+
+    expect(restored.textAnnotations, hasLength(1));
+    expect(restored.textAnnotations.single.text, 'Texto digitado');
+    expect(restored.textAnnotations.single.page, 2);
+    expect(restored.textAnnotations.single.x, 72);
+    expect(restored.textAnnotations.single.rotation, .25);
+    expect(restored.images.single.rotation, -.4);
+    expect(restored.inkStrokes, hasLength(1));
+    expect(restored.inkStrokes.single.page, 2);
+    expect(restored.inkStrokes.single.points, [
+      const Offset(.1, .2),
+      const Offset(.3, .4),
+    ]);
+  });
+
+  test('shape markups and page bookmarks survive book serialization', () {
+    final book = Book(
+      name: 'Revisão.pdf',
+      ext: 'pdf',
+      storageId: 'serialized-book',
+      markups: [
+        BookMarkup(
+          page: 3,
+          kind: 'arrow',
+          points: const [Offset(.1, .2), Offset(.8, .7)],
+          color: 0xffc62828,
+          width: 4,
+        ),
+        BookMarkup(
+          page: 3,
+          kind: 'note',
+          points: const [Offset(.25, .35)],
+          text: 'Conferir este trecho',
+        ),
+      ],
+      bookmarks: [1, 3],
+      calibrationScales: {3: .25},
+    );
+
+    final restored = Book.fromJson(
+      Map<String, dynamic>.from(jsonDecode(jsonEncode(book.toJson())) as Map),
+    );
+
+    expect(restored.markups, hasLength(2));
+    expect(restored.markups.first.kind, 'arrow');
+    expect(restored.markups.first.points, const [
+      Offset(.1, .2),
+      Offset(.8, .7),
+    ]);
+    expect(restored.markups.last.text, 'Conferir este trecho');
+    expect(restored.bookmarks, [1, 3]);
+    expect(restored.calibrationScales, {3: .25});
+  });
+
+  test(
+    'native markup API preserves geometry, appearance and threaded replies',
+    () {
+      final markups = <BookMarkup>[];
+      final operations = PdfMarkupOperations(markups);
+      final annotation = operations.createAnnotation(
+        page: 1,
+        kind: 'textHighlight',
+        points: const [Offset(.1, .2), Offset(.4, .3)],
+        text: 'Trecho',
+        author: 'Leitor',
+      );
+      final quad = PdfMarkupQuad(const [
+        Offset(.1, .2),
+        Offset(.4, .2),
+        Offset(.4, .3),
+        Offset(.1, .3),
+      ]);
+
+      operations.addQuad(annotation.id, quad);
+      operations.setFlags(annotation.id, PdfMarkupOperations.flagPrint);
+      operations.setAppearance(
+        annotation.id,
+        const PdfMarkupAppearance(
+          strokeColor: 0xffc62828,
+          fillColor: 0x66ffc107,
+          strokeWidth: 2,
+          opacity: .6,
+          fontSize: 14,
+          rotation: .35,
+        ),
+      );
+      final reply = operations.addReply(
+        annotation.id,
+        author: 'Revisor',
+        contents: 'Conferido',
+      );
+      final updated = operations.annotation(annotation.id)!;
+      final restored = BookMarkup.fromJson(
+        Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(updated.toJson())) as Map,
+        ),
+      );
+      final copy = operations.copyAnnotation(
+        annotation.id,
+        offset: const Offset(.05, .05),
+      );
+
+      expect(
+        operations.boundingBox(annotation.id),
+        const Rect.fromLTRB(.1, .2, .4, .3),
+      );
+      expect(operations.quadAt(annotation.id, 0), quad);
+      expect(operations.flags(annotation.id), PdfMarkupOperations.flagPrint);
+      expect(operations.getAppearance(annotation.id)?.opacity, .6);
+      expect(restored.rotation, .35);
+      expect(operations.replies(annotation.id).single.contents, 'Conferido');
+      expect(operations.removeReply(annotation.id, reply.id), isTrue);
+      expect(restored.author, 'Leitor');
+      expect(restored.quads, hasLength(1));
+      expect(copy.id, isNot(annotation.id));
+      expect(copy.points.first.dx, closeTo(.15, 1e-12));
+      expect(copy.points.first.dy, closeTo(.25, 1e-12));
+      expect(operations.removeAnnotation(copy.id), isTrue);
+    },
+  );
+
+  test('native ink modeler filters duplicate touches and keeps endpoints', () {
+    final modeler = InkStrokeModeler();
+    modeler
+      ..addPoint(const Offset(0, 0))
+      ..addPoint(const Offset(.0001, .0001))
+      ..addPoint(const Offset(.2, .2))
+      ..addPoint(const Offset(.4, .4));
+
+    expect(modeler.rawPath, hasLength(3));
+    expect(modeler.optimizedPath.first, const Offset(0, 0));
+    expect(modeler.optimizedPath.last, const Offset(.4, .4));
+    expect(modeler.optimizationAmount, 0);
+  });
+
+  test(
+    'normalized redaction rectangle converts from screen to PDF coordinates',
+    () {
+      final pdfRect = pdfRectFromNormalizedBounds(
+        const Rect.fromLTRB(.1, .2, .4, .5),
+        pageWidth: 600,
+        pageHeight: 800,
+      );
+
+      expect(
+        pdfRect,
+        const pdfm.PdfRect.fromEdges(
+          left: 60,
+          bottom: 400,
+          right: 240,
+          top: 640,
+        ),
+      );
+    },
+  );
+
+  test('native PDF redaction removes text from a new copy only', () async {
+    final pdf = pdfm.Pdf();
+    final source = pdfm.MemorySink();
+    try {
+      await pdf.buildTo(source, (builder) async {
+        final page = await builder.addPage(
+          const pdfm.PdfPageSize.points(300, 300),
+        );
+        await page.moveTo(const pdfm.PdfPoint(20, 200));
+        await page.text('CONFIDENTIAL');
+        await page.moveTo(const pdfm.PdfPoint(20, 100));
+        await page.text('PUBLIC');
+      });
+    } finally {
+      await pdf.dispose();
+    }
+
+    final original = source.takeBytes();
+    final result = await const PdfSecureRedactor().apply(
+      source: original,
+      page: 0,
+      regions: [
+        const pdfm.PdfRect.fromEdges(
+          left: 15,
+          bottom: 190,
+          right: 150,
+          top: 220,
+        ),
+      ],
+    );
+    final verifier = pdfm.Pdf();
+    try {
+      final originalText = await verifier
+          .readOnce(pdfm.PdfInput(pdfm.MemorySource(original)))
+          .text();
+      final redactedText = await verifier
+          .readOnce(pdfm.PdfInput(pdfm.MemorySource(result.bytes)))
+          .text();
+      expect(originalText, contains('CONFIDENTIAL'));
+      expect(redactedText, isNot(contains('CONFIDENTIAL')));
+      expect(redactedText, contains('PUBLIC'));
+      expect(result.report.glyphsRemoved, greaterThan(0));
+    } finally {
+      await verifier.dispose();
+    }
+  });
+
+  test('audio notes survive serialization in Drive backup payloads', () {
+    final book = Book(
+      name: 'Audio.pdf',
+      ext: 'pdf',
+      storageId: 'serialized-book',
+      audioNotes: [
+        BookAudioNote(
+          id: 'audio-1',
+          page: 2,
+          data: base64Encode([1, 2, 3]),
+          durationMs: 1200,
+        ),
+      ],
+    );
+    final drivePayload = book.toJson();
+    final restored = Book.fromJson(drivePayload);
+
+    expect(drivePayload['audioNotes'], hasLength(1));
+    expect(restored.audioNotes.single.page, 2);
+    expect(restored.audioNotes.single.data, base64Encode([1, 2, 3]));
+  });
+
+  test(
+    'appearance preferences round-trip theme, reading style and shortcuts',
+    () {
+      const preferences = AppPreferences(
+        themeMode: ThemeMode.dark,
+        languageCode: 'en',
+        readerFontFamily: 'serif',
+        readerFontSize: 24,
+        readerLineSpacing: 2,
+        readerBackground: ReaderBackground.mint,
+        accentColor: 0xff6750a4,
+        readerPageFlow: ReaderPageFlow.horizontal,
+        favoriteReaderTools: [],
+      );
+      final restored = AppPreferences.fromJson(
+        Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(preferences.toJson())) as Map,
+        ),
+      );
+
+      expect(restored.themeMode, ThemeMode.dark);
+      expect(restored.languageCode, 'en');
+      expect(restored.readerFontFamily, 'serif');
+      expect(restored.readerFontSize, 24);
+      expect(restored.readerLineSpacing, 2);
+      expect(restored.readerBackground, ReaderBackground.mint);
+      expect(restored.accentColor, 0xff6750a4);
+      expect(restored.readerPageFlow, ReaderPageFlow.horizontal);
+      expect(restored.favoriteReaderTools, isEmpty);
+    },
+  );
+
+  test('appearance preferences clamp invalid typography settings', () {
+    final restored = AppPreferences.fromJson({
+      'readerFontSize': 100,
+      'readerLineSpacing': .2,
+      'favoriteReaderTools': ['invalid-tool', 'textCleaner', 'highlighter'],
+    });
+
+    expect(restored.readerFontSize, 34);
+    expect(restored.readerLineSpacing, 1.2);
+    expect(restored.favoriteReaderTools, ['highlighter']);
+  });
+
+  test('English localization covers settings, search and reader tools', () {
+    final strings = lookupAppLocalizations(const Locale('en'));
+
+    expect(strings.appearanceSettings, 'Appearance settings');
+    expect(strings.searchInBook, 'Search in book');
+    expect(strings.dictionaryLookup, 'Look up English term');
+    expect(strings.readerPageIndicator(2, 8), 'Page 2 of 8');
+    expect(ReaderTool.ink.localizedLabel(strings), 'Pen');
+  });
+
+  testWidgets('ReadCon opens the library', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('ReadCon'), findsOneWidget);
+    expect(find.text('Minha biblioteca'), findsOneWidget);
+    expect(find.byTooltip(strings.searchAnnotations), findsOneWidget);
+    expect(find.text(strings.flashcardLibraryTitle), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.style_outlined));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      1,
+    );
+    expect(find.byType(FlashcardsPage), findsOneWidget);
+  });
+
+  testWidgets('reader text size updates while the reader route is open', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    AppPreferences? changedPreferences;
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para validar o tamanho da leitura.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(readerFontSize: 18),
+          onPreferencesChanged: (value) async {
+            changedPreferences = value;
+          },
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.tap(find.byTooltip(strings.readerAppearance));
+    await tester.pumpAndSettle();
+    final increaseTextButton = find.text(strings.increaseText);
+    expect(increaseTextButton, findsOneWidget);
+    await tester.tap(increaseTextButton);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(changedPreferences?.readerFontSize, 19);
+    final readerText = tester.widget<SelectableText>(
+      find.byType(SelectableText).first,
+    );
+    expect(readerText.textSpan?.style?.fontSize, 19);
+  });
+
+  testWidgets('English interface and appearance controls load from settings', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'readcon_appearance_preferences': jsonEncode({
+        'languageCode': 'en',
+        'themeMode': 'light',
+      }),
+    });
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('My library'), findsOneWidget);
+    await tester.tap(find.byTooltip('Appearance settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Appearance settings'), findsOneWidget);
+    expect(find.text('Reading appearance'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Toolbar shortcuts'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(AppearanceSettingsSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Toolbar shortcuts'), findsOneWidget);
+  });
+
+  test('books accept missing optional fields and reject malformed ones', () {
+    final legacy = {'name': 'Livro', 'ext': 'txt', 'storageId': 'original'};
+    final book = Book.fromJson(legacy);
+    expect(book.audioNotes, isEmpty);
+    expect(book.progress, 0);
+    expect(book.storageId, 'original');
+    expect(
+      () => Book.fromJson({...legacy, 'audioNotes': 'invalid'}),
+      throwsA(isA<TypeError>()),
+    );
+  });
+
+  testWidgets('ReadCon preserves unreadable book entries across saves', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'books': ['{not-valid-json', '  {"name": 3}  '],
+    });
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Minha biblioteca'), findsOneWidget);
+    expect(find.text('0 livros'), findsOneWidget);
+    expect(find.textContaining('Alguns livros não puderam'), findsWidgets);
+
+    await tester.tap(find.byIcon(Icons.track_changes));
+    await tester.pumpAndSettle();
+    final goalField = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(goalField, '35');
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await tester.tap(find.text(strings.saveButton));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('goal'), 35);
+    expect(prefs.getStringList('books'), [
+      '{not-valid-json',
+      '  {"name": 3}  ',
+    ]);
+  });
+
+  testWidgets('reader tool picker exposes the native markup tools', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto de teste para desenhar.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+
+    expect(find.text(strings.inkAndSelection), findsOneWidget);
+    expect(find.text(ReaderTool.ink.localizedLabel(strings)), findsOneWidget);
+    expect(find.text(ReaderTool.eraser.localizedLabel(strings)), findsNothing);
+    expect(
+      find.text(ReaderTool.textCleaner.localizedLabel(strings)),
+      findsNothing,
+    );
+    expect(
+      find.text(ReaderTool.eraserSelect.localizedLabel(strings)),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.text(strings.drawingAndShapes),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text(strings.drawingAndShapes), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text(ReaderTool.audio.localizedLabel(strings)),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Tirar foto'), findsNothing);
+    expect(find.text(ReaderTool.audio.localizedLabel(strings)), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text(ReaderTool.redaction.localizedLabel(strings)),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(
+      find.text(ReaderTool.redaction.localizedLabel(strings)),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<ListTile>(
+            find.ancestor(
+              of: find.text(ReaderTool.redaction.localizedLabel(strings)),
+              matching: find.byType(ListTile),
+            ),
+          )
+          .enabled,
+      isFalse,
+    );
+    expect(find.text(strings.toolSignature), findsNothing);
+  });
+
+  testWidgets('active favorite tool receives a selected background', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para testar favoritos.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            favoriteReaderTools: ['eraserSelect'],
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    final eraser = find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton &&
+          widget.tooltip == ReaderTool.eraserSelect.localizedLabel(strings),
+    );
+    await tester.tap(eraser);
+    await tester.pumpAndSettle();
+
+    final button = tester.widget<IconButton>(eraser);
+    final selectedColor = Theme.of(tester.element(find.byType(ReaderPage)))
+        .colorScheme
+        .primaryContainer;
+    expect(button.style?.backgroundColor?.resolve({}), selectedColor);
+  });
+
+  testWidgets('flowing text refuses layout-dependent calibration', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Texto')),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.vertical,
+            favoriteReaderTools: ['calibration'],
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byTooltip(ReaderTool.calibration.localizedLabel(strings)),
+      findsNothing,
+    );
+    expect(book.calibrationScales, isEmpty);
+  });
+
+  testWidgets('vertical bookmark follows the reader viewport', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.vertical,
+            favoriteReaderTools: ['bookmark'],
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip(strings.nextPage));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byTooltip(ReaderTool.bookmark.localizedLabel(strings)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(book.bookmarks, [1]);
+    expect(book.bookmarkOffsets[1], greaterThan(0));
+    await tester.tap(
+      find.byTooltip(ReaderTool.bookmark.localizedLabel(strings)),
+    );
+    await tester.pumpAndSettle();
+    expect(book.bookmarkOffsets, isEmpty);
+    expect(book.bookmarks, isEmpty);
+  });
+
+  testWidgets('text reader paginates horizontally with quick page navigation', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PageView), findsOneWidget);
+    expect(find.byTooltip(strings.nextPage), findsOneWidget);
+    await tester.tap(find.byTooltip(strings.nextPage));
+    await tester.pumpAndSettle();
+
+    expect(book.currentPage, 2);
+
+    await tester.tap(find.byTooltip(strings.jumpToPage));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('reader-page-number-input')),
+      '3',
+    );
+    await tester.tap(find.text(strings.goToPage));
+    await tester.pumpAndSettle();
+
+    expect(book.currentPage, 3);
+  });
+
+  testWidgets('S Pen mode turns horizontal pages by finger without drawing', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    final stylusModeButton = find.text(strings.stylusModeLabel);
+    await tester.ensureVisible(stylusModeButton);
+    await tester.tap(stylusModeButton);
+    await tester.pumpAndSettle();
+
+    final pageRect = tester.getRect(find.byType(PageView));
+    final start = pageRect.center;
+    final gesture = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.touch,
+    );
+    await gesture.moveTo(start - Offset(pageRect.width * .3, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(book.currentPage, 2);
+    expect(book.inkStrokes, isEmpty);
+  });
+
+  testWidgets('S Pen ignores palm contact and recovers after cancellation', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    final stylusModeButton = find.text(strings.stylusModeLabel);
+    await tester.ensureVisible(stylusModeButton);
+    await tester.tap(stylusModeButton);
+    await tester.pumpAndSettle();
+
+    final pageRect = tester.getRect(find.byType(PageView));
+    final start = pageRect.center;
+    final first = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.stylus,
+    );
+    await first.moveBy(const Offset(30, 5));
+    await first.cancel();
+    expect(book.inkStrokes, isEmpty);
+    final palm = await tester.startGesture(start + const Offset(40, 50));
+    final pen = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pump();
+    await palm.up();
+    await tester.tapAt(start + const Offset(70, 20));
+    await pen.moveBy(const Offset(50, 15));
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(book.currentPage, isNot(2));
+    expect(book.inkStrokes.single.points.length, 2);
+    expect(book.inkStrokes.single.page, 0);
+    final saved = InkStroke.fromJson(book.inkStrokes.single.toJson());
+    expect(saved.widthFactors, book.inkStrokes.single.widthFactors);
+    expect(saved.points, book.inkStrokes.single.points);
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    expect(find.text(strings.penDiagnostics), findsNothing);
+    await tester.tapAt(const Offset(1, 1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('S Pen erases in the air then returns to ink', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'readcon_stylus_highlighter': true,
+    });
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para apagar uma marcação.'),
+      ),
+      inkStrokes: [
+        InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
+      ],
+      markups: [
+        BookMarkup(
+          page: 0,
+          kind: 'line',
+          points: const [Offset(.5, .3), Offset(.5, .7)],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    final readerArea = tester.getRect(find.byType(ListView).first);
+    final start = Offset(
+      readerArea.left + readerArea.width * .5,
+      readerArea.top + readerArea.height * .4,
+    );
+    final end = Offset(
+      readerArea.left + readerArea.width * .5,
+      readerArea.top + readerArea.height * .6,
+    );
+    final dynamic state = tester.state(find.byType(ReaderPage));
+    expect(state.stylusMode, isTrue);
+    state.penHover.observe('pointerrawupdate', -1, 1, 0.0, start.dx, start.dy);
+    state.penHover.observe('pointermove', -1, 1, 0.0, start.dx, start.dy);
+    await tester.pump();
+    expect(state.penHover.tracking, isTrue);
+    state.penHover.observe('pointermove', -1, 1, 0.0, end.dx, end.dy);
+    await tester.pump();
+    state.penHover.observe('pointermove', -1, 0, 0.0, end.dx, end.dy);
+    expect(state.penHover.tracking, isFalse);
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, isEmpty);
+    expect(book.markups, isEmpty);
+
+    state.penHover.observe('pointerdown', 0, 1, .5, start.dx, start.dy);
+    final normal = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.stylus,
+    );
+    await normal.moveTo(end);
+    await normal.up();
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, hasLength(1));
+  });
+
+  testWidgets('S Pen primary button activates the configured eraser', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para apagar uma marcação.'),
+      ),
+      inkStrokes: [
+        InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
+      ],
+      markups: [
+        BookMarkup(
+          page: 0,
+          kind: 'line',
+          points: const [Offset(.5, .3), Offset(.5, .7)],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    final readerArea = tester.getRect(find.byType(ListView).first);
+    final start = Offset(
+      readerArea.left + readerArea.width * .5,
+      readerArea.top + readerArea.height * .4,
+    );
+    final end = Offset(
+      readerArea.left + readerArea.width * .5,
+      readerArea.top + readerArea.height * .6,
+    );
+    final pointer = TestPointer(31, PointerDeviceKind.stylus);
+    tester.binding.handlePointerEvent(
+      pointer.down(start, buttons: kPrimaryButton),
+    );
+    tester.binding.handlePointerEvent(
+      pointer.move(
+        Offset(start.dx, (start.dy + end.dy) / 2),
+        buttons: kPrimaryButton | kSecondaryStylusButton,
+      ),
+    );
+    tester.binding.handlePointerEvent(
+      pointer.move(end, buttons: kPrimaryButton | kSecondaryStylusButton),
+    );
+    tester.binding.handlePointerEvent(pointer.up());
+    await tester.pumpAndSettle();
+
+    expect(book.inkStrokes, isEmpty);
+    expect(book.markups, isEmpty);
+  });
+
+  testWidgets(
+    'search waits for a provider and uses the complete final selection',
+    (tester) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      SharedPreferences.setMockInitialValues({});
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final searches = <Uri>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        searches.add(Uri.parse(call.arguments['url'] as String));
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      const content = 'Texto com acentos, preço & prazo?';
+      final book = Book(
+        name: 'Leitura.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(tester, utf8.encode(content)),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+
+      final menu = find.text(strings.externalSearch);
+      expect(menu, findsNothing);
+      final select = tester
+          .widget<SelectableText>(find.byType(SelectableText).first)
+          .onSelectionChanged!;
+      final rect = tester.getRect(find.byType(SelectableText).first);
+      await tester.longPressAt(rect.topLeft + const Offset(12, 12));
+      await tester.pump(const Duration(seconds: 1));
+      expect(menu, findsOneWidget);
+      select(
+        TextSelection(baseOffset: content.length, extentOffset: 0),
+        SelectionChangedCause.drag,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(searches, isEmpty);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(searches, isEmpty);
+      await tester.tap(find.text(strings.toolSearchWithGoogle));
+      await tester.pumpAndSettle();
+      expect(searches.single.host, 'www.google.com');
+      expect(searches.single.queryParameters['q'], content);
+
+      select(
+        const TextSelection(baseOffset: 6, extentOffset: 17),
+        SelectionChangedCause.drag,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(searches, hasLength(1));
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.toolSearchWithChatGpt));
+      await tester.pumpAndSettle();
+      expect(searches, hasLength(2));
+      expect(searches.last.host, 'chatgpt.com');
+      expect(searches.last.queryParameters['q'], content.substring(6, 17));
+      select(
+        const TextSelection.collapsed(offset: 0),
+        SelectionChangedCause.tap,
+      );
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
+    },
+  );
+
+  testWidgets('text selection exposes the highlight action', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto selecionável para realçar.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.toolSelectText));
+    await tester.pumpAndSettle();
+
+    final text = find.byType(SelectableText).first;
+    final textRect = tester.getRect(text);
+    await tester.longPressAt(textRect.topLeft + const Offset(12, 12));
+    await tester.pumpAndSettle();
+
+    expect(find.text(strings.highlight), findsOneWidget);
+    await tester.tap(find.text(strings.highlight));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Adicionar nota'), findsOneWidget);
+    expect(book.highlights, hasLength(1));
+    expect(book.highlights.single.quote, 'Texto');
+  });
+
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
+    testWidgets('text highlighter in pen mode selects text with $kind', (
+      tester,
+    ) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      SharedPreferences.setMockInitialValues({});
+      final book = Book(
+        name: 'Leitura.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(
+          tester,
+          utf8.encode('Texto selecionável para realçar.'),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(
+            book: book,
+            preferences: const AppPreferences(
+              favoriteReaderTools: ['textHighlight'],
+            ),
+            onSave: () async {},
+            onMinute: () {},
+          ),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byTooltip(ReaderTool.textHighlight.localizedLabel(strings)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.stylusModeLabel).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check_box), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      final text = find.byType(SelectableText).first;
+      final gesture = await tester.startGesture(
+        tester.getRect(text).topLeft + const Offset(12, 12),
+        kind: kind,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(book.highlights, isEmpty);
+      await gesture.moveBy(const Offset(70, 0));
+      await gesture.up();
+      expect(book.inkStrokes, isEmpty);
+      await tester.pump();
+      expect(book.highlights, hasLength(1));
+      await tester.pumpAndSettle();
+
+      expect(book.highlights, hasLength(1));
+      expect(book.highlights.single.quote, isNotEmpty);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        (tester.state(find.byType(ReaderPage)) as dynamic).selectedText,
+        isEmpty,
+      );
+    });
+  }
+
+  testWidgets('text balloon is the only text insertion tool', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto curto para testar inserção.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    expect(find.text(strings.insertText), findsNothing);
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    final calloutLabel = ReaderTool.callout.localizedLabel(strings);
+    await tester.scrollUntilVisible(
+      find.text(calloutLabel),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text(calloutLabel));
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      tester.getRect(find.byType(SelectableText).first).center,
+    );
+    await tester.pumpAndSettle();
+
+    final input = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    expect(input, findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, strings.saveButton),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(input, 'Balão editável');
+    await tester.pump();
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Balão editável'), findsOneWidget);
+    await tester.tap(find.text(strings.saveButton));
+    await tester.pumpAndSettle();
+
+    expect(book.markups, hasLength(1));
+    expect(book.markups.single.kind, ReaderTool.callout.name);
+    expect(book.markups.single.text, 'Balão editável');
+  });
+
+  testWidgets('callout can be selected, edited, resized and rotated', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final callout = BookMarkup(
+      page: 0,
+      kind: ReaderTool.callout.name,
+      points: const [Offset(.1, .1)],
+      text: 'Balão original',
+    );
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para edição do balão.'),
+      ),
+      markups: [callout],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.vertical,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    final calloutTarget = find.byKey(ValueKey('callout-markup-${callout.id}'));
+    await tester.tap(calloutTarget);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    final editCallout = find.byKey(ValueKey('edit-callout-${callout.id}'));
+    expect(editCallout, findsOneWidget);
+    await tester.tap(editCallout);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    final content = find.byType(TextFormField).first;
+    await tester.enterText(content, 'Balão alterado');
+    await tester.pump();
+    expect(book.markups.single.text, 'Balão alterado');
+    final sliders = find.byType(Slider);
+    await tester.drag(sliders.at(0), const Offset(50, 0));
+    await tester.drag(sliders.at(1), const Offset(45, 0));
+    await tester.tap(find.text(strings.saveButton));
+    await tester.pumpAndSettle();
+
+    expect(book.markups.single.text, 'Balão alterado');
+    expect(book.markups.single.fontSize, greaterThan(13));
+    expect(book.markups.single.rotation, isNot(0));
+  });
+
+  testWidgets('callout preview restores original content when canceled', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final callout = BookMarkup(
+      page: 0,
+      kind: ReaderTool.callout.name,
+      points: const [Offset(.1, .1)],
+      text: 'Balão original',
+    );
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para cancelar a edição.'),
+      ),
+      markups: [callout],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(ValueKey('callout-markup-${callout.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('edit-callout-${callout.id}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Prévia temporária',
+    );
+    await tester.pump();
+
+    expect(book.markups.single.text, 'Prévia temporária');
+    await tester.tap(find.text(strings.cancel));
+    await tester.pumpAndSettle();
+    expect(book.markups.single.text, 'Balão original');
+  });
+
+  testWidgets('inserted text can be edited and its field fits the text', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final annotation = BookTextAnnotation(
+      page: 0,
+      pageWidth: 400,
+      pageHeight: 800,
+      x: 20,
+      y: 30,
+      width: 280,
+      fontSize: 18,
+      text: 'Texto original',
+    );
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Página para editar a anotação.'),
+      ),
+      textAnnotations: [annotation],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerPageFlow: ReaderPageFlow.horizontal,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    final annotationBox = tester.getRect(
+      find.byKey(const ValueKey('text-annotation-0')),
+    );
+    expect(annotationBox.width, lessThan(200));
+    final originalText = find.text('Texto original');
+    await tester.tap(originalText);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(originalText);
+    await tester.pumpAndSettle();
+
+    final input = find.byType(TextField).first;
+    await tester.enterText(input, 'Texto atualizado');
+    await tester.drag(find.byType(Slider), const Offset(60, 0));
+    await tester.tap(find.text(strings.saveButton));
+    await tester.pumpAndSettle();
+
+    expect(book.textAnnotations.single.text, 'Texto atualizado');
+    expect(book.textAnnotations.single.fontSize, greaterThan(18));
+  });
+
+  testWidgets('free highlighter uses the user-selected markup color', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    const markupColor = 0xffe91e63;
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para destacar.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(readerMarkupColor: markupColor),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ReaderTool.highlighter.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+
+    final area = tester.getRect(find.byType(ListView).first);
+    await tester.dragFrom(
+      Offset(area.left + area.width * .3, area.top + area.height * .4),
+      Offset(area.width * .3, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(book.markups, hasLength(1));
+    expect(book.markups.single.kind, 'highlighter');
+    expect(book.markups.single.color, markupColor);
+  });
+
+  testWidgets('triangle tool creates triangular geometry', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para desenhar um triângulo.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(ReaderTool.polygon.localizedLabel(strings)),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text(ReaderTool.polygon.localizedLabel(strings)),
+    );
+    await tester.tap(find.text(ReaderTool.polygon.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+
+    final area = tester.getRect(find.byType(ListView).first);
+    final start = Offset(
+      area.left + area.width * .25,
+      area.top + area.height * .3,
+    );
+    final end = Offset(
+      area.left + area.width * .75,
+      area.top + area.height * .7,
+    );
+    await tester.dragFrom(start, end - start);
+    await tester.pumpAndSettle();
+
+    final points = book.markups.single.points;
+    expect(book.markups.single.kind, 'polygon');
+    expect(points, hasLength(4));
+    expect(points.first.dx, (points[1].dx + points[2].dx) / 2);
+    expect(points[1].dy, points[2].dy);
+    expect(points[1].dx, greaterThan(points[2].dx));
+  });
+
+  testWidgets('polyline simplifies a dragged path into line segments', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para desenhar uma polilinha.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(ReaderTool.polyLine.localizedLabel(strings)),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text(ReaderTool.polyLine.localizedLabel(strings)),
+    );
+    await tester.tap(find.text(ReaderTool.polyLine.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+
+    final area = tester.getRect(find.byType(ListView).first);
+    final start = Offset(area.left + 30, area.top + 60);
+    final gesture = await tester.startGesture(start);
+    await gesture.moveTo(start + const Offset(30, 0));
+    await gesture.moveTo(start + const Offset(60, 0));
+    await gesture.moveTo(start + const Offset(60, 40));
+    await gesture.moveTo(start + const Offset(60, 80));
+    await gesture.moveTo(start + const Offset(100, 80));
+    await gesture.moveTo(start + const Offset(140, 80));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(book.markups, hasLength(1));
+    expect(book.markups.single.kind, 'polyLine');
+    expect(book.markups.single.points.length, lessThan(7));
+    expect(book.markups.single.points.length, greaterThanOrEqualTo(3));
+  });
+
+  testWidgets('eraser removes all objects crossed by its drag', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para apagar uma marcação.'),
+      ),
+      inkStrokes: [
+        InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
+      ],
+      markups: [
+        BookMarkup(
+          page: 0,
+          kind: 'line',
+          points: const [Offset(.5, .4), Offset(.5, .6)],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text(ReaderTool.eraserSelect.localizedLabel(strings)),
+    );
+    await tester.pumpAndSettle();
+
+    final readerArea = tester.getRect(find.byType(ListView).first);
+    final center = Offset(readerArea.width / 2, readerArea.height / 2);
+    book.images.add(
+      BookImage(
+        name: 'image.png',
+        page: 0,
+        x: center.dx - 20,
+        y: readerArea.height - center.dy - 20,
+        width: 40,
+        height: 40,
+        data: base64Encode([1]),
+      ),
+    );
+    book.textAnnotations.add(
+      BookTextAnnotation(
+        page: 0,
+        pageWidth: readerArea.width,
+        pageHeight: readerArea.height,
+        x: center.dx - 30,
+        y: center.dy - 12,
+        width: 100,
+        fontSize: 24,
+        text: 'texto',
+      ),
+    );
+    book.highlights.add(
+      BookHighlight(
+        start: 0,
+        end: 5,
+        quote: 'texto',
+        pdfBoxes: [
+          PdfHighlightBox(
+            page: 0,
+            pageWidth: readerArea.width,
+            pageHeight: readerArea.height,
+            left: center.dx - 20,
+            bottom: readerArea.height - center.dy - 10,
+            right: center.dx + 20,
+            top: readerArea.height - center.dy + 10,
+          ),
+        ],
+      ),
+    );
+    final start = readerArea.topLeft + center + const Offset(0, -30);
+    final end = readerArea.topLeft + center + const Offset(0, 30);
+    final preview = await tester.startGesture(start);
+    await preview.moveTo(end);
+    await tester.pump();
+    expect(find.text('texto'), findsNothing);
+    expect(book.textAnnotations, hasLength(1));
+    await preview.cancel();
+    await tester.pump();
+    expect(find.text('texto'), findsOneWidget);
+    expect(book.markups, hasLength(1));
+    await tester.dragFrom(start, end - start);
+    await tester.pumpAndSettle();
+
+    expect(book.inkStrokes, isEmpty);
+    expect(book.markups, isEmpty);
+    expect(book.images, isEmpty);
+    expect(book.textAnnotations, isEmpty);
+    expect(book.highlights, isEmpty);
+    await tester.tap(find.text(strings.undo));
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, hasLength(1));
+    expect(book.markups, hasLength(1));
+    expect(book.textAnnotations, hasLength(1));
+    expect(book.images, hasLength(1));
+    expect(book.highlights, hasLength(1));
+  });
+
+  testWidgets(
+    'saved handwriting is grouped, searchable and confirmed before removal',
+    (tester) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      SharedPreferences.setMockInitialValues({});
+      final book = Book(
+        name: 'Notas.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(
+          tester,
+          utf8.encode('Texto para anotar.'),
+        ),
+        inkStrokes: List.generate(
+          84,
+          (i) => InkStroke(page: 0, points: const [Offset(.4, .5)]),
+        ),
+        bookmarks: [0],
+        highlights: [
+          BookHighlight(start: 0, end: 5, quote: 'Texto', note: 'Lembrete'),
+        ],
+      );
+      var saves = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(
+            book: book,
+            onSave: () async {
+              saves++;
+            },
+            onMinute: () {},
+          ),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(strings.savedMarkups));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('84 traços'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Lembrete');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('84 traços'), findsNothing);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
+      await tester.longPress(find.textContaining('84 traços'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Lembrete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.delete));
+      await tester.pumpAndSettle();
+      expect(book.inkStrokes, hasLength(84));
+      final before = saves;
+      await tester.tap(find.text(strings.deleteButton));
+      await tester.pumpAndSettle();
+      expect(book.inkStrokes, isEmpty);
+      expect(book.highlights, isEmpty);
+      expect(book.bookmarks, [0]);
+      expect(saves, before + 1);
+      await tester.tap(find.text(strings.undo));
+      await tester.pumpAndSettle();
+      expect(book.inkStrokes, hasLength(84));
+      expect(book.highlights.single.note, 'Lembrete');
+    },
+  );
+
+  testWidgets('reader saves a drawn shape markup', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto de teste para desenhar.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(ReaderTool.rectangle.localizedLabel(strings)),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text(ReaderTool.rectangle.localizedLabel(strings)),
+    );
+    await tester.tap(find.text(ReaderTool.rectangle.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(50, 160), const Offset(100, 100));
+    await tester.pumpAndSettle();
+
+    expect(book.markups, hasLength(1));
+    expect(book.markups.single.kind, 'rectangle');
+    expect(book.markups.single.points, hasLength(2));
+  });
+
+  test('ReadConTts forwards commands to flutter_tts plugin', () async {
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('flutter_tts');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          if (call.method == 'speak') return 1;
+          return 1;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    final tts = ReadConTts();
+    await tts.setSpeechRate(0.48);
+    await tts.awaitSpeakCompletion(true);
+    await tts.speak('Capítulo um');
+    await tts.pause();
+    await tts.resume('Capítulo um');
+    await tts.stop();
+
+    expect(
+      calls.map((c) => c.method),
+      containsAllInOrder([
+        'awaitSpeakCompletion',
+        'setSpeechRate',
+        'awaitSpeakCompletion',
+        'speak',
+        'pause',
+        'speak',
+        'stop',
+      ]),
+    );
+    final speakCall = calls.lastWhere((c) => c.method == 'speak');
+    expect(speakCall.arguments, 'Capítulo um');
+  });
+
+  test('ReadConTts keeps a speech chunk pending while it is paused', () async {
+    const channel = MethodChannel('flutter_tts');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => 1);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    Future<void> sendNativeCall(String method) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall(method)),
+        null,
+      );
+    }
+
+    final tts = ReadConTts();
+    var speechCompleted = false;
+    final speech = tts.speak('Capítulo um', waitForCompletion: true)
+      ..then((_) => speechCompleted = true);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await tts.pause();
+    await sendNativeCall('speak.onCancel');
+    await Future<void>.delayed(Duration.zero);
+
+    expect(speechCompleted, isFalse);
+
+    await tts.resume('Capítulo um');
+    await sendNativeCall('speak.onContinue');
+    await sendNativeCall('speak.onComplete');
+    await speech;
+
+    expect(speechCompleted, isTrue);
+    await tts.stop();
+  });
+}

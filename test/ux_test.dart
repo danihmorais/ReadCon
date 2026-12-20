@@ -1,0 +1,321 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:readcon/main.dart';
+
+import 'card_library_test.dart' show host;
+
+void main() {
+  testWidgets('a move preserves card identity and history and can be undone', (
+    t,
+  ) async {
+    final card = BookFlashcard(front: 'Question', back: 'Answer')
+      ..scheduleReview(FlashcardRating.good, DateTime.now());
+    final before = card.toJson();
+    final a = FlashcardDeck(name: 'A', cards: [card]);
+    final b = FlashcardDeck(name: 'B');
+    int saves = 0;
+    await t.pumpWidget(
+      host(
+        FlashcardDeckPage(
+          deck: a,
+          decks: [a, b],
+          onSave: () async {
+            saves++;
+          },
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byIcon(Icons.more_vert).last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Mover'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('B'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Mover para aqui'));
+    await t.pumpAndSettle();
+    expect(a.cards, isEmpty);
+    expect(b.cards.single, same(card));
+    expect(b.cards.single.toJson(), before);
+    await t.tap(find.text('Desfazer'));
+    await t.pumpAndSettle();
+    expect(a.cards.single, same(card));
+    expect(b.cards, isEmpty);
+    expect(saves, 2);
+  });
+  testWidgets(
+    'undo final answer restores the queue, grades and previous schedule',
+    (t) async {
+      final d = FlashcardDeck(
+        name: 'D',
+        cards: [BookFlashcard(front: 'Q', back: 'A')],
+      );
+      final run = StudyRun([StudyTarget(d, d.cards.first.id)]);
+      final s = lookupAppLocalizations(const Locale('pt'));
+      await t.pumpWidget(
+        host(StudyPage(deck: d, run: run, onSave: () async {})),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text(s.showAnswer));
+      await t.pumpAndSettle();
+      await t.fling(find.byType(Card).first, const Offset(36, 0), 900);
+      await t.pumpAndSettle();
+      expect(run.queue, hasLength(1));
+      await t.tap(find.text(s.good));
+      await t.pumpAndSettle();
+      expect(run.queue, isEmpty);
+      await t.tap(find.byTooltip(s.undo));
+      await t.pumpAndSettle();
+      expect(run.queue.single.card!.isNew, isTrue);
+      expect(run.grades, [0, 0, 0, 0]);
+      expect(run.revealed, isTrue);
+      expect(d.cards.single.reviews, isEmpty);
+    },
+  );
+  testWidgets(
+    'mobile grid moves selected cards and rolls back on save failure',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(360, 700));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final cards = [
+        for (var i = 0; i < 3; i++) BookFlashcard(front: 'Q$i', back: 'A'),
+      ];
+      final a = FlashcardDeck(name: 'Source', cards: List.of(cards));
+      final b = FlashcardDeck(name: 'Target');
+      await t.pumpWidget(
+        host(
+          FlashcardDeckPage(
+            deck: a,
+            decks: [a, b],
+            onSave: () async => throw StateError('offline'),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Grade'));
+      await t.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNWidgets(4));
+      await t.tap(find.byType(Checkbox).first);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Mover'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Target'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mover para aqui'));
+      await t.pumpAndSettle();
+      expect(b.cards, isEmpty);
+      expect(a.cards, cards);
+      expect(find.textContaining('offline'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'folder move avoids collisions and undo restores the original name',
+    (t) async {
+      final folder = FlashcardDeck(name: 'French', type: 'folder');
+      final deck = FlashcardDeck(name: 'Basics');
+      final other = FlashcardDeck(name: 'Basics', parentId: folder.id);
+      final decks = [folder, deck, other];
+      await t.pumpWidget(
+        host(FlashcardsPage(decks: decks, onSave: () async {})),
+      );
+      await t.pumpAndSettle();
+      final row = find.widgetWithText(ListTile, 'Basics');
+      await Scrollable.ensureVisible(t.element(row), alignment: 0.5);
+      await t.pumpAndSettle();
+      await t.longPress(row);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Mover'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('French').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mover para aqui'));
+      await t.pumpAndSettle();
+      expect(deck.parentId, folder.id);
+      expect(deck.name, 'Basics (2)');
+      await t.tap(find.text('Desfazer'));
+      await t.pumpAndSettle();
+      expect(deck.parentId, isNull);
+      expect(deck.name, 'Basics');
+    },
+  );
+  testWidgets('resetting study choices keeps courses and metadata', (t) async {
+    final deck = FlashcardDeck(
+      name: 'A',
+      settings: {
+        'limit': 4,
+        'pinned': true,
+        'courses': {'test': 1},
+        'intervals': false,
+      },
+    );
+    await t.pumpWidget(
+      host(FlashcardDeckPage(deck: deck, onSave: () async {})),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Configurar estudo'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Restaurar padrão'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Restaurar padrão'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Salvar'));
+    await t.pumpAndSettle();
+    expect(deck.settings, {
+      'pinned': true,
+      'courses': {'test': 1},
+    });
+  });
+  testWidgets('undoing a grid move keeps the grid interactive', (t) async {
+    final a = FlashcardDeck(
+      name: 'Source',
+      cards: [BookFlashcard(front: 'Question', back: 'Answer')],
+    );
+    final b = FlashcardDeck(name: 'Target');
+    await t.pumpWidget(
+      host(FlashcardDeckPage(deck: a, decks: [a, b], onSave: () async {})),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Grade'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Checkbox).first);
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Mover'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Target'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Mover para aqui'));
+    await t.pumpAndSettle();
+    expect(b.cards, hasLength(1));
+    await t.tap(find.text('Desfazer'));
+    await t.pumpAndSettle();
+    expect(b.cards, isEmpty);
+    await t.tap(find.byType(Checkbox).first);
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Mover'), findsOneWidget);
+  });
+  testWidgets(
+    'course undo reverses completion and preserves the next grade on save failure',
+    (t) async {
+      final d = FlashcardDeck(
+        name: 'Course',
+        cards: [BookFlashcard(front: 'Q', back: 'A')],
+      );
+      final run = StudyRun([StudyTarget(d, d.cards.first.id)]);
+      final s = lookupAppLocalizations(const Locale('pt'));
+      var completed = false;
+      var offline = true;
+      await t.pumpWidget(
+        host(
+          StudyPage(
+            deck: d,
+            run: run,
+            onSave: () async {},
+            onFinish: () async {
+              completed = true;
+            },
+            undoFinish: () async {
+              if (offline) throw StateError('offline');
+              completed = false;
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text(s.showAnswer));
+      await t.pumpAndSettle();
+      await t.tap(find.text(s.easy));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip(s.undo));
+      await t.pumpAndSettle();
+      expect(completed, isTrue);
+      expect(d.cards.single.reviewCount, 1);
+      expect(run.queue, isEmpty);
+      offline = false;
+      await t.tap(find.byTooltip(s.undo));
+      await t.pumpAndSettle();
+      expect(completed, isFalse);
+      expect(run.queue.single.card!.isNew, isTrue);
+    },
+  );
+  testWidgets(
+    'mobile selection removes only the chosen decks and can restore them',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(360, 740));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final items = [FlashcardDeck(name: 'One'), FlashcardDeck(name: 'Two')];
+      final decks = List.of(items);
+      await t.pumpWidget(
+        host(FlashcardsPage(decks: decks, onSave: () async {})),
+      );
+      await t.pumpAndSettle();
+      for (final item in items) {
+        final row = find.widgetWithText(ListTile, item.name);
+        await Scrollable.ensureVisible(t.element(row), alignment: 0.5);
+        await t.pumpAndSettle();
+        if (item == items.first) {
+          await t.longPress(row);
+        } else {
+          await t.tap(row);
+        }
+        await t.pumpAndSettle();
+      }
+      await t.tap(find.byTooltip('Excluir'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(FilledButton, 'Excluir'));
+      await t.pumpAndSettle();
+      expect(decks, isEmpty);
+      await t.tap(find.text('Desfazer'));
+      await t.pumpAndSettle();
+      expect(decks, items);
+    },
+  );
+  testWidgets(
+    'the move picker excludes descendants and searches nested destinations',
+    (t) async {
+      final a = FlashcardDeck(name: 'A', type: 'folder');
+      final sub = FlashcardDeck(name: 'Hidden', type: 'folder', parentId: a.id);
+      final b = FlashcardDeck(name: 'B', type: 'folder');
+      final dest = FlashcardDeck(name: 'Music', type: 'folder', parentId: b.id);
+      await t.pumpWidget(
+        host(FlashcardsPage(decks: [a, sub, b, dest], onSave: () async {})),
+      );
+      await t.pumpAndSettle();
+      final row = find.widgetWithText(ListTile, 'A');
+      await Scrollable.ensureVisible(t.element(row), alignment: 0.5);
+      await t.pumpAndSettle();
+      await t.longPress(row);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Mover'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).last, 'Hidden');
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'A › Hidden'), findsNothing);
+      await t.enterText(find.byType(TextField).last, 'music');
+      await t.pumpAndSettle();
+      await t.tap(find.text('B › Music'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mover para aqui'));
+      await t.pumpAndSettle();
+      expect(a.parentId, dest.id);
+      expect(sub.parentId, a.id);
+    },
+  );
+  testWidgets('review buttons remain usable on small displays', (t) async {
+    await t.binding.setSurfaceSize(const Size(320, 540));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final deck = FlashcardDeck(
+      name: 'Study',
+      settings: {'reverse': true, 'background': 0xff17191d},
+      cards: [BookFlashcard(front: 'Q', back: 'A')],
+    );
+    final s = lookupAppLocalizations(const Locale('pt'));
+    await t.pumpWidget(host(StudyPage(deck: deck, onSave: () async {})));
+    await t.pumpAndSettle();
+    await t.tap(find.text(s.showAnswer));
+    await t.pumpAndSettle();
+    for (final text in [s.again, s.hard, s.good, s.easy]) {
+      expect(find.text(text).hitTestable(), findsOneWidget);
+    }
+    expect(find.text('1 d'), findsOneWidget);
+  });
+}

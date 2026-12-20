@@ -1,0 +1,3929 @@
+// ignore_for_file: curly_braces_in_flow_control_structures
+
+part of 'main.dart';
+
+class ReadConApp extends StatefulWidget {
+  const ReadConApp({super.key});
+  @override
+  State<ReadConApp> createState() => _ReadConAppState();
+}
+
+class _ReadConAppState extends State<ReadConApp> {
+  AppPreferences preferences = const AppPreferences();
+  bool appearanceLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppearancePreferences();
+  }
+
+  Future<void> _loadAppearancePreferences() async {
+    var loaded = const AppPreferences();
+    try {
+      final stored = await PreferencesStore.getInstance();
+      final json = stored.getString('readcon_appearance_preferences');
+      if (json != null) {
+        final decoded = jsonDecode(json);
+        if (decoded is! Map) {
+          throw FormatException('Invalid appearance preferences.');
+        }
+        loaded = AppPreferences.fromJson(Map<String, dynamic>.from(decoded));
+      }
+    } catch (error) {
+      debugPrint('Failed to load appearance preferences: $error');
+    }
+    if (mounted) {
+      setState(() {
+        preferences = loaded;
+        appearanceLoaded = true;
+      });
+    }
+  }
+
+  Future<void> _saveAppearancePreferences(AppPreferences value) async {
+    final stored = await PreferencesStore.getInstance();
+    final encoded = jsonEncode(value.toJson());
+    if (stored.getString('readcon_appearance_preferences') != encoded) {
+      await stored.setString('readcon_appearance_preferences', encoded);
+    }
+    if (mounted) setState(() => preferences = value);
+  }
+
+  ThemeData _theme(Brightness brightness) => ThemeData(
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: Color(preferences.accentColor),
+      brightness: brightness,
+    ),
+    useMaterial3: true,
+    scaffoldBackgroundColor: preferences.pureBlack && brightness == Brightness.dark
+        ? Colors.black
+        : null,
+  );
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: 'ReadCon',
+    locale: preferences.languageCode == 'system'
+        ? null
+        : Locale(preferences.languageCode),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    themeMode: preferences.themeMode,
+    theme: _theme(Brightness.light),
+    darkTheme: _theme(Brightness.dark),
+    home: appearanceLoaded
+        ? LibraryPage(
+            preferences: preferences,
+            onPreferencesChanged: _saveAppearancePreferences,
+          )
+        : const Scaffold(body: Center(child: CircularProgressIndicator())),
+  );
+}
+
+class LibraryPage extends StatefulWidget {
+  const LibraryPage({
+    super.key,
+    required this.preferences,
+    required this.onPreferencesChanged,
+  });
+  final AppPreferences preferences;
+  final Future<void> Function(AppPreferences) onPreferencesChanged;
+  @override
+  State<LibraryPage> createState() => _LibraryPageState();
+}
+
+enum _DriveStatus { idle, syncing, done, reconnect, failed }
+
+class _DriveAuthorizationExpired implements Exception {}
+
+class _LibraryPageState extends State<LibraryPage> {
+  final List<Book> books = [];
+  int _lastBackup = 0, _backedUpCount = 0;
+  int get _annotationCount => books.fold(
+    0,
+    (n, b) =>
+        n +
+        b.inkStrokes.length +
+        b.highlights.length +
+        b.markups.length +
+        b.textAnnotations.length +
+        b.audioNotes.length,
+  );
+  int get _audioBytes => books
+      .expand((b) => b.audioNotes)
+      .fold(
+        0,
+        (n, a) =>
+            n + (a.byteLength > 0 ? a.byteLength : a.data.length * 3 ~/ 4),
+      );
+  Future<void> _recordBackup(int count) async {
+    final p = await PreferencesStore.getInstance();
+    _lastBackup = DateTime.now().millisecondsSinceEpoch;
+    _backedUpCount = count;
+    await p.setInt('lastBackup', _lastBackup);
+    await p.setInt('backedUpCount', count);
+    if (mounted) setState(() {});
+  }
+
+  final _study = FlashcardRepository();
+  List<FlashcardDeck> get flashcardDecks => _study.decks;
+  final List<String> catalogs = [];
+  final Set<String> readingDays = {};
+  bool loading = true;
+  final _cloudSync = SerialTasks();
+  final _localWrites = SerialTasks();
+  GlobalKey<_NotebooksPageState> _notebookKey = GlobalKey();
+  final _notebookWrites = SerialTasks();
+  bool updateAvailable = false;
+  bool _installHidden = false;
+  final _driveSchedule = DriveSchedule();
+  _DriveStatus _driveStatus = _DriveStatus.idle;
+  OverlayEntry? _driveOverlay;
+  Timer? _driveFade;
+  bool _driveQueued = false;
+  bool _driveFollowUp = false;
+  final _oneSchedule = DriveSchedule();
+  _DriveStatus _oneStatus = _DriveStatus.idle;
+  bool _oneQueued = false;
+  bool _oneFollowUp = false;
+  Timer? pwaUpdatePollingTimer;
+  Timer? dailyMinutesResetTimer;
+  bool pwaUpdateCheckInProgress = false;
+  int tab = 0;
+  int dailyGoal = 20;
+  int minutes = 0;
+  final Map<String, int> readingMinutesByDay = {};
+  List<String> get _unreadableDeckEntries => _study.unreadable;
+  final _unreadableBookEntries = <String>[];
+  bool _libraryLoadFailed = false;
+  bool get _backupBlocked =>
+      _libraryLoadFailed || _unreadableBookEntries.isNotEmpty;
+  String? _loadWarning;
+  String searchQuery = '';
+
+  int get _todayMinutes =>
+      readingMinutesByDay[_readingDateKey(DateTime.now())] ?? 0;
+
+  String _readingDateKey(DateTime date) =>
+      date.toIso8601String().substring(0, 10);
+
+  void _scheduleDailyMinutesReset() {
+    dailyMinutesResetTimer?.cancel();
+    final now = DateTime.now();
+    final nextDay = DateTime(now.year, now.month, now.day + 1);
+    dailyMinutesResetTimer = Timer(nextDay.difference(now), () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleDailyMinutesReset();
+    });
+  }
+
+  Map<String, int> _decodeReadingMinutesByDay(Object? value) {
+    if (value is String) {
+      if (value.isEmpty) return {};
+      value = jsonDecode(value);
+    }
+    if (value is! Map) return {};
+    final result = <String, int>{};
+    for (final entry in value.entries) {
+      final amount = entry.value;
+      if (amount is num && amount >= 0) {
+        result[entry.key.toString()] = amount.toInt();
+      }
+    }
+    return result;
+  }
+
+  Future<void> _saveReadingTimeOnly() {
+    return _localWrites.run(() async {
+      if (_libraryLoadFailed) return;
+      final prefs = await PreferencesStore.getInstance();
+      await prefs.writeBatch({
+        'minutes': minutes,
+        'readingDays': readingDays.toList(),
+        'readingMinutesByDay': jsonEncode(readingMinutesByDay),
+        'readcon_local_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
+      });
+    }).catchError((Object error) {
+      debugPrint('Failed to save reading time: $error');
+    });
+  }
+
+  Future<void> _recordLocalChange() async {
+    if (_libraryLoadFailed) return;
+    final prefs = await PreferencesStore.getInstance();
+    final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
+    await prefs.setInt('readcon_local_revision', revision);
+    if (_backupBlocked) return;
+    _scheduleGoogleDriveSync(prefs);
+    _scheduleOneDriveSync(prefs);
+  }
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _scheduleDailyMinutesReset();
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_refreshPwaUpdateAvailability());
+      });
+      pwaUpdatePollingTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => unawaited(_pollPwaUpdateAvailability()),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _driveSchedule.cancel();
+    _driveFade?.cancel();
+    _driveOverlay?.remove();
+    _driveOverlay?.dispose();
+    _oneSchedule.cancel();
+    pwaUpdatePollingTimer?.cancel();
+    dailyMinutesResetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _updatePreferences(AppPreferences value) =>
+      _localWrites.run(() async {
+        await widget.onPreferencesChanged(value);
+        await _recordLocalChange();
+      });
+
+  Future<void> _openAppearanceSettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => AppearanceSettingsSheet(
+        preferences: widget.preferences,
+        onChanged: _updatePreferences,
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _load() async {
+    PreferencesStore? drivePrefs;
+    final loadedBooks = <Book>[];
+    var loadedFlashcardDecks = <FlashcardDeck>[];
+    final loadedCatalogs = <String>[];
+    final loadedReadingDays = <String>{};
+    final loadedMinutesByDay = <String, int>{};
+    final unreadableBooks = <String>[];
+    final unreadableDecks = <String>[];
+    var loadedMinutes = 0;
+    var loadedGoal = 20;
+    var loadFailed = false;
+    var hasUnreadableRecords = false;
+    try {
+      final prefs = await PreferencesStore.getInstance();
+      drivePrefs = prefs;
+      _lastBackup = prefs.getInt('lastBackup') ?? 0;
+      _backedUpCount = prefs.getInt('backedUpCount') ?? 0;
+      _installHidden = prefs.getBool('install.reminder.hidden') ?? false;
+      final savedBooks = prefs.getStringList('books') ?? [];
+      for (final item in savedBooks) {
+        try {
+          final decoded = jsonDecode(item);
+          if (decoded is! Map) {
+            throw const FormatException('Invalid book record.');
+          }
+          loadedBooks.add(Book.fromJson(Map<String, dynamic>.from(decoded)));
+        } catch (_) {
+          unreadableBooks.add(item);
+        }
+      }
+      loadedFlashcardDecks = _study.load(prefs, unreadableDecks);
+      hasUnreadableRecords =
+          unreadableBooks.isNotEmpty || unreadableDecks.isNotEmpty;
+      loadedCatalogs.addAll(prefs.getStringList('catalogs') ?? []);
+      loadedReadingDays.addAll(prefs.getStringList('readingDays') ?? []);
+      loadedMinutes = prefs.getInt('minutes') ?? 0;
+      final storedGoal = prefs.getInt('goal') ?? 20;
+      loadedGoal = storedGoal > 0 ? storedGoal : 20;
+      final dailyMinutes = prefs.getString('readingMinutesByDay');
+      if (dailyMinutes != null && dailyMinutes.isNotEmpty) {
+        try {
+          loadedMinutesByDay.addAll(_decodeReadingMinutesByDay(dailyMinutes));
+        } catch (error) {
+          loadFailed = true;
+          hasUnreadableRecords = true;
+          debugPrint(
+            'Could not load daily reading totals; writes are disabled: $error',
+          );
+        }
+      }
+    } catch (error) {
+      loadFailed = true;
+      debugPrint(
+        'Failed to load library preferences; writes are disabled: $error',
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      books.addAll(loadedBooks);
+      _unreadableBookEntries.addAll(unreadableBooks);
+      flashcardDecks.addAll(withInbox(loadedFlashcardDecks));
+      catalogs.addAll(loadedCatalogs);
+      readingDays.addAll(loadedReadingDays);
+      readingMinutesByDay.addAll(loadedMinutesByDay);
+      _unreadableDeckEntries
+        ..clear()
+        ..addAll(unreadableDecks);
+      _libraryLoadFailed = loadFailed;
+      _loadWarning = loadFailed
+          ? 'Não foi possível carregar toda a biblioteca. As gravações foram bloqueadas para evitar perda de dados.'
+          : unreadableBooks.isNotEmpty
+          ? 'Alguns livros não puderam ser lidos. Os registros originais foram preservados. A exportação e a sincronização estão bloqueadas até a recuperação dos livros.'
+          : hasUnreadableRecords
+          ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações. Exporte uma cópia de segurança antes de tentar recuperá-los.'
+          : null;
+      minutes = loadedMinutes;
+      dailyGoal = loadedGoal;
+      loading = false;
+    });
+    if (!_backupBlocked && drivePrefs != null) {
+      final returning = returningDrive();
+      if (returning == 'google') {
+        unawaited(_syncGoogleDrive());
+      } else {
+        _scheduleGoogleDriveSync(drivePrefs, startup: true);
+      }
+      if (returning == 'microsoft') {
+        unawaited(_syncOneDrive());
+      } else {
+        _scheduleOneDriveSync(drivePrefs, startup: true);
+      }
+    }
+    if (!loadFailed && kIsWeb) consumeFiles(_receiveDeck);
+    if (loadFailed || hasUnreadableRecords) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_loadWarning!)));
+    }
+  }
+
+  Future<void> _save() => _localWrites.run(() => _saveNow(scheduleSync: true));
+
+  Future<void> _saveNow({required bool scheduleSync}) async {
+    if (_libraryLoadFailed) {
+      debugPrint('Library save skipped because loading was incomplete.');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'A gravação foi bloqueada para proteger os dados que não puderam ser carregados.',
+            ),
+          ),
+        );
+      }
+      throw StateError('Biblioteca indisponível para gravação.');
+    }
+    final p = await PreferencesStore.getInstance();
+    for (final note in books.expand((b) => b.audioNotes).toList()) {
+      await note.store();
+    }
+    await p.writeBatch({
+      'books': [
+        ...books.map((book) => jsonEncode(book.toJson())),
+        ..._unreadableBookEntries,
+      ],
+      'flashcard_decks': [
+        ...flashcardDecks.map((deck) => jsonEncode(deck.toJson())),
+        ..._unreadableDeckEntries,
+      ],
+      'schemaVersion': StudySchema.version,
+      'readcon_document_storage_version': 2,
+      'catalogs': catalogs.toList(),
+      'readingDays': readingDays.toList(),
+      'readingMinutesByDay': jsonEncode(readingMinutesByDay),
+      'minutes': minutes,
+      'goal': dailyGoal > 0 ? dailyGoal : 20,
+      'readcon_local_revision': (p.getInt('readcon_local_revision') ?? 0) + 1,
+    });
+    if (scheduleSync && !_backupBlocked) {
+      _scheduleGoogleDriveSync(p);
+      _scheduleOneDriveSync(p);
+    }
+  }
+
+  Future<void> _receiveDeck(String name, Uint8List bytes) async {
+    if (!mounted || _libraryLoadFailed) return;
+    try {
+      final imported = await openedDecks(name, bytes);
+      if (!mounted) return;
+      final added = importDeckPaths(imported, flashcardDecks);
+      flashcardDecks.addAll(added);
+      try {
+        await _save();
+      } catch (_) {
+        flashcardDecks.removeWhere(added.contains);
+        rethrow;
+      }
+      if (!mounted) return;
+      _selectTab(1);
+      final count = added.fold<int>(0, (n, deck) => n + deck.cards.length);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context)!.importedFlashcards(count),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao importar $name: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _addFlashcard(String deckId, BookFlashcard card) async {
+    await _study.add(deckId, card, _save);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _import() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: [
+        'txt',
+        'md',
+        'html',
+        'htm',
+        'epub',
+        'pdf',
+        'cbz',
+        'mobi',
+        'azw',
+        'azw3',
+        'fb2',
+        'docx',
+        'odt',
+        'rtf',
+      ],
+    );
+    for (final file in files) {
+      final ext = (file.extension ?? '').toLowerCase();
+      if (![
+        'txt',
+        'md',
+        'html',
+        'htm',
+        'epub',
+        'pdf',
+        'cbz',
+        'mobi',
+        'azw',
+        'azw3',
+        'fb2',
+        'docx',
+        'odt',
+        'rtf',
+      ].contains(ext)) {
+        continue;
+      }
+
+      try {
+        final supportsLargeFiles = ['pdf', 'epub', 'cbz'].contains(ext);
+        const maximumOtherFormatBytes = 8 * 1024 * 1024;
+        if (!supportsLargeFiles &&
+            (await file.length() ?? 0) > maximumOtherFormatBytes) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  AppLocalizations.of(context)!.fileSizeLimit(file.name),
+                ),
+              ),
+            );
+          }
+          continue;
+        }
+  
+        final storageId = DocumentStorage.createId();
+        var outputExt = ext;
+        var outputName = file.name;
+  
+        if (supportsLargeFiles) {
+          await DocumentStorage.writeStream(storageId, file.readAsByteStream());
+        } else {
+          final bytes = await file.readAsBytes();
+          if (bytes.length > maximumOtherFormatBytes) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    AppLocalizations.of(context)!.fileSizeLimit(file.name),
+                  ),
+                ),
+              );
+            }
+            continue;
+          }
+          var outputBytes = bytes;
+
+          if ([
+            'mobi',
+            'azw',
+            'azw3',
+            'fb2',
+            'docx',
+            'odt',
+            'rtf',
+          ].contains(ext)) {
+            try {
+              final parsed = await unseal.Unseal.read(bytes);
+              if (!mounted) return;
+              final extracted = parsed.files.html
+                  .map((entry) => entry.plainText)
+                  .where((value) => value.trim().isNotEmpty)
+                  .join('\n\n');
+              if (extracted.isEmpty) {
+                throw FormatException(
+                  AppLocalizations.of(context)!.conversionNoText,
+                );
+              }
+              outputBytes = _makeEpub(
+                file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+                extracted,
+              );
+              outputExt = 'epub';
+              outputName = file.name.replaceFirst(RegExp(r'\.[^.]+$'), '.epub');
+            } catch (error) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppLocalizations.of(context)!
+                          .conversionError(file.name, error),
+                    ),
+                  ),
+                );
+              }
+              continue;
+            }
+          }
+  
+          await DocumentStorage.writeBytes(storageId, outputBytes);
+        }
+  
+        if (!mounted) return;
+        setState(() {
+          books.add(
+            Book(name: outputName, ext: outputExt, storageId: storageId),
+          );
+        });
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Não foi possível importar ${file.name}: $error'),
+            ),
+          );
+        }
+      }
+    }
+    await _save();
+  }
+
+  Uint8List _makeEpub(String title, String text) {
+    final safeTitle = const HtmlEscape().convert(title);
+    final escaped = text
+        .split(RegExp(r'\n+'))
+        .map(
+          (line) =>
+              '<p>${line.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</p>',
+        )
+        .join();
+    final archive = Archive();
+    void add(String path, String value) {
+      final bytes = utf8.encode(value);
+      archive.addFile(ArchiveFile(path, bytes.length, bytes));
+    }
+
+    final mime = utf8.encode('application/epub+zip');
+    archive.addFile(ArchiveFile.noCompress('mimetype', mime.length, mime));
+    add(
+      'META-INF/container.xml',
+      '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+    );
+    add(
+      'OEBPS/content.opf',
+      '<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">readcon-${DateTime.now().millisecondsSinceEpoch}</dc:identifier><dc:title>$safeTitle</dc:title><dc:language>pt</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>',
+    );
+    add(
+      'OEBPS/chapter.xhtml',
+      '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$safeTitle</title><meta charset="utf-8"/></head><body><h1>$safeTitle</h1>$escaped</body></html>',
+    );
+    return Uint8List.fromList(ZipEncoder().encode(archive));
+  }
+
+  void _open(Book b) {
+    var readingSessionChanged = false;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReaderPage(
+          book: b,
+          onSave: () async {
+            if (_libraryLoadFailed || !books.contains(b)) {
+              throw StateError('O livro não está disponível para gravação.');
+            }
+            await _save();
+          },
+          preferences: widget.preferences,
+          onPreferencesChanged: _updatePreferences,
+          flashcardDecks: flashcardDecks,
+          onAddFlashcard: _addFlashcard,
+          onMinute: () {
+            readingSessionChanged = true;
+            final day = _readingDateKey(DateTime.now());
+            setState(() {
+              minutes++;
+              readingMinutesByDay.update(
+                day,
+                (value) => value + 1,
+                ifAbsent: () => 1,
+              );
+              readingDays.add(day);
+            });
+            unawaited(_saveReadingTimeOnly());
+          },
+        ),
+      ),
+    ).then((_) async {
+      if (!mounted) return;
+      setState(() {});
+      if (readingSessionChanged) {
+        try {
+          await _saveReadingTimeOnly();
+          final prefs = await PreferencesStore.getInstance();
+          _scheduleGoogleDriveSync(prefs);
+          _scheduleOneDriveSync(prefs);
+        } catch (error) {
+          debugPrint('Could not sync the completed reading session: $error');
+        }
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: (tab == 1 || tab == 3) && !loading
+        ? null
+        : AppBar(
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset(
+                    'assets/readcon_logo.webp',
+                    width: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
+                    height: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'ReadCon',
+                  style: TextStyle(
+                    fontSize: MediaQuery.sizeOf(context).width < 600 ? 20 : 25,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -1,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              ..._syncWarnings(),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.cloud_outlined),
+                tooltip: _appStrings(context).backupSyncUpdates,
+                onSelected: (v) {
+                  if (v == 'install') {
+                    _showInstall();
+                  } else if (v == 'backup') {
+                    _backup();
+                  } else if (v == 'restore') {
+                    _restore();
+                  } else if (v == 'drive-interval') {
+                    _chooseDriveInterval();
+                  } else if (v == 'drive-sync') {
+                    _syncGoogleDrive();
+                  } else if (v == 'onedrive-interval') {
+                    _chooseDriveInterval(oneDrive: true);
+                  } else if (v == 'onedrive-sync') {
+                    _syncOneDrive();
+                  } else if (v == 'feedback') {
+                    _sendFeedback();
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (MediaQuery.sizeOf(context).width >= 600 && _canInstall)
+                    PopupMenuItem(
+                      value: 'install',
+                      child: Text(_appStrings(context).pwaInstall),
+                    ),
+                  PopupMenuItem(
+                    value: 'backup',
+                    child: Text(_appStrings(context).exportCopy),
+                  ),
+                  PopupMenuItem(
+                    value: 'restore',
+                    child: Text(_appStrings(context).restoreCopy),
+                  ),
+                  PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'drive-sync',
+                    child: Text(_appStrings(context).syncGoogleDrive),
+                  ),
+                  PopupMenuItem(
+                    value: 'drive-interval',
+                    child: Text(_appStrings(context).driveInterval),
+                  ),
+                  PopupMenuItem(
+                    value: 'onedrive-sync',
+                    child: Text(_appStrings(context).oneDriveSync),
+                  ),
+                  PopupMenuItem(
+                    value: 'onedrive-interval',
+                    child: Text(_appStrings(context).oneDriveInterval),
+                  ),
+                  if (MediaQuery.sizeOf(context).width >= 600)
+                    PopupMenuItem(
+                      value: 'feedback',
+                      child: Text(_appStrings(context).sendFeedback),
+                    ),
+                ],
+              ),
+
+              if (MediaQuery.sizeOf(context).width < 600)
+                PopupMenuButton<String>(
+                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'search':
+                        _searchAnnotations();
+                      case 'install':
+                        _showInstall();
+                      case 'updates':
+                        _checkForUpdates();
+                      case 'stats':
+                        _stats();
+                      case 'feedback':
+                        _sendFeedback();
+                      case 'appearance':
+                        _openAppearanceSettings();
+                      case 'goal':
+                        _goal();
+                    }
+                  },
+                  itemBuilder: (menuContext) => [
+                    PopupMenuItem(
+                      value: 'search',
+                      child: Text(_appStrings(menuContext).searchAnnotations),
+                    ),
+                    if (_canInstall)
+                      PopupMenuItem(
+                        value: 'install',
+                        child: Text(_appStrings(menuContext).pwaInstall),
+                      ),
+                    PopupMenuItem(
+                      value: 'updates',
+                      child: Text(_appStrings(menuContext).checkForUpdates),
+                    ),
+                    PopupMenuItem(
+                      value: 'stats',
+                      child: Text(_appStrings(menuContext).statistics),
+                    ),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'feedback',
+                      child: Text(_appStrings(menuContext).sendFeedback),
+                    ),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'appearance',
+                      child: Text(_appStrings(menuContext).appearanceSettings),
+                    ),
+                    PopupMenuItem(
+                      value: 'goal',
+                      child: Text(_appStrings(menuContext).dailyGoal),
+                    ),
+                  ],
+                )
+              else if (!desktopBars(context))
+                IconButton(
+                  tooltip: _appStrings(context).searchAnnotations,
+                  onPressed: _searchAnnotations,
+                  icon: const Icon(Icons.manage_search),
+                ),
+              if (MediaQuery.sizeOf(context).width >= 600) ...[
+                if (!desktopBars(context)) ...[
+                  IconButton(
+                    tooltip: _appStrings(context).checkForUpdates,
+                    onPressed: _checkForUpdates,
+                    icon: const Icon(Icons.system_update_alt),
+                  ),
+                  IconButton(
+                    tooltip: _appStrings(context).statistics,
+                    onPressed: _stats,
+                    icon: const Icon(Icons.insights_outlined),
+                  ),
+                ],
+                IconButton(
+                  tooltip: _appStrings(context).appearanceSettings,
+                  onPressed: _openAppearanceSettings,
+                  icon: const Icon(Icons.tune),
+                ),
+                if (!desktopBars(context))
+                  IconButton(
+                    tooltip: _appStrings(context).dailyGoal,
+                    onPressed: _goal,
+                    icon: const Icon(Icons.track_changes),
+                  ),
+              ],
+            ],
+          ),
+    body: Column(
+      children: [
+        if (_loadingRequests > 0) const LinearProgressIndicator(),
+        Expanded(
+          child: desktopBars(context)
+              ? Row(
+                  children: [
+                    _sidebar(),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: _selectedTab()),
+                  ],
+                )
+              : _selectedTab(),
+        ),
+      ],
+    ),
+    bottomNavigationBar: desktopBars(context)
+        ? null
+        : NavigationBar(
+            height: 64,
+            labelBehavior: MediaQuery.sizeOf(context).width < 380
+                ? NavigationDestinationLabelBehavior.onlyShowSelected
+                : NavigationDestinationLabelBehavior.alwaysShow,
+            selectedIndex: tab,
+            onDestinationSelected: _selectTab,
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.menu_book_outlined),
+                selectedIcon: const Icon(Icons.menu_book),
+                label: _appStrings(context).library,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.style_outlined),
+                selectedIcon: const Icon(Icons.style),
+                label: _appStrings(context).flashcardLibraryTitle,
+                tooltip: _appStrings(context).flashcardLibraryTitle,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.explore_outlined),
+                selectedIcon: const Icon(Icons.explore),
+                label: _appStrings(context).discover,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.auto_stories_outlined),
+                selectedIcon: const Icon(Icons.auto_stories),
+                label: _noteText(context, 'Cadernos', 'Notebooks'),
+              ),
+            ],
+          ),
+    floatingActionButton: tab == 0
+        ? FloatingActionButton.extended(
+            onPressed: _import,
+            icon: const Icon(Icons.upload_file),
+            label: Text(_appStrings(context).import),
+          )
+        : null,
+  );
+
+  List<Widget> _syncWarnings() => [
+    if (_oneStatus == _DriveStatus.reconnect ||
+        _oneStatus == _DriveStatus.failed)
+      IconButton(
+        tooltip: _oneStatus == _DriveStatus.reconnect
+            ? _appStrings(context).oneDriveAuthorizationExpired
+            : _appStrings(context).oneDriveSyncError,
+        icon: Icon(
+          _oneStatus == _DriveStatus.reconnect
+              ? Icons.cloud_off_outlined
+              : Icons.sync_problem,
+          color: Theme.of(context).colorScheme.error,
+        ),
+        onPressed: () => _syncOneDrive(),
+      ),
+    if (_driveStatus == _DriveStatus.reconnect ||
+        _driveStatus == _DriveStatus.failed)
+      IconButton(
+        tooltip: _driveStatus == _DriveStatus.reconnect
+            ? _appStrings(context).driveAuthorizationExpired
+            : _appStrings(context).drivePending,
+        icon: Icon(
+          _driveStatus == _DriveStatus.reconnect
+              ? Icons.cloud_off_outlined
+              : Icons.sync_problem,
+          color: Theme.of(context).colorScheme.error,
+        ),
+        onPressed: () => _syncGoogleDrive(),
+      ),
+  ];
+  void _selectTab(int index) {
+    if (_notebookKey.currentState?.canLeaveEditor() == false) return;
+    setState(() => tab = index);
+  }
+
+  Widget _selectedTab() => loading
+      ? Center(child: CircularProgressIndicator())
+      : tab == 0
+      ? _library()
+      : tab == 1
+      ? FlashcardsPage(
+          decks: flashcardDecks,
+          onSave: _save,
+          warnings: _syncWarnings(),
+        )
+      : tab == 3
+      ? NotebooksPage(
+          key: _notebookKey,
+          writes: _notebookWrites,
+          preferences: widget.preferences,
+          books: books,
+          decks: flashcardDecks,
+          onBook: _open,
+          onCard: _addFlashcard,
+          persist: (value) => _localWrites.run(() async {
+            final prefs = await PreferencesStore.getInstance();
+            await prefs.writeNotebook(value);
+            await _recordLocalChange();
+          }),
+        )
+      : _discover();
+
+  Widget _sidebar() {
+    final strings = _appStrings(context);
+    final labels = sideLabels(context);
+    return SizedBox(
+      width: 228,
+      child: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        children: [
+          for (final (i, entry) in [
+            (Icons.menu_book_outlined, strings.library),
+            (Icons.style_outlined, strings.flashcardLibraryTitle),
+            (Icons.explore_outlined, strings.discover),
+            (
+              Icons.auto_stories_outlined,
+              _noteText(context, 'Cadernos', 'Notebooks'),
+            ),
+          ].indexed)
+            ListTile(
+              leading: Icon(entry.$1),
+              title: Text(entry.$2),
+              selected: tab == i,
+              selectedTileColor: Theme.of(context)
+                  .colorScheme
+                  .secondaryContainer,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              onTap: () => _selectTab(i),
+            ),
+          const Divider(),
+          if (_canInstall)
+            ListTile(
+              leading: const Icon(Icons.install_mobile_outlined),
+              title: Text(strings.pwaInstall),
+              onTap: _showInstall,
+            ),
+          for (final (id, icon, action) in <(String, IconData, VoidCallback)>[
+            ('search', Icons.manage_search, _searchAnnotations),
+            ('updates', Icons.system_update_alt, _checkForUpdates),
+            ('stats', Icons.insights_outlined, _stats),
+            ('goal', Icons.track_changes, _goal),
+          ])
+            if (barVisible(context, id))
+              ListTile(
+                leading: Icon(icon),
+                title: Text(labels[id]!),
+                onTap: action,
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _updateAvailableCard() => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxWidth: MediaQuery.sizeOf(context).width - 32,
+    ),
+    child: Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.system_update_alt),
+            const SizedBox(width: 8),
+            Flexible(child: Text(_appStrings(context).updateReady)),
+            TextButton(
+              onPressed: _activatePwaUpdate,
+              child: Text(_appStrings(context).updateNow),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  Future<void> _dismissInstall() async {
+    setState(() => _installHidden = true);
+    try {
+      final prefs = await PreferencesStore.getInstance();
+      await prefs.setBool('install.reminder.hidden', true);
+    } catch (e) {
+      debugPrint('$e');
+    }
+  }
+
+  int _bookOrder = 0, _bookStatus = 0;
+  String? _collection;
+
+  Widget _library() {
+    final strings = _appStrings(context);
+    final collections = books.map((b) => b.collection).toSet().toList()..sort();
+    final current = collections.contains(_collection) ? _collection : null;
+    final visible = books.where((b) {
+      final status = b.progress >= 1
+          ? 3
+          : b.progress > 0
+          ? 2
+          : 1;
+      return (_bookStatus == 0 || _bookStatus == status) &&
+          (current == null || b.collection == current) &&
+          b.name.toLowerCase().contains(searchQuery);
+    }).toList();
+    if (_bookOrder != 0) {
+      visible.sort(
+        (a, b) => _bookOrder == 1
+            ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+            : b.progress.compareTo(a.progress),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+      children: [
+        if (books.isNotEmpty)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              _annotationCount - _backedUpCount >= 20
+                  ? Icons.warning_amber
+                  : Icons.backup_outlined,
+            ),
+            title: Text(
+              _lastBackup == 0
+                  ? _noteText(
+                      context,
+                      'Sem backup registrado',
+                      'No backup recorded',
+                    )
+                  : '${_noteText(context, "Último backup", "Last backup")} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
+            ),
+            subtitle: Text(
+              [
+                if (_annotationCount - _backedUpCount >= 20)
+                  _noteText(
+                    context,
+                    'Salve uma cópia das novas anotações',
+                    'Back up your new annotations',
+                  ),
+                if (_audioBytes > 0)
+                  '${_noteText(context, "Áudio", "Audio")} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB',
+              ].join(' · '),
+            ),
+            onTap: _backup,
+          ),
+        if (updateAvailable) ...[
+          _updateAvailableCard(),
+          const SizedBox(height: 12),
+        ],
+        if (!_installHidden &&
+            !updateAvailable &&
+            _canInstall &&
+            const {
+              'chrome-ios',
+              'ios',
+              'prompt',
+            }.contains(pwaInstallMode())) ...[
+          Material(
+            elevation: 3,
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(24),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton.icon(
+                  onPressed: _showInstall,
+                  icon: const Icon(Icons.install_mobile_outlined),
+                  label: Text(_appStrings(context).pwaInstall),
+                ),
+                IconButton(
+                  tooltip: _appStrings(context).close,
+                  onPressed: () => _dismissInstall(),
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_loadWarning != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _loadWarning!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Text(
+          _appStrings(context).nextChapterStarts,
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 12),
+        LinearProgressIndicator(
+          value: (_todayMinutes / dailyGoal).clamp(0.0, 1.0),
+          minHeight: 5,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        const SizedBox(height: 28),
+        Row(
+          children: [
+            Expanded(
+              child: _SearchBox(
+                strings.searchLibrary,
+                (v) => setState(() => searchQuery = v.toLowerCase()),
+                initial: searchQuery,
+              ),
+            ),
+            PopupMenuButton<int>(
+              icon: const Icon(Icons.sort),
+              tooltip: strings.sortBy,
+              initialValue: _bookOrder,
+              onSelected: (v) => setState(() => _bookOrder = v),
+              itemBuilder: (_) => [
+                for (final (i, title) in [
+                  strings.importOrder,
+                  strings.sortTitle,
+                  strings.sortProgress,
+                ].indexed)
+                  PopupMenuItem(value: i, child: Text(title)),
+              ],
+            ),
+          ],
+        ),
+        if (books.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (i, title) in [
+                strings.allBooks,
+                strings.notStarted,
+                strings.readingNow,
+                strings.finishedBooks,
+              ].indexed)
+                ChoiceChip(
+                  label: Text(title),
+                  selected: _bookStatus == i,
+                  onSelected: (v) => setState(() => _bookStatus = v ? i : 0),
+                ),
+              if (collections.any((name) => name.isNotEmpty))
+                PopupMenuButton<int>(
+                  initialValue: current == null
+                      ? -1
+                      : collections.indexOf(current),
+                  onSelected: (i) => setState(
+                    () => _collection = i < 0 ? null : collections[i],
+                  ),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: -1,
+                      child: Text(strings.allCollections),
+                    ),
+                    for (final (i, name) in collections.indexed)
+                      PopupMenuItem(
+                        value: i,
+                        child: Text(name.isEmpty ? strings.noCollection : name),
+                      ),
+                  ],
+                  child: Chip(
+                    avatar: const Icon(Icons.arrow_drop_down),
+                    label: Text(
+                      current == null
+                          ? strings.allCollections
+                          : current.isEmpty
+                          ? strings.noCollection
+                          : current,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Text(
+              _appStrings(context).myLibrary,
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const Spacer(),
+            Text(_appStrings(context).bookCount(visible.length)),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (books.isEmpty)
+          _empty()
+        else if (visible.isEmpty)
+          Text(strings.emptyBookSearch)
+        else
+          ...visible.map(
+            (b) => Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: Container(
+                  width: 48,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    _icon(b.ext),
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                title: Text(
+                  b.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _appStrings(context).readProgress(
+                        b.ext.toUpperCase(),
+                        (b.progress * 100).round(),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    LinearProgressIndicator(value: b.progress, minHeight: 3),
+                  ],
+                ),
+                isThreeLine: true,
+                trailing: IconButton(
+                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () => _bookMenu(b),
+                ),
+                onTap: () => _open(b),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _empty() => Container(
+    padding: const EdgeInsets.all(28),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Column(
+      children: [
+        const Icon(Icons.auto_stories_outlined, size: 48),
+        const SizedBox(height: 12),
+        Text(
+          _appStrings(context).emptyShelf,
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _appStrings(context).supportedFormats,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 14),
+        OutlinedButton.icon(
+          onPressed: _import,
+          icon: const Icon(Icons.folder_open),
+          label: Text(_appStrings(context).chooseFiles),
+        ),
+      ],
+    ),
+  );
+  int _loadingRequests = 0;
+  Future<http.Response> _fetchArticleOrCatalog(Uri uri) async {
+    setState(() => _loadingRequests++);
+    try {
+      return await http.get(uri).timeout(const Duration(seconds: 20));
+    } finally {
+      if (mounted) setState(() => _loadingRequests--);
+    }
+  }
+
+  Future<void> _removeCatalog(String url) async {
+    final index = catalogs.indexOf(url);
+    if (index < 0) return;
+    void restore() {
+      if (!catalogs.contains(url))
+        catalogs.insert(math.min(index, catalogs.length), url);
+    }
+
+    final s = _appStrings(context);
+    setState(() => catalogs.remove(url));
+    try {
+      await _save();
+    } catch (e) {
+      restore();
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(s.catalogSaveFailure)));
+      }
+      return;
+    }
+    if (!mounted) return;
+    _offerUndo(context, s.catalogRemoved, () async {
+      if (!mounted || catalogs.contains(url)) return;
+      setState(restore);
+      try {
+        await _save();
+      } catch (e) {
+        if (mounted) {
+          setState(() => catalogs.remove(url));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(s.catalogSaveFailure)));
+        }
+      }
+    });
+  }
+
+  Widget _discover() => ListView(
+    padding: const EdgeInsets.all(22),
+    children: [
+      Text(
+        _appStrings(context).discover,
+        style: Theme.of(context).textTheme.headlineMedium
+            ?.copyWith(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 16),
+      Card(
+        child: ListTile(
+          leading: Icon(Icons.language),
+          title: Text(AppLocalizations.of(context)!.webReaderTitle),
+          subtitle: Text(AppLocalizations.of(context)!.webReaderDescription),
+        ),
+      ),
+      FilledButton.icon(
+        onPressed: _loadingRequests > 0 ? null : _addUrl,
+        icon: const Icon(Icons.link),
+        label: Text(AppLocalizations.of(context)!.saveArticleByUrl),
+      ),
+      const SizedBox(height: 18),
+      Text(
+        AppLocalizations.of(context)!.opdsCatalogs,
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: 8),
+      FilledButton.tonalIcon(
+        onPressed: _addCatalog,
+        icon: const Icon(Icons.add),
+        label: Text(AppLocalizations.of(context)!.addCatalog),
+      ),
+      ...catalogs.map(
+        (url) => Card(
+          child: ListTile(
+            leading: const Icon(Icons.rss_feed),
+            title: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
+            onTap: _loadingRequests > 0 ? null : () => _openCatalog(url),
+            trailing: IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: _appStrings(context).deleteButton,
+              onPressed: () => _removeCatalog(url),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+  Future<void> _addUrl() async {
+    final c = TextEditingController();
+    final confirmed = await _editorDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(AppLocalizations.of(context)!.saveArticleTitle),
+        content: TextField(
+          controller: c,
+          decoration: InputDecoration(hintText: 'https://…'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: Text(AppLocalizations.of(context)!.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: Text(AppLocalizations.of(context)!.saveButton),
+          ),
+        ],
+      ),
+    );
+    final articleUrl = c.text.trim();
+    c.dispose();
+    if (!mounted || confirmed != true || articleUrl.isEmpty) return;
+    try {
+      final uri = Uri.parse(articleUrl);
+      if (!['https', 'http'].contains(uri.scheme) || uri.host.isEmpty)
+        throw FormatException(AppLocalizations.of(context)!.invalidArticleUrl);
+      final response = await _fetchArticleOrCatalog(uri);
+      if (!mounted) return;
+      if (response.statusCode < 200 || response.statusCode >= 400) {
+        throw Exception(
+          AppLocalizations.of(context)!.httpStatusError(response.statusCode),
+        );
+      }
+      final html = utf8.decode(response.bodyBytes);
+      final title =
+          RegExp(r'<title[^>]*>([\s\S]*?)</title>', caseSensitive: false)
+              .firstMatch(html)
+              ?.group(1)
+              ?.replaceAll(RegExp(r'<[^>]+>'), ' ')
+              .trim() ??
+          uri.host;
+      final storageId = DocumentStorage.createId();
+      await DocumentStorage.writeBytes(
+        storageId,
+        Uint8List.fromList(utf8.encode(html)),
+      );
+      if (!mounted) {
+        await DocumentStorage.delete(storageId);
+        return;
+      }
+      setState(
+        () => books.add(
+          Book(
+            name: title.isEmpty ? uri.host : title,
+            ext: 'html',
+            storageId: storageId,
+          ),
+        ),
+      );
+      await _save();
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.articleSavedOffline),
+          ),
+        );
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.articleSaveError(e)),
+          ),
+        );
+    }
+  }
+
+  Future<void> _addCatalog() async {
+    final c = TextEditingController();
+    final confirmed = await _editorDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(AppLocalizations.of(context)!.addOpdsCatalogTitle),
+        content: TextField(
+          controller: c,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            hintText: 'https://example.org/catalog.atom',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: Text(AppLocalizations.of(context)!.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: Text(AppLocalizations.of(context)!.addButton),
+          ),
+        ],
+      ),
+    );
+    final url = c.text.trim();
+    c.dispose();
+    if (!mounted || confirmed != true || url.isEmpty) return;
+    if (!catalogs.contains(url)) {
+      setState(() => catalogs.add(url));
+      await _save();
+    }
+    if (!mounted) return;
+    await _openCatalog(url);
+  }
+
+  Future<void> _openCatalog(String raw) async {
+    try {
+      final uri = Uri.parse(raw);
+      final response = await _fetchArticleOrCatalog(uri);
+      if (!mounted) return;
+      if (response.statusCode < 200 || response.statusCode >= 400) {
+        throw Exception(
+          AppLocalizations.of(context)!.httpStatusError(response.statusCode),
+        );
+      }
+      final entries = OpdsCatalogParser.parse(
+        baseUri: uri,
+        bodyBytes: response.bodyBytes,
+        contentType: response.headers['content-type'] ?? '',
+        fallbackBookTitle: AppLocalizations.of(context)!.bookSingular,
+      );
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (d) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(d).height * .75,
+            child: ListView(
+              children: [
+                ListTile(
+                  title: Text(
+                    AppLocalizations.of(context)!.booksCount(entries.length),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                ...entries.map(
+                  (e) => ListTile(
+                    title: Text(e.title),
+                    trailing: Icon(
+                      e.isCatalog
+                          ? Icons.folder_open_outlined
+                          : Icons.download_outlined,
+                    ),
+                    onTap: () {
+                      Navigator.pop(d);
+                      if (e.isCatalog) {
+                        _openCatalog(e.uri.toString());
+                      } else if (e.isExternal) {
+                        _openCatalogExternal(e.uri);
+                      } else {
+                        _downloadCatalogBook(e.uri, e.title, e.type);
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.catalogOpenError(e)),
+          ),
+        );
+    }
+  }
+
+  Future<void> _openCatalogExternal(Uri uri) async {
+    try {
+      final opened = await openLibraryLink(uri);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.catalogOpenError('Unable to open link'),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.catalogOpenError(e)),
+          ),
+        );
+      }
+    }
+  }
+
+  String _opdsBookExtension(Uri uri, String mediaType) {
+    final mimeType = mediaType.split(';').first.trim().toLowerCase();
+    const mimeExtensions = {
+      'application/epub+zip': 'epub',
+      'application/pdf': 'pdf',
+      'application/x-mobipocket-ebook': 'mobi',
+      'application/vnd.amazon.ebook': 'azw',
+      'text/plain': 'txt',
+      'text/markdown': 'md',
+      'text/html': 'html',
+      'application/xhtml+xml': 'html',
+      'application/rtf': 'rtf',
+      'text/rtf': 'rtf',
+      'application/msword': 'doc',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+          'docx',
+      'application/vnd.comicbook+zip': 'cbz',
+      'application/vnd.comicbook-rar': 'cbr',
+    };
+    final fromType = mimeExtensions[mimeType];
+    if (fromType != null) return fromType;
+    final pathExtension = uri.pathSegments.isEmpty
+        ? ''
+        : uri.pathSegments.last.split('.').last.toLowerCase();
+    const supportedExtensions = {
+      'epub',
+      'pdf',
+      'txt',
+      'md',
+      'html',
+      'htm',
+      'mobi',
+      'azw',
+      'azw3',
+      'fb2',
+      'docx',
+      'odt',
+      'rtf',
+      'cbz',
+      'cbr',
+    };
+    if (supportedExtensions.contains(pathExtension)) return pathExtension;
+    throw FormatException(
+      'O catálogo não informou um formato de livro compatível para este link.',
+    );
+  }
+
+  Future<void> _downloadCatalogBook(
+    Uri uri,
+    String title,
+    String mediaType,
+  ) async {
+    final client = http.Client();
+    try {
+      final extension = _opdsBookExtension(uri, mediaType);
+      final request = http.Request('GET', uri);
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 30));
+      if (!mounted) return;
+      if (response.statusCode < 200 || response.statusCode >= 400) {
+        throw Exception(
+          AppLocalizations.of(context)!.httpStatusError(response.statusCode),
+        );
+      }
+
+      const maximumOtherFormatBytes = 8 * 1024 * 1024;
+      final supportsLargeFiles = ['pdf', 'epub', 'cbz'].contains(extension);
+      if (!supportsLargeFiles &&
+          response.contentLength != null &&
+          response.contentLength! > maximumOtherFormatBytes) {
+        throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
+      }
+
+      final storageId = DocumentStorage.createId();
+      await DocumentStorage.writeStream(
+        storageId,
+        response.stream,
+        maxBytes: supportsLargeFiles ? null : maximumOtherFormatBytes,
+      );
+      if (!mounted) {
+        await DocumentStorage.delete(storageId);
+        return;
+      }
+      setState(() {
+        books.add(
+          Book(name: '$title.$extension', ext: extension, storageId: storageId),
+        );
+      });
+      await _save();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.downloadBookError(error),
+            ),
+          ),
+        );
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Map<String, dynamic>> _backupPayload({
+    Future<Map<String, dynamic>> Function(BookAudioNote)? audio,
+  }) async {
+    _notebookKey.currentState?.flush();
+    await _notebookWrites.checkpoint();
+    final prefs = await PreferencesStore.getInstance();
+    final notes = _NotebooksPageState.expanded(prefs);
+    final bookPayloads = <Map<String, dynamic>>[];
+    for (final book in books) {
+      final payload = book.toJson(includeAudioNotes: false);
+      payload['audioNotes'] = [
+        for (final note in book.audioNotes.toList())
+          await (audio ?? _portableNote)(note),
+      ];
+      payload['documentBytes'] = base64Encode(
+        await DocumentStorage.readAll(book.storageId),
+      );
+      if (book.pdfOutputStorageId != null) {
+        payload['pdfOutputBytes'] = base64Encode(
+          await DocumentStorage.readAll(book.pdfOutputStorageId!),
+        );
+      }
+      bookPayloads.add(payload);
+    }
+    return {
+      'schema':
+          audio != null &&
+              bookPayloads.any((b) => (b['audioNotes'] as List).isNotEmpty)
+          ? 3
+          : 2,
+      'schemaVersion': StudySchema.version,
+      'books': bookPayloads,
+      if (notes != null) 'notebooks': jsonDecode(notes),
+      'flashcardDecks': _study.exportDecks(),
+      'preferences': widget.preferences.toJson(),
+      'minutes': minutes,
+      'goal': dailyGoal,
+      'readingDays': readingDays.toList(),
+      'readingMinutesByDay': readingMinutesByDay,
+      'catalogs': catalogs,
+      'unreadableDeckEntries': _unreadableDeckEntries,
+    };
+  }
+
+  Map<String, dynamic>? _decodeNotebookBackup(Map<String, dynamic> data) {
+    if (!data.containsKey('notebooks')) return null;
+    final notes = Map<String, dynamic>.from(data['notebooks'] as Map);
+    var current = _NoteNode.read(notes);
+    for (final index in notes['path'] as List) {
+      current = current.children[index as int];
+    }
+    return notes;
+  }
+
+  Map<String, Object?> _notebookBatch(
+    PreferencesStore prefs,
+    Map<String, dynamic>? data,
+    List<Map<String, dynamic>> payloads,
+    List<Book> restored,
+  ) {
+    if (data == null) return {};
+    final ids = <String, String>{
+      for (var i = 0; i < restored.length; i++)
+        if (payloads[i]['storageId'] is String)
+          payloads[i]['storageId'] as String: restored[i].storageId,
+    };
+    void remap(Map<String, dynamic> node) {
+      final id = node['book'];
+      if (ids.containsKey(id)) node['book'] = ids[id];
+      for (final child in node['children'] ?? []) {
+        remap(child);
+      }
+      for (final version in node['versions'] ?? []) {
+        remap(version);
+      }
+    }
+    remap(data);
+    const root = _NotebooksPageState.storageKey;
+    const prefix = _NotebooksPageState.pagePrefix;
+    final batch = <String, Object?>{};
+    final previous = prefs.getString(root);
+    if (previous != null) {
+      try {
+        void collect(dynamic node) {
+          if (node is! Map) return;
+          final id = node['pageRef'];
+          if (id is String) batch['$prefix$id'] = null;
+          for (final child in node['children'] ?? []) {
+            collect(child);
+          }
+        }
+        collect(jsonDecode(previous));
+      } on FormatException {
+        // A valid backup can replace a damaged index.
+      }
+    }
+    data['revision'] = DocumentStorage.createId();
+    batch[root] = jsonEncode(data);
+    return batch;
+  }
+
+  Future<List<Book>> _restoreBooksFromPayload(List<dynamic> payloads) async {
+    final restored = <Book>[];
+    var repaired = 0;
+    final storedDocumentIds = <String>[];
+    try {
+      for (final value in payloads) {
+        final payload = Map<String, dynamic>.from(value as Map);
+        final encodedDocument = payload.remove('documentBytes');
+        if (encodedDocument is! String || encodedDocument.isEmpty) {
+          throw const FormatException(
+            'O backup não contém os arquivos dos livros.',
+          );
+        }
+
+        final storageId = DocumentStorage.createId();
+        storedDocumentIds.add(storageId);
+        await DocumentStorage.writeBytes(
+          storageId,
+          base64Decode(encodedDocument),
+        );
+
+        final encodedPdfOutput = payload.remove('pdfOutputBytes');
+        String? pdfOutputStorageId;
+        if (encodedPdfOutput is String && encodedPdfOutput.isNotEmpty) {
+          pdfOutputStorageId = DocumentStorage.createId();
+          storedDocumentIds.add(pdfOutputStorageId);
+          await DocumentStorage.writeBytes(
+            pdfOutputStorageId,
+            base64Decode(encodedPdfOutput),
+          );
+        }
+
+        payload['storageId'] = storageId;
+        payload['pdfOutputStorageId'] = pdfOutputStorageId;
+        for (final note in payload['audioNotes'] as List? ?? []) {
+          if (note is! Map ||
+              note['data'] is! String ||
+              (note['data'] as String).isEmpty)
+            throw const FormatException('Áudio ausente');
+          note.remove('blobId');
+        }
+        for (final stroke in payload['inkStrokes'] as List? ?? []) {
+          if (stroke['color'] == null || stroke['width'] == null) repaired++;
+        }
+        restored.add(Book.fromJson(payload));
+      }
+      if (repaired > 0 && mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _noteText(
+                context,
+                'Traços reparados: $repaired',
+                'Repaired strokes: $repaired',
+              ),
+            ),
+          ),
+        );
+      return restored;
+    } catch (_) {
+      for (final id in storedDocumentIds) {
+        await DocumentStorage.delete(id);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _backup() async {
+    if (_backupBlocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'A exportação foi bloqueada porque a biblioteca não foi carregada integralmente.',
+          ),
+        ),
+      );
+      return;
+    }
+    final count = _annotationCount;
+    final payload = jsonEncode(await _backupPayload());
+    final saved = await FilePicker.saveFile(
+      fileName: 'readcon-backup.json',
+      mimeType: 'application/json',
+      bytes: Uint8List.fromList(utf8.encode(payload)),
+    );
+    if (kIsWeb || saved != null) await _recordBackup(count);
+  }
+
+  Future<void> _restore() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    if (files.isEmpty) return;
+
+    try {
+      final data = StudySchema.migrate(
+        jsonDecode(utf8.decode(await files.first.readAsBytes()))
+            as Map<String, dynamic>,
+      );
+      if (!mounted) return;
+      if (data['schema'] != 2 || data['books'] is! List) {
+        throw FormatException(
+          AppLocalizations.of(context)!.incompatibleBackupFile,
+        );
+      }
+
+      final bookPayloads = (data['books'] as List)
+          .map((value) => Map<String, dynamic>.from(value as Map))
+          .toList();
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.restoreLibraryTitle),
+          content: Text(
+            AppLocalizations.of(context)!
+                .restoreLibraryDescription(bookPayloads.length),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(AppLocalizations.of(context)!.restoreButton),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || yes != true) return;
+
+      await _notebookWrites.checkpoint();
+      final checkpoint = await _localWrites.checkpoint();
+      await _applyCloudBackup(data, checkpoint, local: true);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.restoreError(error)),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _goal() async {
+    var goal = '$dailyGoal';
+    var invalid = false;
+    await showDialog<void>(
+      barrierDismissible: false,
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setDialogState) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.dailyReadingGoalTitle),
+          content: TextFormField(
+            initialValue: goal,
+            keyboardType: TextInputType.number,
+            onChanged: (value) {
+              goal = value;
+              if (invalid) setDialogState(() => invalid = false);
+            },
+            decoration: InputDecoration(
+              suffixText: AppLocalizations.of(context)!.minutesSuffix,
+              errorText: invalid
+                  ? 'Informe um número inteiro maior que zero.'
+                  : null,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            FilledButton(
+              onPressed: () {
+                final value = int.tryParse(goal.trim());
+                if (value == null || value <= 0) {
+                  setDialogState(() => invalid = true);
+                  return;
+                }
+                setState(() => dailyGoal = value);
+                unawaited(_save());
+                Navigator.pop(d);
+              },
+              child: Text(AppLocalizations.of(context)!.saveButton),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _stats() {
+    var streak = 0;
+    var day = DateTime.now();
+    if (!readingDays.contains(day.toIso8601String().substring(0, 10)))
+      day = day.subtract(const Duration(days: 1));
+    while (readingDays.contains(day.toIso8601String().substring(0, 10))) {
+      streak++;
+      day = day.subtract(const Duration(days: 1));
+    }
+    final highlights = books.fold<int>(0, (n, b) => n + b.highlights.length);
+    final cards = flashcardDecks.fold<int>(
+      0,
+      (count, deck) => count + deck.cards.length,
+    );
+    final totalReviews = flashcardDecks.fold<int>(
+      0,
+      (count, deck) =>
+          count +
+          deck.cards.fold<int>(0, (sum, card) => sum + card.reviewCount),
+    );
+    showDialog<void>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(AppLocalizations.of(context)!.readingStatisticsTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(AppLocalizations.of(context)!.readingTimeRecorded(minutes)),
+            Text(
+              streak == 1
+                  ? AppLocalizations.of(context)!.currentStreakSingle(streak)
+                  : AppLocalizations.of(context)!.currentStreakPlural(streak),
+            ),
+            Text(
+              AppLocalizations.of(context)!
+                  .readingDaysCount(readingDays.length),
+            ),
+            Text(AppLocalizations.of(context)!.libraryBooksCount(books.length)),
+            Text(AppLocalizations.of(context)!.highlightsCount(highlights)),
+            Text(AppLocalizations.of(context)!.flashcardsCount(cards)),
+            Text(
+              AppLocalizations.of(context)!.flashcardReviewsCount(totalReviews),
+            ),
+            const SizedBox(height: 10),
+            Text(AppLocalizations.of(context)!.readingTimeExplanation),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: Text(_appStrings(context).close),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _searchAnnotations() async {
+    final controller = TextEditingController();
+    await showDialog<void>(
+      barrierDismissible: false,
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final query = controller.text.trim().toLowerCase();
+          final results = <({Book book, String kind, String content})>[];
+          if (query.isNotEmpty) {
+            for (final book in books) {
+              if (book.note.trim().isNotEmpty &&
+                  book.note.toLowerCase().contains(query))
+                results.add((
+                  book: book,
+                  kind: AppLocalizations.of(context)!.bookNoteKind,
+                  content: book.note,
+                ));
+              for (final highlight in book.highlights) {
+                if (highlight.quote.toLowerCase().contains(query))
+                  results.add((
+                    book: book,
+                    kind: AppLocalizations.of(context)!.highlighterNoteKind,
+                    content: highlight.quote,
+                  ));
+                if (highlight.note.trim().isNotEmpty &&
+                    highlight.note.toLowerCase().contains(query))
+                  results.add((
+                    book: book,
+                    kind: AppLocalizations.of(context)!.markupNoteKind,
+                    content: highlight.note,
+                  ));
+              }
+              for (final markup in book.markups) {
+                final matchingContent =
+                    [
+                          markup.text,
+                          markup.author,
+                          ...markup.replies.map((reply) => reply.contents),
+                        ]
+                        .where(
+                          (value) =>
+                              value.trim().isNotEmpty &&
+                              value.toLowerCase().contains(query),
+                        )
+                        .toList();
+                if (matchingContent.isNotEmpty) {
+                  results.add((
+                    book: book,
+                    kind: AppLocalizations.of(context)!.markupNoteKind,
+                    content: matchingContent.join(' · '),
+                  ));
+                }
+              }
+              for (final annotation in book.textAnnotations) {
+                if (annotation.text.trim().isNotEmpty &&
+                    annotation.text.toLowerCase().contains(query)) {
+                  results.add((
+                    book: book,
+                    kind: AppLocalizations.of(context)!.insertedTextKind,
+                    content: annotation.text,
+                  ));
+                }
+              }
+            }
+          }
+          return AlertDialog(
+            title: Text(AppLocalizations.of(context)!.searchMarkupsTitle),
+            content: SizedBox(
+              width: 520,
+              height: 460,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: AppLocalizations.of(context)!.wordOrPhrase,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: query.isEmpty
+                        ? Center(
+                            child: Text(
+                              AppLocalizations.of(context)!.searchAllBooksHint,
+                            ),
+                          )
+                        : results.isEmpty
+                        ? Center(
+                            child: Text(
+                              AppLocalizations.of(context)!.noMarkupResults,
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: results.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (c, i) {
+                              final result = results[i];
+                              return ListTile(
+                                title: Text(
+                                  result.book.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      result.kind,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      result.content,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                                onTap: () {
+                                  Navigator.pop(dialogContext);
+                                  _open(result.book);
+                                },
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(_appStrings(context).close),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _chooseDriveInterval({bool oneDrive = false}) async {
+    final prefix = oneDrive ? 'readcon_onedrive_app' : 'readcon_google_drive';
+    final schedule = oneDrive ? _oneSchedule : _driveSchedule;
+    final intervalKey = oneDrive ? DriveSchedule.oneDriveKey : DriveSchedule.key;
+    final prefs = await PreferencesStore.getInstance();
+    if (!mounted) return;
+    final strings = _appStrings(context);
+    final current = DriveSchedule.seconds(prefs.getInt(intervalKey));
+    final last = prefs.getInt('${prefix}_last_success');
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: Text(
+          oneDrive ? strings.oneDriveInterval : strings.driveInterval,
+        ),
+        children: [
+          if (last != null)
+            ListTile(
+              title: Text(strings.lastSynced),
+              subtitle: Text(
+                '${MaterialLocalizations.of(dialog).formatShortDate(DateTime.fromMillisecondsSinceEpoch(last))} · ${TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(last)).format(dialog)}',
+              ),
+            ),
+          for (final seconds in DriveSchedule.options)
+            ListTile(
+              selected: current == seconds,
+              leading: Icon(
+                current == seconds
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: Text(
+                seconds == 0
+                    ? strings.driveManualOnly
+                    : seconds < 60
+                    ? '$seconds s'
+                    : '${seconds ~/ 60} min',
+              ),
+              onTap: () => Navigator.pop(dialog, seconds),
+            ),
+          if (prefs.getBool('${prefix}_linked') == true)
+            ListTile(
+              leading: const Icon(Icons.link_off),
+              title: Text(
+                oneDrive ? strings.oneDriveDisconnect : strings.driveDisconnect,
+              ),
+              onTap: () => Navigator.pop(dialog, -1),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || selected == null || selected == current) return;
+    if (selected == -1) {
+      schedule.cancel();
+      await _cloudSync.run(() async {
+        try {
+          if (oneDrive) {
+            await disconnectOneDrive(microsoftOneDriveWebClientId.trim());
+          } else {
+            await disconnectGoogleDrive(googleDriveWebClientId.trim());
+          }
+          await prefs.setBool('${prefix}_linked', false);
+          await prefs.remove('${prefix}_checksum');
+          await prefs.remove('${prefix}_synced_revision');
+          await prefs.remove('${prefix}_last_success');
+          schedule.cancel();
+          _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
+        } catch (error) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                oneDrive
+                    ? strings.oneDriveSyncError
+                    : strings.driveSyncError(error),
+              ),
+            ),
+          );
+        }
+      });
+      return;
+    }
+    await prefs.setInt(intervalKey, selected);
+    if (!mounted) return;
+    schedule.cancel();
+    if (selected == 0 && (oneDrive ? _oneStatus : _driveStatus) == _DriveStatus.reconnect) {
+      _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
+    }
+    if (oneDrive) {
+      _scheduleOneDriveSync(prefs);
+    } else {
+      _scheduleGoogleDriveSync(prefs);
+    }
+  }
+
+  void _scheduleGoogleDriveSync(
+    PreferencesStore prefs, {
+    bool startup = false,
+  }) {
+    if (!mounted ||
+        _backupBlocked ||
+        _driveStatus == _DriveStatus.reconnect ||
+        !(prefs.getBool('readcon_google_drive_linked') ?? false)) return;
+    _driveSchedule.schedule(
+      prefs.getInt(DriveSchedule.key),
+      () => unawaited(_syncGoogleDrive(interactiveAuth: false)),
+      startup: startup,
+    );
+  }
+
+  void _showDriveStatus(
+    _DriveStatus status, {
+    String? label,
+    bool oneDrive = false,
+  }) {
+    if (!mounted) return;
+    _driveFade?.cancel();
+    _driveOverlay?.remove();
+    _driveOverlay?.dispose();
+    _driveOverlay = null;
+    setState(() {
+      if (oneDrive) {
+        _oneStatus = status;
+      } else {
+        _driveStatus = status;
+      }
+    });
+    final done = status == _DriveStatus.done;
+    if (done) {
+      final key = oneDrive ? 'readcon_onedrive_app_last_success' : 'readcon_google_drive_last_success';
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      unawaited(
+        PreferencesStore.getInstance()
+            .then((prefs) => prefs.setInt(key, timestamp))
+            .catchError((Object e) {
+              debugPrint('$e');
+            }),
+      );
+    }
+    if (!done && status != _DriveStatus.syncing) return;
+    final description = label ?? (oneDrive ? _appStrings(context).oneDriveWorking : _appStrings(context).driveWorking);
+    final entry = OverlayEntry(
+      builder: (context) => Positioned(
+        right: 16,
+        bottom: 104,
+        child: Tooltip(
+          message: description,
+          child: SafeArea(
+            child: Semantics(
+              liveRegion: true,
+              label: description,
+              child: Material(
+                shape: const CircleBorder(),
+                elevation: 3,
+                color: Theme.of(context).colorScheme.surface,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => _chooseDriveInterval(oneDrive: oneDrive),
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Center(
+                      child: done
+                          ? const Icon(
+                              Icons.check_rounded,
+                              color: Color(0xff16834a),
+                            )
+                          : const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    _driveOverlay = entry;
+    Overlay.of(context, rootOverlay: true).insert(entry);
+    if (done) {
+      _driveFade = Timer(
+        const Duration(milliseconds: 1600),
+        () => _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive),
+      );
+    }
+  }
+
+  void _scheduleOneDriveSync(PreferencesStore prefs, {bool startup = false}) {
+    if (!mounted || _backupBlocked || _oneStatus == _DriveStatus.reconnect ||
+        prefs.getBool('readcon_onedrive_app_linked') != true) return;
+    _oneSchedule.schedule(
+      prefs.getInt(DriveSchedule.oneDriveKey),
+      () => unawaited(_syncOneDrive(interactiveAuth: false)),
+      startup: startup,
+    );
+  }
+
+  Future<String> _getOneDriveAccessToken({
+    required bool interactiveAuth,
+  }) async {
+    final clientId = microsoftOneDriveWebClientId.trim();
+    if (clientId.isEmpty) {
+      throw StateError(AppLocalizations.of(context)!.oneDriveClientMissing);
+    }
+    return getOneDriveAccessToken(clientId, interactiveAuth: interactiveAuth);
+  }
+
+  Future<_DriveResponse> _googleDriveRequest(
+    String method,
+    Uri uri, {
+    required String token,
+    Uint8List? body,
+    String contentType = 'application/json',
+    Map<String, String> headers = const {},
+  }) async {
+    final client = http.Client();
+    try {
+      final request = http.Request(method, uri)
+        ..headers['Authorization'] = 'Bearer $token'
+        ..headers.addAll(headers);
+      if (body != null) {
+        request.headers['Content-Type'] = contentType;
+        request.bodyBytes = body;
+      }
+      final streamed = await client.send(request).timeout(const Duration(minutes: 2));
+      final response = await http.Response.fromStream(streamed)
+          .timeout(const Duration(minutes: 2));
+      if (response.statusCode == 401) {
+        forgetGoogleDriveToken(token);
+        throw _DriveAuthorizationExpired();
+      }
+      return _DriveResponse(
+        response.statusCode,
+        response.bodyBytes,
+        response.headers['etag'],
+        response.headers['location'],
+        response.headers['range'],
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<Map<String, dynamic>> _googleDriveJson(
+    String method,
+    Uri uri,
+    String token, {
+    Uint8List? body,
+    String contentType = 'application/json',
+    Map<String, String> headers = const {},
+  }) async {
+    final response = await _googleDriveRequest(
+      method,
+      uri,
+      token: token,
+      body: body,
+      contentType: contentType,
+      headers: headers,
+    );
+    final data = response.body.isEmpty
+        ? <String, dynamic>{}
+        : jsonDecode(response.text) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        data['error'] is Map
+            ? data['error']['message']?.toString() ?? response.text
+            : response.text,
+      );
+    }
+    return data;
+  }
+
+  Future<Map<String, dynamic>> _portableNote(BookAudioNote note) =>
+      note.portable();
+
+  Future<Map<String, dynamic>> _cloudNote(
+    BookAudioNote note,
+    String token, {
+    String? folder,
+  }) async {
+    final bytes = await note.bytes();
+    final hash = sha256.convert(bytes).toString();
+    final name = 'ReadCon-audio-$hash.json';
+    final existing = folder == null
+        ? await _findGoogleDriveBackup(token, name: name)
+        : await _findOneDriveBackup(token, folder, name: name);
+    if (existing == null) {
+      final payload = jsonEncode({'data': base64Encode(bytes)});
+      if (folder == null) {
+        await _uploadGoogleDriveBackup(token, payload, name: name);
+      } else {
+        await _uploadOneDriveBackup(
+          token,
+          payload,
+          folderId: folder,
+          name: name,
+        );
+      }
+    }
+    return note.toJson()
+      ..remove('blobId')
+      ..remove('data')
+      ..['audioHash'] = hash;
+  }
+
+  Future<void> _resolveCloudAudio(
+    Map<String, dynamic> data,
+    String token, {
+    String? folder,
+  }) async {
+    if (data['schema'] != 3) return;
+    for (final book in data['books'] as List) {
+      for (final note in book['audioNotes'] as List? ?? []) {
+        final hash = note['audioHash'];
+        if (hash is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash))
+          throw const FormatException('Referência de áudio inválida');
+        final name = 'ReadCon-audio-$hash.json';
+        String payload;
+        if (folder == null) {
+          final file = await _findGoogleDriveBackup(token, name: name);
+          if (file == null)
+            throw const FormatException('Áudio ausente no Google Drive');
+          final response = await _googleDriveRequest(
+            'GET',
+            Uri.https('www.googleapis.com', '/drive/v3/files/${file['id']}', {
+              'alt': 'media',
+            }),
+            token: token,
+          );
+          if (response.statusCode != 200)
+            throw const FormatException(
+              'Falha ao baixar áudio do Google Drive',
+            );
+          payload = response.text;
+        } else {
+          final file = await _findOneDriveBackup(token, folder, name: name);
+          final url = Uri.tryParse(
+            file?['@microsoft.graph.downloadUrl']?.toString() ?? '',
+          );
+          if (url == null || url.scheme != 'https' || url.host.isEmpty)
+            throw const FormatException('Áudio ausente no OneDrive');
+          final response = await http
+              .get(url)
+              .timeout(const Duration(minutes: 1));
+          if (response.statusCode != 200)
+            throw const FormatException('Falha ao baixar áudio do OneDrive');
+          payload = utf8.decode(response.bodyBytes);
+        }
+        note['data'] = verifiedAudioData(payload, hash);
+      }
+    }
+    data['schema'] = 2;
+  }
+
+  Future<Map<String, dynamic>?> _findGoogleDriveBackup(
+    String token, {
+    String name = 'ReadCon-backup.json',
+  }) async {
+    final uri = Uri.https('www.googleapis.com', '/drive/v3/files', {
+      'q': "name = '$name' and 'appDataFolder' in parents and trashed = false",
+      'spaces': 'appDataFolder',
+      'fields': 'files(id,name,modifiedTime,md5Checksum)',
+      'pageSize': '1',
+    });
+    final data = await _googleDriveJson('GET', uri, token);
+    final files = (data['files'] as List? ?? []).cast<Map<String, dynamic>>();
+    return files.isEmpty ? null : files.first;
+  }
+
+  Future<Map<String, dynamic>> _uploadGoogleDriveBackup(
+    String token,
+    String payload, {
+    String name = 'ReadCon-backup.json',
+    String? fileId,
+  }) async {
+    final strings = AppLocalizations.of(context)!;
+    final media = utf8.encode(payload);
+    final metadata = jsonEncode({
+      if (fileId == null) 'name': name,
+      if (fileId == null) 'mimeType': 'application/json',
+      if (fileId == null) 'parents': ['appDataFolder'],
+    });
+    final path = fileId == null
+        ? '/upload/drive/v3/files'
+        : '/upload/drive/v3/files/$fileId';
+    final initUri = Uri.https('www.googleapis.com', path, {
+      'uploadType': 'resumable',
+      'fields': 'id,name,modifiedTime,md5Checksum',
+    });
+    final init = await _googleDriveRequest(
+      fileId == null ? 'POST' : 'PATCH',
+      initUri,
+      token: token,
+      body: Uint8List.fromList(utf8.encode(metadata)),
+      headers: {
+        'X-Upload-Content-Type': 'application/json',
+        'X-Upload-Content-Length': media.length.toString(),
+      },
+    );
+    if (init.statusCode < 200 || init.statusCode >= 300)
+      throw Exception(strings.driveUploadInitError(init.text));
+    final uploadLocation = init.location;
+    if (uploadLocation == null || uploadLocation.isEmpty)
+      throw Exception(strings.driveTransferUrlMissing);
+    final session = Uri.parse(uploadLocation);
+    return uploadDriveChunks(media, DriveProvider.google, (chunk, range) async {
+      final response = await _googleDriveRequest(
+        'PUT',
+        session,
+        token: token,
+        body: chunk,
+        headers: {'Content-Range': range},
+      );
+      return (
+        status: response.statusCode,
+        body: response.text,
+        range: response.range,
+      );
+    });
+  }
+
+  Future<String?> _chooseSyncDirection({bool oneDrive = false}) =>
+      showDialog<String>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.syncConflictTitle),
+          content: Text(AppLocalizations.of(context)!.syncConflictDescription),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, 'cancel'),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(d, 'remote'),
+              child: Text(
+                oneDrive
+                    ? AppLocalizations.of(context)!.useOneDrive
+                    : AppLocalizations.of(context)!.useGoogleDrive,
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(d, 'local'),
+              child: Text(AppLocalizations.of(context)!.useLocalLibrary),
+            ),
+          ],
+        ),
+      );
+
+  bool get _canInstall => kIsWeb && pwaInstallMode() != 'installed';
+
+  Future<void> _showInstall() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const _InstallDialog(),
+    );
+    if (mounted) setState(() => _installHidden = true);
+  }
+
+  Future<void> _checkForUpdates() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => PwaUpdateDialog(
+        onReady: () {
+          if (mounted && !updateAvailable) setState(() => updateAvailable = true);
+        },
+      ),
+    );
+  }
+
+  Future<void> _refreshPwaUpdateAvailability() async {
+    if (pwaUpdateCheckInProgress) return;
+    pwaUpdateCheckInProgress = true;
+    try {
+      final result = await checkForPwaUpdate();
+      if (mounted && result == 'available' && !updateAvailable) {
+        setState(() => updateAvailable = true);
+      }
+    } catch (error) {
+      debugPrint('ReadCon update check failed: $error');
+    } finally {
+      pwaUpdateCheckInProgress = false;
+    }
+  }
+
+  Future<void> _pollPwaUpdateAvailability() async {
+    if (updateAvailable) {
+      pwaUpdatePollingTimer?.cancel();
+      return;
+    }
+    if (pwaUpdateCheckInProgress) return;
+    pwaUpdateCheckInProgress = true;
+    try {
+      if (await isPwaUpdateAvailable() && mounted) {
+        setState(() => updateAvailable = true);
+        pwaUpdatePollingTimer?.cancel();
+      }
+    } catch (error) {
+      debugPrint('ReadCon update status check failed: $error');
+    } finally {
+      pwaUpdateCheckInProgress = false;
+    }
+  }
+
+  Future<void> _activatePwaUpdate() async {
+    try {
+      final activated = await activatePwaUpdate();
+      if (!activated && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_appStrings(context).updateCheckFailed)),
+        );
+      }
+    } catch (error) {
+      debugPrint('ReadCon update activation failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_appStrings(context).updateCheckFailed)),
+        );
+      }
+    }
+  }
+
+  Future<void> _sendFeedback() async {
+    final descriptionController = TextEditingController();
+    var category = 'bug';
+    var sending = false;
+    var formError = '';
+    PlatformFile? attachment;
+    List<int>? attachmentBytes;
+
+    await showDialog<void>(
+      barrierDismissible: false,
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.feedbackTitle),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: category,
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)!.feedbackCategory,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'bug',
+                        child: Text(AppLocalizations.of(context)!.feedbackBug),
+                      ),
+                      DropdownMenuItem(
+                        value: 'feature',
+                        child: Text(
+                          AppLocalizations.of(context)!.feedbackFeature,
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'other',
+                        child: Text(
+                          AppLocalizations.of(context)!.feedbackOther,
+                        ),
+                      ),
+                    ],
+                    onChanged: sending
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setDialogState(() => category = value);
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: descriptionController,
+                    enabled: !sending,
+                    minLines: 4,
+                    maxLines: 7,
+                    maxLength: 4000,
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context)!
+                          .feedbackDescription,
+                      hintText: AppLocalizations.of(context)!
+                          .feedbackDescriptionHint,
+                      alignLabelWithHint: true,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: sending
+                        ? null
+                        : () async {
+                            final files = await FilePicker.pickFiles(
+                              type: FileType.custom,
+                              allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+                            );
+                            if (files.isEmpty ||
+                                !dialogContext.mounted ||
+                                !mounted)
+                              return;
+                            final file = files.first;
+                            final extension = (file.extension ?? '')
+                                .toLowerCase();
+                            if (![
+                              'png',
+                              'jpg',
+                              'jpeg',
+                              'webp',
+                            ].contains(extension)) {
+                              setDialogState(() {
+                                formError = AppLocalizations.of(context)!
+                                    .feedbackScreenshotUnsupported;
+                              });
+                              return;
+                            }
+                            final imageBytes = await file.readAsBytes();
+                            if (!mounted || !dialogContext.mounted) return;
+                            if (imageBytes.length > 7 * 1024 * 1024) {
+                              setDialogState(() {
+                                formError = AppLocalizations.of(context)!
+                                    .feedbackScreenshotTooLarge;
+                              });
+                              return;
+                            }
+                            setDialogState(() {
+                              attachment = file;
+                              attachmentBytes = imageBytes;
+                              formError = '';
+                            });
+                          },
+                    icon: const Icon(Icons.image_outlined),
+                    label: Text(
+                      AppLocalizations.of(context)!.feedbackAddScreenshot,
+                    ),
+                  ),
+                  if (attachment != null)
+                    Row(
+                      children: [
+                        const Icon(Icons.attach_file, size: 18),
+                        Expanded(
+                          child: Text(
+                            attachment!.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: AppLocalizations.of(context)!
+                              .feedbackRemoveScreenshot,
+                          onPressed: sending
+                              ? null
+                              : () => setDialogState(() {
+                                  attachment = null;
+                                  attachmentBytes = null;
+                                }),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                  if (formError.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        formError,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Text(
+                    AppLocalizations.of(context)!.feedbackPrivacyNotice,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.pop(dialogContext),
+              child: Text(_appStrings(context).close),
+            ),
+            FilledButton.icon(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final description = descriptionController.text.trim();
+                      if (description.length < 10) {
+                        setDialogState(() {
+                          formError = AppLocalizations.of(context)!
+                              .feedbackDescriptionRequired;
+                        });
+                        return;
+                      }
+                      if (readConFeedbackEndpoint.trim().isEmpty) {
+                        setDialogState(() {
+                          formError = AppLocalizations.of(context)!
+                              .feedbackUnavailable;
+                        });
+                        return;
+                      }
+
+                      setDialogState(() {
+                        sending = true;
+                        formError = '';
+                      });
+                      int? failureStatusCode;
+                      try {
+                        final request =
+                            http.MultipartRequest(
+                                'POST',
+                                Uri.parse(readConFeedbackEndpoint.trim()),
+                              )
+                              ..fields['category'] = category
+                              ..fields['description'] = description
+                              ..fields['platform'] = 'Web/PWA'
+                              ..fields['appVersion'] = '1.0.0'
+                              ..fields['website'] = '';
+
+                        final selectedAttachment = attachment;
+                        final selectedAttachmentBytes = attachmentBytes;
+                        if (selectedAttachment != null &&
+                            selectedAttachmentBytes != null) {
+                          request.files.add(
+                            http.MultipartFile.fromBytes(
+                              'attachment',
+                              selectedAttachmentBytes,
+                              filename: selectedAttachment.name,
+                            ),
+                          );
+                        }
+
+                        final response = await request.send().timeout(
+                          const Duration(seconds: 45),
+                        );
+                        final responseBody = await response.stream
+                            .bytesToString();
+                        if (response.statusCode < 200 ||
+                            response.statusCode >= 300) {
+                          failureStatusCode = response.statusCode;
+                          debugPrint(
+                            'Feedback endpoint returned ${response.statusCode}: $responseBody',
+                          );
+                          throw StateError(
+                            'Feedback endpoint rejected the request.',
+                          );
+                        }
+
+                        if (!mounted || !dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              AppLocalizations.of(context)!.feedbackSent,
+                            ),
+                          ),
+                        );
+                      } catch (error) {
+                        debugPrint(
+                          'ReadCon feedback submission failed: $error',
+                        );
+                        if (!mounted || !dialogContext.mounted) return;
+                        final statusCode = failureStatusCode;
+                        setDialogState(() {
+                          sending = false;
+                          formError = statusCode == null
+                              ? AppLocalizations.of(context)!.feedbackSendFailed
+                              : AppLocalizations.of(context)!
+                                    .feedbackSendFailedStatus(statusCode);
+                        });
+                      }
+                    },
+              icon: sending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.send_outlined),
+              label: Text(AppLocalizations.of(context)!.feedbackSend),
+            ),
+          ],
+        ),
+      ),
+    );
+    descriptionController.dispose();
+  }
+
+  Future<void> _applyCloudBackup(
+    Map<String, dynamic> data,
+    int checkpoint, {
+    bool local = false,
+  }) async {
+    const message =
+        'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
+    // A page may still be producing editor updates while a download is in flight.
+    bool canApply() => mounted && (local || tab != 3) &&
+        _localWrites.isCurrent(checkpoint) &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
+    if (!canApply()) throw StateError(message);
+    final bookPayloads = (data['books'] as List)
+        .map((value) => Map<String, dynamic>.from(value as Map))
+        .toList();
+    final previousDocumentIds = <String>{
+      for (final book in books) book.storageId,
+      for (final b in books)
+        for (final note in b.audioNotes)
+          if (note.blobId?.startsWith('audio-doc-') == true) note.blobId!,
+      for (final book in books)
+        if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
+    };
+    final restoredUnreadableDecks =
+        (data['unreadableDeckEntries'] as List? ?? [])
+            .map((value) => value.toString())
+            .toList();
+    final restoredDecks = _study.decode(
+      data['flashcardDecks'] as List?,
+      unreadableEntries: restoredUnreadableDecks,
+    );
+    final restoredDailyMinutes = _decodeReadingMinutesByDay(
+      data['readingMinutesByDay'],
+    );
+    final restoredMinutes = (data['minutes'] as num?)?.toInt() ?? 0;
+    final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
+    final days = List<String>.from(data['readingDays'] as List? ?? []);
+    final restoredCatalogs = (data['catalogs'] as List? ?? [])
+        .map((value) => value.toString()).toList();
+    final preferences = data['preferences'] is Map
+        ? AppPreferences.fromJson(
+            Map<String, dynamic>.from(data['preferences'] as Map),
+          )
+        : null;
+    final notebookData = _decodeNotebookBackup(data);
+    final incoming = withInbox(restoredDecks);
+    final prefs = await PreferencesStore.getInstance();
+    final restored = await _restoreBooksFromPayload(bookPayloads);
+    try {
+      for (final b in restored) {
+        for (final note in b.audioNotes) {
+          await note.store();
+        }
+      }
+      if (!canApply()) throw StateError(message);
+      await _localWrites.run(() async {
+        await prefs.writeBatch({
+          ..._notebookBatch(prefs, notebookData, bookPayloads, restored),
+          'books': restored.map((b) => jsonEncode(b.toJson())).toList(),
+          'flashcard_decks': [
+            ...incoming.map((d) => jsonEncode(d.toJson())),
+            ...restoredUnreadableDecks,
+          ],
+          'schemaVersion': StudySchema.version,
+          'readcon_document_storage_version': 2,
+          'catalogs': restoredCatalogs,
+          'readingDays': days,
+          'readingMinutesByDay': jsonEncode(restoredDailyMinutes),
+          'minutes': restoredMinutes,
+          'goal': remoteGoal > 0 ? remoteGoal : 20,
+          if (preferences != null)
+            'readcon_appearance_preferences': jsonEncode(preferences.toJson()),
+          'readcon_local_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
+        });
+      });
+    } catch (_) {
+      for (final book in restored) {
+        for (final note in book.audioNotes) {
+          await note.release();
+        }
+        await DocumentStorage.delete(book.storageId);
+        final output = book.pdfOutputStorageId;
+        if (output != null) await DocumentStorage.delete(output);
+      }
+      rethrow;
+    }
+    if (!mounted) return;
+    setState(() {
+      if (notebookData != null) _notebookKey = GlobalKey();
+      _unreadableBookEntries.clear();
+      books
+        ..clear()
+        ..addAll(restored);
+      flashcardDecks
+        ..clear()
+        ..addAll(incoming);
+      _unreadableDeckEntries
+        ..clear()
+        ..addAll(restoredUnreadableDecks);
+      _libraryLoadFailed = false;
+      _loadWarning = restoredUnreadableDecks.isNotEmpty
+          ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
+          : null;
+      minutes = restoredMinutes;
+      dailyGoal = remoteGoal > 0 ? remoteGoal : 20;
+      readingMinutesByDay
+        ..clear()
+        ..addAll(restoredDailyMinutes);
+      readingDays
+        ..clear()
+        ..addAll(days);
+      catalogs
+        ..clear()
+        ..addAll(restoredCatalogs);
+    });
+    if (preferences != null) await widget.onPreferencesChanged(preferences);
+    if (local) {
+      _scheduleGoogleDriveSync(prefs);
+      _scheduleOneDriveSync(prefs);
+    }
+    for (final id in previousDocumentIds) {
+      try {
+        await DocumentStorage.delete(id);
+      } catch (error) {
+        debugPrint('Backup cleanup: $error');
+      }
+    }
+  }
+
+  Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
+    if (!mounted) return;
+    if (_driveQueued) {
+      if (!interactiveAuth) _driveFollowUp = true;
+      return;
+    }
+    _driveQueued = true;
+    _driveSchedule.cancel();
+    try {
+      await _cloudSync.run(() => _syncGoogleDriveNow(interactiveAuth));
+    } finally {
+      _driveQueued = false;
+      if (_driveFollowUp && mounted) {
+        _driveFollowUp = false;
+        final prefs = await PreferencesStore.getInstance();
+        if (prefs.getInt('readcon_local_revision') !=
+            prefs.getInt('readcon_google_drive_synced_revision')) {
+          _scheduleGoogleDriveSync(prefs);
+        }
+      }
+    }
+  }
+
+  Future<void> _syncGoogleDriveNow(
+    bool interactiveAuth, {
+    bool retry = false,
+  }) async {
+    if (!mounted) return;
+    try {
+      if (_backupBlocked) {
+        throw StateError(
+          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
+        );
+      }
+      final prefs = await PreferencesStore.getInstance();
+      if (!mounted) return;
+      final clientId = googleDriveWebClientId.trim();
+      if (clientId.isEmpty) {
+        throw StateError(AppLocalizations.of(context)!.driveWebClientMissing);
+      }
+      if (!interactiveAuth &&
+          (prefs.getInt(DriveSchedule.key) == 0 ||
+              prefs.getBool('readcon_google_drive_linked') != true)) return;
+      if (interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
+      final token = await getGoogleDriveToken(
+        clientId,
+        interactiveAuth && !retry,
+      );
+      if (!mounted) return;
+      if (token.isEmpty) {
+        if (!interactiveAuth || retry) throw _DriveAuthorizationExpired();
+        throw StateError(AppLocalizations.of(context)!.driveTapToAuthorize);
+      }
+      if (!interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
+      if (prefs.getBool('readcon_google_drive_linked') != true) {
+        await prefs.setBool('readcon_google_drive_linked', true);
+      }
+      if (!mounted) return;
+      final remoteData = await _findGoogleDriveBackup(token);
+      if (!mounted) return;
+      final remoteExists = remoteData != null;
+      final remoteTag =
+          remoteData?['md5Checksum']?.toString() ??
+          remoteData?['modifiedTime']?.toString();
+      final lastTag = prefs.getString('readcon_google_drive_checksum');
+      _notebookKey.currentState?.flush();
+      await _notebookWrites.checkpoint();
+      final checkpoint = await _localWrites.checkpoint();
+      if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
+      final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
+      final lastRevision = prefs.getInt('readcon_google_drive_synced_revision');
+      final localChanged = lastRevision == null
+          ? localRevision > 0 ||
+                books.isNotEmpty ||
+                prefs.getString(_NotebooksPageState.storageKey) != null ||
+                flashcardDecks.any(
+                  (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
+                ) ||
+                catalogs.isNotEmpty ||
+                minutes > 0 ||
+                readingDays.isNotEmpty ||
+                readingMinutesByDay.isNotEmpty ||
+                _unreadableDeckEntries.isNotEmpty
+          : localRevision != lastRevision;
+      final remoteChanged =
+          remoteExists && (lastTag == null || remoteTag != lastTag);
+      var direction = '';
+      if (remoteExists && localChanged && remoteChanged) {
+        if (!interactiveAuth) {
+          _showDriveStatus(_DriveStatus.failed);
+          return;
+        }
+        direction = await _chooseSyncDirection() ?? 'cancel';
+        if (!mounted) return;
+      } else if (remoteExists && remoteChanged) {
+        direction = 'remote';
+      } else if (localChanged || !remoteExists) {
+        direction = 'local';
+      } else {
+        direction = 'none';
+      }
+      if (direction == 'cancel') {
+        _showDriveStatus(_DriveStatus.failed);
+        return;
+      }
+      if (direction == 'none') {
+        _showDriveStatus(
+          _DriveStatus.done,
+          label: _appStrings(context).driveAlreadySynced,
+        );
+        return;
+      }
+      if (direction == 'remote') {
+        final fileId = remoteData!['id']?.toString();
+        if (fileId == null || fileId.isEmpty)
+          throw FormatException(
+            AppLocalizations.of(context)!.invalidDriveBackupId,
+          );
+        final fileUri = Uri.https(
+          'www.googleapis.com',
+          '/drive/v3/files/$fileId',
+          {'alt': 'media'},
+        );
+        final response = await _googleDriveRequest(
+          'GET',
+          fileUri,
+          token: token,
+        );
+        if (!mounted) return;
+        if (response.statusCode < 200 || response.statusCode >= 300)
+          throw Exception(
+            AppLocalizations.of(context)!.driveDownloadError(response.text),
+          );
+        final data = StudySchema.migrate(
+          jsonDecode(response.text) as Map<String, dynamic>,
+        );
+        await _resolveCloudAudio(data, token);
+        if (!mounted) return;
+        if (data['schema'] != 2 || data['books'] is! List)
+          throw FormatException(
+            AppLocalizations.of(context)!.driveBackupIncompatible,
+          );
+        await _applyCloudBackup(data, checkpoint);
+      } else {
+        final count = _annotationCount;
+        final payload = jsonEncode(
+          await _backupPayload(audio: (note) => _cloudNote(note, token)),
+        );
+        if (!mounted) return;
+        if (!_localWrites.isCurrent(checkpoint)) return;
+        final uploaded = await _uploadGoogleDriveBackup(
+          token,
+          payload,
+          fileId: remoteData?['id']?.toString(),
+        );
+        await _recordBackup(count);
+        final tag =
+            uploaded['md5Checksum']?.toString() ??
+            uploaded['modifiedTime']?.toString();
+        if (tag != null)
+          await prefs.setString('readcon_google_drive_checksum', tag);
+        await prefs.setInt(
+          'readcon_google_drive_synced_revision',
+          localRevision,
+        );
+      }
+      if (direction == 'remote') {
+        final tag =
+            remoteData?['md5Checksum']?.toString() ??
+            remoteData?['modifiedTime']?.toString();
+        if (tag != null)
+          await prefs.setString('readcon_google_drive_checksum', tag);
+        await prefs.setInt(
+          'readcon_google_drive_synced_revision',
+          localRevision + 1,
+        );
+      }
+      if (!mounted) return;
+      final strings = _appStrings(context);
+      _showDriveStatus(
+        _DriveStatus.done,
+        label: direction == 'remote'
+            ? strings.driveLibraryDownloaded
+            : strings.driveLibraryUploaded,
+      );
+    } on _DriveAuthorizationExpired {
+      if (!retry && mounted && _driveStatus == _DriveStatus.syncing) {
+        await _syncGoogleDriveNow(interactiveAuth, retry: true);
+        return;
+      }
+      _driveSchedule.cancel();
+      _showDriveStatus(_DriveStatus.reconnect);
+    } catch (e) {
+      if (mounted) {
+        _showDriveStatus(_DriveStatus.failed);
+        if (!interactiveAuth) return;
+        final details = e.toString().toLowerCase();
+        final message =
+            details.contains('invalid_client') ||
+                details.contains('invalid client')
+            ? AppLocalizations.of(context)!.driveContactSupport
+            : AppLocalizations.of(context)!.driveSyncError(e);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted && _driveStatus == _DriveStatus.syncing) {
+        _showDriveStatus(_DriveStatus.idle);
+      }
+    }
+  }
+
+  Future<_DriveResponse> _oneDriveRequest(
+    String method,
+    Uri uri, {
+    required String token,
+    Uint8List? body,
+    String contentType = 'application/json',
+    Map<String, String> headers = const {},
+  }) async {
+    final client = http.Client();
+    try {
+      final request = http.Request(method, uri)
+        ..headers['Authorization'] = 'Bearer $token'
+        ..headers.addAll(headers);
+      if (body != null) {
+        request.headers['Content-Type'] = contentType;
+        request.bodyBytes = body;
+      }
+      final streamed = await client
+          .send(request)
+          .timeout(const Duration(seconds: 60));
+      final response = await http.Response.fromStream(streamed)
+          .timeout(const Duration(seconds: 60));
+      if (response.statusCode == 401) {
+        forgetOneDriveToken(token);
+        throw _DriveAuthorizationExpired();
+      }
+      return _DriveResponse(
+        response.statusCode,
+        response.bodyBytes,
+        response.headers['etag'],
+        response.headers['location'],
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<String> _oneDriveAppFolder(String token) async {
+    final uri = Uri.https(
+      'graph.microsoft.com',
+      '/v1.0/me/drive/special/approot',
+    );
+    final response = await _oneDriveRequest('GET', uri, token: token);
+    if (response.statusCode != 200) throw Exception('OneDrive app folder unavailable');
+    final folder = jsonDecode(response.text);
+    if (folder is! Map || folder['id'] is! String || folder['folder'] is! Map) {
+      throw const FormatException('Invalid OneDrive app folder');
+    }
+    return folder['id'] as String;
+  }
+
+  Future<Map<String, dynamic>?> _findOneDriveBackup(
+    String token,
+    String folderId, {
+    String name = 'ReadCon-backup.json',
+  }) async {
+    final uri = Uri.https(
+      'graph.microsoft.com',
+      '/v1.0/me/drive/items/$folderId:/$name',
+      {
+        '\$select':
+            'id,name,eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl',
+      },
+    );
+    final response = await _oneDriveRequest('GET', uri, token: token);
+    if (response.statusCode == 404) return null;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(response.text);
+    }
+    final decoded = jsonDecode(response.text);
+    if (decoded is! Map) {
+      throw const FormatException('Resposta inválida do OneDrive.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<Map<String, dynamic>> _uploadOneDriveBackup(
+    String token,
+    String payload, {
+    String name = 'ReadCon-backup.json',
+    required String folderId,
+    String? etag,
+    String? fileId,
+  }) async {
+    final strings = AppLocalizations.of(context)!;
+    final media = utf8.encode(payload);
+    final path = '/v1.0/me/drive/items/$folderId:/$name:';
+    final headers = {if (etag != null && etag.isNotEmpty) 'If-Match': etag};
+    if (media.length > driveChunkSize) {
+      final item = fileId == null ? path : '/v1.0/me/drive/items/$fileId';
+      final init = await _oneDriveRequest(
+        'POST',
+        Uri.https('graph.microsoft.com', '$item/createUploadSession'),
+        token: token,
+        headers: headers,
+        body: utf8.encode(
+          jsonEncode({
+            'item': {
+              '@microsoft.graph.conflictBehavior': fileId == null
+                  ? 'fail'
+                  : 'replace',
+            },
+          }),
+        ),
+      );
+      if (init.statusCode == 412 || init.statusCode == 409) {
+        throw StateError(strings.oneDriveConcurrentChange);
+      }
+      if (init.statusCode != 200 && init.statusCode != 201) {
+        throw Exception(strings.driveUploadInitError(init.text));
+      }
+      final url = Uri.tryParse(
+        jsonDecode(init.text)['uploadUrl']?.toString() ?? '',
+      );
+      if (url == null || url.scheme != 'https' || url.host.isEmpty) {
+        throw Exception(strings.driveTransferUrlMissing);
+      }
+      // The pre-authorized OneDrive URL must not receive the Graph bearer token.
+      return uploadDriveChunks(media, DriveProvider.microsoft, (
+        chunk,
+        range,
+      ) async {
+        final part = await http
+            .put(
+              url,
+              headers: {
+                'Content-Range': range,
+                'Content-Type': 'application/octet-stream',
+              },
+              body: chunk,
+            )
+            .timeout(const Duration(minutes: 2));
+        if (part.statusCode == 412 || part.statusCode == 409) {
+          throw StateError(strings.oneDriveConcurrentChange);
+        }
+        return (
+          status: part.statusCode,
+          body: utf8.decode(part.bodyBytes, allowMalformed: true),
+          range: null,
+        );
+      });
+    }
+    final response = await _oneDriveRequest(
+      'PUT',
+      Uri.https('graph.microsoft.com', '$path/content'),
+      token: token,
+      body: media,
+      contentType: 'application/json',
+      headers: headers,
+    );
+    if (response.statusCode == 412) {
+      throw StateError(strings.oneDriveConcurrentChange);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(response.text);
+    }
+    final decoded = jsonDecode(response.text);
+    if (decoded is! Map) {
+      throw const FormatException('Resposta inválida do OneDrive.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<void> _syncOneDrive({bool interactiveAuth = true}) async {
+    if (!mounted) return;
+    if (_oneQueued) {
+      if (!interactiveAuth) _oneFollowUp = true;
+      return;
+    }
+    _oneQueued = true;
+    _oneSchedule.cancel();
+    try {
+      await _cloudSync.run(() => _syncOneDriveNow(interactiveAuth));
+    } finally {
+      _oneQueued = false;
+      if (_oneFollowUp && mounted) {
+        _oneFollowUp = false;
+        final prefs = await PreferencesStore.getInstance();
+        if (prefs.getInt('readcon_local_revision') !=
+            prefs.getInt('readcon_onedrive_app_synced_revision')) {
+          _scheduleOneDriveSync(prefs);
+        }
+      }
+    }
+  }
+
+  Future<void> _syncOneDriveNow(
+    bool interactiveAuth, {
+    bool retry = false,
+  }) async {
+    if (!mounted) return;
+    try {
+      if (_backupBlocked) {
+        throw StateError(
+          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
+        );
+      }
+      final prefs = await PreferencesStore.getInstance();
+      if (!mounted) return;
+      if (!interactiveAuth && (prefs.getInt(DriveSchedule.oneDriveKey) == 0 ||
+          prefs.getBool('readcon_onedrive_app_linked') != true)) return;
+      final token = await _getOneDriveAccessToken(
+        interactiveAuth: interactiveAuth && !retry,
+      );
+      if (!mounted) return;
+      if (token.isEmpty) {
+        _oneSchedule.cancel();
+        _showDriveStatus(_DriveStatus.reconnect, oneDrive: true);
+        return;
+      }
+      _showDriveStatus(_DriveStatus.syncing, oneDrive: true);
+      if (prefs.getBool('readcon_onedrive_app_linked') != true) {
+        await prefs.setBool('readcon_onedrive_app_linked', true);
+      }
+      if (!mounted) return;
+      final folderId = await _oneDriveAppFolder(token);
+      final remoteData = await _findOneDriveBackup(token, folderId);
+      if (!mounted) return;
+      final remoteExists = remoteData != null;
+      final remoteTag =
+          remoteData?['eTag']?.toString() ??
+          remoteData?['lastModifiedDateTime']?.toString();
+      final lastTag = prefs.getString('readcon_onedrive_app_checksum');
+      _notebookKey.currentState?.flush();
+      await _notebookWrites.checkpoint();
+      final checkpoint = await _localWrites.checkpoint();
+      if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
+      final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
+      final lastRevision = prefs.getInt('readcon_onedrive_app_synced_revision');
+      final localChanged = lastRevision == null
+          ? localRevision > 0 ||
+                books.isNotEmpty ||
+                prefs.getString(_NotebooksPageState.storageKey) != null ||
+                flashcardDecks.any(
+                  (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
+                ) ||
+                catalogs.isNotEmpty ||
+                minutes > 0 ||
+                readingDays.isNotEmpty ||
+                readingMinutesByDay.isNotEmpty ||
+                _unreadableDeckEntries.isNotEmpty
+          : localRevision != lastRevision;
+      final remoteChanged =
+          remoteExists && (lastTag == null || remoteTag != lastTag);
+
+      var direction = '';
+      if (remoteExists && localChanged && remoteChanged) {
+        if (!interactiveAuth) {
+          _showDriveStatus(_DriveStatus.failed, oneDrive: true);
+          return;
+        }
+        direction = await _chooseSyncDirection(oneDrive: true) ?? 'cancel';
+        if (!mounted) return;
+      } else if (remoteExists && remoteChanged) {
+        direction = 'remote';
+      } else if (localChanged || !remoteExists) {
+        direction = 'local';
+      } else {
+        direction = 'none';
+      }
+
+      if (direction == 'cancel') {
+        _showDriveStatus(_DriveStatus.failed, oneDrive: true);
+        return;
+      }
+      if (direction == 'none') {
+        _showDriveStatus(
+          _DriveStatus.done,
+          oneDrive: true,
+          label: _appStrings(context).oneDriveAlreadySynced,
+        );
+        return;
+      }
+
+      if (direction == 'remote') {
+        final url = Uri.tryParse(
+          remoteData!['@microsoft.graph.downloadUrl']?.toString() ?? '',
+        );
+        if (url == null || url.scheme != 'https' || url.host.isEmpty) {
+          throw const FormatException('Invalid OneDrive download URL');
+        }
+        final response = await http.get(url).timeout(const Duration(seconds: 60));
+        if (!mounted) return;
+        if (response.statusCode != 200) throw Exception('OneDrive download failed');
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is! Map) {
+          throw const FormatException('A cópia do OneDrive é inválida.');
+        }
+        final data = StudySchema.migrate(Map<String, dynamic>.from(decoded));
+        await _resolveCloudAudio(data, token, folder: folderId);
+        if (!mounted) return;
+        if (data['schema'] != 2 || data['books'] is! List) {
+          throw FormatException(
+            AppLocalizations.of(context)!.oneDriveBackupIncompatible,
+          );
+        }
+
+        await _applyCloudBackup(data, checkpoint);
+      } else {
+        final count = _annotationCount;
+        final payload = jsonEncode(
+          await _backupPayload(
+            audio: (note) => _cloudNote(note, token, folder: folderId),
+          ),
+        );
+        if (!mounted) return;
+        if (!_localWrites.isCurrent(checkpoint)) return;
+        final uploaded = await _uploadOneDriveBackup(
+          token,
+          payload,
+          folderId: folderId,
+          etag: remoteData?['eTag']?.toString(),
+          fileId: remoteData?['id']?.toString(),
+        );
+        await _recordBackup(count);
+        final tag =
+            uploaded['eTag']?.toString() ??
+            uploaded['lastModifiedDateTime']?.toString();
+        if (tag != null) {
+          await prefs.setString('readcon_onedrive_app_checksum', tag);
+        }
+        await prefs.setInt(
+          'readcon_onedrive_app_synced_revision',
+          localRevision,
+        );
+      }
+
+      if (direction == 'remote') {
+        if (remoteTag != null) {
+          await prefs.setString('readcon_onedrive_app_checksum', remoteTag);
+        }
+        await prefs.setInt(
+          'readcon_onedrive_app_synced_revision',
+          localRevision + 1,
+        );
+      }
+      if (!mounted) return;
+      final strings = _appStrings(context);
+      _showDriveStatus(
+        _DriveStatus.done,
+        oneDrive: true,
+        label: direction == 'remote'
+            ? strings.oneDriveLibraryDownloaded
+            : strings.oneDriveLibraryUploaded,
+      );
+    } on _DriveAuthorizationExpired {
+      if (!retry && mounted) {
+        await _syncOneDriveNow(interactiveAuth, retry: true);
+        return;
+      }
+      _oneSchedule.cancel();
+      _showDriveStatus(_DriveStatus.reconnect, oneDrive: true);
+    } catch (error) {
+      if (!mounted) return;
+      final details = error.toString().toLowerCase();
+      final reconnect = details.contains('readcon_onedrive_login_required') ||
+          details.contains('readcon_onedrive_auth_required') ||
+          details.contains('interaction_required') ||
+          details.contains('login_required');
+      if (reconnect) _oneSchedule.cancel();
+      _showDriveStatus(
+        reconnect ? _DriveStatus.reconnect : _DriveStatus.failed,
+        oneDrive: true,
+      );
+      if (interactiveAuth && !reconnect) {
+        final strings = _appStrings(context);
+        final message = microsoftOneDriveWebClientId.trim().isEmpty
+            ? strings.oneDriveClientMissing
+            : strings.oneDriveSyncError;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted && _oneStatus == _DriveStatus.syncing) {
+        _showDriveStatus(_DriveStatus.idle, oneDrive: true);
+      }
+    }
+  }
+
+  Future<void> _assignCollection(Book book) async {
+    final strings = _appStrings(context);
+    var name = book.collection;
+    final names = books.map((b) => b.collection).where((n) => n.isNotEmpty).toSet().toList()..sort();
+    final next = await showDialog<String>(
+      barrierDismissible: false,
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(strings.bookCollection),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              initialValue: name,
+              onChanged: (v) => name = v.trim(),
+              decoration: InputDecoration(labelText: strings.bookCollection),
+            ),
+            for (final n in names)
+              ListTile(title: Text(n), onTap: () => Navigator.pop(ctx, n)),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, ''),
+              child: Text(strings.noCollection),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, name),
+            child: Text(strings.saveButton),
+          ),
+        ],
+      ),
+    );
+    if (next == null || next == book.collection || !mounted) return;
+    final old = book.collection;
+    setState(() => book.collection = next);
+    try {
+      await _save();
+    } catch (e) {
+      book.collection = old;
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
+  void _bookMenu(Book b) => showModalBottomSheet(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Wrap(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(_appStrings(context).bookCollection),
+            subtitle: Text(
+              b.collection.isEmpty
+                  ? _appStrings(context).noCollection
+                  : b.collection,
+            ),
+            onTap: () {
+              Navigator.pop(c);
+              _assignCollection(b);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit_note),
+            title: Text(AppLocalizations.of(context)!.bookAnnotationsTitle),
+            onTap: () {
+              Navigator.pop(c);
+              _note(b);
+            },
+          ),
+          ListTile(
+            enabled: !_libraryLoadFailed,
+            leading: const Icon(Icons.delete_outline),
+            title: Text(AppLocalizations.of(context)!.removeFromLibraryTitle),
+            onTap: () async {
+              if (_libraryLoadFailed || !books.contains(b)) {
+                Navigator.pop(c);
+                return;
+              }
+              final index = books.indexOf(b);
+              setState(() => books.removeAt(index));
+              try {
+                await _save();
+              } catch (error) {
+                if (mounted) {
+                  setState(() => books.insert(math.min(index, books.length), b));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Falha ao remover livro: $error')),
+                  );
+                }
+                return;
+              }
+              await DocumentStorage.delete(b.storageId);
+              for (final a in b.audioNotes) {
+                await a.release();
+              }
+              if (b.pdfOutputStorageId != null) {
+                await DocumentStorage.delete(b.pdfOutputStorageId!);
+              }
+              if (c.mounted) Navigator.pop(c);
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+  void _note(Book b) async {
+    final c = TextEditingController(text: b.note);
+    await showDialog(
+      barrierDismissible: false,
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(AppLocalizations.of(context)!.bookNotesTitle),
+        content: TextField(
+          controller: c,
+          maxLines: 6,
+          decoration: InputDecoration(
+            hintText: AppLocalizations.of(context)!.noteInputHint,
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () {
+              b.note = c.text;
+              _save();
+              Navigator.pop(d);
+            },
+            child: Text(AppLocalizations.of(context)!.saveButton),
+          ),
+        ],
+      ),
+    );
+  }
+
+  IconData _icon(String e) => e == 'pdf'
+      ? Icons.picture_as_pdf
+      : e == 'cbz'
+      ? Icons.collections_bookmark
+      : e == 'epub'
+      ? Icons.auto_stories
+      : Icons.description;
+}

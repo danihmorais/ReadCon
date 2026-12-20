@@ -1,0 +1,266 @@
+part of 'main.dart';
+
+// Claim pen drags before a parent PDF viewer can pan or start a selection.
+class _PenGesture extends EagerGestureRecognizer {
+  late bool Function(PointerDownEvent) accepts;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) =>
+      accepts(event) && super.isPointerAllowed(event);
+}
+
+double penWidthFactor(PointerEvent event) {
+  final range = event.pressureMax - event.pressureMin;
+  final pressure = range > 0 && event.pressure > 0
+      ? ((event.pressure - event.pressureMin) / range).clamp(0.0, 1.0)
+      : .5;
+  final tilt = event.tilt.abs().clamp(0.0, math.pi / 2);
+  return (.5 + pressure) * (1 + .3 * math.sin(tilt));
+}
+
+// Route the latched pen directly to the page beneath the tip. Flutter can
+// sanitize the browser's pressed hover into a sequence with no down event.
+extension _PenRouting on _ReaderPageState {
+  bool _shortcutDrag(String phase, double x, double y) {
+    const id = -71;
+    const kind = PointerDeviceKind.stylus;
+    final global = Offset(x, y);
+    if (phase == 'down') {
+      final hit = BoxHitTestResult();
+      final root = _snapshotBoundaryKey.currentContext?.findRenderObject();
+      if (root is! RenderBox || !root.hasSize) return false;
+      root.hitTest(hit, position: root.globalToLocal(global));
+      _shortcutSurface = _penSurfaces
+          .where(
+            (s) => hit.path.any(
+              (entry) =>
+                  entry.target ==
+                  s._listener.currentContext?.findRenderObject(),
+            ),
+          )
+          .firstOrNull;
+    }
+    final surface = _shortcutSurface;
+    if (surface == null) return false;
+    final box = surface.mounted ? surface.context.findRenderObject() : null;
+    if (phase == 'cancel' ||
+        box is! RenderBox ||
+        !box.attached ||
+        !box.hasSize) {
+      _shortcutSurface = null;
+      if (surface.mounted) surface._cursor(null);
+      _pointerCancel(const PointerCancelEvent(pointer: id, kind: kind));
+      return false;
+    }
+    final local = box.globalToLocal(global);
+    final area = surface.widget.area;
+    final page = surface.widget.page;
+    surface._cursor(phase == 'up' ? null : local);
+    switch (phase) {
+      case 'down':
+        final started = _beginStylusButtonMarkup(
+          PointerDownEvent(
+            pointer: id,
+            kind: kind,
+            position: local,
+            buttons: kPrimaryStylusButton,
+          ),
+          area,
+          pageNumber: page,
+        );
+        if (!started) {
+          surface._cursor(null);
+          _shortcutSurface = null;
+          return false;
+        }
+      case 'move':
+        _pointerMove(
+          PointerMoveEvent(pointer: id, kind: kind, position: local),
+          area,
+        );
+      case 'up':
+        _shortcutSurface = null;
+        _pointerUp(
+          PointerUpEvent(pointer: id, kind: kind, position: local),
+          area,
+          pageNumber: page,
+        );
+    }
+    return true;
+  }
+}
+
+class _PenSurface extends StatefulWidget {
+  const _PenSurface({required this.reader, required this.area, this.page});
+  final _ReaderPageState reader;
+  final Size area;
+  final int? page;
+
+  @override
+  State<_PenSurface> createState() => _PenSurfaceState();
+}
+
+class _PenSurfaceState extends State<_PenSurface> {
+  final _listener = GlobalKey();
+  Offset? hover;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.reader._penSurfaces.add(this);
+  }
+
+  @override
+  void dispose() {
+    widget.reader._penSurfaces.remove(this);
+    super.dispose();
+  }
+
+  void _cursor(Offset? point) {
+    if (point != hover) setState(() => hover = point);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reader = widget.reader;
+    // Leave the entire contact sequence to SelectableText or pdfrx.
+    // The cursor observes hover without entering the gesture arena.
+    if (isNativeTextSelectionTool(reader.activeTool)) {
+      return MouseRegion(
+        opaque: false,
+        hitTestBehavior: HitTestBehavior.translucent,
+        onExit: (_) => _cursor(null),
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerHover: (event) =>
+              _cursor(reader._isStylus(event) ? event.localPosition : null),
+          onPointerDown: (_) => _cursor(null),
+          child: IgnorePointer(child: CustomPaint(painter: _PenCursor(hover))),
+        ),
+      );
+    }
+    const behavior = HitTestBehavior.opaque;
+    return RawGestureDetector(
+      behavior: behavior,
+      gestures: {
+        _PenGesture: GestureRecognizerFactoryWithHandlers<_PenGesture>(
+          _PenGesture.new,
+          (gesture) => gesture.accepts = (event) =>
+              reader._isStylus(event) ||
+              reader._rejectPalm(event) ||
+              (!reader.stylusMode && reader.activeTool == ReaderTool.ink),
+        ),
+      },
+      child: MouseRegion(
+        opaque: false,
+        hitTestBehavior: behavior,
+        onExit: (_) {
+          if (!reader.penHover.tracking) _cursor(null);
+        },
+        child: Listener(
+          key: _listener,
+          behavior: behavior,
+          onPointerHover: (event) {
+            if (!reader.penHover.tracking) {
+              _cursor(reader._isStylus(event) ? event.localPosition : null);
+            }
+          },
+          onPointerDown: (event) {
+            if (!reader.penHover.tracking) _cursor(null);
+            reader._pointerDown(event, widget.area, pageNumber: widget.page);
+          },
+          onPointerMove: (event) => reader._pointerMove(event, widget.area),
+          onPointerUp: (event) =>
+              reader._pointerUp(event, widget.area, pageNumber: widget.page),
+          onPointerCancel: reader._pointerCancel,
+          child: IgnorePointer(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: reader._hoverReady,
+              builder: (_, ready, _) => ValueListenableBuilder<bool>(
+                valueListenable: reader._hoverWarning,
+                builder: (_, warning, _) => Opacity(
+                  opacity: warning ? .35 : 1,
+                  child: CustomPaint(
+                    painter: _PenCursor(
+                      hover,
+                      ready: ready,
+                      action: readerToolFromName(
+                        reader.widget.preferences.stylusButtonTool,
+                      )?.icon,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PenCursor extends CustomPainter {
+  const _PenCursor(this.point, {this.ready = false, this.action});
+  final bool ready;
+  final IconData? action;
+  final Offset? point;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (point == null) return;
+    final paint = Paint()..style = PaintingStyle.stroke;
+    if (ready) {
+      final icon = action;
+      if (icon != null) {
+        final center =
+            point! +
+            Offset(
+              point!.dx + 38 < size.width ? 24 : -24,
+              point!.dy > 34 ? -20 : 20,
+            );
+        canvas.drawCircle(center, 13, Paint()..color = Colors.white);
+        canvas.drawCircle(center, 12, Paint()..color = Colors.black);
+        final label = TextPainter(
+          textDirection: TextDirection.ltr,
+          text: TextSpan(
+            text: String.fromCharCode(icon.codePoint),
+            style: TextStyle(
+              fontFamily: icon.fontFamily,
+              package: icon.fontPackage,
+              fontSize: 16,
+              color: Colors.white,
+            ),
+          ),
+        )..layout();
+        label.paint(canvas, center - Offset(label.width / 2, label.height / 2));
+        label.dispose();
+      }
+      canvas.drawCircle(
+        point!,
+        11,
+        paint
+          ..color = const Color(0xffff7800)
+          ..strokeWidth = 4,
+      );
+    }
+    canvas.drawCircle(
+      point!,
+      6,
+      paint
+        ..color = Colors.white
+        ..strokeWidth = 3,
+    );
+    canvas.drawCircle(
+      point!,
+      6,
+      paint
+        ..color = Colors.black
+        ..strokeWidth = 1.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PenCursor oldDelegate) =>
+      point != oldDelegate.point ||
+      ready != oldDelegate.ready ||
+      action != oldDelegate.action;
+}

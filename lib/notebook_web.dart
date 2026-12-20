@@ -1,0 +1,17 @@
+import 'dart:js_interop';
+
+@JS('readconNotebook')
+external void _mount(JSObject frame, JSString config, JSFunction notify);
+
+void mountNotebook(Object frame, String config, void Function(String) receive) {
+  _mount(
+    frame as JSObject,
+    config.toJS,
+    ((JSString s) => receive(s.toDart)).toJS,
+  );
+}
+
+@JS('readconNotebookEnabled')
+external void _enabled(JSObject frame, JSBoolean enabled);
+void enableNotebook(Object frame, bool enabled) =>
+    _enabled(frame as JSObject, enabled.toJS);

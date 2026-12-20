@@ -1,0 +1,61 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {runInNewContext} from 'node:vm'
+
+const source = await readFile(new URL('../web/readcon_pwa.js', import.meta.url),'utf8')
+function browser(userAgent, maxTouchPoints = 0, standalone = false) {
+  const window = new EventTarget()
+  const navigator = {userAgent, maxTouchPoints, standalone}
+  runInNewContext(source, {window, navigator, matchMedia: () => ({matches:false})})
+  return window
+}
+test('recognizes iOS Chrome, iPad desktop UA, Safari and standalone', () => {
+  assert.equal(browser('iPhone CriOS/155.0 Safari').readConInstallMode(), 'chrome-ios')
+  assert.equal(browser('Macintosh CriOS/151.0 Safari', 5).readConInstallMode(), 'chrome-ios')
+  assert.equal(browser('Macintosh Safari', 5).readConInstallMode(), 'ios')
+  assert.equal(browser('iPhone CriOS/155.0 Safari', 5, true).readConInstallMode(), 'installed')
+  assert.equal(browser('Android Chrome').readConInstallMode(), 'android')
+})
+test('defers native prompt until user request and consumes it only once', async () => {
+  const w = browser('Android')
+  let calls = 0
+  const e = Object.assign(new Event('beforeinstallprompt', {cancelable:true}), {
+    prompt:async()=>{calls++}, userChoice:Promise.resolve({outcome:'accepted'})
+  })
+  w.dispatchEvent(e)
+  assert.ok(e.defaultPrevented)
+  assert.equal(w.readConInstallMode(),'prompt')
+  assert.equal(calls, 0)
+  assert.ok(await w.readConInstall())
+  assert.equal(await w.readConInstall(), false)
+  assert.equal(calls, 1)
+  w.dispatchEvent(new Event('appinstalled'))
+  assert.equal(w.readConInstallMode(),'installed')
+})
+test('worker progress counts saved files, defers activation until requested', async () => {
+  const handlers = {}
+  const messages = []
+  let activated = false
+  let writes = 0
+  const self = {
+    registration:{scope:'https://test.invalid/app/'},
+    location:{origin:'https://test.invalid'},
+    clients:{matchAll:async()=>[{postMessage:m=>messages.push(m)}]},
+    addEventListener:(name,fn)=>handlers[name]=fn,
+    skipWaiting:async()=>{activated=true}
+  }
+  const caches = {open:async()=>({addAll:async()=>{},put:async()=>{writes++}})}
+  const fetch = async()=>({ok:true,json:async()=>({entries:[{url:'a'},{url:'b'}]})})
+  runInNewContext(await readFile(new URL('../web/sw.js',import.meta.url),'utf8'),{self,caches,fetch,URL})
+  let work
+  handlers.install({waitUntil:p=>work=p})
+  await work
+  assert.equal(writes,2)
+  assert.deepEqual(messages.map(m=>m.completed),[0,1,2])
+  assert.equal(messages.at(-1).total,2)
+  assert.equal(activated,false)
+  handlers.message({data:{type:'SKIP_WAITING'},waitUntil:p=>work=p})
+  await work
+  assert.equal(activated,true)
+})
