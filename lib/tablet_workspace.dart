@@ -182,7 +182,7 @@ extension _TabletWorkspace on _LibraryPageState {
               home: (context) => _home(context, area),
               splitReader: !_split && area == 0 ? _choosePane : null,
               isActive: () => (!_split || _activePane == id) &&
-                  (ModalRoute.of(this.context)?.isCurrent ?? true),
+                  (ModalRoute.of(context)?.isCurrent ?? true),
               child: HeroControllerScope.none(
                 child: NavigatorPopHandler<Object?>(
                   enabled: !_split,
@@ -225,7 +225,41 @@ class _ResizablePanes extends StatefulWidget {
 }
 
 class _ResizablePanesState extends State<_ResizablePanes> {
+  static const _shareKey = 'readcon_tablet_split_share';
+  final _writes = SerialTasks();
   double _share = 0.5;
+  bool _adjusted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreShare());
+  }
+
+  Future<void> _restoreShare() async {
+    try {
+      final prefs = await PreferencesStore.getInstance();
+      final saved = double.tryParse(prefs.getString(_shareKey) ?? '');
+      if (!mounted || _adjusted || saved == null || !saved.isFinite ||
+          saved <= 0 || saved >= 1) {
+        return;
+      }
+      setState(() => _share = saved);
+    } catch (error) {
+      debugPrint('Could not restore tablet split: $error');
+    }
+  }
+
+  // Save the chosen ratio, never the size imposed by a smaller viewport.
+  void _saveShare() {
+    final value = _share.toString();
+    unawaited(_writes.run(() async {
+      final prefs = await PreferencesStore.getInstance();
+      await prefs.setString(_shareKey, value);
+    }).catchError((Object error) {
+      debugPrint('Could not save tablet split: $error');
+    }));
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -248,6 +282,7 @@ class _ResizablePanesState extends State<_ResizablePanes> {
 
       void resize(double length) {
         if (available <= 0) return;
+        _adjusted = true;
         final next = length.clamp(minimum, maximum) / available;
         if (_share != next) setState(() => _share = next);
       }
@@ -285,11 +320,16 @@ class _ResizablePanesState extends State<_ResizablePanes> {
     final wide = widget.wide;
     final colors = Theme.of(context).colorScheme;
     void drag(DragUpdateDetails event) => move(event.primaryDelta!);
+    void step(double delta) {
+      move(delta);
+      _saveShare();
+    }
+
     return Semantics(
       label: _noteText(context, 'Ajustar divisória', 'Resize panes'),
       value: '$percent% / ${100 - percent}%',
-      onIncrease: () => move(32),
-      onDecrease: () => move(-32),
+      onIncrease: () => step(32),
+      onDecrease: () => step(-32),
       child: MouseRegion(
         cursor: wide
             ? SystemMouseCursors.resizeColumn
@@ -300,7 +340,12 @@ class _ResizablePanesState extends State<_ResizablePanes> {
           dragStartBehavior: DragStartBehavior.down,
           onHorizontalDragUpdate: wide ? drag : null,
           onVerticalDragUpdate: wide ? null : drag,
-          onDoubleTap: reset,
+          onHorizontalDragEnd: wide ? (_) => _saveShare() : null,
+          onVerticalDragEnd: wide ? null : (_) => _saveShare(),
+          onDoubleTap: () {
+            reset();
+            _saveShare();
+          },
           child: SizedBox.fromSize(
             size: size,
             child: ColoredBox(

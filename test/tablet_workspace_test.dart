@@ -34,6 +34,45 @@ void main() {
     expect(find.byIcon(Icons.vertical_split_outlined), findsNothing);
   });
 
+  testWidgets('Restores the last split and double-tap reset after restart',
+      (tester) async {
+    await start(tester, const Size(1200, 800));
+    final divider = find.byKey(const ValueKey('pane-divider'));
+    final notes = find.byType(NotebooksPage);
+
+    Future<void> split() async {
+      await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+      await tap(tester, find.descendant(
+        of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
+      ));
+    }
+
+    Future<void> restart() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const ReadConApp());
+      await tester.pumpAndSettle();
+      await split();
+    }
+
+    await split();
+    await tester.drag(divider, const Offset(180, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).width, closeTo(408, 1));
+    await tester.drag(divider, const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).width, closeTo(468, 1));
+
+    await restart();
+    expect(tester.getSize(notes).width, closeTo(468, 1));
+    await tester.tap(divider);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(divider);
+    await tester.pumpAndSettle();
+    await restart();
+    expect(tester.getSize(notes).width, 588);
+  });
+
   testWidgets('Split, swap, rotate and expand without restarting notebooks',
       (tester) async {
     await start(tester, const Size(1200, 800));
