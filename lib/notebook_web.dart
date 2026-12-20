@@ -15,3 +15,14 @@ void mountNotebook(Object frame, String config, void Function(String) receive) {
 external void _enabled(JSObject frame, JSBoolean enabled);
 void enableNotebook(Object frame, bool enabled) =>
     _enabled(frame as JSObject, enabled.toJS);
+
+@JS('readconGemini')
+external void _geminiFrame(JSObject frame, JSString config, JSFunction link);
+
+void mountGemini(Object frame, String config, Future<bool> Function(String) link) {
+  _geminiFrame(
+    frame as JSObject,
+    config.toJS,
+    ((JSString id) => link(id.toDart).then((ok) => ok.toJS).toJS).toJS,
+  );
+}

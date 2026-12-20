@@ -53,6 +53,8 @@ AppLocalizations _appStrings(BuildContext context) =>
 class AppPreferences {
   const AppPreferences({
     this.themeMode = ThemeMode.system,
+    this.showGemini = true,
+    this.geminiAccount = '',
     this.pureBlack = false,
     this.languageCode = 'pt',
     this.readerFontFamily = 'system',
@@ -68,6 +70,8 @@ class AppPreferences {
   });
 
   final ThemeMode themeMode;
+  final bool showGemini;
+  final String geminiAccount;
   final bool pureBlack;
   final String languageCode;
   final String readerFontFamily;
@@ -83,6 +87,8 @@ class AppPreferences {
 
   AppPreferences copyWith({
     ThemeMode? themeMode,
+    bool? showGemini,
+    String? geminiAccount,
     bool? pureBlack,
     String? languageCode,
     String? readerFontFamily,
@@ -97,6 +103,8 @@ class AppPreferences {
     List<String>? favoriteReaderTools,
   }) => AppPreferences(
     themeMode: themeMode ?? this.themeMode,
+    showGemini: showGemini ?? this.showGemini,
+    geminiAccount: geminiAccount ?? this.geminiAccount,
     pureBlack: pureBlack ?? this.pureBlack,
     languageCode: languageCode ?? this.languageCode,
     readerFontFamily: readerFontFamily ?? this.readerFontFamily,
@@ -115,6 +123,8 @@ class AppPreferences {
 
   Map<String, dynamic> toJson() => {
     'themeMode': themeMode.name,
+    'showGemini': showGemini,
+    if (geminiAccount.isNotEmpty) 'geminiAccount': geminiAccount,
     'pureBlack': pureBlack,
     'languageCode': languageCode,
     'readerFontFamily': readerFontFamily,
@@ -156,6 +166,11 @@ class AppPreferences {
 
     return AppPreferences(
       themeMode: themeMode ?? ThemeMode.system,
+      showGemini: json['showGemini'] != false,
+      geminiAccount: json['geminiAccount'] is String &&
+              RegExp(r'^[a-zA-Z0-9_-]{1,255}$').hasMatch(json['geminiAccount'] as String)
+          ? json['geminiAccount'] as String
+          : '',
       pureBlack: json['pureBlack'] == true,
       languageCode:
           RegExp(r'^(system|[a-z]{2}(-[A-Z]{2})?)$').hasMatch(requestedLanguage)

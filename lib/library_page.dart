@@ -152,6 +152,13 @@ class _LibraryPageState extends State<LibraryPage> {
   Timer? dailyMinutesResetTimer;
   bool pwaUpdateCheckInProgress = false;
   int tab = 0;
+  List<int> get _tabs => [0, 1, if (widget.preferences.showGemini) 4, 2, 3];
+
+  @override
+  void didUpdateWidget(covariant LibraryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (tab == 4 && !widget.preferences.showGemini) tab = 0;
+  }
   int? _secondTab;
   bool _reversePanes = false;
   final _paneKeys = List.generate(2, (_) => GlobalKey<NavigatorState>());
@@ -924,15 +931,15 @@ class _LibraryPageState extends State<LibraryPage> {
         ? null
         : NavigationBar(
             height: 64,
-            labelBehavior: MediaQuery.sizeOf(context).width < 380
+            labelBehavior: MediaQuery.sizeOf(context).width < (widget.preferences.showGemini ? 480 : 380)
                 ? NavigationDestinationLabelBehavior.onlyShowSelected
                 : NavigationDestinationLabelBehavior.alwaysShow,
-            selectedIndex: tab,
+            selectedIndex: _tabs.indexOf(tab),
             onDestinationSelected: (index) {
-              if (index == 4) {
+              if (index == _tabs.length) {
                 _choosePane();
               } else {
-                _selectTab(index);
+                _selectTab(_tabs[index]);
               }
             },
             destinations: [
@@ -947,6 +954,12 @@ class _LibraryPageState extends State<LibraryPage> {
                 label: _appStrings(context).flashcardLibraryTitle,
                 tooltip: _appStrings(context).flashcardLibraryTitle,
               ),
+              if (widget.preferences.showGemini)
+                const NavigationDestination(
+                  icon: Icon(Icons.auto_awesome_outlined),
+                  selectedIcon: Icon(Icons.auto_awesome),
+                  label: 'Notebook',
+                ),
               NavigationDestination(
                 icon: const Icon(Icons.explore_outlined),
                 selectedIcon: const Icon(Icons.explore),
@@ -957,7 +970,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 selectedIcon: const Icon(Icons.auto_stories),
                 label: _noteText(context, 'Cadernos', 'Notebooks'),
               ),
-              if (_tablet == true && !loading && tab != 2)
+              if (_tablet == true && !loading && tab != 2 && tab != 4)
                 NavigationDestination(
                   icon: const Icon(Icons.vertical_split_outlined),
                   label: _noteText(context, 'Dividir', 'Split'),
@@ -1019,6 +1032,8 @@ class _LibraryPageState extends State<LibraryPage> {
           onSave: _save,
           warnings: _syncWarnings(),
         )
+      : tab == 4
+      ? _gemini(context)
       : tab == 3
       ? NotebooksPage(
           key: _notebookKey,
@@ -1036,6 +1051,32 @@ class _LibraryPageState extends State<LibraryPage> {
         )
       : _discover();
 
+  Widget _gemini(BuildContext context) {
+    if (!kIsWeb) return const Center(child: Text('Gemini Notebook · PWA'));
+    final account = widget.preferences.geminiAccount;
+    final language = Localizations.localeOf(context).languageCode;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return HtmlElementView.fromTagName(
+      key: ValueKey((account, language, dark)),
+      tagName: 'iframe',
+      onElementCreated: (frame) {
+        mountGemini(frame, jsonEncode({
+          'account': account,
+          'language': language,
+          'dark': dark,
+        }), (id) async {
+          if (!mounted || tab != 4 || widget.preferences.geminiAccount != account) return false;
+          try {
+            await _updatePreferences(widget.preferences.copyWith(geminiAccount: id));
+            return true;
+          } catch (_) {
+            return false;
+          }
+        });
+      },
+    );
+  }
+
   Widget _sidebar() {
     final strings = _appStrings(context);
     final labels = sideLabels(context);
@@ -1047,6 +1088,7 @@ class _LibraryPageState extends State<LibraryPage> {
           for (final (i, entry) in [
             (Icons.menu_book_outlined, strings.library),
             (Icons.style_outlined, strings.flashcardLibraryTitle),
+            if (widget.preferences.showGemini) (Icons.auto_awesome_outlined, 'Notebook'),
             (Icons.explore_outlined, strings.discover),
             (
               Icons.auto_stories_outlined,
@@ -1056,16 +1098,16 @@ class _LibraryPageState extends State<LibraryPage> {
             ListTile(
               leading: Icon(entry.$1),
               title: Text(entry.$2),
-              selected: tab == i,
+              selected: tab == _tabs[i],
               selectedTileColor: Theme.of(context)
                   .colorScheme
                   .secondaryContainer,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              onTap: () => _selectTab(i),
+              onTap: () => _selectTab(_tabs[i]),
             ),
-          if (_tablet == true && !loading && tab != 2)
+          if (_tablet == true && !loading && tab != 2 && tab != 4)
             ListTile(
               leading: const Icon(Icons.vertical_split_outlined),
               title: Text(_noteText(context, 'Dividir tela', 'Split screen')),
