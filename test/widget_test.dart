@@ -57,86 +57,92 @@ void main() {
     );
     expect(foldReaderSearch('Reunião ÇÁFÉ'), 'reuniao cafe');
   });
-  testWidgets(
-    'Clear confirms page count, protects locks and restores multi-page notes',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final strings = lookupAppLocalizations(const Locale('pt'));
-      PdfHighlightBox box(int page) => PdfHighlightBox(
-        page: page,
-        pageWidth: 200,
-        pageHeight: 500,
-        left: 12,
-        bottom: 20,
-        right: 52,
-        top: 40,
-      );
-      final shared = BookHighlight(
-        start: 0,
-        end: 5,
-        quote: 'Texto',
-        note: 'Nota',
-        pdfBoxes: [box(0), box(1)],
-      );
-      final other = BookHighlight(
-        start: 0,
-        end: 5,
-        quote: 'Texto',
-        pdfBoxes: [box(1)],
-      );
-      final locked = BookMarkup(
-        page: 0,
-        kind: 'textHighlight',
-        points: const [Offset(.1, .2), Offset(.2, .3)],
-        flags: PdfMarkupOperations.flagLocked,
-      );
-      final book = Book(
-        name: 'Test.txt',
-        ext: 'txt',
-        storageId: await storeTestDocument(tester, utf8.encode('Texto')),
-        markups: [locked],
-        highlights: [
-          shared,
-          other,
-          BookHighlight(start: 0, end: 5, quote: 'Texto'),
-        ],
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('pt'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
-        ),
-      );
-      await waitForReaderDocument(tester, book);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(strings.annotationTools));
-      await tester.pumpAndSettle();
-      final clear = find.text(strings.toolClearTextMarkups);
-      await tester.scrollUntilVisible(
-        clear,
-        250,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(clear);
-      await tester.tap(clear);
-      await tester.pumpAndSettle();
-      expect(find.text('${strings.toolClearTextMarkups} (2)?'), findsOneWidget);
-      expect(book.highlights, hasLength(3));
-      await tester.tap(find.text(strings.deleteButton));
-      await tester.pumpAndSettle();
-      expect(book.markups.single, locked);
-      expect(book.highlights, [shared, other]);
-      expect(shared.pdfBoxes.single.page, 1);
-      expect(shared.note, 'Nota');
-      await tester.tap(find.text(strings.undo));
-      await tester.pumpAndSettle();
-      expect(shared.pdfBoxes, hasLength(2));
-      expect(book.highlights, hasLength(3));
-    },
-  );
+  for (final hasRanges in [false, true]) {
+    testWidgets(
+      'Clear protects locks and restores multi-page notes (range text: $hasRanges)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final strings = lookupAppLocalizations(const Locale('pt'));
+        PdfHighlightBox box(int page) => PdfHighlightBox(
+          page: page,
+          rangeText: hasRanges ? (page == 0 ? 'Te' : 'xto') : null,
+          pageWidth: 200,
+          pageHeight: 500,
+          left: 12,
+          bottom: 20,
+          right: 52,
+          top: 40,
+        );
+        final shared = BookHighlight(
+          start: 0,
+          end: 5,
+          quote: 'Texto',
+          note: 'Nota',
+          pdfBoxes: [box(0), box(1)],
+        );
+        final other = BookHighlight(
+          start: 0,
+          end: 5,
+          quote: 'Texto',
+          pdfBoxes: [box(1)],
+        );
+        final locked = BookMarkup(
+          page: 0,
+          kind: 'textHighlight',
+          points: const [Offset(.1, .2), Offset(.2, .3)],
+          flags: PdfMarkupOperations.flagLocked,
+        );
+        final book = Book(
+          name: 'Test.txt',
+          ext: 'txt',
+          storageId: await storeTestDocument(tester, utf8.encode('Texto')),
+          markups: [locked],
+          highlights: [
+            shared,
+            other,
+            BookHighlight(start: 0, end: 5, quote: 'Texto'),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('pt'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+          ),
+        );
+        await waitForReaderDocument(tester, book);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip(strings.annotationTools));
+        await tester.pumpAndSettle();
+        final clear = find.text(strings.toolClearTextMarkups);
+        await tester.scrollUntilVisible(
+          clear,
+          250,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(clear);
+        await tester.tap(clear);
+        await tester.pumpAndSettle();
+        expect(find.text('${strings.toolClearTextMarkups} (2)?'), findsOneWidget);
+        expect(book.highlights, hasLength(3));
+        await tester.tap(find.text(strings.deleteButton));
+        await tester.pumpAndSettle();
+        expect(book.markups.single, locked);
+        expect(book.highlights, [shared, other]);
+        expect(shared.pdfBoxes.single.page, 1);
+        expect(shared.note, 'Nota');
+        expect(shared.quote, hasRanges ? 'xto' : 'Texto');
+        await tester.tap(find.text(strings.undo));
+        await tester.pumpAndSettle();
+        expect(shared.pdfBoxes, hasLength(2));
+        expect(shared.quote, 'Texto');
+        expect(shared.note, 'Nota');
+        expect(book.highlights, hasLength(3));
+      },
+    );
+  }
 
   test('successive PDF edits always start from the original bytes', () async {
     final book = Book(

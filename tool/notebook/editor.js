@@ -227,11 +227,11 @@ window.readconStart = async (config, notify) => {
     }
     notice(t('Selecione uma palavra ou trecho.', 'Select text first.'));
   }
-  let recording, requesting = false, finishing;
+  let recording, requesting = false, finishing, completeStop;
   function stopAudio() {
     if (!finishing && recording) {
       finishing = new Promise(resolve => {
-        recording.done = resolve;
+        completeStop = resolve;
         recording.stop();
       });
     }
@@ -257,26 +257,29 @@ window.readconStart = async (config, notify) => {
       recorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
         try {
-        button.textContent = t('Gravar áudio', 'Record audio');
-        const blob = new Blob(chunks, { type: recorder.mimeType });
-        const name = 'ReadCon-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : '.webm');
-        const sourceId = await doc.blobSync.set(blob);
-        doc.addBlock(
-          'affine:attachment',
-          { sourceId, name, size: blob.size, type: blob.type },
-          note(),
-        );
-        reveal();
-        save();
+          button.disabled = true;
+          button.textContent = t('Salvando áudio…', 'Saving audio…');
+          const blob = new Blob(chunks, { type: recorder.mimeType });
+          const name = 'ReadCon-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : '.webm');
+          const sourceId = await doc.blobSync.set(blob);
+          doc.addBlock(
+            'affine:attachment',
+            { sourceId, name, size: blob.size, type: blob.type },
+            note(),
+          );
+          reveal();
+          save();
         } catch (error) {
           console.error(error);
           notice(t('Falha ao anexar áudio', 'Could not attach audio'));
         } finally {
           recording = null;
           finishing = null;
+          button.textContent = t('Gravar áudio', 'Record audio');
           button.disabled = false;
           notify({audioBusy:false});
-          recorder.done?.();
+          completeStop?.();
+          completeStop = null;
         }
       };
       recorder.start();

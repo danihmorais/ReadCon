@@ -284,10 +284,19 @@ class _NotebooksPageState extends State<NotebooksPage>
   Object? editorFrame;
   bool editorFailed = false;
   bool audioBusy = false;
+  int _audioSession = 0;
 
-  void setAudioBusy(bool busy) {
-    setState(() => audioBusy = busy);
-    if (!busy) flush();
+  Future<void> setAudioBusy(bool busy) async {
+    final session = ++_audioSession;
+    if (busy) {
+      setState(() => audioBusy = true);
+      return;
+    }
+    flush();
+    await writes.checkpoint();
+    if (mounted && session == _audioSession) {
+      setState(() => audioBusy = false);
+    }
   }
 
   bool canLeaveEditor() {

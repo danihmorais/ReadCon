@@ -5477,13 +5477,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (onlyPage != null) {
       for (final h in removal.whereType<BookHighlight>()) {
         final kept = h.pdfBoxes.where((b) => b.page != onlyPage).toList();
-        if (kept.isEmpty) continue;
+        if (kept.isEmpty || !h.pdfBoxes.any((box) => box.page == onlyPage)) continue;
         final parts = <String>[];
         for (final page in kept.map((b) => b.page).toSet()) {
           final boxes = kept.where((b) => b.page == page).toList();
           final ranges = boxes.map((b) => b.rangeText).whereType<String>();
           if (ranges.isNotEmpty) {
             parts.addAll(ranges);
+          } else if (b.ext != 'pdf') {
+            // Text documents use character offsets and have no PDF controller.
+            parts
+              ..clear()
+              ..add(h.quote);
+            break;
           } else {
             // Older highlights only have geometry. Recover their text before editing.
             try {
