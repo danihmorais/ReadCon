@@ -29,6 +29,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> restart(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('No split action on phones', (tester) async {
     await start(tester, const Size(390, 844));
     expect(find.byIcon(Icons.vertical_split_outlined), findsNothing);
@@ -47,14 +54,6 @@ void main() {
       ));
     }
 
-    Future<void> restart() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
-      await tester.pumpWidget(const ReadConApp());
-      await tester.pumpAndSettle();
-      await split();
-    }
-
     await split();
     await tester.drag(divider, const Offset(180, 0));
     await tester.pumpAndSettle();
@@ -63,14 +62,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(notes).width, closeTo(468, 1));
 
-    await restart();
+    await restart(tester);
     expect(tester.getSize(notes).width, closeTo(468, 1));
     await tester.tap(divider);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(divider);
     await tester.pumpAndSettle();
-    await restart();
+    await restart(tester);
     expect(tester.getSize(notes).width, 588);
+  });
+
+  testWidgets('Reopens the swapped areas in order and remembers leaving split',
+      (tester) async {
+    await start(tester, const Size(1200, 800));
+    await tap(tester, find.byIcon(Icons.style_outlined));
+    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+    await tap(tester, find.descendant(
+      of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
+    ));
+    await tap(tester, find.byIcon(Icons.swap_horiz));
+    await tester.drag(find.byKey(const ValueKey('pane-divider')), const Offset(120, 0));
+    await tester.pumpAndSettle();
+    final notes = find.byType(NotebooksPage);
+    final cards = find.byType(FlashcardsPage);
+    await restart(tester);
+    expect(tester.getTopLeft(notes).dx, 0);
+    expect(tester.getSize(notes).width, closeTo(708, 1));
+    expect(tester.getTopLeft(cards).dx, closeTo(732, 1));
+
+    tester.view.physicalSize = const Size(800, 1200);
+    await restart(tester);
+    expect(tester.getTopLeft(notes).dy, lessThan(tester.getTopLeft(cards).dy));
+    await tap(tester, find.byKey(const ValueKey('expand-3')));
+    await restart(tester);
+    expect(notes, findsOneWidget);
+    expect(cards, findsNothing);
+    expect(find.byKey(const ValueKey('pane-divider')), findsNothing);
   });
 
   testWidgets('Split, swap, rotate and expand without restarting notebooks',
@@ -152,8 +179,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(reader).width, closeTo(448, 1));
     expect(tester.state(reader), same(state));
+    await tap(tester, find.byIcon(Icons.swap_horiz));
+    await restart(tester);
+    expect(tester.widget<ReaderPage>(reader).book.storageId, id);
+    expect(tester.getTopLeft(reader).dx, closeTo(472, 1));
+    expect(find.byType(FlashcardsPage), findsOneWidget);
+    final reopened = tester.state(reader);
     await tap(tester, find.byKey(const ValueKey('expand-0')));
-    expect(tester.state(reader), same(state));
+    expect(tester.state(reader), same(reopened));
     expect(tester.getSize(reader).width, 1280);
     await tester.pumpWidget(const SizedBox.shrink());
   });

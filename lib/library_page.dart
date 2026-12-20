@@ -157,7 +157,14 @@ class _LibraryPageState extends State<LibraryPage> {
   final _paneKeys = List.generate(2, (_) => GlobalKey<NavigatorState>());
   int _primary = 0;
   int _activePane = 0;
-  void _updateWorkspace(VoidCallback change) => setState(change);
+  final _workspaceWrites = SerialTasks();
+  String? _openBookId;
+
+  void _updateWorkspace(VoidCallback change) {
+    setState(change);
+    _saveWorkspace();
+  }
+
   bool? _tablet;
   bool get _split => _secondTab != null;
   bool get _paneBusy => _paneKeys.any((key) => key.currentState?.canPop() == true);
@@ -358,6 +365,9 @@ class _LibraryPageState extends State<LibraryPage> {
       minutes = loadedMinutes;
       dailyGoal = loadedGoal;
       loading = false;
+      if (_tablet == true && _loadWarning == null && drivePrefs != null) {
+        _restoreWorkspace(drivePrefs);
+      }
     });
     if (!_backupBlocked && drivePrefs != null) {
       final returning = returningDrive();
@@ -437,7 +447,7 @@ class _LibraryPageState extends State<LibraryPage> {
         rethrow;
       }
       if (!mounted) return;
-      _selectTab(1);
+      if (!_split && !_paneBusy) _selectTab(1);
       final count = added.fold<int>(0, (n, deck) => n + deck.cards.length);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -645,6 +655,11 @@ class _LibraryPageState extends State<LibraryPage> {
       return;
     }
     _activePane = index;
+    final rememberBook = _tablet == true && (tab == 0 || _secondTab == 0);
+    if (rememberBook) {
+      _openBookId = b.storageId;
+      _saveWorkspace();
+    }
     navigator.push(
       MaterialPageRoute(
         builder: (_) => ReaderPage(
@@ -677,6 +692,10 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
     ).then((_) async {
       if (!mounted) return;
+      if (rememberBook) {
+        _openBookId = null;
+        _saveWorkspace();
+      }
       setState(() {});
       if (readingSessionChanged) {
         try {
@@ -987,7 +1006,7 @@ class _LibraryPageState extends State<LibraryPage> {
   ];
   void _selectTab(int index) {
     if (_notebookKey.currentState?.canLeaveEditor() == false) return;
-    setState(() => tab = index);
+    _updateWorkspace(() => tab = index);
   }
 
   Widget _selectedTab(BuildContext context, int tab) => loading

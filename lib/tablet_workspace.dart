@@ -24,6 +24,60 @@ class _PaneScope extends InheritedWidget {
 }
 
 extension _TabletWorkspace on _LibraryPageState {
+  static const _layoutKey = 'readcon_tablet_workspace_v1';
+  static const _areas = ['reader', 'flashcards', 'discover', 'notebooks'];
+
+  void _saveWorkspace() {
+    if (_tablet != true || loading || _libraryLoadFailed) return;
+    // Snapshot before queueing so rapid swaps cannot overwrite a newer layout.
+    final snapshot = jsonEncode({
+      'primary': _areas[tab],
+      if (_secondTab case final other?) 'secondary': _areas[other],
+      'reversed': _reversePanes,
+      if (_openBookId != null) 'book': _openBookId,
+    });
+    unawaited(_workspaceWrites.run(() async {
+      final prefs = await PreferencesStore.getInstance();
+      await prefs.setString(_layoutKey, snapshot);
+    }).catchError((Object error) {
+      debugPrint('Could not save tablet workspace: $error');
+    }));
+  }
+
+  void _restoreWorkspace(PreferencesStore prefs) {
+    try {
+      final raw = prefs.getString(_layoutKey);
+      if (raw == null) return;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final primary = _areas.indexOf(data['primary'] as String);
+      final secondary = data['secondary'] as String?;
+      final other = secondary == null ? null : _areas.indexOf(secondary);
+      final reversed = data['reversed'] as bool;
+      if (primary < 0 || (other == null && reversed)) return;
+      if (other != null &&
+          (other < 0 || other == primary || primary == 2 || other == 2)) {
+        return;
+      }
+      tab = primary;
+      _secondTab = other;
+      _reversePanes = reversed;
+
+      final bookId = data['book'];
+      if (bookId is! String || (primary != 0 && other != 0)) return;
+      final book = books.where((b) => b.storageId == bookId).firstOrNull;
+      if (book == null) return;
+      // The secondary navigator is mounted only after this build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || tab != primary || _secondTab != other || _paneBusy) {
+          return;
+        }
+        _open(book);
+      });
+    } catch (error) {
+      debugPrint('Ignoring invalid tablet workspace: $error');
+    }
+  }
+
   String _paneName(int index) => switch (index) {
     0 => _noteText(context, 'Leitor', 'Reader'),
     1 => _noteText(context, 'Flashcards', 'Flashcards'),
