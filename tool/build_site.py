@@ -12,8 +12,8 @@ widths = (320, 480, 576, 768, 960, 1152)
 sizes = "(max-width: 800px) min(73.8vw, 370px), min(40.89vw, 555px)"
 
 
-def variant(width):
-    return f"./assets/readcon-{width}.webp"
+def variant(width, extension="webp"):
+    return f"./assets/readcon-{width}.{extension}"
 
 
 def replace_once(html, target, replacement):
@@ -28,7 +28,7 @@ def digest(content):
 
 
 def protect(html, css, script):
-    guard = "if (window.self !== window.top) document.documentElement.inert = true"
+    guard = "if (window.self !== window.top) document.documentElement.hidden = document.documentElement.inert = true"
     scripts = [digest(guard)]
     if script:
         scripts.append(digest(script))
@@ -54,8 +54,11 @@ def build():
         for width in (96, *widths):
             resized = image.resize((width, width), Image.Resampling.LANCZOS)
             resized.save(output / variant(width), quality=82, method=6)
+            if width != 96:
+                resized.save(output / variant(width, "avif"), quality=60, speed=5)
 
     candidates = ", ".join(f"{variant(w)} {w}w" for w in widths)
+    modern = ", ".join(f"{variant(w, 'avif')} {w}w" for w in widths)
     css = (source / "site.css").read_text(encoding="utf-8")
     js = (source / "site.js").read_text(encoding="utf-8")
     for name in ("index.html", "politica-de-privacidade.html", "termos-de-servico.html"):
@@ -73,9 +76,14 @@ def build():
             )
             html = replace_once(
                 html,
-                "<style>",
-                f'<link rel="preload" as="image" imagesrcset="{candidates}" '
-                f'imagesizes="{sizes}" fetchpriority="high">\n  <style>',
+                '<picture class="art">',
+                f'<picture class="art"><source type="image/avif" srcset="{modern}" sizes="{sizes}">',
+            )
+            html = replace_once(
+                html,
+                '<meta name="theme-color" content="#081832">',
+                f'<link rel="preload" as="image" type="image/avif" imagesrcset="{modern}" '
+                f'imagesizes="{sizes}" fetchpriority="high">\n  <meta name="theme-color" content="#081832">',
             )
             html = replace_once(html, '<script defer src="./site.js"></script>', "")
             html = replace_once(html, "</body>", f"<script>{js}</script>\n</body>")

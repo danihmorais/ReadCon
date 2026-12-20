@@ -59,7 +59,7 @@
           <a href="#instalar">Como instalar</a></div>
           <small>Gratuito e sem cadastro para estudar offline.</small>
         </div>
-        <div class="art"><img src="./assets/readcon_logo.webp" width="2048" height="2048" fetchpriority="high" alt="ReadCon"></div>
+        <picture class="art"><img src="./assets/readcon_logo.webp" width="2048" height="2048" fetchpriority="high" alt="ReadCon"></picture>
       </div>
     </section>
     <section id="recursos" tabindex="-1" aria-labelledby="recursos-titulo" class="wrap rows">
@@ -79,9 +79,10 @@
       <div>
         <h2 id="avaliacoes">Avaliações</h2>
         <p id="average" aria-live="polite">Carregando avaliações…</p>
+        <button id="retry" hidden>Tentar novamente</button>
       </div>
       <div>
-        <fieldset disabled>
+        <fieldset disabled aria-describedby="rating-help">
           <legend>Como foi estudar com o ReadCon?</legend>
           <div class="stars">
             <label><input type="radio" name="stars" value="1" aria-label="1 estrela"><span aria-hidden="true">★</span></label>
@@ -94,7 +95,7 @@
           <button id="remove" hidden>Excluir nota</button>
         </fieldset>
         <p role="status" id="feedback"></p>
-        <span>Uma nota por navegador. Você pode alterá-la ou excluí-la enquanto mantiver os dados do site.</span>
+        <span id="rating-help">Uma nota por navegador. Você pode alterá-la ou excluí-la enquanto mantiver os dados do site.</span>
       </div>
     </section>
     <section id="instalar" tabindex="-1" aria-labelledby="instalar-titulo">
