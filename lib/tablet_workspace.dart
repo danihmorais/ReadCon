@@ -105,7 +105,6 @@ extension _TabletWorkspace on _LibraryPageState {
     final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
     final first = _reversePanes ? 1 - _primary : _primary;
     final second = 1 - first;
-    final axis = wide ? Axis.horizontal : Axis.vertical;
     return PopScope(
       canPop: !_split,
       onPopInvokedWithResult: (popped, _) {
@@ -131,18 +130,11 @@ extension _TabletWorkspace on _LibraryPageState {
               ),
             Expanded(
               key: const ValueKey('workspace'),
-              child: Flex(
-                direction: axis,
-                children: [
-                  _pane(first),
-                  if (_split) ...[
-                    if (wide)
-                      const VerticalDivider(width: 2, thickness: 2)
-                    else
-                      const Divider(height: 2, thickness: 2),
-                    _pane(second),
-                  ],
-                ],
+              child: _ResizablePanes(
+                wide: wide,
+                first: first,
+                split: _split,
+                pane: _pane,
               ),
             ),
           ],
@@ -169,53 +161,163 @@ extension _TabletWorkspace on _LibraryPageState {
     );
   }
 
-  Widget _pane(int id) {
+  Widget _pane(int id, Size size, double below) {
     final area = _area(id);
-    return Expanded(
+    final media = MediaQuery.of(context);
+    final inset = math.max(0.0, media.viewInsets.bottom - below);
+    return SizedBox.fromSize(
       key: ValueKey('pane-$id'),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final media = MediaQuery.of(context);
-          final size = constraints.biggest;
-          final upper = _split && size.width == media.size.width &&
-              id == (_reversePanes ? 1 - _primary : _primary);
-          final inset = math.max(0.0, media.viewInsets.bottom -
-              (upper ? size.height + 2 : 0));
-          return MediaQuery(
-            data: media.copyWith(
-              size: size,
-              viewInsets: media.viewInsets.copyWith(bottom: inset),
-              padding: _split ? media.padding.copyWith(top: 0) : media.padding,
-            ),
-            child: ClipRect(
-              child: Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (_) => _activePane = id,
-                child: _PaneScope(
-                  home: (context) => _home(context, area),
-                  splitReader: !_split && area == 0 ? _choosePane : null,
-                  isActive: () => (!_split || _activePane == id) &&
-                      (ModalRoute.of(this.context)?.isCurrent ?? true),
-                  child: HeroControllerScope.none(
-                    child: NavigatorPopHandler<Object?>(
-                      enabled: !_split,
-                      onPopWithResult: (_) {
-                        if (!_split) _paneKeys[id].currentState?.maybePop();
-                      },
-                      child: Navigator(
-                        key: _paneKeys[id],
-                        onGenerateRoute: (settings) => MaterialPageRoute<void>(
-                          settings: settings,
-                          builder: (context) => _PaneScope.maybeOf(context)!.home(context),
-                        ),
-                      ),
+      size: size,
+      child: MediaQuery(
+        data: media.copyWith(
+          size: size,
+          viewInsets: media.viewInsets.copyWith(bottom: inset),
+          padding: _split ? media.padding.copyWith(top: 0) : media.padding,
+        ),
+        child: ClipRect(
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _activePane = id,
+            child: _PaneScope(
+              home: (context) => _home(context, area),
+              splitReader: !_split && area == 0 ? _choosePane : null,
+              isActive: () => (!_split || _activePane == id) &&
+                  (ModalRoute.of(this.context)?.isCurrent ?? true),
+              child: HeroControllerScope.none(
+                child: NavigatorPopHandler<Object?>(
+                  enabled: !_split,
+                  onPopWithResult: (_) {
+                    if (!_split) _paneKeys[id].currentState?.maybePop();
+                  },
+                  child: Navigator(
+                    key: _paneKeys[id],
+                    onGenerateRoute: (settings) => MaterialPageRoute<void>(
+                      settings: settings,
+                      builder: (context) => _PaneScope.maybeOf(context)!.home(context),
                     ),
                   ),
                 ),
               ),
             ),
-          );
-        },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Resize only the workspace. Each navigator stays keyed to its area.
+class _ResizablePanes extends StatefulWidget {
+  const _ResizablePanes({
+    required this.wide,
+    required this.first,
+    required this.split,
+    required this.pane,
+  });
+
+  final bool wide;
+  final int first;
+  final bool split;
+  final Widget Function(int, Size, double) pane;
+
+  @override
+  State<_ResizablePanes> createState() => _ResizablePanesState();
+}
+
+class _ResizablePanesState extends State<_ResizablePanes> {
+  double _share = 0.5;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = constraints.biggest;
+      final wide = widget.wide;
+      final axis = wide ? Axis.horizontal : Axis.vertical;
+      final extent = wide ? size.width : size.height;
+      final gap = math.min(24.0, extent);
+      final available = extent - gap;
+      // Keep the toolbar and navigation usable even on a small tablet.
+      final minimum = math.min(wide ? 320.0 : 260.0, available / 2);
+      final maximum = available - minimum;
+      double position() =>
+          (_share * available).clamp(minimum, maximum).toDouble();
+      final leading = position();
+      final trailing = available - leading;
+      Size panel(double length) =>
+          wide ? Size(length, size.height) : Size(size.width, length);
+
+      void resize(double length) {
+        if (available <= 0) return;
+        final next = length.clamp(minimum, maximum) / available;
+        if (_share != next) setState(() => _share = next);
+      }
+
+      return Flex(
+        direction: axis,
+        children: [
+          widget.pane(
+            widget.first,
+            widget.split ? panel(leading) : size,
+            widget.split && !wide ? trailing + gap : 0,
+          ),
+          if (widget.split) ...[
+            _divider(
+              context,
+              panel(gap),
+              available == 0 ? 50 : (100 * leading / available).round(),
+              (delta) => resize(position() + delta),
+              () => resize(available / 2),
+            ),
+            widget.pane(1 - widget.first, panel(trailing), 0),
+          ],
+        ],
+      );
+    },
+  );
+
+  Widget _divider(
+    BuildContext context,
+    Size size,
+    int percent,
+    ValueChanged<double> move,
+    VoidCallback reset,
+  ) {
+    final wide = widget.wide;
+    final colors = Theme.of(context).colorScheme;
+    void drag(DragUpdateDetails event) => move(event.primaryDelta!);
+    return Semantics(
+      label: _noteText(context, 'Ajustar divisória', 'Resize panes'),
+      value: '$percent% / ${100 - percent}%',
+      onIncrease: () => move(32),
+      onDecrease: () => move(-32),
+      child: MouseRegion(
+        cursor: wide
+            ? SystemMouseCursors.resizeColumn
+            : SystemMouseCursors.resizeRow,
+        child: GestureDetector(
+          key: const ValueKey('pane-divider'),
+          behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
+          onHorizontalDragUpdate: wide ? drag : null,
+          onVerticalDragUpdate: wide ? null : drag,
+          onDoubleTap: reset,
+          child: SizedBox.fromSize(
+            size: size,
+            child: ColoredBox(
+              color: colors.surfaceContainerHighest,
+              child: Center(
+                child: Container(
+                  width: wide ? 5 : 48,
+                  height: wide ? 48 : 5,
+                  decoration: BoxDecoration(
+                    color: colors.onSurfaceVariant,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:idb_shim/idb_shim.dart';
@@ -42,14 +43,30 @@ void main() {
     ));
     final notes = find.byType(NotebooksPage);
     final state = tester.state(notes);
-    expect(tester.getSize(notes).width, 599);
-    expect(tester.getTopLeft(notes).dx, 601);
+    expect(tester.getSize(notes).width, 588);
+    expect(tester.getTopLeft(notes).dx, 612);
+    final divider = find.byKey(const ValueKey('pane-divider'));
+    await tester.drag(divider, const Offset(180, 0));
+    await tester.pumpAndSettle();
+    final resizedWidth = tester.getSize(notes).width;
+    expect(resizedWidth, closeTo(408, 1));
+    expect(tester.state(notes), same(state));
     await tap(tester, find.byIcon(Icons.swap_horiz));
     expect(tester.getTopLeft(notes).dx, 0);
     tester.view.physicalSize = const Size(800, 1200);
     await tester.pumpAndSettle();
     expect(tester.getSize(notes).width, 800);
-    expect(tester.getSize(notes).height, lessThan(600));
+    final height = tester.getSize(notes).height;
+    final total = 1200 - tester.getTopLeft(notes).dy - 24;
+    expect(height / total, closeTo(1 - resizedWidth / 1176, 0.001));
+    await tester.drag(divider, const Offset(0, -160), kind: PointerDeviceKind.stylus);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).height, closeTo(height - 160, 1));
+    await tester.tap(divider);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(divider);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).height, closeTo(total / 2, 1));
     await tap(tester, find.byKey(const ValueKey('expand-3')));
     expect(tester.state(notes), same(state));
     await tap(tester, find.byIcon(Icons.vertical_split_outlined));
@@ -86,8 +103,16 @@ void main() {
       of: find.byType(SimpleDialog), matching: find.text('Flashcards'),
     ));
     expect(tester.state(reader), same(state));
-    expect(tester.getSize(reader).width, 639);
+    expect(tester.getSize(reader).width, 628);
     expect(find.byType(FlashcardsPage), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('pane-divider')),
+      const Offset(-180, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(reader).width, closeTo(448, 1));
+    expect(tester.state(reader), same(state));
     await tap(tester, find.byKey(const ValueKey('expand-0')));
     expect(tester.state(reader), same(state));
     expect(tester.getSize(reader).width, 1280);
