@@ -128,7 +128,14 @@ th { background: var(--mist) }
 .stars { display: flex; margin: .7rem 0 1.2rem }
 .stars label { position: relative; cursor: pointer; font-size: clamp(2rem, 9vw, 2.8rem); text-align: center; line-height: 1.3; width: 20%; max-width: 3.6rem; color: #667890 }
 .stars input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer }
-.stars label:has(:checked), .stars label:has(~ label :checked) { color: #ad5a00 }
-.stars label:has(:focus-visible), .rating button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
+.stars label.selected { color: #995000 }
+.stars label:focus-within, .rating button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
 #average { font-size: 1.25rem; color: var(--blue); font-weight: 650 }
 #feedback { min-height: 1.6em; margin: .6rem 0 }
+.stars label { min-height: 44px }
+.stars span { pointer-events: none }
+#retry { color: var(--blue); text-decoration: underline; background: transparent; min-height: 44px }
+@media (forced-colors: active) {
+  .stars label.selected { color: Highlight; border-bottom: 3px solid Highlight }
+  .stars label:focus-within, .rating button:focus-visible { outline-color: CanvasText }
+}
