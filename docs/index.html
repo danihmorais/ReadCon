@@ -7,20 +7,38 @@
   <meta name="theme-color" content="#081832">
   <meta name="description" content="O ReadCon reúne leitura de PDFs, anotações, cadernos, flashcards e revisão para concursos em um único aplicativo.">
   <title>ReadCon — Seus estudos para concursos em um só aplicativo</title>
+  <link rel="canonical" href="https://danihmorais.github.io/ReadCon/">
   <link rel="icon" href="./assets/readcon_logo.webp">
   <link rel="stylesheet" href="./site.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "ReadCon",
+    "url": "https://danihmorais.github.io/ReadCon/app/",
+    "mainEntityOfPage": "https://danihmorais.github.io/ReadCon/",
+    "image": "https://danihmorais.github.io/ReadCon/assets/readcon_logo.webp",
+    "description": "Leitura de apostilas, anotações, cadernos e revisão com flashcards para concursos.",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Android, iOS, Windows, macOS, Linux",
+    "inLanguage": "pt-BR",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
+  }
+  </script>
   <script defer src="./site.js"></script>
 </head>
 <body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
   <header>
     <nav class="wrap" aria-label="Principal">
       <a class="brand" href="./"><img src="./assets/readcon_logo.webp" width="44" height="44" alt="">ReadCon</a>
-      <a href="./#recursos">Recursos</a>
-      <a href="./#instalar">Instalação</a>
-      <a class="git" href="https://github.com/danihmorais/ReadCon">GitHub ↗</a>
+      <a href="#recursos">Recursos</a>
+      <a href="#instalar">Instalação</a>
+      <a class="git" href="https://github.com/danihmorais/ReadCon">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
-  <main>
+  <main id="conteudo" tabindex="-1">
     <section class="hero">
       <svg class="pages" viewBox="0 0 1440 680" preserveAspectRatio="none" aria-hidden="true">
         <defs>
@@ -44,9 +62,9 @@
         <div class="art"><img src="./assets/readcon_logo.webp" width="2048" height="2048" fetchpriority="high" alt="ReadCon"></div>
       </div>
     </section>
-    <section id="recursos" class="wrap rows">
+    <section id="recursos" tabindex="-1" aria-labelledby="recursos-titulo" class="wrap rows">
       <div>
-        <h2>Da apostila <br>à revisão</h2>
+        <h2 id="recursos-titulo">Da apostila <br>à revisão</h2>
         <p>O “Con” de ReadCon vem de concursos. Organize o conteúdo do edital por disciplina e retome a leitura de onde parou.</p>
       </div>
       <div>
@@ -57,10 +75,10 @@
         <details><summary>Sincronização opcional</summary><p>Use a biblioteca local sem conta ou sincronize pelo Google Drive ou OneDrive para continuar os estudos em outro dispositivo.</p></details>
       </div>
     </section>
-    <section id="instalar">
+    <section id="instalar" tabindex="-1" aria-labelledby="instalar-titulo">
       <div class="wrap rows">
         <div>
-          <h2>Leve o ReadCon com você</h2>
+          <h2 id="instalar-titulo">Leve o ReadCon com você</h2>
           <a class="open" href="./app/">Abrir ReadCon</a>
         </div>
         <div>

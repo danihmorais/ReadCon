@@ -1,3 +1,5 @@
+from base64 import b64encode
+from hashlib import sha256
 from pathlib import Path
 from shutil import copytree
 
@@ -20,6 +22,30 @@ def replace_once(html, target, replacement):
     return html.replace(target, replacement)
 
 
+def digest(content):
+    value = b64encode(sha256(content.encode("utf-8")).digest()).decode("ascii")
+    return f"'sha256-{value}'"
+
+
+def protect(html, css, script):
+    guard = "if (window.self !== window.top) document.documentElement.inert = true"
+    scripts = [digest(guard)]
+    if script:
+        scripts.append(digest(script))
+    policy = (
+        "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; "
+        f"img-src 'self'; style-src {digest(css)}; script-src {' '.join(scripts)}; "
+        "require-trusted-types-for 'script'; trusted-types 'none'"
+    )
+    charset = '<meta charset="utf-8">'
+    return replace_once(
+        html,
+        charset,
+        f'{charset}\n  <meta http-equiv="Content-Security-Policy" content="{policy}">\n'
+        f'  <meta name="referrer" content="no-referrer">\n  <script>{guard}</script>',
+    )
+
+
 def build():
     copytree(source, output, dirs_exist_ok=True)
     with Image.open(source / logo) as image:
@@ -34,6 +60,8 @@ def build():
         html = (source / name).read_text(encoding="utf-8")
         html = replace_once(html, f'href="{logo}"', f'href="{variant(96)}"')
         html = replace_once(html, f'src="{logo}" width="44"', f'src="{variant(96)}" width="44"')
+        stylesheet = '<link rel="stylesheet" href="./site.css">'
+        html = replace_once(html, stylesheet, f"<style>{css}</style>")
         if name == "index.html":
             html = replace_once(
                 html,
@@ -43,12 +71,13 @@ def build():
             )
             html = replace_once(
                 html,
-                '<link rel="stylesheet" href="./site.css">',
+                "<style>",
                 f'<link rel="preload" as="image" imagesrcset="{candidates}" '
-                f'imagesizes="{sizes}" fetchpriority="high">\n  <style>{css}</style>',
+                f'imagesizes="{sizes}" fetchpriority="high">\n  <style>',
             )
             html = replace_once(html, '<script defer src="./site.js"></script>', "")
             html = replace_once(html, "</body>", f"<script>{js}</script>\n</body>")
+        html = protect(html, css, js if name == "index.html" else None)
         (output / name).write_text(html, encoding="utf-8")
 
 
