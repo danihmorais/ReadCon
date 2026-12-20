@@ -67,7 +67,7 @@ npm install --no-save --ignore-scripts playwright@1.56.1
 CHROMIUM_PATH="$(command -v google-chrome)" node --test test/*.test.mjs
 ```
 
-O [site](docs/index.html) é estático. Use `python3 -m http.server 8000 --directory docs` para visualizá-lo. O [workflow de publicação](.github/workflows/website.yml) compila a PWA com a base `/ReadCon/app/` e reúne o site e o aplicativo no GitHub Pages. A pasta `docs/app/` é gerada durante a publicação.
+O [site](docs/index.html) é estático. Use `python3 -m http.server 8000 --directory docs` para visualizá-lo. O [workflow de publicação](.github/workflows/website.yml) compila a PWA com a base `/ReadCon/app/` e reúne o site e o aplicativo no GitHub Pages. Para testar a versão otimizada, instale o Pillow com `python -m pip install Pillow`, execute `python tool/build_site.py` e sirva a pasta `build/site/`. A publicação adiciona a PWA em `build/site/app/`.
 
 [Arquitetura](docs/ARQUITETURA.md) · [Renovação de acesso à nuvem](cloudflare/drive-worker/README.md) · [Configuração de feedback](docs/guia.md#configuração-do-endpoint)
 

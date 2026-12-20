@@ -130,9 +130,10 @@ jobs:
 
       - name: Preparar implantação
         run: |
-          mkdir -p docs/app
+          python tool/build_site.py
+          mkdir -p build/site/app
           sed "s/__READCON_BUILD_VERSION__/$GITHUB_SHA/g" web/sw.js > build/web/sw.js
-          cp -R build/web/. docs/app/
+          cp -R build/web/. build/site/app/
 
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
@@ -142,7 +143,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-          path: docs
+          path: build/site
 
   deploy:
     if: github.event_name != 'pull_request'
