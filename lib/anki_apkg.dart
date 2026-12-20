@@ -99,7 +99,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
             side: 'front',
           );
           final back = _addMediaMarkup(
-            _ankiFieldHtml(card.back),
+            _ankiFieldHtml(_ankiBackField(card)),
             card.media,
             mediaFiles,
             mediaNames,
@@ -504,6 +504,14 @@ String _ankiEscapeText(String value) => value
     .replaceAll('>', '&gt;')
     .replaceAll(RegExp(r'\r\n|\r|\n'), '<br>');
 
+// The ReadCon answer template adds this prefix when a cloze is rendered.
+// Keep the complete answer for study and export only its extra field.
+String _ankiBackField(BookFlashcard card) {
+  if (!card.isCloze) return card.back;
+  final prefix = '${card.displayFront(reveal: true)}<hr id="answer">';
+  return card.back.startsWith(prefix) ? card.back.substring(prefix.length) : card.back;
+}
+
 String _ankiFieldHtml(String value) {
   final tagPattern = RegExp(
     r'<(?:/?[A-Za-z][A-Za-z0-9:-]*(?:\s+[^<>]*?)?\s*/?)>',
@@ -720,12 +728,7 @@ List<FlashcardDeck> _readAnkiCollection(
       note['tags']?.toString() ?? '',
       clozeOrdinal: clozeOrdinal,
     );
-    // The cloze renderer already reveals the front when studying.
-    // Keep the extra field independently so a round trip cannot append it again.
-    final back = modelType == 1 && namedFields.containsKey('Back Extra') &&
-        template is Map && template['afmt'] == '{{cloze:Text}}<hr id="answer">{{Back Extra}}'
-        ? namedFields['Back Extra']!
-        : _renderAnkiTemplate(
+    final back = _renderAnkiTemplate(
       template is Map && template['afmt'] != '{{FrontSide}}<hr>{{Back}}'
           ? template['afmt']?.toString() ?? '{{Back}}'
           : '{{Back}}',
