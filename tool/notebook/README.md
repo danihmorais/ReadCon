@@ -10,7 +10,7 @@ O menu da página permite criar flashcards, vincular livros e páginas, mover, d
 
 A exportação de Cadernos é um arquivo JSON do ReadCon com a árvore, documentos binários em base64, anexos e histórico. A importação adiciona cópias e remapeia os links internos. Esse arquivo não é um arquivo proprietário do OneNote ou do AFFiNE. O formato APKG dos baralhos continua separado.
 
-O backup completo do ReadCon inclui Cadernos e remapeia os livros restaurados. A sincronização usa os fluxos de Google Drive e OneDrive existentes, com escolha de direção em caso de conflito e limite de 8 MiB para documentos e cadernos. Volte à Biblioteca antes de aplicar uma cópia remota. O editor local não mantém uma sessão nos servidores do AFFiNE. O histórico e os anexos ocupam armazenamento do navegador. Exporte uma cópia antes de limpar dados do PWA.
+O backup completo do ReadCon inclui Cadernos e remapeia os livros restaurados. A sincronização usa os fluxos de Google Drive e OneDrive existentes, com escolha de direção em caso de conflito e envio em partes para backups grandes. O ReadCon não impõe um limite de tamanho total para sincronizar documentos e cadernos. Volte à Biblioteca antes de aplicar uma cópia remota. O editor local não mantém uma sessão nos servidores do AFFiNE. O histórico e os anexos ocupam armazenamento do navegador. Exporte uma cópia antes de limpar dados do PWA.
 
 ## Compilação e licenças
 

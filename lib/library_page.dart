@@ -2382,6 +2382,7 @@ class _LibraryPageState extends State<LibraryPage> {
         response.bodyBytes,
         response.headers['etag'],
         response.headers['location'],
+        response.headers['range'],
       );
     } finally {
       client.close();
@@ -2435,7 +2436,7 @@ class _LibraryPageState extends State<LibraryPage> {
     String? fileId,
   }) async {
     final strings = AppLocalizations.of(context)!;
-    final media = Uint8List.fromList(utf8.encode(payload));
+    final media = utf8.encode(payload);
     final metadata = jsonEncode({
       if (fileId == null) 'name': 'ReadCon-backup.json',
       if (fileId == null) 'mimeType': 'application/json',
@@ -2463,14 +2464,17 @@ class _LibraryPageState extends State<LibraryPage> {
     final uploadLocation = init.location;
     if (uploadLocation == null || uploadLocation.isEmpty)
       throw Exception(strings.driveTransferUrlMissing);
-    return _googleDriveJson(
-      'PUT',
-      Uri.parse(uploadLocation),
-      token,
-      body: media,
-      contentType: 'application/json',
-      headers: {'Content-Range': 'bytes 0-${media.length - 1}/${media.length}'},
-    );
+    final session = Uri.parse(uploadLocation);
+    return uploadDriveChunks(media, DriveProvider.google, (chunk, range) async {
+      final response = await _googleDriveRequest(
+        'PUT',
+        session,
+        token: token,
+        body: chunk,
+        headers: {'Content-Range': range},
+      );
+      return (status: response.statusCode, body: response.text, range: response.range);
+    });
   }
 
   Future<String?> _chooseSyncDirection({bool oneDrive = false}) =>
@@ -2842,28 +2846,6 @@ class _LibraryPageState extends State<LibraryPage> {
     descriptionController.dispose();
   }
 
-  Future<void> _ensureCloudBackupSupportsCurrentDocuments() async {
-    const maximumDriveBackupBytes = 8 * 1024 * 1024;
-    final prefs = await PreferencesStore.getInstance();
-    final notes = prefs.getString(_NotebooksPageState.storageKey);
-    var totalBytes = notes == null ? 0 : utf8.encode(notes).length;
-    if (totalBytes > maximumDriveBackupBytes) {
-      throw StateError('Cadernos acima do limite de 8 MiB. Exporte uma cópia local.');
-    }
-    for (final book in books) {
-      totalBytes += await DocumentStorage.length(book.storageId);
-      final outputId = book.pdfOutputStorageId;
-      if (outputId != null) {
-        totalBytes += await DocumentStorage.length(outputId);
-      }
-      if (totalBytes > maximumDriveBackupBytes) {
-        throw StateError(
-          'A sincronização na nuvem está limitada a 8 MiB de documentos por envio. Os arquivos permanecem salvos localmente; use a exportação de backup para cópias maiores.',
-        );
-      }
-    }
-  }
-
   Future<void> _applyCloudBackup(Map<String, dynamic> data, int checkpoint) async {
     const message = 'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
     // A page may still be producing editor updates while a download is in flight.
@@ -3074,7 +3056,6 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         await _applyCloudBackup(data, checkpoint);
       } else {
-        await _ensureCloudBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
         if (!mounted) return;
         if (!_localWrites.isCurrent(checkpoint)) return;
@@ -3205,21 +3186,55 @@ class _LibraryPageState extends State<LibraryPage> {
     String payload, {
     required String folderId,
     String? etag,
+    String? fileId,
   }) async {
     final strings = AppLocalizations.of(context)!;
-    final uri = Uri.https(
-      'graph.microsoft.com',
-      '/v1.0/me/drive/items/$folderId:/ReadCon-backup.json:/content',
-    );
+    final media = utf8.encode(payload);
+    final path = '/v1.0/me/drive/items/$folderId:/ReadCon-backup.json:';
+    final headers = {if (etag != null && etag.isNotEmpty) 'If-Match': etag};
+    if (media.length > driveChunkSize) {
+      final item = fileId == null ? path : '/v1.0/me/drive/items/$fileId';
+      final init = await _oneDriveRequest(
+        'POST',
+        Uri.https('graph.microsoft.com', '$item/createUploadSession'),
+        token: token,
+        headers: headers,
+        body: utf8.encode(jsonEncode({
+          'item': {
+            '@microsoft.graph.conflictBehavior': fileId == null ? 'fail' : 'replace',
+          },
+        })),
+      );
+      if (init.statusCode == 412 || init.statusCode == 409) {
+        throw StateError(strings.oneDriveConcurrentChange);
+      }
+      if (init.statusCode != 200 && init.statusCode != 201) {
+        throw Exception(strings.driveUploadInitError(init.text));
+      }
+      final url = Uri.tryParse(jsonDecode(init.text)['uploadUrl']?.toString() ?? '');
+      if (url == null || url.scheme != 'https' || url.host.isEmpty) {
+        throw Exception(strings.driveTransferUrlMissing);
+      }
+      // The pre-authorized OneDrive URL must not receive the Graph bearer token.
+      return uploadDriveChunks(media, DriveProvider.microsoft, (chunk, range) async {
+        final part = await http.put(
+          url,
+          headers: {'Content-Range': range, 'Content-Type': 'application/octet-stream'},
+          body: chunk,
+        ).timeout(const Duration(minutes: 2));
+        if (part.statusCode == 412 || part.statusCode == 409) {
+          throw StateError(strings.oneDriveConcurrentChange);
+        }
+        return (status: part.statusCode, body: utf8.decode(part.bodyBytes, allowMalformed: true), range: null);
+      });
+    }
     final response = await _oneDriveRequest(
       'PUT',
-      uri,
+      Uri.https('graph.microsoft.com', '$path/content'),
       token: token,
-      body: Uint8List.fromList(utf8.encode(payload)),
+      body: media,
       contentType: 'application/json',
-      headers: {
-        if (etag != null && etag.isNotEmpty) 'If-Match': etag,
-      },
+      headers: headers,
     );
     if (response.statusCode == 412) {
       throw StateError(strings.oneDriveConcurrentChange);
@@ -3360,7 +3375,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
         await _applyCloudBackup(data, checkpoint);
       } else {
-        await _ensureCloudBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
         if (!mounted) return;
         if (!_localWrites.isCurrent(checkpoint)) return;
@@ -3369,6 +3383,7 @@ class _LibraryPageState extends State<LibraryPage> {
           payload,
           folderId: folderId,
           etag: remoteData?['eTag']?.toString(),
+          fileId: remoteData?['id']?.toString(),
         );
         final tag =
             uploaded['eTag']?.toString() ??
