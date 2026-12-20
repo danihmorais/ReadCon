@@ -27,7 +27,6 @@ window.startGemini = ({language, account, dark}, service) => {
   }
   async function run(task) {
     if (root.inert) return;
-    clearTimeout(poll);
     root.inert = true;
     root.setAttribute('aria-busy', 'true');
     alert.textContent = '';
@@ -101,9 +100,12 @@ window.startGemini = ({language, account, dark}, service) => {
     form.append(node('nav', [node('button', t('Salvar', 'Save'), {className:'primary'}),
       button(t('Cancelar', 'Cancel'), render)]));
     form.onsubmit = e => { e.preventDefault(); run(action); };
+    clearTimeout(poll);
     root.querySelector('main').replaceChildren(form);
   }
   function sourceForm() {
+    const email = service.email();
+    if (!email) throw Error('401');
     const type = node('select', [
       node('option', 'Web / YouTube', {value:'url'}),
       node('option', t('Texto', 'Text'), {value:'plain'}),
@@ -112,11 +114,14 @@ window.startGemini = ({language, account, dark}, service) => {
     ]);
     const name = node('input', null, {maxLength:500});
     const input = node('div');
+    const fields = new Map();
     let field;
     type.onchange = () => {
-      field = type.value === 'url' ? node('input', null, {type:'url', pattern:'https://.+', placeholder:'https://…'})
+      const key = ['plain', 'markdown'].includes(type.value) ? 'text' : type.value;
+      field = fields.get(key) ?? (type.value === 'url' ? node('input', null, {type:'url', pattern:'https://.+', placeholder:'https://…'})
         : type.value === 'file' ? node('input', null, {type:'file'})
-        : node('textarea', null, {rows:7});
+        : node('textarea', null, {rows:7}));
+      fields.set(key, field);
       field.required = true;
       field.setAttribute('aria-label', t('Conteúdo', 'Content'));
       input.replaceChildren(field);
@@ -125,7 +130,7 @@ window.startGemini = ({language, account, dark}, service) => {
     const form = node('form', [
       node('label', [t('Tipo de fonte', 'Source type'), type]),
       node('label', [t('Título opcional', 'Optional title'), name]), input,
-      node('small', t('A fonte será enviada ao Gemini Notebook de ', 'Source will be sent to Gemini Notebook for ') + service.email()),
+      node('small', t('A fonte será enviada ao Gemini Notebook de ', 'Source will be sent to Gemini Notebook for ') + email),
     ]);
     finish(form, async () => {
       const data = {};
@@ -231,19 +236,30 @@ window.startGemini = ({language, account, dark}, service) => {
     }
     query.oninput = () => { search = query.value; draw(); };
     draw();
-    async function check() {
-      const next = items.find(item => item.state === 'PROCESSING');
-      if (!next || !root.isConnected || !grid.isConnected) return;
+    const pending = items.filter(item => item.state === 'PROCESSING');
+    function check() {
+      if (!pending.length || !grid.isConnected) return;
       poll = setTimeout(async () => {
+        if (!grid.isConnected) return;
+        if (root.inert) return check();
+        const next = pending.shift();
         try {
           const updated = await service.api(next.name);
           if (!grid.isConnected) return;
           Object.assign(next, updated);
+          if (next.state === 'PROCESSING') pending.push(next);
           draw();
-          check();
-        } catch {
-          if (grid.isConnected) alert.textContent = t('Use Atualizar para consultar a fonte.', 'Refresh to check the source.');
+        } catch (error) {
+          if (!grid.isConnected) return;
+          if (error.message === '401') {
+            if (!root.inert) render();
+            alert.textContent = errors[401];
+            return;
+          }
+          alert.textContent = t('Use Atualizar para consultar a fonte.', 'Refresh to check the source.');
+          if (error.message === '429') return;
         }
+        check();
       }, 4000);
     }
     if (notebook) check();

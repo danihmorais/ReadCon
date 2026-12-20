@@ -79,8 +79,11 @@ test('Gemini Notebook uses independent OAuth, linked identity, pagination and so
   await frame.getByText('Saúde').waitFor();
   assert.equal(calls.at(-1).method(),'PATCH');
   await click('Adicionar fonte');
-  await frame.locator('select').selectOption('markdown');
+  await frame.locator('select').selectOption('plain');
   await frame.locator('textarea').fill('# Resumo');
+  await frame.locator('select').selectOption('url');
+  await frame.locator('select').selectOption('markdown');
+  assert.equal(await frame.locator('textarea').inputValue(),'# Resumo');
   await click('Salvar');
   await frame.getByText('Leitura').waitFor();
   assert.deepEqual(calls.at(-1).postDataJSON(),{mimeType:'text/markdown',textContent:{content:'# Resumo'}});
@@ -100,4 +103,76 @@ test('Gemini Notebook uses independent OAuth, linked identity, pagination and so
   await frame.getByText('Conectar conta Google').waitFor();
   assert.equal(await page.evaluate(() => window.link),'');
   assert.deepEqual(errors,[]);
+});
+
+test('A failed account switch preserves the previous Notebook session', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const {runInNewContext} = await import('node:vm');
+  let sub = '123';
+  const window = {google:{accounts:{oauth2:{
+    initTokenClient: config => ({
+      requestAccessToken: () => config.callback({access_token:sub,expires_in:3600}),
+    }),
+    hasGrantedAllScopes: () => true,
+  }}}};
+  let token;
+  const fetch = async (url, {headers}) => {
+    token = headers.Authorization;
+    return {ok:true,json:async () => url.includes('userinfo') ? {sub,email:sub + '@example.com'} : {}};
+  };
+  const document = {baseURI:'https://test.invalid/',querySelector:() => ({content:'demo'})};
+  runInNewContext(await readFile('web/gemini_bridge.js','utf8'), {
+    window,document,fetch,URL,setTimeout,clearTimeout,
+  });
+  let service;
+  const frame = {style:{},isConnected:true,contentWindow:{
+    Blob,startGemini: (_, api) => { service = api; },
+  }};
+  window.readconGemini(frame,JSON.stringify({account:sub}),async () => false);
+  frame.onload();
+  await service.login(false);
+  sub = '456';
+  await assert.rejects(service.login(true), /save/);
+  assert.equal(service.email(),'123@example.com');
+  await service.api('notebooks');
+  assert.equal(token,'Bearer 123');
+});
+
+test('Pending sources take turns and a failed refresh does not stop polling', async t => {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH, args:['--no-sandbox']});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(3000);
+  await page.clock.install();
+  await page.route('https://test.invalid/**', route =>
+    route.fulfill({path:'web' + new URL(route.request().url()).pathname}));
+  await page.goto('https://test.invalid/gemini.html');
+  await page.evaluate(() => {
+    const book = {name:'notebooks/1',displayName:'História'};
+    const sources = ['A','B'].map(id => ({
+      name:book.name + '/sources/' + id,displayName:id,state:'PROCESSING',
+    }));
+    let first = true;
+    window.checked = [];
+    window.startGemini({language:'pt',account:'1'}, {
+      email:() => 'test@example.com',
+      async api(path) {
+        if (path.startsWith('notebooks?')) return {notebooks:[book]};
+        if (path === book.name) return book;
+        if (path.includes('/sources?')) {
+          if (!first) throw Error('500');
+          first = false;
+          return {sources};
+        }
+        window.checked.push(path.at(-1));
+        return {state:path.endsWith('B') ? 'ACTIVE' : 'PROCESSING'};
+      },
+    });
+  });
+  await page.getByText('História').click();
+  await page.getByText('Atualizar').click();
+  await page.getByText(/Não foi possível/).waitFor();
+  await page.clock.runFor(8100);
+  await page.getByText('Pronta').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.checked), ['A','B']);
 });

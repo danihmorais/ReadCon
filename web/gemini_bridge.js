@@ -43,15 +43,19 @@
         async login(switching) {
           const next = await authorize(switching ? '' : options.account);
           if (!active()) return;
+          const previous = session;
           session = next;
-          if (next.sub !== options.account && !await link(next.sub)) {
-            session = null;
-            throw Error('save');
+          try {
+            if (next.sub !== options.account && !await link(next.sub)) throw Error('save');
+          } catch (error) {
+            if (session === next) session = previous;
+            throw error;
           }
         },
         async unlink() {
+          const previous = session;
           if (!await link('')) throw Error('save');
-          session = null;
+          if (session === previous) session = null;
         },
         async api(path, method = 'GET', data) {
           const user = current();

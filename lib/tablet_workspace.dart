@@ -219,7 +219,8 @@ extension _TabletWorkspace on _LibraryPageState {
   Widget _pane(int id, Size size, double below) {
     final area = _area(id);
     final media = MediaQuery.of(context);
-    final inset = math.max(0.0, media.viewInsets.bottom - below);
+    final inset = (media.viewInsets.bottom - below).clamp(0.0, size.height).toDouble();
+    final bottom = math.max(0.0, media.viewPadding.bottom - below);
     return SizedBox.fromSize(
       key: ValueKey('pane-$id'),
       size: size,
@@ -227,7 +228,12 @@ extension _TabletWorkspace on _LibraryPageState {
         data: media.copyWith(
           size: size,
           viewInsets: media.viewInsets.copyWith(bottom: inset),
-          padding: _split ? media.padding.copyWith(top: 0) : media.padding,
+          viewPadding: _split
+              ? media.viewPadding.copyWith(top: 0, bottom: bottom)
+              : media.viewPadding,
+          padding: _split
+              ? media.padding.copyWith(top: 0, bottom: math.max(0.0, bottom - inset))
+              : media.padding,
         ),
         child: ClipRect(
           child: Listener(
@@ -327,7 +333,10 @@ class _ResizablePanesState extends State<_ResizablePanes> {
       final available = extent - gap;
       // Keep the toolbar and navigation usable even on a small tablet.
       final minimum = math.min(wide ? 320.0 : 260.0, available / 2);
-      final maximum = available - minimum;
+      final keyboard = wide || !widget.split
+          ? 0.0
+          : MediaQuery.viewInsetsOf(context).bottom;
+      final maximum = math.max(minimum, available - minimum - keyboard);
       double position() =>
           (_share * available).clamp(minimum, maximum).toDouble();
       final leading = position();
