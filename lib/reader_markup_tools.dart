@@ -1303,6 +1303,13 @@ extension _ReaderMarkupTools on _ReaderPageState {
       return;
     }
     final added = <BookMarkup>[];
+    final pageText = <int, String>{};
+    for (final box in selectedBoxes) {
+      final part = box.rangeText;
+      if (part != null) {
+        pageText.update(box.page, (v) => '$v\n$part', ifAbsent: () => part);
+      }
+    }
     for (final box in unmarkedPdfBoxes(
       widget.book.markups,
       selectedBoxes,
@@ -1318,7 +1325,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
           points: [quad.points.first, quad.points[2]],
           color: widget.preferences.readerMarkupColor,
           width: widget.preferences.readerMarkupWidth,
-          text: selectedQuote,
+          text: pageText[box.page] ?? selectedQuote,
           quads: [quad],
         ),
       );
@@ -1411,6 +1418,16 @@ extension _ReaderMarkupTools on _ReaderPageState {
   }
 
   Future<void> _addHighlight() async {
+    if (_addingHighlight) return;
+    _setReaderState(() => _addingHighlight = true);
+    try {
+      await _saveSelectedHighlight();
+    } finally {
+      if (mounted) _setReaderState(() => _addingHighlight = false);
+    }
+  }
+
+  Future<void> _saveSelectedHighlight() async {
     final strings = _appStrings(context);
     if (!_canHighlightSelection) {
       ScaffoldMessenger.of(context)
@@ -1442,11 +1459,14 @@ extension _ReaderMarkupTools on _ReaderPageState {
       note: '',
       pdfBoxes: widget.book.ext == 'pdf' ? pdfBoxes : [],
     );
+    final request = _pdfSelectionRequestId;
     widget.book.highlights.add(highlight);
     try {
       await _persistReaderChanges();
       if (mounted) {
-        _setReaderState(_clearTextSelection);
+        if (request == _pdfSelectionRequestId && start == selectionStart && end == selectionEnd) {
+          _setReaderState(_clearTextSelection);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(strings.highlight),

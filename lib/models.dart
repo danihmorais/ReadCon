@@ -2,6 +2,7 @@ part of 'main.dart';
 
 class PdfHighlightBox {
   PdfHighlightBox({
+    this.rangeText,
     required this.page,
     required this.pageWidth,
     required this.pageHeight,
@@ -10,9 +11,11 @@ class PdfHighlightBox {
     required this.right,
     required this.top,
   });
+  final String? rangeText;
   final int page;
   final double pageWidth, pageHeight, left, bottom, right, top;
   Map<String, dynamic> toJson() => {
+    if (rangeText != null) 'rangeText': rangeText,
     'page': page,
     'pageWidth': pageWidth,
     'pageHeight': pageHeight,
@@ -22,6 +25,7 @@ class PdfHighlightBox {
     'top': top,
   };
   factory PdfHighlightBox.fromJson(Map<String, dynamic> j) => PdfHighlightBox(
+    rangeText: j['rangeText'] as String?,
     page: j['page'],
     pageWidth: (j['pageWidth'] as num).toDouble(),
     pageHeight: (j['pageHeight'] as num).toDouble(),
@@ -43,7 +47,7 @@ class BookHighlight {
     List<PdfHighlightBox>? pdfBoxes,
   }) : pdfBoxes = List.of(pdfBoxes ?? const []);
   final int start, end;
-  final String quote;
+  String quote;
   int color;
   String note, style;
   final List<PdfHighlightBox> pdfBoxes;

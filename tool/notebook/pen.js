@@ -4,11 +4,9 @@ export function installPen(canvas, enabled) {
   const tip = document.querySelector('#tip');
   let active,
     previous,
-    timer,
     contact = false;
   const hits = new Map();
   function finish(cancel) {
-    clearTimeout(timer);
     tip.hidden = true;
     if (!active) return;
     const { gfx, doc } = active;
@@ -32,7 +30,7 @@ export function installPen(canvas, enabled) {
     if (e.type === 'pointerout' && e.relatedTarget) return;
     if (['pointercancel', 'pointerout', 'pointerup', 'mouseup'].includes(e.type)) {
       contact = false;
-      finish(e.type === 'pointercancel');
+      finish(e.type === 'pointercancel' || e.type === 'pointerout');
       return;
     }
     const held = e.buttons === 2 || e.buttons === 1;
@@ -49,7 +47,7 @@ export function installPen(canvas, enabled) {
     const x = e.clientX - rect.left,
       y = e.clientY - rect.top;
     if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
-      finish(false);
+      finish(true);
       return;
     }
     e.stopImmediatePropagation();
@@ -72,8 +70,6 @@ export function installPen(canvas, enabled) {
       }
     }
     previous = point;
-    clearTimeout(timer);
-    timer = setTimeout(() => finish(false), 2000);
   }
   for (const type of [
     'pointerrawupdate',
@@ -86,7 +82,7 @@ export function installPen(canvas, enabled) {
     'mouseup',
   ])
     window.addEventListener(type, event, true);
-  window.addEventListener('blur', () => { contact = false; finish(false) });
+  window.addEventListener('blur', () => { contact = false; finish(true) });
   window.addEventListener(
     'contextmenu',
     (e) => {

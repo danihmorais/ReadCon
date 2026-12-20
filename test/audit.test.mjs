@@ -63,10 +63,107 @@ test('rapid microphone requests start only one recorder',async()=>{
   let opened=0
   const context={
     navigator:{mediaDevices:{async getUserMedia(){opened++;return {}}}},
-    MediaRecorder:class {start(){}},t:s=>s,
+    MediaRecorder:class {start(){}},t:s=>s,notify(){},
   }
   vm.runInNewContext(editor.slice(editor.indexOf('let recording,'),editor.indexOf('let penColor')),context)
   const button={isConnected:true}
   await Promise.all([context.audio(button),context.audio(button)])
   assert.equal(opened,1)
+})
+
+test('a stationary pen and focus loss never commit an erasure',()=>{
+  const events={}, timers=[]
+  let deleted=0
+  const brush={type:'brush',opacity:1,isLocked:()=>false,getNearestPoint:()=>[1,1]}
+  const board={
+    doc:{captureSync(){},transact:fn=>fn()},
+    getBoundingClientRect:()=>({left:0,top:0,width:200,height:200}),
+    gfx:{viewport:{zoom:1,toModelCoord:()=>[1,1]},layer:{canvasElements:[brush]},
+      deleteElement(){deleted++}},
+  }
+  vm.runInNewContext(source('tool/notebook/pen.js').replace('export function','function')+
+    '\ninstallPen(()=>board,true)',{
+    window:{addEventListener(k,v){events[k]=v}},document:{querySelector:()=>({style:{}})},
+    board,clearTimeout(){},setTimeout(fn){timers.push(fn)},
+  })
+  const pen=type=>events[type]({type,pointerType:'pen',button:-1,buttons:1,
+    pressure:0,clientX:1,clientY:1,stopImmediatePropagation(){}})
+  pen('pointermove')
+  timers.forEach(fn=>fn())
+  assert.equal(deleted,0)
+  events.blur()
+  assert.equal(brush.opacity,1)
+  assert.equal(deleted,0)
+  pen('pointermove')
+  pen('pointerup')
+  assert.equal(deleted,1)
+})
+
+test('audio stays busy until the attachment has been saved',async()=>{
+  const editor=source('tool/notebook/editor.js')
+  const steps=[]
+  let release,rec
+  const context={
+    navigator:{mediaDevices:{async getUserMedia(){return {getTracks:()=>[]}}}},
+    MediaRecorder:class {start(){rec=this} stop(){queueMicrotask(()=>this.onstop())}},
+    Blob,t:s=>s,notify:v=>steps.push(v.audioBusy),note(){},reveal(){},save:()=>steps.push('saved'),
+    doc:{blobSync:{set:()=>new Promise(resolve=>release=resolve)},addBlock:()=>steps.push('block')},
+  }
+  vm.runInNewContext(editor.slice(editor.indexOf('let recording,'),editor.indexOf('let penColor')),context)
+  const button={isConnected:true}
+  await context.audio(button)
+  rec.ondataavailable({data:'audio'})
+  const stopping=context.audio(button)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(steps,[true])
+  release('id')
+  await stopping
+  assert.deepEqual(steps,[true,'block','saved',false])
+})
+
+test('worker isolates installations, keeps the shell and tolerates quota failure',async()=>{
+  const handlers={}, stores=new Map()
+  const scope='https://test.invalid/app/'
+  let offline=false, full=false
+  const self={registration:{scope},location:{origin:new URL(scope).origin},
+    addEventListener:(k,v)=>handlers[k]=v,clients:{claim(){}}}
+  const caches={
+    keys:async()=>[...stores.keys()],delete:async k=>stores.delete(k),
+    async open(name){
+      if(!stores.has(name)) stores.set(name,new Map())
+      const data=stores.get(name)
+      return {match:async k=>data.get(k.url??k),put:async(k,r)=>{
+        if(full) throw Error('quota')
+        data.set(k.url??k,r)
+      }}
+    },
+  }
+  const fetch=async r=>{
+    if(offline)throw Error('offline')
+    const response={type:'basic',ok:true,url:r.url,clone:()=>response}
+    return response
+  }
+  vm.runInNewContext(source('web/sw.js'),{self,caches,fetch,URL,Response})
+  function get(path,mode='navigate'){
+    let pending
+    handlers.fetch({request:{url:scope+path,method:'GET',mode},respondWith:p=>pending=p})
+    return pending
+  }
+  await get('')
+  await get('manifest.json')
+  offline=true
+  assert.equal((await get('')).url,scope)
+  offline=false
+  full=true
+  assert.equal((await get('new.js','cors')).url,scope+'new.js')
+  assert.equal((await get('index.html')).url,scope+'index.html')
+  const other='readcon-pwa-'+encodeURIComponent(scope+'other/')+':old'
+  const old='readcon-pwa-'+encodeURIComponent(scope)+':old'
+  await caches.open(other)
+  await caches.open(old)
+  let pending
+  handlers.activate({waitUntil:p=>pending=p})
+  await pending
+  assert.ok(stores.has(other))
+  assert.ok(!stores.has(old))
 })

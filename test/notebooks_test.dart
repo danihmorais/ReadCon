@@ -75,6 +75,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField), 'Two');
       await tester.pump(const Duration(milliseconds: 500));
       expect(writes, isEmpty);
+      expect(find.byIcon(Icons.sync), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 310));
       await tester.pumpAndSettle();
       expect(writes.single.values.whereType<String>().join(), contains('Two'));

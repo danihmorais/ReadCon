@@ -1,4 +1,4 @@
-const CACHE_PREFIX = 'readcon-pwa-';
+const CACHE_PREFIX = 'readcon-pwa-' + encodeURIComponent(self.registration?.scope ?? self.location.origin) + ':';
 const CACHE_NAME = CACHE_PREFIX + '__READCON_BUILD_VERSION__';
 const SHELL = ['./', './index.html', './manifest.json', './flutter_bootstrap.js'];
 
@@ -62,35 +62,32 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.endsWith('/drive-callback.html') ||
       url.pathname.endsWith('/onedrive-callback.html')) return;
 
-  if (request.mode === 'navigate' && !url.pathname.endsWith('/notebook.html')) {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request);
-        if (response.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put('./index.html', response.clone());
-        }
-        return response;
-      } catch (_) {
-        return (await caches.match('./index.html')) || Response.error();
-      }
-    })());
-    return;
-  }
-
+  const scope = new URL(self.registration.scope);
+  if (!url.pathname.startsWith(scope.pathname)) return;
+  const shell = request.mode === 'navigate' &&
+    (url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html');
+  const key = shell ? './index.html' : request;
   event.respondWith((async () => {
-    const cached = await caches.match(request);
-    if (cached) return cached;
-    try {
-      const response = await fetch(request);
-      if (response.ok && response.type === 'basic') {
-        const cache = await caches.open(CACHE_NAME);
-        await cache.put(request, response.clone());
-      }
-      return response;
-    } catch (_) {
-      return Response.error();
+    const cache = await caches.open(CACHE_NAME).catch(() => null);
+    const cached = () => cache?.match(key).catch(() => null);
+    if (!shell) {
+      const hit = await cached();
+      if (hit) return hit;
     }
+    let response;
+    try {
+      response = await fetch(request);
+    } catch (_) {
+      return (shell && await cached()) || Response.error();
+    }
+    if (cache && response.ok && response.type === 'basic' && !response.redirected) {
+      try {
+        await cache.put(key, response.clone());
+      } catch (_) {
+        // A full cache must not invalidate a successful network response.
+      }
+    }
+    return response;
   })());
 });
 

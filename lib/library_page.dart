@@ -424,7 +424,7 @@ class _LibraryPageState extends State<LibraryPage> {
         rethrow;
       }
       if (!mounted) return;
-      setState(() => tab = 1);
+      _selectTab(1);
       final count = added.fold<int>(0, (n, deck) => n + deck.cards.length);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -875,7 +875,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 ? NavigationDestinationLabelBehavior.onlyShowSelected
                 : NavigationDestinationLabelBehavior.alwaysShow,
             selectedIndex: tab,
-            onDestinationSelected: (i) => setState(() => tab = i),
+            onDestinationSelected: _selectTab,
             destinations: [
               NavigationDestination(
                 icon: const Icon(Icons.menu_book_outlined),
@@ -939,6 +939,11 @@ class _LibraryPageState extends State<LibraryPage> {
         onPressed: () => _syncGoogleDrive(),
       ),
   ];
+  void _selectTab(int index) {
+    if (_notebookKey.currentState?.canLeaveEditor() == false) return;
+    setState(() => tab = index);
+  }
+
   Widget _selectedTab() => loading
       ? Center(child: CircularProgressIndicator())
       : tab == 0
@@ -993,7 +998,7 @@ class _LibraryPageState extends State<LibraryPage> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              onTap: () => setState(() => tab = i),
+              onTap: () => _selectTab(i),
             ),
           const Divider(),
           if (_canInstall)

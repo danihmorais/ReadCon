@@ -77,6 +77,10 @@ extension _NotebookActions on _NotebooksPageState {
               return;
             }
             final data = jsonDecode(raw) as Map<String, dynamic>;
+            if (data['audioBusy'] is bool) {
+              setAudioBusy(data['audioBusy'] as bool);
+              return;
+            }
             if (data['error'] == true) {
               editorFailed = true;
               save();
@@ -303,7 +307,14 @@ extension _NotebookActions on _NotebooksPageState {
       }
     }
     page.children.addAll(incoming);
-    save();
+    final expected = revision + 1;
+    await save();
+    if (!mounted || revision != expected) return;
+    if (failed) {
+      message(t('Falha ao salvar a importação. Tente novamente.',
+          'Import could not be saved. Retry.'));
+      return;
+    }
     message(
       t('Cadernos importados como cópias', 'Notebooks imported as copies'),
     );
@@ -412,6 +423,9 @@ extension _NotebookActions on _NotebooksPageState {
               for (final mark in source.highlights) {
                 line(mark.quote, _BlockKind.heading);
                 line(mark.note, _BlockKind.text);
+              }
+              for (final text in notebookPdfHighlights(source.markups)) {
+                line(text, _BlockKind.heading);
               }
               if (child.blocks.isEmpty) {
                 message(
@@ -548,5 +562,15 @@ extension _NotebookActions on _NotebooksPageState {
         }
       },
     );
+  }
+}
+
+
+Iterable<String> notebookPdfHighlights(Iterable<BookMarkup> marks) sync* {
+  final seen = <(int, String)>{};
+  for (final mark in marks) {
+    if (mark.kind != 'textHighlight' || mark.hidden) continue;
+    final quote = mark.text.trim();
+    if (quote.isNotEmpty && seen.add((mark.page, quote))) yield quote;
   }
 }

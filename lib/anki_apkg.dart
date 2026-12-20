@@ -88,7 +88,9 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
           final cardOrdinals = card.isCloze
               ? _ankiClozeOrdinals(card.front)
               : [0];
-          if (cardOrdinals.isEmpty) continue;
+          if (cardOrdinals.isEmpty) {
+            throw FormatException('Cloze inválido em ${deck.name}: ${card.front.characters.take(80)}');
+          }
           final noteId = nextNoteId++;
           final tags = card.tags.toSet();
           final front = _addMediaMarkup(
@@ -144,11 +146,13 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
                 schedule.$3,
                 card.intervalDays,
                 (card.easeFactor * 1000).round(),
-                card.reviewCount,
-                card.lapses,
+                ordinal == cardOrdinals.first ? card.reviewCount : 0,
+                ordinal == cardOrdinals.first ? card.lapses : 0,
                 '',
               ],
             );
+            // The original answers belong to a single ReadCon card.
+            if (ordinal != cardOrdinals.first) continue;
             for (final review in card.reviews) {
               var id = review.reviewedAt.millisecondsSinceEpoch;
               while (!usedReviewIds.add(id)) {
@@ -530,8 +534,9 @@ String _ankiFieldHtml(String value) {
 
 List<int> _ankiClozeOrdinals(String text) {
   final ordinals =
-      RegExp(r'\{\{c(\d+)::')
+      RegExp(r'\{\{c(\d+)::([^{}]+?)\}\}')
           .allMatches(text)
+          .where((m) => m.group(2)!.split('::').first.trim().isNotEmpty)
           .map((match) => int.tryParse(match.group(1) ?? '') ?? 0)
           .where((ordinal) => ordinal > 0)
           .map((ordinal) => ordinal - 1)
@@ -623,6 +628,31 @@ List<FlashcardDeck> _readAnkiCollection(
       ? DateTime.fromMillisecondsSinceEpoch(creationSeconds * 1000)
       : DateTime.now();
   final models = _jsonMap(col.first['models']);
+  if (db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notetypes'").isNotEmpty) {
+    for (final row in db.select('SELECT id, config FROM notetypes')) {
+      final id = row['id'];
+      final config = _parseProtoFields(row['config'] as Uint8List);
+      final kind = config.where((f) => f.number == 1 && f.wireType == 0).firstOrNull;
+      models['$id'] = {
+        'type': kind?.value ?? 0,
+        'flds': <Map<String, Object?>>[],
+        'tmpls': <Map<String, Object?>>[],
+      };
+    }
+    for (final row in db.select('SELECT ntid, name FROM fields ORDER BY ntid, ord')) {
+      final model = models[row['ntid'].toString()];
+      (model['flds'] as List).add({'name': row['name']});
+    }
+    for (final row in db.select('SELECT ntid, config FROM templates ORDER BY ntid, ord')) {
+      final model = models[row['ntid'].toString()];
+      final config = _parseProtoFields(row['config'] as Uint8List);
+      String format(int number) {
+        final field = config.where((f) => f.number == number && f.wireType == 2).firstOrNull;
+        return field == null ? '' : utf8.decode(field.value as Uint8List);
+      }
+      (model['tmpls'] as List).add({'qfmt': format(1), 'afmt': format(2)});
+    }
+  }
   final deckEntries = _jsonMap(col.first['decks']);
   try {
     for (final row in db.select('SELECT id, name FROM decks')) {
@@ -648,13 +678,15 @@ List<FlashcardDeck> _readAnkiCollection(
     for (final row in db.select(
       'SELECT * FROM revlog ORDER BY id',
     )) {
+      final ease = (row['ease'] as num).toInt();
+      if (ease < 1 || ease > 4) continue;
       final cardId = (row['cid'] as num).toInt();
       reviewsByCard
           .putIfAbsent(cardId, () => [])
           .add(
             FlashcardReview(
               durationMs: (row['time'] as num?)?.toInt(),
-              rating: _flashcardRating((row['ease'] as num).toInt()),
+              rating: _flashcardRating(ease),
               reviewedAt: DateTime.fromMillisecondsSinceEpoch(
                 (row['id'] as num).toInt(),
               ),
@@ -668,14 +700,23 @@ List<FlashcardDeck> _readAnkiCollection(
     // Older package variants may omit the review log.
   }
   final result = <FlashcardDeck>[];
+  final occupied = {for (final row in cardRows) row['did'].toString()};
+  final parents = <String>{};
   for (final info in deckEntries.values) {
     if (info is! Map || info['name'] is! String) continue;
-    if (info['readconFolder'] == true || info['readconEmpty'] == true) {
-      result.add(FlashcardDeck(
-        name: info['name'] as String,
-        type: info['readconFolder'] == true ? 'folder' : 'basic',
-      ));
+    final parts = (info['name'] as String).split(RegExp(r'::|\x1f'));
+    for (var i = 1; i < parts.length; i++) {
+      parents.add(parts.take(i).join('::'));
     }
+  }
+  for (final entry in deckEntries.entries) {
+    final info = entry.value;
+    if (info is! Map || info['name'] is! String || occupied.contains(entry.key)) continue;
+    final name = info['name'] as String;
+    if (entry.key == '1' && name == 'Default') continue;
+    final folder = info['readconFolder'] == true ||
+        parents.contains(name.replaceAll('\x1f', '::'));
+    result.add(FlashcardDeck(name: name, type: folder ? 'folder' : 'basic'));
   }
   for (final cardRow in cardRows) {
     final noteId = (cardRow['nid'] as num).toInt();
@@ -719,6 +760,9 @@ List<FlashcardDeck> _readAnkiCollection(
             templateOrdinal < templates.length
         ? templates[templateOrdinal]
         : null;
+    if (template == null && (model != null || fields.length > 2 || cardOrdinal != 0)) {
+      throw FormatException('Modelo Anki incompleto: $modelId, cartão $cardOrdinal');
+    }
     final clozeOrdinal = modelType == 1 ? cardOrdinal + 1 : null;
     final front = _renderAnkiTemplate(
       template is Map
@@ -771,7 +815,18 @@ List<FlashcardDeck> _readAnkiCollection(
       _ => null,
     };
     final reviewCount = (cardRow['reps'] as num?)?.toInt() ?? 0;
-    final importedReviews = reviewsByCard[(cardRow['id'] as num).toInt()] ?? [];
+    final history = reviewsByCard[(cardRow['id'] as num).toInt()] ?? <FlashcardReview>[];
+    final importedReviews = <FlashcardReview>[];
+    for (final (index, review) in history.indexed) {
+      final prior = math.max(0, reviewCount - history.length) + index;
+      importedReviews.add(FlashcardReview(
+        rating: review.rating,
+        reviewedAt: review.reviewedAt,
+        durationMs: review.durationMs,
+        intervalSeconds: review.intervalSeconds,
+        before: {'reviewCount': prior},
+      ));
+    }
     deck.cards.add(
       BookFlashcard(
         front: front,
@@ -803,27 +858,44 @@ String _renderAnkiTemplate(
   int? clozeOrdinal,
   bool revealCloze = false,
 }) {
-  var result = template.replaceAll('{{FrontSide}}', frontSide);
-  result = result.replaceAllMapped(
-    RegExp(r'\{\{([#^])([^{}]+)\}\}([\s\S]*?)\{\{/\2\}\}'),
-    (match) {
-      final value = _ankiTemplateValue(match.group(2)!.trim(), fields, tags);
-      final present = value.trim().isNotEmpty;
-      return (match.group(1) == '#' ? present : !present)
-          ? match.group(3)!
-          : '';
-    },
-  );
-  return result.replaceAllMapped(RegExp(r'\{\{([^{}]+)\}\}'), (match) {
+  final result = StringBuffer();
+  final stack = <(String, bool)>[];
+  var visible = true;
+  var offset = 0;
+  for (final match in RegExp(r'\{\{([^{}]+)\}\}').allMatches(template)) {
+    if (visible) result.write(template.substring(offset, match.start));
+    offset = match.end;
     final token = match.group(1)!.trim();
+    if (token.startsWith('#') || token.startsWith('^')) {
+      final name = token.substring(1).trim();
+      stack.add((name, visible));
+      final present = _ankiTemplateValue(name, fields, tags).trim().isNotEmpty;
+      visible = visible && (token.startsWith('#') == present);
+      continue;
+    }
+    if (token.startsWith('/')) {
+      if (stack.isEmpty || stack.last.$1 != token.substring(1).trim()) {
+        throw const FormatException('Unbalanced Anki template');
+      }
+      visible = stack.removeLast().$2;
+      continue;
+    }
+    if (!visible) continue;
+    if (token == 'FrontSide') {
+      result.write(frontSide);
+      continue;
+    }
     final pieces = token.split(':');
     final name = pieces.last.trim();
     var value = _ankiTemplateValue(name, fields, tags);
     if (pieces.first.toLowerCase() == 'cloze' && clozeOrdinal != null) {
       value = _selectCloze(value, clozeOrdinal, revealCloze);
     }
-    return value;
-  });
+    result.write(value);
+  }
+  if (stack.isNotEmpty) throw const FormatException('Unclosed Anki condition');
+  result.write(template.substring(offset));
+  return result.toString();
 }
 
 String _ankiTemplateValue(

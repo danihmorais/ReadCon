@@ -1192,14 +1192,16 @@ Future<T?> _editorDialog<T>({
 }
 
 class _RequiredTextButton extends StatelessWidget {
-  const _RequiredTextButton(this.controller, this.label);
+  const _RequiredTextButton(this.controller, this.label, {this.cloze = false});
+  final bool cloze;
   final TextEditingController controller;
   final String label;
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: controller,
     builder: (ctx, v, _) => FilledButton(
-      onPressed: v.text.trim().isEmpty ? null : () => Navigator.pop(ctx, true),
+      onPressed: v.text.trim().isEmpty || (cloze && _ankiClozeOrdinals(v.text).isEmpty)
+          ? null : () => Navigator.pop(ctx, true),
       child: Text(label),
     ),
   );
@@ -1577,7 +1579,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                 onPressed: () => Navigator.pop(dialogContext, false),
                 child: Text(AppLocalizations.of(context)!.cancel),
               ),
-              _RequiredTextButton(front, _appStrings(context).saveButton),
+              _RequiredTextButton(front, _appStrings(context).saveButton, cloze: type == 'cloze'),
             ],
           ),
         ),

@@ -108,7 +108,8 @@ Iterable<PdfHighlightBox> unmarkedPdfBoxes(
 ) sync* {
   final occupied = {
     for (final mark in markups)
-      if (mark.kind == kind && mark.text == quote)
+      if (mark.kind == kind && (mark.text == quote || boxes.any((box) =>
+          box.page == mark.page && box.rangeText == mark.text)))
         for (final quad in mark.quads)
           (mark.page, quad.points.first, quad.points[2]),
   };
@@ -684,4 +685,20 @@ extension _ReaderPdfTools on _ReaderPageState {
         );
     }
   }
+}
+
+
+String pdfTextInBoxes(String text, List<PdfRect> rects, List<PdfHighlightBox> boxes) {
+  final indices = <int>[];
+  for (var i = 0; i < math.min(rects.length, text.length); i++) {
+    final r = rects[i];
+    if (r.isEmpty) continue;
+    final x = (r.left + r.right) / 2;
+    final y = (r.top + r.bottom) / 2;
+    if (boxes.any((b) => x >= b.left && x <= b.right && y >= b.bottom && y <= b.top)) {
+      indices.add(i);
+    }
+  }
+  if (indices.isEmpty) throw const FormatException('No matching PDF text');
+  return text.substring(indices.first, indices.last + 1).trim();
 }

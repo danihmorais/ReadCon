@@ -143,6 +143,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool stopReadingRequested = false;
   Timer? readingTimer;
   int? selectionStart, selectionEnd;
+  bool _addingHighlight = false;
   int _textSelectionRevision = 0;
   int comicPageIndex = 0;
   bool _isRestoringTextPage = false;
@@ -2558,12 +2559,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             }
                             final page =
                                 pdfController.pages[range.pageNumber - 1];
+                            var firstBox = true;
                             for (final fragment
                                 in range.enumerateFragmentBoundingRects()) {
                               final rect = fragment.bounds;
                               if (rect.isEmpty) continue;
                               boxes.add(
                                 PdfHighlightBox(
+                                  rangeText: firstBox ? range.text : null,
                                   page: range.pageNumber,
                                   pageWidth: page.width,
                                   pageHeight: page.height,
@@ -2573,6 +2576,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   top: rect.top,
                                 ),
                               );
+                              firstBox = false;
                             }
                           }
                           if (mounted && requestId == _pdfSelectionRequestId) {
@@ -3350,7 +3354,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           if (_canHighlightSelection &&
                               activeTool != ReaderTool.textHighlight)
                             TextButton.icon(
-                              onPressed: _addHighlight,
+                              onPressed: _addingHighlight ? null : _addHighlight,
                               onLongPress: _chooseHighlightColor,
                               icon: const Icon(Icons.highlight),
                               label: Text(strings.highlight),
@@ -5469,6 +5473,36 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         .where((item) => item is! BookMarkup || !item.protected)
         .toSet();
     if (removal.isEmpty) return;
+    final quotes = <BookHighlight, String>{};
+    if (onlyPage != null) {
+      for (final h in removal.whereType<BookHighlight>()) {
+        final kept = h.pdfBoxes.where((b) => b.page != onlyPage).toList();
+        if (kept.isEmpty) continue;
+        final parts = <String>[];
+        for (final page in kept.map((b) => b.page).toSet()) {
+          final boxes = kept.where((b) => b.page == page).toList();
+          final ranges = boxes.map((b) => b.rangeText).whereType<String>();
+          if (ranges.isNotEmpty) {
+            parts.addAll(ranges);
+          } else {
+            // Older highlights only have geometry. Recover their text before editing.
+            try {
+              final content = await pdfController.pages[page - 1].loadStructuredText();
+              parts.add(pdfTextInBoxes(content.fullText, content.charRects, boxes));
+            } catch (error) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(strings.saveHighlightError(error))),
+                );
+              }
+              return;
+            }
+          }
+        }
+        quotes[h] = parts.join('\n').trim();
+      }
+      if (!mounted) return;
+    }
     final count = removal.length;
     final undo = <void Function()>[];
     void erase<T>(List<T> list, Set<Object> targets) {
@@ -5489,9 +5523,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       for (final h in removal.whereType<BookHighlight>().toList()) {
         if (h.pdfBoxes.any((box) => box.page != onlyPage)) {
           final original = List.of(h.pdfBoxes);
+          final oldQuote = h.quote;
+          h.quote = quotes[h] ?? oldQuote;
           h.pdfBoxes.removeWhere((box) => box.page == onlyPage);
           removal.remove(h);
           undo.add(() {
+            h.quote = oldQuote;
             final remaining = h.pdfBoxes.toSet();
             h.pdfBoxes
               ..clear()

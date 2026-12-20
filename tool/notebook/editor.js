@@ -227,11 +227,19 @@ window.readconStart = async (config, notify) => {
     }
     notice(t('Selecione uma palavra ou trecho.', 'Select text first.'));
   }
-  let recording, requesting = false;
+  let recording, requesting = false, finishing;
+  function stopAudio() {
+    if (!finishing && recording) {
+      finishing = new Promise(resolve => {
+        recording.done = resolve;
+        recording.stop();
+      });
+    }
+    return finishing;
+  }
   async function audio(button) {
     if (recording) {
-      recording.stop();
-      return;
+      return stopAudio();
     }
     if (requesting) return;
     requesting = true;
@@ -248,7 +256,7 @@ window.readconStart = async (config, notify) => {
       recorder.ondataavailable = (e) => chunks.push(e.data);
       recorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
-        recording = null;
+        try {
         button.textContent = t('Gravar áudio', 'Record audio');
         const blob = new Blob(chunks, { type: recorder.mimeType });
         const name = 'ReadCon-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : '.webm');
@@ -259,8 +267,20 @@ window.readconStart = async (config, notify) => {
           note(),
         );
         reveal();
+        save();
+        } catch (error) {
+          console.error(error);
+          notice(t('Falha ao anexar áudio', 'Could not attach audio'));
+        } finally {
+          recording = null;
+          finishing = null;
+          button.disabled = false;
+          notify({audioBusy:false});
+          recorder.done?.();
+        }
       };
       recorder.start();
+      notify({audioBusy:true});
       button.textContent = t('■ Salvar áudio', '■ Save audio');
     } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
@@ -330,8 +350,8 @@ window.readconStart = async (config, notify) => {
     ]) {
       action(
         label,
-        () => {
-          if (recording) recording.stop();
+        async () => {
+          if (recording) await stopAudio();
           pen.cancel();
           editor.mode = mode;
           render();

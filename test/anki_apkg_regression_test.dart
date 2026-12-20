@@ -79,11 +79,10 @@ void main() {
       expect(card.front, isNot(contains('answer.png')));
       expect(card.back, contains('answer.png'));
       expect(card.media.single.side, 'back');
-      expect(
-        card.reviews.map((review) => review.intervalSeconds),
-        [600, 172800],
-      );
     }
+    expect(clozeCards.expand((c) => c.reviews).map((r) => r.intervalSeconds),
+        [600, 172800]);
+    expect(clozeCards.fold<int>(0, (n, c) => n + c.reviewCount), 2);
 
     expect(plainCard.front, contains('a&lt;b<br>segunda linha &amp; fim'));
     expect(plainCard.back, contains('x&lt;y'));

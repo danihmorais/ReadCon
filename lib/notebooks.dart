@@ -261,6 +261,7 @@ class _NotebooksPageState extends State<NotebooksPage>
   final known = <_NoteNode>{};
   void scheduleSave() {
     dirty.add(page);
+    if (!saving) setState(() => saving = true);
     pending?.cancel();
     pending = Timer(const Duration(milliseconds: 800), flush);
   }
@@ -282,6 +283,18 @@ class _NotebooksPageState extends State<NotebooksPage>
   int editorGeneration = 0;
   Object? editorFrame;
   bool editorFailed = false;
+  bool audioBusy = false;
+
+  void setAudioBusy(bool busy) {
+    setState(() => audioBusy = busy);
+    if (!busy) flush();
+  }
+
+  bool canLeaveEditor() {
+    if (!audioBusy) return true;
+    message(t('Salve o áudio e aguarde a conclusão.', 'Save the audio and wait for it to finish.'));
+    return false;
+  }
   DateTime? lastVersion;
   bool get richMode => kIsWeb;
 
@@ -412,7 +425,7 @@ class _NotebooksPageState extends State<NotebooksPage>
   void finish(int version, bool error) {
     if (!mounted || revision != version) return;
     setState(() {
-      saving = false;
+      saving = pending != null;
       failed = error;
     });
   }
@@ -869,77 +882,83 @@ class _NotebooksPageState extends State<NotebooksPage>
             : const CircularProgressIndicator(),
       );
     }
-    return SafeArea(
-      child: Column(
-        children: [
-          if (invalid > 0)
-            Wrap(
-              children: [
-                Text(
-                  t(
-                    'Itens ilegíveis preservados: $invalid',
-                    'Unreadable items preserved: $invalid',
-                  ),
-                ),
-                rawExport,
-              ],
-            ),
-          ListTile(
-            leading: path.length > 1
-                ? BackButton(
-                    onPressed: () => navigate(path.sublist(0, path.length - 1)),
-                  )
-                : const Icon(Icons.auto_stories),
-            title: Text(
-              path.length == 1 ? labels.first : page.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            subtitle: Text(
-              path.length <= 2
-                  ? t('Neste dispositivo', 'On this device')
-                  : path
-                        .skip(1)
-                        .take(path.length - 2)
-                        .map((n) => n.name)
-                        .join(' › '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (failed)
-                  IconButton(
-                    tooltip: t(
-                      'Falha ao salvar. Tentar novamente',
-                      'Save failed. Retry',
+    return PopScope(
+      canPop: !audioBusy,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && audioBusy) canLeaveEditor();
+      },
+      child: SafeArea(
+        child: Column(
+          children: [
+            if (invalid > 0)
+              Wrap(
+                children: [
+                  Text(
+                    t(
+                      'Itens ilegíveis preservados: $invalid',
+                      'Unreadable items preserved: $invalid',
                     ),
-                    icon: Icon(
-                      Icons.sync_problem,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    onPressed: save,
-                  )
-                else
-                  Icon(
-                    saving ? Icons.sync : Icons.check_circle_outline,
-                    semanticLabel: t('Armazenamento local', 'Local storage'),
-                    size: 18,
                   ),
-                actionsMenu(),
-              ],
+                  rawExport,
+                ],
+              ),
+            AbsorbPointer(absorbing: audioBusy, child: ListTile(
+              leading: path.length > 1
+                  ? BackButton(
+                      onPressed: () => navigate(path.sublist(0, path.length - 1)),
+                    )
+                  : const Icon(Icons.auto_stories),
+              title: Text(
+                path.length == 1 ? labels.first : page.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              subtitle: Text(
+                path.length <= 2
+                    ? t('Neste dispositivo', 'On this device')
+                    : path
+                          .skip(1)
+                          .take(path.length - 2)
+                          .map((n) => n.name)
+                          .join(' › '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (failed)
+                    IconButton(
+                      tooltip: t(
+                        'Falha ao salvar. Tentar novamente',
+                        'Save failed. Retry',
+                      ),
+                      icon: Icon(
+                        Icons.sync_problem,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      onPressed: save,
+                    )
+                  else
+                    Icon(
+                      saving ? Icons.sync : Icons.check_circle_outline,
+                      semanticLabel: t('Armazenamento local', 'Local storage'),
+                      size: 18,
+                    ),
+                  actionsMenu(),
+                ],
+              ),
+            )),
+            const Divider(height: 1),
+            if (path.length == 4) AbsorbPointer(absorbing: audioBusy, child: references()),
+            Expanded(
+              child: path.length == 4
+                  ? (richMode ? webEditor() : editor())
+                  : browser(),
             ),
-          ),
-          const Divider(height: 1),
-          if (path.length == 4) references(),
-          Expanded(
-            child: path.length == 4
-                ? (richMode ? webEditor() : editor())
-                : browser(),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
