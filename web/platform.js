@@ -52,7 +52,7 @@
     window.addEventListener('pageshow', event => { if (event.persisted) probe() })
     probe()
   }
-  watchTabs()
+  if (!navigator.locks?.request) watchTabs()
   const permission = () => window.Notification?.permission || 'unsupported'
   async function reminder(time) {
     if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return 'error'

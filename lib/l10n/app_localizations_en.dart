@@ -2545,4 +2545,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get startSession => 'Start';
+
+  @override
+  String get customUnit => 'units';
+
+  @override
+  String get pointsUnit => 'pt';
+
+  @override
+  String get unitName => 'Unit';
+
+  @override
+  String get scaleAll => 'Apply to all pages';
+
+  @override
+  String get clearScale => 'Remove calibration';
+
+  @override
+  String get pdfMeasureOnly => 'Measurements are available only in PDF files';
+
+  @override
+  String get calibratedScale => 'Calibrated scale';
 }

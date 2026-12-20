@@ -2,6 +2,89 @@
 
 part of 'main.dart';
 
+double annotationRasterScale(double w, double h) {
+  if (!w.isFinite || !h.isFinite || w <= 0 || h <= 0)
+    throw const FormatException('PDF');
+  return math.min(
+    3.0,
+    math.min(4096 / math.max(w, h), math.sqrt(8000000 / (w * h))),
+  );
+}
+
+Future<ui.Image> _renderLayer(ui.Picture picture, int w, int h) async {
+  try {
+    return await picture.toImage(w, h);
+  } finally {
+    picture.dispose();
+  }
+}
+
+typedef _PdfRaster = ({Uint8List bytes, pdfm.PdfRect bounds});
+
+Future<_PdfRaster> _cropLayer(
+  ui.Image image,
+  double scale,
+  double pageHeight,
+  String error,
+) async {
+  final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  if (pixels == null) throw FormatException(error);
+  final bytes = pixels.buffer.asUint8List(
+    pixels.offsetInBytes,
+    pixels.lengthInBytes,
+  );
+  var left = image.width, right = -1, top = image.height, bottom = -1;
+  for (var y = 0; y < image.height; y++) {
+    final start = y * image.width * 4 + 3;
+    var first = 0;
+    while (first < image.width && bytes[start + first * 4] == 0) {
+      first++;
+    }
+    if (first == image.width) continue;
+    var last = image.width - 1;
+    while (last > first && bytes[start + last * 4] == 0) {
+      last--;
+    }
+    left = math.min(left, first);
+    right = math.max(right, last);
+    top = math.min(top, y);
+    bottom = y;
+  }
+  if (right < 0) {
+    left = 0;
+    top = 0;
+    right = 0;
+    bottom = 0;
+  }
+  final width = right - left + 1, height = bottom - top + 1;
+  ui.Image? cropped;
+  try {
+    if (width * height < image.width * image.height * .9) {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder)
+          .drawImage(image, Offset(-left.toDouble(), -top.toDouble()), Paint());
+      cropped = await _renderLayer(recorder.endRecording(), width, height);
+    } else {
+      left = 0;
+      top = 0;
+    }
+    final result = cropped ?? image;
+    final data = await result.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) throw FormatException(error);
+    return (
+      bytes: data.buffer.asUint8List(),
+      bounds: pdfm.PdfRect(
+        x: left / scale,
+        y: pageHeight - (top + result.height) / scale,
+        width: result.width / scale,
+        height: result.height / scale,
+      ),
+    );
+  } finally {
+    cropped?.dispose();
+  }
+}
+
 extension PdfBoxGeometry on PdfHighlightBox {
   PdfMarkupQuad get normalizedQuad {
     final x1 = left / pageWidth;
@@ -38,7 +121,10 @@ Iterable<PdfHighlightBox> unmarkedPdfBoxes(
 extension ReaderPdfStorage on Book {
   Future<Uint8List> readPdfSource() => DocumentStorage.readAll(storageId);
 
-  Future<void> savePdfOutput(Uint8List bytes, Future<void> Function() save) async {
+  Future<void> savePdfOutput(
+    Uint8List bytes,
+    Future<void> Function() save,
+  ) async {
     final previous = pdfOutputStorageId;
     final next = DocumentStorage.createId();
     await DocumentStorage.writeBytes(next, bytes);
@@ -69,6 +155,25 @@ extension ReaderPdfStorage on Book {
 }
 
 extension _ReaderPdfTools on _ReaderPageState {
+  double _exportScale(double width, double height) {
+    final scale = annotationRasterScale(width, height);
+    if (scale < 2 && !_reportedLargePage && mounted) {
+      _reportedLargePage = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _noteText(
+              context,
+              'Página grande. A resolução das camadas de imagem foi reduzida para economizar memória.',
+              'Large page. Image layer resolution was reduced to save memory.',
+            ),
+          ),
+        ),
+      );
+    }
+    return scale;
+  }
+
   Future<void> _captureSnapshot() async {
     final strings = _appStrings(context);
     final renderObject = _snapshotBoundaryKey.currentContext
@@ -80,7 +185,15 @@ extension _ReaderPdfTools on _ReaderPageState {
     }
     ui.Image? image;
     try {
-      final renderedImage = await renderObject.toImage(pixelRatio: 2);
+      final renderedImage = await renderObject.toImage(
+        pixelRatio: math.min(
+          2,
+          annotationRasterScale(
+            renderObject.size.width,
+            renderObject.size.height,
+          ),
+        ),
+      );
       image = renderedImage;
       final data = await renderedImage.toByteData(
         format: ui.ImageByteFormat.png,
@@ -108,39 +221,47 @@ extension _ReaderPdfTools on _ReaderPageState {
     }
   }
 
-  Future<Uint8List> _inkPng(
+  Future<_PdfRaster> _inkPng(
     List<InkStroke> strokes,
     double pageWidth,
     double pageHeight,
   ) async {
     final strings = _appStrings(context);
-    const scale = 2.0;
+    final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     for (final stroke in strokes) {
-      _paintInk(canvas, stroke, Size(pageWidth * scale, pageHeight * scale),
-          pageWidth / 400 * scale);
+      _paintInk(
+        canvas,
+        stroke,
+        Size(pageWidth * scale, pageHeight * scale),
+        inkScale(pageWidth) * scale,
+      );
     }
-    final image = await recorder.endRecording().toImage(
+    final image = await _renderLayer(
+      recorder.endRecording(),
       (pageWidth * scale).ceil(),
       (pageHeight * scale).ceil(),
     );
     try {
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw FormatException(strings.renderHandwritingError);
-      return data.buffer.asUint8List();
+      return await _cropLayer(
+        image,
+        scale,
+        pageHeight,
+        strings.renderHandwritingError,
+      );
     } finally {
       image.dispose();
     }
   }
 
-  Future<Uint8List> _textAnnotationsPng(
+  Future<_PdfRaster> _textAnnotationsPng(
     List<BookTextAnnotation> annotations,
     double pageWidth,
     double pageHeight,
   ) async {
     final strings = _appStrings(context);
-    const scale = 2.0;
+    final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     for (final annotation in annotations) {
@@ -168,21 +289,26 @@ extension _ReaderPdfTools on _ReaderPageState {
         Offset(-annotation.width * scale / 2, -painter.height / 2),
       );
       canvas.restore();
+      painter.dispose();
     }
-    final image = await recorder.endRecording().toImage(
+    final image = await _renderLayer(
+      recorder.endRecording(),
       (pageWidth * scale).ceil(),
       (pageHeight * scale).ceil(),
     );
     try {
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw FormatException(strings.renderInsertedTextError);
-      return data.buffer.asUint8List();
+      return await _cropLayer(
+        image,
+        scale,
+        pageHeight,
+        strings.renderInsertedTextError,
+      );
     } finally {
       image.dispose();
     }
   }
 
-  Future<Uint8List> _imageOnPagePng(
+  Future<_PdfRaster> _imageOnPagePng(
     BookImage image,
     double pageWidth,
     double pageHeight,
@@ -190,7 +316,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     final strings = _appStrings(context);
     final codec = await ui.instantiateImageCodec(base64Decode(image.data));
     final frame = await codec.getNextFrame();
-    const scale = 2.0;
+    final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder)
       ..scale(scale)
@@ -217,54 +343,62 @@ extension _ReaderPdfTools on _ReaderPageState {
     );
     frame.image.dispose();
     codec.dispose();
-    final rendered = await recorder.endRecording().toImage(
+    final rendered = await _renderLayer(
+      recorder.endRecording(),
       (pageWidth * scale).ceil(),
       (pageHeight * scale).ceil(),
     );
     try {
-      final data = await rendered.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw FormatException(strings.renderMarkupError);
-      return data.buffer.asUint8List();
+      return await _cropLayer(
+        rendered,
+        scale,
+        pageHeight,
+        strings.renderMarkupError,
+      );
     } finally {
       rendered.dispose();
     }
   }
 
-  Future<Uint8List> _markupPng(
+  Future<_PdfRaster> _markupPng(
     List<BookMarkup> markups,
     int page,
     double pageWidth,
     double pageHeight,
   ) async {
     final strings = _appStrings(context);
-    const scale = 2.0;
+    final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder)..scale(scale);
     _MarkupPainter(
       markups: markups,
       page: page,
     ).paint(canvas, Size(pageWidth, pageHeight));
-    final image = await recorder.endRecording().toImage(
+    final image = await _renderLayer(
+      recorder.endRecording(),
       (pageWidth * scale).ceil(),
       (pageHeight * scale).ceil(),
     );
     try {
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw FormatException(strings.renderMarkupError);
-      return data.buffer.asUint8List();
+      return await _cropLayer(
+        image,
+        scale,
+        pageHeight,
+        strings.renderMarkupError,
+      );
     } finally {
       image.dispose();
     }
   }
 
-  Future<Uint8List> _highlightPng(
+  Future<_PdfRaster> _highlightPng(
     List<PdfHighlightBox> boxes,
     int color,
     double pageWidth,
     double pageHeight,
   ) async {
     final strings = _appStrings(context);
-    const scale = 2.0;
+    final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     final paint = ui.Paint()..color = Color(color).withValues(alpha: .34);
@@ -276,14 +410,18 @@ extension _ReaderPdfTools on _ReaderPageState {
       if (width > 0 && height > 0)
         canvas.drawRect(Rect.fromLTWH(left, top, width, height), paint);
     }
-    final image = await recorder.endRecording().toImage(
+    final image = await _renderLayer(
+      recorder.endRecording(),
       (pageWidth * scale).ceil(),
       (pageHeight * scale).ceil(),
     );
     try {
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw FormatException(strings.renderHighlightError);
-      return data.buffer.asUint8List();
+      return await _cropLayer(
+        image,
+        scale,
+        pageHeight,
+        strings.renderHighlightError,
+      );
     } finally {
       image.dispose();
     }
@@ -312,8 +450,46 @@ extension _ReaderPdfTools on _ReaderPageState {
   Future<void> _rebuildPdfOnce() async {
     if (!mounted) return;
     final source = await widget.book.readPdfSource();
+
+    final ink = List.of(widget.book.inkStrokes),
+        marks = List.of(widget.book.markups),
+        texts = List.of(widget.book.textAnnotations);
+    final shapes = marks
+        .where(
+          (m) =>
+              {'line', 'rectangle', 'polyLine', 'ink'}.contains(m.kind) &&
+              m.points.isNotEmpty &&
+              m.rotation == 0 &&
+              m.quads.isEmpty,
+        )
+        .toSet();
+    final typed = texts
+        .where((a) => a.rotation == 0 && a.text.runes.every((c) => c <= 255))
+        .toSet();
+    var input = source;
+    var vector = false;
+    if (kIsWeb && (ink.isNotEmpty || shapes.isNotEmpty || typed.isNotEmpty)) {
+      try {
+        input = await addPdfVectors(
+          source,
+          jsonEncode({
+            'ink': ink,
+            'shapes': shapes.toList(),
+            'texts': typed.toList(),
+          }),
+        );
+        vector = true;
+      } catch (error) {
+        debugPrint('PDF vector fallback: $error');
+      }
+    }
+    final remainingMarks = marks.where((m) => !vector || !shapes.contains(m));
+    final remainingText = texts.where((a) => !vector || !typed.contains(a));
+    if (!mounted) return;
     final pdf = pdfm.Pdf();
     final output = pdfm.MemorySink();
+    final images = List.of(widget.book.images);
+
     final groups = <String, List<PdfHighlightBox>>{};
     final colors = <String, int>{};
     for (final mark in widget.book.highlights) {
@@ -324,7 +500,16 @@ extension _ReaderPdfTools on _ReaderPageState {
       }
     }
     try {
-      await pdf.rewrite(pdfm.PdfInput(pdfm.MemorySource(source)), output, (
+      if (vector &&
+          groups.isEmpty &&
+          remainingMarks.isEmpty &&
+          remainingText.isEmpty &&
+          images.isEmpty) {
+        await widget.book.savePdfOutput(input, widget.onSave);
+        if (mounted) _setReaderState(() {});
+        return;
+      }
+      await pdf.rewrite(pdfm.PdfInput(pdfm.MemorySource(input)), output, (
         editor,
       ) async {
         for (final entry in groups.entries) {
@@ -338,38 +523,29 @@ extension _ReaderPdfTools on _ReaderPageState {
             first.pageHeight,
           );
           await editor.addImageStamp(
-            pdfm.MemorySource(png),
-            bounds: pdfm.PdfRect(
-              x: 0,
-              y: 0,
-              width: first.pageWidth,
-              height: first.pageHeight,
-            ),
+            pdfm.MemorySource(png.bytes),
+            bounds: png.bounds,
             pages: pdfm.PdfPages.single(first.page - 1),
           );
         }
         final inkByPage = <int, List<InkStroke>>{};
-        for (final stroke in widget.book.inkStrokes) {
-          if (stroke.page >= 1 && stroke.page <= pdfController.pages.length) {
-            inkByPage.putIfAbsent(stroke.page, () => []).add(stroke);
+        if (!vector)
+          for (final stroke in ink) {
+            if (stroke.page >= 1 && stroke.page <= pdfController.pages.length) {
+              inkByPage.putIfAbsent(stroke.page, () => []).add(stroke);
+            }
           }
-        }
         for (final entry in inkByPage.entries) {
           final page = pdfController.pages[entry.key - 1];
           final png = await _inkPng(entry.value, page.width, page.height);
           await editor.addImageStamp(
-            pdfm.MemorySource(png),
-            bounds: pdfm.PdfRect(
-              x: 0,
-              y: 0,
-              width: page.width,
-              height: page.height,
-            ),
+            pdfm.MemorySource(png.bytes),
+            bounds: png.bounds,
             pages: pdfm.PdfPages.single(entry.key - 1),
           );
         }
         final markupsByPage = <int, List<BookMarkup>>{};
-        for (final markup in widget.book.markups) {
+        for (final markup in remainingMarks) {
           if (markup.page >= 1 && markup.page <= pdfController.pages.length) {
             markupsByPage.putIfAbsent(markup.page, () => []).add(markup);
           }
@@ -383,18 +559,13 @@ extension _ReaderPdfTools on _ReaderPageState {
             page.height,
           );
           await editor.addImageStamp(
-            pdfm.MemorySource(png),
-            bounds: pdfm.PdfRect(
-              x: 0,
-              y: 0,
-              width: page.width,
-              height: page.height,
-            ),
+            pdfm.MemorySource(png.bytes),
+            bounds: png.bounds,
             pages: pdfm.PdfPages.single(entry.key - 1),
           );
         }
         final textByPage = <int, List<BookTextAnnotation>>{};
-        for (final annotation in widget.book.textAnnotations) {
+        for (final annotation in remainingText) {
           if (annotation.page >= 1 &&
               annotation.page <= pdfController.pages.length) {
             textByPage.putIfAbsent(annotation.page, () => []).add(annotation);
@@ -408,17 +579,12 @@ extension _ReaderPdfTools on _ReaderPageState {
             page.height,
           );
           await editor.addImageStamp(
-            pdfm.MemorySource(png),
-            bounds: pdfm.PdfRect(
-              x: 0,
-              y: 0,
-              width: page.width,
-              height: page.height,
-            ),
+            pdfm.MemorySource(png.bytes),
+            bounds: png.bounds,
             pages: pdfm.PdfPages.single(entry.key - 1),
           );
         }
-        for (final image in widget.book.images) {
+        for (final image in images) {
           if (image.rotation == 0) {
             await editor.addImageStamp(
               pdfm.MemorySource(base64Decode(image.data)),
@@ -434,13 +600,8 @@ extension _ReaderPdfTools on _ReaderPageState {
             final page = pdfController.pages[image.page - 1];
             final png = await _imageOnPagePng(image, page.width, page.height);
             await editor.addImageStamp(
-              pdfm.MemorySource(png),
-              bounds: pdfm.PdfRect(
-                x: 0,
-                y: 0,
-                width: page.width,
-                height: page.height,
-              ),
+              pdfm.MemorySource(png.bytes),
+              bounds: png.bounds,
               pages: pdfm.PdfPages.single(image.page - 1),
             );
           }

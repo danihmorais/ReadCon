@@ -43,12 +43,15 @@ void main() {
     expect(pen.tracking, isFalse);
   });
 
-  testWidgets('loss of signal finishes once and cancellation clears the ring',
-      (tester) async {
+  testWidgets('loss of signal finishes once and cancellation clears the ring', (
+    tester,
+  ) async {
     final phases = <String>[];
+    var warning = false;
     final pen = PenHoverButton(
       () => true,
       (_) {},
+      onWarning: (v) => warning = v,
       onDrag: (phase, x, y) {
         phases.add(phase);
         return true;
@@ -57,6 +60,11 @@ void main() {
     pen.observe('pointermove', -1, 1, 0, 10, 12);
     pen.observe('mousemove', 0, 1, null, 20, 12);
     await tester.pump(const Duration(seconds: 3));
+    expect(pen.tracking, isTrue);
+    await tester.pump(const Duration(milliseconds: 4500));
+    expect(warning, isTrue);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(warning, isFalse);
     expect(pen.tracking, isFalse);
     pen.observe('pointermove', -1, 1, 0, 10, 12);
     pen.observe('pointercancel', 0, 0, 0, 10, 12);

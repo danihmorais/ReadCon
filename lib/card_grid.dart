@@ -136,6 +136,7 @@ class _GridState extends State<_Grid> {
     String tags = '';
     if (action != 'copy') {
       final ok = await showDialog<bool>(
+        barrierDismissible: false,
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(

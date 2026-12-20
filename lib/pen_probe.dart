@@ -1,7 +1,12 @@
 import 'dart:async';
 
 class PenHoverButton {
-  PenHoverButton(this.enabled, this.onChange, {required this.onDrag});
+  PenHoverButton(
+    this.enabled,
+    this.onChange, {
+    required this.onDrag,
+    this.onWarning,
+  });
 
   final bool Function() enabled;
   final void Function(bool) onChange;
@@ -11,6 +16,13 @@ class PenHoverButton {
   bool get tracking => _dragging;
   double _x = 0, _y = 0;
   Timer? _timeout;
+  Timer? _warning;
+  final void Function(bool)? onWarning;
+  void _clearTimers() {
+    _timeout?.cancel();
+    _warning?.cancel();
+    onWarning?.call(false);
+  }
 
   void reset() {
     _contact = false;
@@ -23,7 +35,7 @@ class PenHoverButton {
   }
 
   void _finish(String phase) {
-    _timeout?.cancel();
+    _clearTimers();
     if (!_dragging) return;
     _dragging = false;
     onChange(false);
@@ -59,7 +71,9 @@ class PenHoverButton {
       return;
     }
     final held = buttons == 1 || buttons == 2;
-    final hover = move && pressure == 0 &&
+    final hover =
+        move &&
+        pressure == 0 &&
         (buttons == 2 || (buttons == 1 && button == -1));
     if (!hover && !(mouse && held)) {
       finish();
@@ -75,7 +89,11 @@ class PenHoverButton {
     }
     _x = x;
     _y = y;
-    _timeout?.cancel();
-    _timeout = Timer(const Duration(seconds: 2), finish);
+    _clearTimers();
+    _warning = Timer(
+      const Duration(milliseconds: 7500),
+      () => onWarning?.call(true),
+    );
+    _timeout = Timer(const Duration(seconds: 8), finish);
   }
 }

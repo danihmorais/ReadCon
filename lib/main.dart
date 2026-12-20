@@ -1,3 +1,4 @@
+import 'pdf_vectors_stub.dart' if (dart.library.js_interop) 'pdf_vectors_web.dart';
 import 'notebook_stub.dart' if (dart.library.js_interop) 'notebook_web.dart';
 import 'pen_probe.dart';
 import 'device_stub.dart' if (dart.library.js_interop) 'device_web.dart';
@@ -19,7 +20,7 @@ import 'package:flutter/services.dart' as keys;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -37,7 +38,7 @@ import 'anki_sqlite_native.dart'
     if (dart.library.js_interop) 'anki_sqlite_web.dart' as anki_sqlite;
 
 import 'package:archive/archive.dart';
-import 'package:crypto/crypto.dart' show sha1;
+import 'package:crypto/crypto.dart' show sha1, sha256;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/common.dart'

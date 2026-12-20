@@ -2,11 +2,7 @@
 
 part of 'main.dart';
 
-bool _pathsAreNear(
-  List<Offset> first,
-  List<Offset> second,
-  double tolerance,
-) {
+bool _pathsAreNear(List<Offset> first, List<Offset> second, double tolerance) {
   if (first.isEmpty || second.isEmpty) return false;
 
   bool pointNearPath(Offset point, List<Offset> path) {
@@ -107,6 +103,138 @@ List<Offset> _trianglePoints(Offset first, Offset last) {
   ];
 }
 
+String? normalizeReaderLink(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty || RegExp(r'\s|\\').hasMatch(value)) return null;
+  final uri = Uri.tryParse(value.contains('://') ? value : 'https://$value');
+  if (uri == null ||
+      !{'http', 'https'}.contains(uri.scheme) ||
+      uri.userInfo.isNotEmpty ||
+      uri.host.isEmpty ||
+      uri.host.contains('%') ||
+      uri.host.startsWith('.') ||
+      uri.host.endsWith('.') ||
+      uri.host.contains('..'))
+    return null;
+  return uri.toString();
+}
+
+Future<({String text, String unit, bool all})?> _readerInput(
+  BuildContext context,
+  String title, {
+  String initial = '',
+  bool allowEmpty = false,
+  bool multiline = false,
+  bool autofocus = true,
+  bool link = false,
+  bool numeric = false,
+  bool calibration = false,
+  String unit = '',
+  String? hint,
+}) {
+  final strings = AppLocalizations.of(context)!;
+  var raw = initial, all = false;
+  String? error;
+  return showDialog<({String text, String unit, bool all})>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, refresh) {
+        void submit() {
+          var value = raw.trim();
+          if (!allowEmpty && value.isEmpty) return;
+          if (link) {
+            final address = normalizeReaderLink(value);
+            if (address == null) {
+              refresh(() => error = strings.invalidHttpAddress);
+              return;
+            }
+            value = address;
+          }
+          if (numeric) {
+            value = value.replaceAll(',', '.');
+            final n = double.tryParse(value);
+            if (n == null || !n.isFinite || n <= 0) {
+              refresh(
+                () => error = calibration
+                    ? strings.positiveDistanceRequired
+                    : strings.positiveDepthRequired,
+              );
+              return;
+            }
+          }
+          Navigator.pop(dialog, (text: value, unit: unit.trim(), all: all));
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                initialValue: initial,
+                autofocus: autofocus,
+                minLines: multiline ? 2 : 1,
+                maxLines: multiline ? 5 : 1,
+                keyboardType: numeric
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : link
+                    ? TextInputType.url
+                    : null,
+                decoration: InputDecoration(
+                  errorText: error,
+                  errorMaxLines: 3,
+                  hintText: hint ?? (link ? 'https://…' : strings.enterContent),
+                ),
+                onChanged: (v) => refresh(() {
+                  raw = v;
+                  error = null;
+                }),
+                onFieldSubmitted: multiline ? null : (_) => submit(),
+              ),
+              if (calibration) ...[
+                TextFormField(
+                  initialValue: unit,
+                  maxLength: 12,
+                  decoration: InputDecoration(
+                    labelText: strings.unitName,
+                    hintText: 'cm, m, mm',
+                  ),
+                  onChanged: (v) => unit = v,
+                  onFieldSubmitted: (_) => submit(),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(strings.scaleAll),
+                  value: all,
+                  onChanged: (v) => refresh(() => all = v ?? false),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(strings.cancel),
+            ),
+            FilledButton(
+              onPressed: !allowEmpty && raw.trim().isEmpty ? null : submit,
+              child: Text(
+                numeric
+                    ? (calibration
+                          ? strings.calibrate
+                          : strings.calculateButton)
+                    : strings.saveButton,
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
 extension _ReaderMarkupTools on _ReaderPageState {
   Future<void> _finishMarkupGesture(
     ReaderTool tool,
@@ -132,56 +260,17 @@ extension _ReaderMarkupTools on _ReaderPageState {
       ReaderTool.hyperlink,
       ReaderTool.stamp,
     }.contains(tool)) {
-      var enteredText = '';
-      final title = tool == ReaderTool.hyperlink
-          ? AppLocalizations.of(context)!.hyperlinkAddress
-          : tool.localizedLabel(AppLocalizations.of(context)!);
-      final value = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(title),
-          content: TextField(
-            autofocus: tool != ReaderTool.callout,
-            onChanged: (value) => enteredText = value,
-            minLines: tool == ReaderTool.note || tool == ReaderTool.callout
-                ? 2
-                : 1,
-            maxLines: tool == ReaderTool.note || tool == ReaderTool.callout
-                ? 5
-                : 2,
-            decoration: InputDecoration(
-              hintText: tool == ReaderTool.hyperlink
-                  ? 'https://…'
-                  : AppLocalizations.of(context)!.enterContent,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(AppLocalizations.of(context)!.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, enteredText),
-              child: Text(AppLocalizations.of(context)!.saveButton),
-            ),
-          ],
-        ),
+      final strings = AppLocalizations.of(context)!;
+      final link = tool == ReaderTool.hyperlink;
+      final input = await _readerInput(
+        context,
+        link ? strings.hyperlinkAddress : tool.localizedLabel(strings),
+        link: link,
+        autofocus: tool != ReaderTool.callout,
+        multiline: tool == ReaderTool.note || tool == ReaderTool.callout,
       );
-      final textValue = value?.trim() ?? '';
-      if (textValue.isEmpty || !mounted) return;
-      if (tool == ReaderTool.hyperlink) {
-        final uri = Uri.tryParse(textValue);
-        if (uri == null ||
-            !{'https', 'http'}.contains(uri.scheme) ||
-            uri.host.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(AppLocalizations.of(context)!.invalidHttpAddress),
-            ),
-          );
-          return;
-        }
-      }
+      if (input == null || !mounted) return;
+      final textValue = input.text;
       await _saveMarkup(
         BookMarkup(
           page: page,
@@ -195,13 +284,14 @@ extension _ReaderMarkupTools on _ReaderPageState {
       return;
     }
 
-    if (tool == ReaderTool.laserPointer) {
-      if (mounted) {
-        _setReaderState(() => activeTool = ReaderTool.pan);
-      }
+    if (tool == ReaderTool.laserPointer) return;
+    if ((tool == ReaderTool.calibration || isTransientMeasurementTool(tool)) &&
+        widget.book.ext != 'pdf') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context)!.pdfMeasureOnly)),
+      );
       return;
     }
-
     if (tool == ReaderTool.calibration) {
       await _calibrateMarkup(page, points, pageArea);
       return;
@@ -215,22 +305,19 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (tool == ReaderTool.polygon && points.length == 2) {
       points = _trianglePoints(points.first, points.last);
     }
-    var measurementLabel = '';
+    String measurementLabel;
     if (isTransientMeasurementTool(tool)) {
       var measurement = _markupMeasurement(tool, points, page, pageArea);
       final calibrated = widget.book.calibrationScales.containsKey(page);
+      final strings = AppLocalizations.of(context)!;
       final unit = calibrated
-          ? 'un.'
-          : widget.book.ext == 'pdf'
-          ? 'pt'
-          : 'px';
+          ? (widget.book.calibrationUnits[page] ?? strings.customUnit)
+          : strings.pointsUnit;
       if (tool == ReaderTool.volume) {
-        final depth = await _askMeasurementDepth();
+        final depth = await _askMeasurementDepth(unit);
         if (depth == null || !mounted) return;
         measurement *= depth;
-        measurementLabel = calibrated
-            ? '${measurement.toStringAsFixed(1)} un³'
-            : '${measurement.toStringAsFixed(1)} $unit²×un.';
+        measurementLabel = '${measurement.toStringAsFixed(1)} $unit³';
       } else if (tool == ReaderTool.area || tool == ReaderTool.rectangleArea) {
         measurementLabel = '${measurement.toStringAsFixed(1)} $unit²';
       } else {
@@ -300,18 +387,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
         points: points,
         color: color,
         width: _markupWidthFor(tool),
-        text:
-            {
-              ReaderTool.tape,
-              ReaderTool.length,
-              ReaderTool.perimeter,
-              ReaderTool.polyLength,
-              ReaderTool.area,
-              ReaderTool.volume,
-              ReaderTool.rectangleArea,
-            }.contains(tool)
-            ? measurementLabel
-            : '',
       ),
     );
   }
@@ -335,9 +410,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
           ),
         )
         .toList();
-    if (tool == ReaderTool.area ||
-        tool == ReaderTool.rectangleArea ||
-        tool == ReaderTool.volume) {
+    if (tool == ReaderTool.area) return polygonArea(pagePoints);
+    if (tool == ReaderTool.rectangleArea || tool == ReaderTool.volume) {
       final first = pagePoints.first;
       final last = pagePoints.last;
       return (last.dx - first.dx).abs() * (last.dy - first.dy).abs();
@@ -393,63 +467,48 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
       return;
     }
-    var input = '';
-    final rawValue = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.calibratePageScale),
-        content: TextField(
-          onChanged: (text) => input = text,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: AppLocalizations.of(context)!.realDistance,
-            hintText: AppLocalizations.of(context)!.decimalExample,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLocalizations.of(context)!.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, input),
-            child: Text(AppLocalizations.of(context)!.calibrate),
-          ),
-        ],
-      ),
+    final strings = AppLocalizations.of(context)!;
+    final result = await _readerInput(
+      context,
+      strings.calibratePageScale,
+      numeric: true,
+      calibration: true,
+      unit: widget.book.calibrationUnits[page] ?? '',
+      hint: strings.realDistance,
     );
-    if (rawValue == null || !mounted) return;
-    final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
-    if (value == null || !value.isFinite || value <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.positiveDistanceRequired),
-        ),
-      );
-      return;
+    if (result == null || !mounted) return;
+    final pages = result.all
+        ? List.generate(pdfController.pages.length, (i) => i + 1)
+        : [page];
+    await _setScale(pages, double.parse(result.text) / distance, result.unit);
+  }
+
+  Future<void> _setScale(List<int> pages, double? scale, String unit) async {
+    final b = widget.book,
+        scales = Map.of(b.calibrationScales),
+        units = Map.of(b.calibrationUnits);
+    for (final p in pages) {
+      if (scale == null) {
+        b.calibrationScales.remove(p);
+      } else {
+        b.calibrationScales[p] = scale;
+      }
+      if (unit.isEmpty) {
+        b.calibrationUnits.remove(p);
+      } else {
+        b.calibrationUnits[p] = unit;
+      }
     }
-    final previous = widget.book.calibrationScales[page];
-    widget.book.calibrationScales[page] = value / distance;
     try {
       await widget.onSave();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!
-                  .scaleSaved(value.toStringAsFixed(2)),
-            ),
-          ),
-        );
-      }
     } catch (error) {
-      if (previous == null) {
-        widget.book.calibrationScales.remove(page);
-      } else {
-        widget.book.calibrationScales[page] = previous;
-      }
-      if (mounted) {
+      b.calibrationScales
+        ..clear()
+        ..addAll(scales);
+      b.calibrationUnits
+        ..clear()
+        ..addAll(units);
+      if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -457,47 +516,38 @@ extension _ReaderMarkupTools on _ReaderPageState {
             ),
           ),
         );
-      }
     }
+    if (mounted) _setReaderState(() {});
   }
 
-  Future<double?> _askMeasurementDepth() async {
-    var input = '';
-    final rawValue = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.volumeDepthTitle),
-        content: TextField(
-          onChanged: (text) => input = text,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: AppLocalizations.of(context)!.measurementDepthUnits,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLocalizations.of(context)!.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, input),
-            child: Text(AppLocalizations.of(context)!.calculateButton),
-          ),
-        ],
-      ),
+  Future<double?> _askMeasurementDepth(String unit) async {
+    final strings = AppLocalizations.of(context)!;
+    final input = await _readerInput(
+      context,
+      strings.volumeDepthTitle,
+      numeric: true,
+      hint: '${strings.measurementDepthUnits} ($unit)',
     );
-    if (rawValue == null || !mounted) return null;
-    final value = double.tryParse(rawValue.trim().replaceAll(',', '.'));
-    if (value == null || !value.isFinite || value <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.positiveDepthRequired),
+    return input == null ? null : double.parse(input.text);
+  }
+
+  Size _measureText(String text, double font, double width) {
+    final direction = Directionality.of(context);
+    if (_textMetrics.length >= 512) _textMetrics.clear();
+    return _textMetrics.putIfAbsent((text, font, width, direction), () {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(fontSize: font),
         ),
+        textDirection: direction,
       );
-      return null;
-    }
-    return value;
+      try {
+        return (painter..layout(maxWidth: width)).size;
+      } finally {
+        painter.dispose();
+      }
+    });
   }
 
   void _previewEraser(Size pageArea) {
@@ -505,13 +555,17 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _activeMarkupPointerTool != ReaderTool.eraserSelect) return;
     final points = activeMarkupPoints!;
     final page = activeMarkupPage!;
-    final selectionPoints = points.length > 1
+    final normalized = points.length > 1
         ? [points[points.length - 2], points.last]
         : points;
-    const tolerance = .025;
+    Offset pixel(Offset p) =>
+        Offset(p.dx * pageArea.width, p.dy * pageArea.height);
+    final selectionPoints = normalized.map(pixel).toList();
+    final tolerance = _eraserRadius;
     final pageSize = _markupPageSize(page, pageArea);
     bool touchesRect(Rect rect) {
       if (rect.isEmpty) return false;
+      rect = Rect.fromPoints(pixel(rect.topLeft), pixel(rect.bottomRight));
       final expanded = rect.inflate(tolerance);
       final perimeter = [
         rect.topLeft,
@@ -530,12 +584,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
       final cosine = math.cos(rotation);
       final sine = math.sin(rotation);
       final corners =
-          [
-            rect.topLeft,
-            rect.topRight,
-            rect.bottomRight,
-            rect.bottomLeft,
-          ].map((corner) {
+          [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft].map((
+            corner,
+          ) {
             final delta = corner - center;
             return center +
                 Offset(
@@ -558,7 +609,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
     for (var index = widget.book.inkStrokes.length - 1; index >= 0; index--) {
       final stroke = widget.book.inkStrokes[index];
       if (stroke.page == page &&
-          _pathsAreNear(selectionPoints, stroke.points, tolerance)) {
+          _pathsAreNear(
+            selectionPoints,
+            stroke.points.map(pixel).toList(),
+            tolerance + stroke.width * inkScale(pageArea.width) / 2,
+          )) {
         _eraserHits.add(stroke);
       }
     }
@@ -577,13 +632,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
         final maxWidth = (pageArea.width * (1 - anchor.dx))
             .clamp(1.0, 320.0)
             .toDouble();
-        final textPainter = TextPainter(
-          text: TextSpan(
-            text: markup.text,
-            style: TextStyle(fontSize: markup.fontSize),
-          ),
-          textDirection: Directionality.of(context),
-        )..layout(maxWidth: maxWidth);
+        final textPainter = _measureText(
+          markup.text,
+          markup.fontSize,
+          maxWidth,
+        );
         bounds = rotatedRect(
           Rect.fromLTWH(
             anchor.dx,
@@ -594,9 +647,26 @@ extension _ReaderMarkupTools on _ReaderPageState {
           markup.rotation,
         );
       }
-      final crossesBounds = bounds != null && touchesRect(bounds);
+      final crossesBounds =
+          !{
+            'line',
+            'polyLine',
+            'ink',
+            'highlighter',
+            'signature',
+          }.contains(markup.kind) &&
+          bounds != null &&
+          touchesRect(bounds);
       if (crossesBounds ||
-          _pathsAreNear(selectionPoints, markup.points, tolerance)) {
+          _pathsAreNear(
+            selectionPoints,
+            markup.points.map(pixel).toList(),
+            tolerance +
+                (markup.kind == "highlighter"
+                        ? markup.width
+                        : markup.width * inkScale(pageArea.width)) /
+                    2,
+          )) {
         _eraserHits.add(markup);
       }
     }
@@ -639,13 +709,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
           annotation.width <= 0) {
         continue;
       }
-      final textPainter = TextPainter(
-        text: TextSpan(
-          text: annotation.text,
-          style: TextStyle(fontSize: annotation.fontSize),
-        ),
-        textDirection: Directionality.of(context),
-      )..layout(maxWidth: annotation.width);
+      final textPainter = _measureText(
+        annotation.text,
+        annotation.fontSize,
+        annotation.width,
+      );
       final bounds = rotatedRect(
         Rect.fromLTWH(
           annotation.x,
@@ -910,11 +978,14 @@ extension _ReaderMarkupTools on _ReaderPageState {
 
   Future<void> _editMarkup(BookMarkup markup) async {
     var contents = markup.text;
+    String? inputError;
     var author = markup.author;
     var reply = '';
     var strokeColor = markup.color;
     var opacity = markup.opacity;
-    var fontSize = markup.fontSize.clamp(8.0, 72.0).toDouble();
+    var fontSize = markup.fontSize
+        .clamp(kMinAnnotationFont, kMaxAnnotationFont)
+        .toDouble();
     var rotation = markup.rotation;
     void updatePreview() {
       final index = widget.book.markups.indexWhere(
@@ -933,6 +1004,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     }
 
     final accepted = await showDialog<bool>(
+      barrierDismissible: false,
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
@@ -947,9 +1019,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
                   maxLines: 3,
                   onChanged: (value) {
                     contents = value;
+                    setDialogState(() => inputError = null);
                     updatePreview();
                   },
                   decoration: InputDecoration(
+                    errorText: inputError,
                     labelText: AppLocalizations.of(context)!.contentLabel,
                   ),
                 ),
@@ -961,9 +1035,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
                   ),
                   Slider(
                     value: fontSize,
-                    min: 8,
-                    max: 72,
-                    divisions: 64,
+                    min: kMinAnnotationFont,
+                    max: kMaxAnnotationFont,
+                    divisions: 136,
                     onChanged: (value) {
                       setDialogState(() => fontSize = value);
                       updatePreview();
@@ -1049,7 +1123,29 @@ extension _ReaderMarkupTools on _ReaderPageState {
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
+              onPressed: () {
+                if (markup.kind == 'hyperlink') {
+                  final url = normalizeReaderLink(contents);
+                  if (url == null) {
+                    setDialogState(
+                      () =>
+                          inputError = AppLocalizations.of(context)!
+                              .invalidHttpAddress,
+                    );
+                    return;
+                  }
+                  contents = url;
+                }
+                if ({'note', 'callout', 'stamp', 'pin'}.contains(markup.kind) &&
+                    contents.trim().isEmpty) {
+                  setDialogState(
+                    () =>
+                        inputError = AppLocalizations.of(context)!.enterContent,
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, true);
+              },
               child: Text(AppLocalizations.of(context)!.saveButton),
             ),
           ],
@@ -1360,6 +1456,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
 
     final note = TextEditingController();
     final accepted = await showDialog<bool>(
+      barrierDismissible: false,
       context: context,
       builder: (d) => AlertDialog(
         title: Text(strings.saveHighlighterTitle),

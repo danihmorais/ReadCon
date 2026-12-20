@@ -1240,5 +1240,12 @@
   "editorMic": "Record audio",
   "firstStudyTitle": "First review",
   "firstStudyHelp": "Tap to reveal the answer. Use the rating buttons or swipe in the direction shown on screen. Return to the same review to pick up where you left off.",
-  "startSession": "Start"
+  "startSession": "Start",
+  "customUnit": "units",
+  "pointsUnit": "pt",
+  "unitName": "Unit",
+  "scaleAll": "Apply to all pages",
+  "clearScale": "Remove calibration",
+  "pdfMeasureOnly": "Measurements are available only in PDF files",
+  "calibratedScale": "Calibrated scale"
 }
