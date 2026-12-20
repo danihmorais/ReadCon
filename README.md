@@ -119,7 +119,7 @@ O ReadCon salva `ReadCon-backup.json` na pasta de aplicativo do OneDrive, locali
 4. Confira o ID público do aplicativo em **GitHub → Settings → Secrets and variables → Actions → Variables → MICROSOFT_OAUTH_WEB_CLIENT_ID**. Após o merge, publique o Worker seguindo o [guia de ativação do OneDrive](cloudflare/drive-worker/README.md#onedrive). Sem a configuração Microsoft no Worker, o navegador usa MSAL e pode pedir nova autorização ao reabrir.
 5. Aguarde a publicação da PWA. Se mudar o ID público, execute também **ReadCon PWA — Deploy**. Em caso de conflito, escolha a versão desejada na sincronização manual.
 
-O backup em nuvem segue o limite atual de 8 MiB para o total dos documentos enviados por sincronização. Os originais continuam no armazenamento local; exporte uma cópia de segurança para transferir bibliotecas maiores.
+O ReadCon envia backups grandes em partes de até 5 MiB, sem impor um tamanho máximo ao conjunto de livros e cadernos. A sincronização depende do espaço e dos limites do provedor e da memória disponível no navegador, que prepara o backup completo antes de enviá-lo.
 
 ## Armazenamento e privacidade
 

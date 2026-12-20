@@ -107,6 +107,8 @@ class _LibraryPageState extends State<LibraryPage> {
   bool loading = true;
   final _cloudSync = SerialTasks();
   final _localWrites = SerialTasks();
+  int _notebookGeneration = 0;
+  final _notebookWrites = SerialTasks();
   bool updateAvailable = false;
   bool _installHidden = false;
   final _driveSchedule = DriveSchedule();
@@ -633,7 +635,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: tab == 1 && !loading
+    appBar: (tab == 1 || tab == 3) && !loading
         ? null
         : AppBar(
             title: Row(
@@ -830,6 +832,9 @@ class _LibraryPageState extends State<LibraryPage> {
         ? null
         : NavigationBar(
             height: 64,
+            labelBehavior: MediaQuery.sizeOf(context).width < 380
+                ? NavigationDestinationLabelBehavior.onlyShowSelected
+                : NavigationDestinationLabelBehavior.alwaysShow,
             selectedIndex: tab,
             onDestinationSelected: (i) => setState(() => tab = i),
             destinations: [
@@ -848,6 +853,11 @@ class _LibraryPageState extends State<LibraryPage> {
                 icon: const Icon(Icons.explore_outlined),
                 selectedIcon: const Icon(Icons.explore),
                 label: _appStrings(context).discover,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.auto_stories_outlined),
+                selectedIcon: const Icon(Icons.auto_stories),
+                label: _noteText(context, 'Cadernos', 'Notebooks'),
               ),
             ],
           ),
@@ -900,6 +910,21 @@ class _LibraryPageState extends State<LibraryPage> {
           onSave: _save,
           warnings: _syncWarnings(),
         )
+      : tab == 3
+      ? NotebooksPage(
+          key: ValueKey(_notebookGeneration),
+          writes: _notebookWrites,
+          preferences: widget.preferences,
+          books: books,
+          decks: flashcardDecks,
+          onBook: _open,
+          onCard: _addFlashcard,
+          persist: (value) => _localWrites.run(() async {
+            final prefs = await PreferencesStore.getInstance();
+            await prefs.setString(_NotebooksPageState.storageKey, value);
+            await _recordLocalChange();
+          }),
+        )
       : _discover();
 
   Widget _sidebar() {
@@ -914,6 +939,7 @@ class _LibraryPageState extends State<LibraryPage> {
             (Icons.menu_book_outlined, strings.library),
             (Icons.style_outlined, strings.flashcardLibraryTitle),
             (Icons.explore_outlined, strings.discover),
+            (Icons.auto_stories_outlined, _noteText(context, 'Cadernos', 'Notebooks')),
           ].indexed)
             ListTile(
               leading: Icon(entry.$1),
@@ -1659,6 +1685,9 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<Map<String, dynamic>> _backupPayload() async {
+    await _notebookWrites.checkpoint();
+    final prefs = await PreferencesStore.getInstance();
+    final notes = prefs.getString(_NotebooksPageState.storageKey);
     final bookPayloads = <Map<String, dynamic>>[];
     for (final book in books) {
       final payload = book.toJson();
@@ -1676,6 +1705,7 @@ class _LibraryPageState extends State<LibraryPage> {
       'schema': 2,
       'schemaVersion': StudySchema.version,
       'books': bookPayloads,
+      if (notes != null) 'notebooks': jsonDecode(notes),
       'flashcardDecks': _study.exportDecks(),
       'preferences': widget.preferences.toJson(),
       'minutes': minutes,
@@ -1685,6 +1715,40 @@ class _LibraryPageState extends State<LibraryPage> {
       'catalogs': catalogs,
       'unreadableDeckEntries': _unreadableDeckEntries,
     };
+  }
+
+  Map<String, dynamic>? _decodeNotebookBackup(Map<String, dynamic> data) {
+    if (!data.containsKey('notebooks')) return null;
+    final notes = Map<String, dynamic>.from(data['notebooks'] as Map);
+    var current = _NoteNode.read(notes);
+    for (final index in notes['path'] as List) {
+      current = current.children[index as int];
+    }
+    return notes;
+  }
+
+  Future<void> _restoreNotebooks(Map<String, dynamic>? data,
+      List<Map<String, dynamic>> payloads, List<Book> restored) async {
+    if (data == null) return; // A pre-notebook backup must preserve local pages.
+    final ids = <String, String>{
+      for (var i = 0; i < restored.length; i++)
+        if (payloads[i]['storageId'] is String)
+          payloads[i]['storageId'] as String: restored[i].storageId,
+    };
+    void remap(Map<String, dynamic> node) {
+      final id = node['book'];
+      if (ids.containsKey(id)) node['book'] = ids[id];
+      for (final child in node['children'] ?? []) {
+        remap(child);
+      }
+      for (final version in node['versions'] ?? []) {
+        remap(version);
+      }
+    }
+    remap(data);
+    final prefs = await PreferencesStore.getInstance();
+    await prefs.setString(_NotebooksPageState.storageKey, jsonEncode(data));
+    _notebookGeneration++;
   }
 
   Future<List<Book>> _restoreBooksFromPayload(List<dynamic> payloads) async {
@@ -1800,7 +1864,10 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       if (!mounted || yes != true) return;
 
+      final notebookData = _decodeNotebookBackup(data);
       final restored = await _restoreBooksFromPayload(bookPayloads);
+      await _restoreNotebooks(notebookData, bookPayloads, restored);
+      if (!mounted) return;
       final restoredDecks = _study.decode(
         data['flashcardDecks'] as List?,
         unreadableEntries: restoredUnreadableDecks,
@@ -2315,6 +2382,7 @@ class _LibraryPageState extends State<LibraryPage> {
         response.bodyBytes,
         response.headers['etag'],
         response.headers['location'],
+        response.headers['range'],
       );
     } finally {
       client.close();
@@ -2368,7 +2436,7 @@ class _LibraryPageState extends State<LibraryPage> {
     String? fileId,
   }) async {
     final strings = AppLocalizations.of(context)!;
-    final media = Uint8List.fromList(utf8.encode(payload));
+    final media = utf8.encode(payload);
     final metadata = jsonEncode({
       if (fileId == null) 'name': 'ReadCon-backup.json',
       if (fileId == null) 'mimeType': 'application/json',
@@ -2396,14 +2464,17 @@ class _LibraryPageState extends State<LibraryPage> {
     final uploadLocation = init.location;
     if (uploadLocation == null || uploadLocation.isEmpty)
       throw Exception(strings.driveTransferUrlMissing);
-    return _googleDriveJson(
-      'PUT',
-      Uri.parse(uploadLocation),
-      token,
-      body: media,
-      contentType: 'application/json',
-      headers: {'Content-Range': 'bytes 0-${media.length - 1}/${media.length}'},
-    );
+    final session = Uri.parse(uploadLocation);
+    return uploadDriveChunks(media, DriveProvider.google, (chunk, range) async {
+      final response = await _googleDriveRequest(
+        'PUT',
+        session,
+        token: token,
+        body: chunk,
+        headers: {'Content-Range': range},
+      );
+      return (status: response.statusCode, body: response.text, range: response.range);
+    });
   }
 
   Future<String?> _chooseSyncDirection({bool oneDrive = false}) =>
@@ -2775,26 +2846,10 @@ class _LibraryPageState extends State<LibraryPage> {
     descriptionController.dispose();
   }
 
-  Future<void> _ensureCloudBackupSupportsCurrentDocuments() async {
-    const maximumDriveBackupBytes = 8 * 1024 * 1024;
-    var totalBytes = 0;
-    for (final book in books) {
-      totalBytes += await DocumentStorage.length(book.storageId);
-      final outputId = book.pdfOutputStorageId;
-      if (outputId != null) {
-        totalBytes += await DocumentStorage.length(outputId);
-      }
-      if (totalBytes > maximumDriveBackupBytes) {
-        throw StateError(
-          'A sincronização na nuvem está limitada a 8 MiB de documentos por envio. Os arquivos permanecem salvos localmente; use a exportação de backup para cópias maiores.',
-        );
-      }
-    }
-  }
-
   Future<void> _applyCloudBackup(Map<String, dynamic> data, int checkpoint) async {
     const message = 'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
-    bool canApply() => mounted &&
+    // A page may still be producing editor updates while a download is in flight.
+    bool canApply() => mounted && tab != 3 &&
         _localWrites.isCurrent(checkpoint) &&
         (ModalRoute.of(context)?.isCurrent ?? true);
     if (!canApply()) throw StateError(message);
@@ -2825,6 +2880,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final preferences = data['preferences'] is Map
         ? AppPreferences.fromJson(Map<String, dynamic>.from(data['preferences'] as Map))
         : null;
+    final notebookData = _decodeNotebookBackup(data);
     final restored = await _restoreBooksFromPayload(bookPayloads);
     if (!canApply()) {
       for (final book in restored) {
@@ -2861,6 +2917,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ..addAll(restoredCatalogs);
     });
     await _localWrites.run(() async {
+      await _restoreNotebooks(notebookData, bookPayloads, restored);
       if (preferences != null) await widget.onPreferencesChanged(preferences);
       await _saveNow(scheduleSync: false);
     });
@@ -2935,6 +2992,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
                 books.isNotEmpty ||
+                prefs.getString(_NotebooksPageState.storageKey) != null ||
                 flashcardDecks.any(
                   (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||
@@ -2998,7 +3056,6 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         await _applyCloudBackup(data, checkpoint);
       } else {
-        await _ensureCloudBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
         if (!mounted) return;
         if (!_localWrites.isCurrent(checkpoint)) return;
@@ -3129,21 +3186,55 @@ class _LibraryPageState extends State<LibraryPage> {
     String payload, {
     required String folderId,
     String? etag,
+    String? fileId,
   }) async {
     final strings = AppLocalizations.of(context)!;
-    final uri = Uri.https(
-      'graph.microsoft.com',
-      '/v1.0/me/drive/items/$folderId:/ReadCon-backup.json:/content',
-    );
+    final media = utf8.encode(payload);
+    final path = '/v1.0/me/drive/items/$folderId:/ReadCon-backup.json:';
+    final headers = {if (etag != null && etag.isNotEmpty) 'If-Match': etag};
+    if (media.length > driveChunkSize) {
+      final item = fileId == null ? path : '/v1.0/me/drive/items/$fileId';
+      final init = await _oneDriveRequest(
+        'POST',
+        Uri.https('graph.microsoft.com', '$item/createUploadSession'),
+        token: token,
+        headers: headers,
+        body: utf8.encode(jsonEncode({
+          'item': {
+            '@microsoft.graph.conflictBehavior': fileId == null ? 'fail' : 'replace',
+          },
+        })),
+      );
+      if (init.statusCode == 412 || init.statusCode == 409) {
+        throw StateError(strings.oneDriveConcurrentChange);
+      }
+      if (init.statusCode != 200 && init.statusCode != 201) {
+        throw Exception(strings.driveUploadInitError(init.text));
+      }
+      final url = Uri.tryParse(jsonDecode(init.text)['uploadUrl']?.toString() ?? '');
+      if (url == null || url.scheme != 'https' || url.host.isEmpty) {
+        throw Exception(strings.driveTransferUrlMissing);
+      }
+      // The pre-authorized OneDrive URL must not receive the Graph bearer token.
+      return uploadDriveChunks(media, DriveProvider.microsoft, (chunk, range) async {
+        final part = await http.put(
+          url,
+          headers: {'Content-Range': range, 'Content-Type': 'application/octet-stream'},
+          body: chunk,
+        ).timeout(const Duration(minutes: 2));
+        if (part.statusCode == 412 || part.statusCode == 409) {
+          throw StateError(strings.oneDriveConcurrentChange);
+        }
+        return (status: part.statusCode, body: utf8.decode(part.bodyBytes, allowMalformed: true), range: null);
+      });
+    }
     final response = await _oneDriveRequest(
       'PUT',
-      uri,
+      Uri.https('graph.microsoft.com', '$path/content'),
       token: token,
-      body: Uint8List.fromList(utf8.encode(payload)),
+      body: media,
       contentType: 'application/json',
-      headers: {
-        if (etag != null && etag.isNotEmpty) 'If-Match': etag,
-      },
+      headers: headers,
     );
     if (response.statusCode == 412) {
       throw StateError(strings.oneDriveConcurrentChange);
@@ -3224,6 +3315,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
                 books.isNotEmpty ||
+                prefs.getString(_NotebooksPageState.storageKey) != null ||
                 flashcardDecks.any(
                   (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||
@@ -3283,7 +3375,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
         await _applyCloudBackup(data, checkpoint);
       } else {
-        await _ensureCloudBackupSupportsCurrentDocuments();
         final payload = jsonEncode(await _backupPayload());
         if (!mounted) return;
         if (!_localWrites.isCurrent(checkpoint)) return;
@@ -3292,6 +3383,7 @@ class _LibraryPageState extends State<LibraryPage> {
           payload,
           folderId: folderId,
           etag: remoteData?['eTag']?.toString(),
+          fileId: remoteData?['id']?.toString(),
         );
         final tag =
             uploaded['eTag']?.toString() ??

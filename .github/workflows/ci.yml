@@ -33,6 +33,12 @@ jobs:
       - run: flutter --version
       - run: flutter pub get
       - run: flutter gen-l10n
+      - name: Preparar editor local dos Cadernos
+        working-directory: tool/notebook
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node build.mjs
+          rm -rf node_modules
       - run: flutter analyze --no-pub --no-fatal-infos
       - name: Validar sintaxe do Worker de feedback
         run: node --input-type=module --check < cloudflare/feedback-worker/src/index.js
@@ -42,7 +48,7 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/drive-tests/node_modules"
           export CHROMIUM_PATH="$(command -v google-chrome)"
           test -x "$CHROMIUM_PATH"
-          node --test cloudflare/feedback-worker/test/*.test.js test/*.test.mjs test/drive*.test.cjs
+          node --test cloudflare/feedback-worker/test/*.test.js test/*.test.mjs test/drive*.test.cjs test/notebook_editor.test.cjs
       - name: Executar todos os testes do ReadCon
         run: flutter test --no-pub --reporter expanded
         timeout-minutes: 12

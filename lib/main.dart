@@ -1,3 +1,4 @@
+import 'notebook_stub.dart' if (dart.library.js_interop) 'notebook_web.dart';
 import 'pen_probe.dart';
 import 'device_stub.dart' if (dart.library.js_interop) 'device_web.dart';
 import 'card_voices_stub.dart' if (dart.library.js_interop) 'card_voices_web.dart';
@@ -13,7 +14,7 @@ import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
-    show EagerGestureRecognizer, kPrimaryStylusButton, kSecondaryStylusButton;
+    show DragStartBehavior, EagerGestureRecognizer, kPrimaryStylusButton, kSecondaryStylusButton;
 import 'package:flutter/services.dart' as keys;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
@@ -48,6 +49,7 @@ import 'package:unseal/unseal.dart' as unseal;
 import 'opds_catalog.dart';
 import 'serial_tasks.dart';
 import 'drive_schedule.dart';
+import 'drive_upload.dart';
 
 import 'l10n/app_localizations.dart';
 import 'preferences_store.dart';
@@ -87,6 +89,9 @@ part 'appearance_preferences.dart';
 part 'appearance_settings.dart';
 part 'device_settings.dart';
 part 'library_page.dart';
+part 'notebooks.dart';
+part 'notebook_actions.dart';
+part 'notebook_board.dart';
 part 'pwa_dialogs.dart';
 part 'reader_utils.dart';
 part 'reader_page.dart';

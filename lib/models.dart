@@ -191,7 +191,8 @@ class BookTextAnnotation {
 }
 
 class _DriveResponse {
-  const _DriveResponse(this.statusCode, this.body, this.etag, this.location);
+  const _DriveResponse(this.statusCode, this.body, this.etag, this.location, [this.range]);
+  final String? range;
   final int statusCode;
   final Uint8List body;
   final String? etag;
