@@ -31,3 +31,11 @@ Na raiz, com Node 24, Playwright e Chromium instalados, execute `node --test tes
 4. Toque em **Sincronizar OneDrive** e autorize a pasta do aplicativo. Confirme que um backup de teste aparece nela. Feche e reabra a PWA após o token vencer e teste novamente. Desconectar remove a sessão do dispositivo e do D1 sem apagar arquivos nem desconectar o Google.
 
 As rotas `/microsoft/` separam os identificadores de sessão dos identificadores do Google. O Worker atualiza a credencial cifrada a cada rotação da Microsoft. O prazo de inatividade local de 90 dias não impede revogação ou exigência de login pelo provedor antes disso.
+
+## Avaliações do site
+
+Após o merge, execute **Actions → ReadCon Drive Worker → Run workflow** na main. O fluxo aplica o schema idempotente ao D1 já configurado e publica a rota `/ratings` com o limitador `RATING_LIMIT`. Não são necessários novos segredos. Confira também a publicação do site pelo workflow do GitHub Pages. Se mudar o endereço do Worker, atualize `docs/site.js` e a política de conexão em `tool/build_site.py`.
+
+O site consulta a média e a contagem ao abrir e após cada alteração. Sem notas ou sem resposta inicial, o site omite `aggregateRating`. Para validar sem enviar votos à produção, rode `node --test test/ratings.test.mjs` e, após gerar o site, `node --test test/site.test.cjs` com Playwright e Chromium.
+
+O identificador aleatório local permite atualizar ou excluir uma única nota por perfil de navegador. O D1 armazena o hash e a nota em tabela separada das sessões. A limpeza do armazenamento ou o uso de outro navegador permite um novo voto. O limite de dez envios por minuto por IP é aproximado e pode afetar redes compartilhadas. Não há verificação de identidade.

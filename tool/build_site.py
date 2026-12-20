@@ -37,6 +37,8 @@ def protect(html, css, script):
         f"img-src 'self'; style-src {digest(css)}; script-src {' '.join(scripts)}; "
         "require-trusted-types-for 'script'; trusted-types 'none'"
     )
+    if script:
+        policy += "; connect-src https://readcon-drive.daniel-assis-morais.workers.dev/ratings"
     charset = '<meta charset="utf-8">'
     return replace_once(
         html,
