@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:idb_shim/idb_shim.dart';
 import 'package:material_ui/material_ui.dart';
@@ -159,6 +160,12 @@ void main() {
 
   testWidgets('Open a second area while reading and keep the book mounted',
       (tester) async {
+    // Closing the reader stops speech, even when no narration is active.
+    const speech = MethodChannel('flutter_tts');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      speech,
+      (call) async => call.method == 'stop' ? 1 : null,
+    );
     final id = DocumentStorage.createId();
     await tester.runAsync(
       () => DocumentStorage.writeBytes(id, utf8.encode('Conteúdo do livro')),
