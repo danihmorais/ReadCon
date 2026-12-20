@@ -13,12 +13,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
 
-  Future<void> start(WidgetTester tester, Size size, {Book? book}) async {
+  Future<void> start(WidgetTester tester, Size size, {
+    Book? book,
+    Map<String, Object> stored = const {},
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({
+      ...stored,
       if (book != null) 'books': [jsonEncode(book.toJson())],
     });
     await tester.pumpWidget(const ReadConApp());
@@ -50,6 +54,88 @@ void main() {
   testWidgets('No split action on phones', (tester) async {
     await start(tester, const Size(390, 844));
     expect(find.byIcon(Icons.vertical_split_outlined), findsNothing);
+  });
+
+  testWidgets('A linked book opens over notes and leaves flashcards visible',
+      (tester) async {
+    const speech = MethodChannel('flutter_tts');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      speech,
+      (call) async => call.method == 'stop' ? 1 : null,
+    );
+    final id = DocumentStorage.createId();
+    await tester.runAsync(
+      () => DocumentStorage.writeBytes(id, utf8.encode('Conteúdo do livro')),
+    );
+    final book = Book(name: 'Livro.txt', ext: 'txt', storageId: id);
+    Map<String, dynamic> node(String name, List<Object> children) => {
+      'id': name,
+      'name': name,
+      'board': false,
+      'blocks': [],
+      'ink': [],
+      'children': children,
+    };
+    final page = node('Página', [])..['book'] = id;
+    final tree = node('Root', [
+      node('Caderno', [node('Seção', [page])]),
+    ])..['path'] = [0, 0, 0];
+    await start(tester, const Size(1280, 900), book: book, stored: {
+      'readcon_notebooks_v1': jsonEncode(tree),
+      'readcon_tablet_workspace_v1': jsonEncode({
+        'primary': 'flashcards',
+        'secondary': 'notebooks',
+        'reversed': true,
+      }),
+    });
+    final cards = find.byType(FlashcardsPage);
+    final state = tester.state(cards);
+    await tester.tap(find.text(book.name));
+    await waitForBook(tester);
+    await tester.pumpAndSettle();
+    expect(tester.state(cards), same(state));
+    expect(tester.getTopLeft(find.byType(ReaderPage)).dx, 0);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text(book.name), findsOneWidget);
+    expect(tester.state(cards), same(state));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Portrait keyboard leaves room below the divider until dismissed',
+      (tester) async {
+    await start(tester, const Size(800, 1200));
+    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+    await tap(tester, find.descendant(
+      of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
+    ));
+    final notes = find.byType(NotebooksPage);
+    final divider = find.byKey(const ValueKey('pane-divider'));
+    await tester.drag(divider, const Offset(0, 240));
+    await tester.pumpAndSettle();
+    final original = tester.getTopLeft(notes).dy;
+    addTearDown(tester.view.resetViewInsets);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 420);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(notes).dy, lessThanOrEqualTo(520));
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(notes).dy, closeTo(original, 1));
+  });
+
+  testWidgets('Wide reader pane retains actions when the sidebar is hidden',
+      (tester) async {
+    await start(tester, const Size(1600, 900));
+    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+    await tap(tester, find.descendant(
+      of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
+    ));
+    final divider = find.byKey(const ValueKey('pane-divider'));
+    await tester.drag(divider, const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(divider).dx, greaterThan(1024));
+    expect(find.byIcon(Icons.manage_search), findsOneWidget);
+    expect(find.byIcon(Icons.track_changes), findsOneWidget);
   });
 
   testWidgets('Restores the last split and double-tap reset after restart',

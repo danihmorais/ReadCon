@@ -157,7 +157,10 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void didUpdateWidget(covariant LibraryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (tab == 4 && !widget.preferences.showGemini) tab = 0;
+    if (tab == 4 && !widget.preferences.showGemini) {
+      tab = 0;
+      _saveWorkspace();
+    }
   }
   int? _secondTab;
   bool _reversePanes = false;
@@ -655,7 +658,8 @@ class _LibraryPageState extends State<LibraryPage> {
 
   void _open(Book b) {
     var readingSessionChanged = false;
-    final index = _secondTab == 0 ? 1 - _primary : _primary;
+    final useSecondary = _secondTab == 0 || (tab != 0 && _secondTab == 3);
+    final index = useSecondary ? 1 - _primary : _primary;
     final navigator = _paneKeys[index].currentState ?? Navigator.of(context);
     if (_split && navigator.canPop()) {
       _returnFirst();
@@ -875,14 +879,14 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                   ],
                 )
-              else if (!desktopBars(context))
+              else if (_split || !desktopBars(context))
                 IconButton(
                   tooltip: _appStrings(context).searchAnnotations,
                   onPressed: _searchAnnotations,
                   icon: const Icon(Icons.manage_search),
                 ),
               if (MediaQuery.sizeOf(context).width >= 600) ...[
-                if (!desktopBars(context)) ...[
+                if (_split || !desktopBars(context)) ...[
                   IconButton(
                     tooltip: _appStrings(context).checkForUpdates,
                     onPressed: _checkForUpdates,
@@ -899,7 +903,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   onPressed: _openAppearanceSettings,
                   icon: const Icon(Icons.tune),
                 ),
-                if (!desktopBars(context))
+                if (_split || !desktopBars(context))
                   IconButton(
                     tooltip: _appStrings(context).dailyGoal,
                     onPressed: _goal,
