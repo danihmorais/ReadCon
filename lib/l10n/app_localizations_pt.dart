@@ -615,7 +615,24 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get syncConflictDescription =>
-      'A biblioteca local e o arquivo do Google Drive mudaram desde a última sincronização. Qual versão deseja manter?';
+      'Qual versão da biblioteca você quer manter?';
+
+  @override
+  String get syncLocalVersion => 'Neste dispositivo';
+
+  @override
+  String get syncUnknownTime => 'Data e hora indisponíveis';
+
+  @override
+  String get syncReplaceLocal =>
+      'A versão da nuvem substituirá a biblioteca neste dispositivo. Essa ação é irreversível.';
+
+  @override
+  String get syncReplaceCloud =>
+      'A biblioteca deste dispositivo substituirá a versão na nuvem. Essa ação é irreversível.';
+
+  @override
+  String get syncConfirm => 'Confirmar substituição';
 
   @override
   String get useLocalLibrary => 'Usar biblioteca local';

@@ -196,6 +196,11 @@ class _LibraryPageState extends State<LibraryPage> {
     return result;
   }
 
+  Map<String, Object> _nextRevision(PreferencesStore prefs) => {
+    'readcon_local_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
+    'readcon_local_modified_at': DateTime.now().toUtc().toIso8601String(),
+  };
+
   Future<void> _saveReadingTimeOnly() {
     return _localWrites.run(() async {
       if (_libraryLoadFailed) return;
@@ -204,7 +209,7 @@ class _LibraryPageState extends State<LibraryPage> {
         'minutes': minutes,
         'readingDays': readingDays.toList(),
         'readingMinutesByDay': jsonEncode(readingMinutesByDay),
-        'readcon_local_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
+        ..._nextRevision(prefs),
       });
     }).catchError((Object error) {
       debugPrint('Failed to save reading time: $error');
@@ -214,8 +219,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _recordLocalChange() async {
     if (_libraryLoadFailed) return;
     final prefs = await PreferencesStore.getInstance();
-    final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
-    await prefs.setInt('readcon_local_revision', revision);
+    await prefs.writeBatch(_nextRevision(prefs));
     if (_backupBlocked) return;
     _scheduleGoogleDriveSync(prefs);
     _scheduleOneDriveSync(prefs);
@@ -402,7 +406,7 @@ class _LibraryPageState extends State<LibraryPage> {
       'readingMinutesByDay': jsonEncode(readingMinutesByDay),
       'minutes': minutes,
       'goal': dailyGoal > 0 ? dailyGoal : 20,
-      'readcon_local_revision': (p.getInt('readcon_local_revision') ?? 0) + 1,
+      ..._nextRevision(p),
     });
     if (scheduleSync && !_backupBlocked) {
       _scheduleGoogleDriveSync(p);
@@ -2688,33 +2692,6 @@ class _LibraryPageState extends State<LibraryPage> {
     });
   }
 
-  Future<String?> _chooseSyncDirection({bool oneDrive = false}) =>
-      showDialog<String>(
-        context: context,
-        builder: (d) => AlertDialog(
-          title: Text(AppLocalizations.of(context)!.syncConflictTitle),
-          content: Text(AppLocalizations.of(context)!.syncConflictDescription),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(d, 'cancel'),
-              child: Text(AppLocalizations.of(context)!.cancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(d, 'remote'),
-              child: Text(
-                oneDrive
-                    ? AppLocalizations.of(context)!.useOneDrive
-                    : AppLocalizations.of(context)!.useGoogleDrive,
-              ),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(d, 'local'),
-              child: Text(AppLocalizations.of(context)!.useLocalLibrary),
-            ),
-          ],
-        ),
-      );
-
   bool get _canInstall => kIsWeb && pwaInstallMode() != 'installed';
 
   Future<void> _showInstall() async {
@@ -3130,7 +3107,7 @@ class _LibraryPageState extends State<LibraryPage> {
           'goal': remoteGoal > 0 ? remoteGoal : 20,
           if (preferences != null)
             'readcon_appearance_preferences': jsonEncode(preferences.toJson()),
-          'readcon_local_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
+          ..._nextRevision(prefs),
         });
       });
     } catch (_) {
@@ -3274,13 +3251,18 @@ class _LibraryPageState extends State<LibraryPage> {
       final remoteChanged =
           remoteExists && (lastTag == null || remoteTag != lastTag);
       var direction = '';
-      if (remoteExists && localChanged && remoteChanged) {
+      if (remoteData != null && localChanged && remoteChanged) {
         if (!interactiveAuth) {
           _showDriveStatus(_DriveStatus.failed);
           return;
         }
-        direction = await _chooseSyncDirection() ?? 'cancel';
+        final choice = await showSyncConflictDialog(
+          context,
+          localTime: prefs.getString('readcon_local_modified_at'),
+          cloudTime: remoteData['modifiedTime']?.toString(),
+        );
         if (!mounted) return;
+        direction = choice ?? 'cancel';
       } else if (remoteExists && remoteChanged) {
         direction = 'remote';
       } else if (localChanged || !remoteExists) {
@@ -3645,13 +3627,19 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteExists && (lastTag == null || remoteTag != lastTag);
 
       var direction = '';
-      if (remoteExists && localChanged && remoteChanged) {
+      if (remoteData != null && localChanged && remoteChanged) {
         if (!interactiveAuth) {
           _showDriveStatus(_DriveStatus.failed, oneDrive: true);
           return;
         }
-        direction = await _chooseSyncDirection(oneDrive: true) ?? 'cancel';
+        final choice = await showSyncConflictDialog(
+          context,
+          localTime: prefs.getString('readcon_local_modified_at'),
+          cloudTime: remoteData['lastModifiedDateTime']?.toString(),
+          oneDrive: true,
+        );
         if (!mounted) return;
+        direction = choice ?? 'cancel';
       } else if (remoteExists && remoteChanged) {
         direction = 'remote';
       } else if (localChanged || !remoteExists) {

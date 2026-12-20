@@ -613,7 +613,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncConflictDescription =>
-      'The local library and the Google Drive backup have changed since the last sync. Which version would you like to keep?';
+      'Which library version do you want to keep?';
+
+  @override
+  String get syncLocalVersion => 'On this device';
+
+  @override
+  String get syncUnknownTime => 'Date and time unavailable';
+
+  @override
+  String get syncReplaceLocal =>
+      'The cloud version will replace the library on this device. This action is irreversible.';
+
+  @override
+  String get syncReplaceCloud =>
+      'The library on this device will replace the cloud version. This action is irreversible.';
+
+  @override
+  String get syncConfirm => 'Confirm replacement';
 
   @override
   String get useLocalLibrary => 'Use local library';
