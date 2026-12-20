@@ -79,7 +79,8 @@ window.readconStart = async (config, notify) => {
   const t = (pt, en) => (config.lang === 'en' ? en : pt);
   root.lang = config.lang;
   root.style.colorScheme = config.theme;
-  for (const key of ['surface', 'ink', 'accent', 'on-accent'])
+  root.style.setProperty('--ink', config.foreground ?? '#202020');
+  for (const key of ['surface', 'accent', 'on-accent'])
     root.style.setProperty('--' + key, config[key]);
   const assets = new Assets(config.rich?.files);
   const collection = new DocCollection({
@@ -260,7 +261,21 @@ window.readconStart = async (config, notify) => {
       notice(t('Microfone indisponível', 'Microphone unavailable'));
     }
   }
+  let penColor = config.penColor ?? '#185d9b';
+  let penWidth = config.penWidth ?? 3;
+  let hinted = false;
+  const surface = doc.getBlocksByFlavour('affine:surface')[0]?.model;
+  surface?.elementAdded.on(({id, local}) => {
+    const model = surface.getElementById(id);
+    if (!local || model?.type !== 'brush' || model.points.length > 1) return;
+    model.color = penColor;
+    model.lineWidth = penWidth;
+  });
   function boardAction(key) {
+    if (!hinted && (key === 'brush' || key === 'eraser')) {
+      notice(t('Use Selecionar para editar textos', 'Use Select to edit text'));
+      hinted = true;
+    }
     const { gfx, service } = canvas();
     const x = gfx.viewport.centerX,
       y = gfx.viewport.centerY;
@@ -340,6 +355,18 @@ window.readconStart = async (config, notify) => {
         },
         boardAction,
       );
+      const color = document.createElement('input');
+      color.type = 'color';
+      color.setAttribute('aria-label', t('Cor da caneta', 'Pen color'));
+      color.value = penColor;
+      color.oninput = () => { penColor = color.value; };
+      toolbar.append(color);
+      const width = document.createElement('select');
+      width.setAttribute('aria-label', t('Espessura da caneta', 'Pen width'));
+      for (const n of new Set([1, 2, 3, 5, 8, penWidth]))
+        width.add(new Option(n + ' px', String(n), false, n === penWidth));
+      width.onchange = () => { penWidth = Number(width.value); };
+      toolbar.append(width);
     } else {
       menu(
         t('Inserir', 'Insert'),

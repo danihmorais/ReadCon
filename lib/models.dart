@@ -41,7 +41,7 @@ class BookHighlight {
     this.note = '',
     this.style = 'textHighlight',
     List<PdfHighlightBox>? pdfBoxes,
-  }) : pdfBoxes = pdfBoxes ?? [];
+  }) : pdfBoxes = List.of(pdfBoxes ?? const []);
   final int start, end;
   final String quote;
   int color;
@@ -149,6 +149,7 @@ class BookTextAnnotation {
     double? fontSize,
     double? rotation,
     String? text,
+    int? color,
   }) => BookTextAnnotation(
     page: page,
     pageWidth: pageWidth,
@@ -158,7 +159,7 @@ class BookTextAnnotation {
     width: width ?? this.width,
     fontSize: fontSize ?? this.fontSize,
     text: text ?? this.text,
-    color: color,
+    color: color ?? this.color,
     rotation: rotation ?? this.rotation,
   );
 
@@ -650,7 +651,7 @@ class BookAudioNote {
   }
 
   final int durationMs;
-  final String name;
+  String name;
   final String mimeType;
 
   Map<String, dynamic> toJson() => {

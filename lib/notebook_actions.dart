@@ -62,7 +62,9 @@ extension _NotebookActions on _NotebooksPageState {
             'lang': Localizations.localeOf(context).languageCode,
             'theme': colors.brightness.name,
             'surface': hex(colors.surface),
-            'ink': hex(colors.onSurface),
+            'foreground': hex(colors.onSurface),
+            'penColor': hex(Color(widget.preferences.readerMarkupColor)),
+            'penWidth': widget.preferences.readerMarkupWidth,
             'accent': hex(colors.secondaryContainer),
             'on-accent': hex(colors.onSecondaryContainer),
             'eraser': {
@@ -99,7 +101,7 @@ extension _NotebookActions on _NotebooksPageState {
             node.board = data['board'];
             final title = (data['title'] as String).trim();
             if (title.isNotEmpty) node.name = title;
-            save();
+            scheduleSave();
           },
         );
       },
@@ -245,7 +247,7 @@ extension _NotebookActions on _NotebooksPageState {
       BookFlashcard(
         front: escape(front),
         back: escape(back),
-        tags: [path[1].name],
+        tags: [path[1].name.trim().replaceAll(RegExp(r'\s+'), '_')],
       ),
     );
     if (mounted) {
@@ -260,11 +262,7 @@ extension _NotebookActions on _NotebooksPageState {
       'version': 1,
       'notebooks': items,
     });
-    await FilePicker.saveFile(
-      fileName: 'ReadCon-Cadernos.json',
-      mimeType: 'application/json',
-      bytes: Uint8List.fromList(utf8.encode(data)),
-    );
+    await _saveDocument(context, 'ReadCon-Cadernos.json', data);
   }
 
   Future<void> importNotes() async {
@@ -323,6 +321,7 @@ extension _NotebookActions on _NotebooksPageState {
           'Page from book highlights',
         ),
       if (path.length == 4) ...{
+        'markdown': t('Exportar página em Markdown', 'Export page as Markdown'),
         'link': t('Vincular página', 'Link page'),
         'book': t('Vincular livro', 'Link book'),
         if (widget.onCard != null)
@@ -340,8 +339,45 @@ extension _NotebookActions on _NotebooksPageState {
     };
     return PopupMenuButton<String>(
       itemBuilder: (_) => [
-        for (final a in actions.entries)
-          PopupMenuItem(value: a.key, child: Text(a.value)),
+        for (final a in actions.entries) ...[
+          if ({'delete', 'move', 'snapshot'}.contains(a.key))
+            const PopupMenuDivider(),
+          PopupMenuItem(
+            value: a.key,
+            child: Row(
+              children: [
+                Icon(
+                  switch (a.key) {
+                    'delete' => Icons.delete_outline,
+                    'history' => Icons.history,
+                    'snapshot' => Icons.save_outlined,
+                    'copy' => Icons.copy,
+                    'rename' => Icons.edit_outlined,
+                    'move' => Icons.drive_file_move_outline,
+                    'link' => Icons.link,
+                    'book' => Icons.book_outlined,
+                    'card' => Icons.style_outlined,
+                    'export' || 'markdown' => Icons.download,
+                    'import' => Icons.upload,
+                    _ => Icons.note_add_outlined,
+                  },
+                  color: a.key == 'delete'
+                      ? Theme.of(context).colorScheme.error
+                      : null,
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    a.value,
+                    style: a.key == 'delete'
+                        ? TextStyle(color: Theme.of(context).colorScheme.error)
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
       onSelected: (key) async {
         final title = actions[key]!;
@@ -349,6 +385,12 @@ extension _NotebookActions on _NotebooksPageState {
           switch (key) {
             case 'import':
               await importNotes();
+            case 'markdown':
+              await _saveDocument(
+                context,
+                'ReadCon.md',
+                '# ${page.name}\n\n${page.content}',
+              );
             case 'export':
               await exportNotes();
             case 'rename':
@@ -439,17 +481,30 @@ extension _NotebookActions on _NotebooksPageState {
               save();
               message(t('Versão salva', 'Version saved'));
             case 'history':
-              final selected = await choose(
-                title,
-                page.versions,
-                (v) =>
-                    "${DateTime.fromMillisecondsSinceEpoch(v['time']).toString().split('.').first} · ${v['name']}",
-              );
+              final selected = await choose(title, page.versions, (v) {
+                final text = v['rich'] != null
+                    ? v['text'] as String? ?? ''
+                    : (v['blocks'] as List).map((b) => b['text']).join(' ');
+                return "${DateTime.fromMillisecondsSinceEpoch(v['time']).toString().split('.').first} · ${v['name']}\n${text.characters.take(80)} · ${text.length} ${t('caracteres', 'characters')}";
+              });
               if (selected == null || !mounted) return;
-              final restore = await choose(
-                t('Restaurar esta versão?', 'Restore this version?'),
-                [true, false],
-                (v) => v ? t('Restaurar', 'Restore') : t('Cancelar', 'Cancel'),
+              final restore = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: Text(
+                    t('Restaurar esta versão?', 'Restore this version?'),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(c),
+                      child: Text(t('Cancelar', 'Cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(c, true),
+                      child: Text(t('Restaurar', 'Restore')),
+                    ),
+                  ],
+                ),
               );
               if (restore == true && mounted) {
                 page.checkpoint();

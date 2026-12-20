@@ -35,6 +35,16 @@ class PreferencesStore {
     await _preferences.remove(key);
   }
 
+  Future<void> writeNotebook(Map<String, String?> batch) async {
+    for (final e in batch.entries) {
+      if (e.value == null) {
+        await remove(e.key);
+      } else {
+        await setString(e.key, e.value!);
+      }
+    }
+  }
+
   Future<void> clear() async {
     await _preferences.clear();
   }

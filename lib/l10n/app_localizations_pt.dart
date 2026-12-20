@@ -1363,7 +1363,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get toolEraser => 'Borracha';
 
   @override
-  String get toolLassoSelection => 'Laço de seleção';
+  String get toolLassoSelection => 'Seleção retangular';
 
   @override
   String get toolSelectText => 'Selecionar texto';
@@ -1423,7 +1423,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get toolStrikethroughText => 'Tachar texto';
 
   @override
-  String get toolClearTextMarkups => 'Limpar marcações';
+  String get toolClearTextMarkups => 'Limpar marcações de texto da página';
+
+  @override
+  String get documentOpenFailure => 'Não foi possível abrir este documento';
+
+  @override
+  String get redactedSuffix => 'redigido';
 
   @override
   String get toolNote => 'Nota';

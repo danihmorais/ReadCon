@@ -92,11 +92,17 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
     frame
       .locator('affine-edgeless-root')
       .evaluate((r) => Array.from(r.gfx.layer.canvasElements, (m) => m.type));
+  await frame.getByLabel('Cor da caneta').fill('#c62828');
+  await frame.getByLabel('Espessura da caneta').selectOption('5');
   await p.mouse.move(40, 400);
   await p.mouse.down();
   await p.mouse.move(220, 400, { steps: 14 });
   await p.mouse.up();
   assert.ok((await elements()).includes('brush'));
+  assert.deepEqual(await frame.locator('affine-edgeless-root').evaluate((r) => {
+    const brush = Array.from(r.gfx.layer.canvasElements).find(m => m.type === 'brush');
+    return [brush.color, brush.lineWidth];
+  }), ['#c62828', 5]);
   await editor().evaluate((e) => {
     for (const y of [360, 445])
       window.dispatchEvent(

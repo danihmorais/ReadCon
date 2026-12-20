@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:readcon/main.dart';
@@ -5,6 +7,83 @@ import 'package:readcon/pen_probe.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets(
+    'Unreadable pages survive migration and healthy siblings still open',
+    (tester) async {
+      Map<String, dynamic> node(String name, List children) => {
+        'name': name,
+        'id': name,
+        'board': false,
+        'blocks': [],
+        'ink': [],
+        'children': children,
+      };
+      final broken = node('Incomplete', [])..['rich'] = {'files': []};
+      final tree = node('', [
+        node('Notebook', [
+          node('Section', [broken, node('Reunião', [])]),
+        ]),
+      ])..['path'] = [0, 0, 1];
+      SharedPreferences.setMockInitialValues({
+        'readcon_notebooks_v1': jsonEncode(tree),
+      });
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: NotebooksPage())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Export raw data'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'reuniao');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reunião'));
+      await tester.pumpAndSettle();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('readcon_notebooks_v1'), contains('Incomplete'));
+      expect(
+        prefs.getString('readcon_notebook_page_Reunião'),
+        contains('Reunião'),
+      );
+    },
+  );
+
+  testWidgets(
+    'Typing coalesces writes and flushing never rewrites sibling pages',
+    (tester) async {
+      final writes = <Map<String, String?>>[];
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NotebooksPage(
+              persist: (data) async {
+                writes.add(data);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final label in ['New notebook', 'New section', 'New page']) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextFormField), label);
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+      }
+      writes.clear();
+      await tester.enterText(find.byType(TextFormField), 'One');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.enterText(find.byType(TextFormField), 'Two');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(writes, isEmpty);
+      await tester.pump(const Duration(milliseconds: 310));
+      await tester.pumpAndSettle();
+      expect(writes.single.values.whereType<String>().join(), contains('Two'));
+      await tester.enterText(find.byType(TextFormField), 'Three');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(writes.last.values.whereType<String>().join(), contains('Three'));
+    },
+  );
   testWidgets('Notebook hierarchy, text, tasks and ink survive reopening', (
     tester,
   ) async {
@@ -155,7 +234,7 @@ void main() {
         await tap(find.text(action));
       }
 
-      await create('New notebook', 'Study');
+      await create('New notebook', 'Study notes');
       await create('New section', 'Math');
       await create('New page', 'Triangle');
       await tester.enterText(find.byType(TextFormField), 'Three sides');
@@ -172,12 +251,13 @@ void main() {
       await menu('Create flashcard');
       await tap(find.text('Proofs'));
       await tap(find.text('Create'));
+      expect(deck.cards.single.tags, ['Study_notes']);
       expect(deck.cards.single.front, 'Triangle');
       expect(deck.cards.single.back, 'Three sides');
       await tap(find.byType(BackButton));
       await create('New page', 'Shapes');
       await menu('Link page');
-      await tap(find.text('Study › Math › Triangle'));
+      await tap(find.text('Study notes › Math › Triangle'));
       await tap(find.text('Triangle'));
       expect(find.text('Shapes'), findsOneWidget);
       expect(find.text('Three sides'), findsOneWidget);
