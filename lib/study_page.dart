@@ -153,6 +153,7 @@ class _StudyPageState extends State<StudyPage> {
         run.paused ||
         _currentCard == null ||
         ModalRoute.of(context)?.isCurrent != true ||
+        _PaneScope.maybeOf(context, listen: false)?.isActive() == false ||
         keyboard.isControlPressed ||
         keyboard.isAltPressed ||
         keyboard.isMetaPressed ||
