@@ -25,7 +25,7 @@ class _PaneScope extends InheritedWidget {
 
 extension _TabletWorkspace on _LibraryPageState {
   static const _layoutKey = 'readcon_tablet_workspace_v1';
-  static const _areas = ['reader', 'flashcards', 'discover', 'notebooks'];
+  static const _areas = ['reader', 'flashcards', 'discover', 'notebooks', 'gemini'];
 
   void _saveWorkspace() {
     if (_tablet != true || loading || _libraryLoadFailed) return;
@@ -53,9 +53,10 @@ extension _TabletWorkspace on _LibraryPageState {
       final secondary = data['secondary'] as String?;
       final other = secondary == null ? null : _areas.indexOf(secondary);
       final reversed = data['reversed'] as bool;
+      if (primary == 4 && !widget.preferences.showGemini) return;
       if (primary < 0 || (other == null && reversed)) return;
       if (other != null &&
-          (other < 0 || other == primary || primary == 2 || other == 2)) {
+          (other < 0 || other == primary || primary == 2 || other == 2 || primary == 4 || other == 4)) {
         return;
       }
       tab = primary;
@@ -85,7 +86,7 @@ extension _TabletWorkspace on _LibraryPageState {
   };
 
   Future<void> _choosePane() async {
-    if (_split || loading || tab == 2) return;
+    if (_split || loading || tab == 2 || tab == 4) return;
     final selected = await showDialog<int>(
       context: context,
       builder: (dialog) => SimpleDialog(
