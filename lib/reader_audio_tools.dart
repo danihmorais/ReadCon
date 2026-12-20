@@ -444,12 +444,39 @@ extension _ReaderAudioTools on _ReaderPageState {
         name: strings.audioNoteName(nextAudioNumber(widget.book.audioNotes)),
         mimeType: recordedAudio.mimeType,
       );
-      widget.book.audioNotes.add(note);
-      try {
-        await widget.onSave();
-      } catch (_) {
-        widget.book.audioNotes.remove(note);
-        rethrow;
+      while (mounted) {
+        widget.book.audioNotes.add(note);
+        try {
+          await widget.onSave();
+          break;
+        } catch (error) {
+          widget.book.audioNotes.remove(note);
+          if (!mounted) return;
+          final retry = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (c) => PopScope(
+              canPop: false,
+              child: AlertDialog(
+                content: Text(strings.saveAudioRecordingError(error)),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(c, false),
+                    child: Text(_noteText(c, 'Descartar gravação', 'Discard recording')),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(c, true),
+                    child: Text(_noteText(c, 'Tentar novamente', 'Retry')),
+                  ),
+                ],
+              ),
+            ),
+          );
+          if (retry != true) {
+            await note.release();
+            return;
+          }
+        }
       }
       if (mounted) {
         _setReaderState(() {});

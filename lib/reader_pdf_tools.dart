@@ -463,7 +463,7 @@ extension _ReaderPdfTools on _ReaderPageState {
               m.quads.isEmpty,
         )
         .toSet();
-    final typed = texts
+    final typed = widget.book.images.isNotEmpty ? <BookTextAnnotation>{} : texts
         .where((a) => a.rotation == 0 && a.text.runes.every((c) => c <= 255))
         .toSet();
     var input = source;
@@ -564,26 +564,6 @@ extension _ReaderPdfTools on _ReaderPageState {
             pages: pdfm.PdfPages.single(entry.key - 1),
           );
         }
-        final textByPage = <int, List<BookTextAnnotation>>{};
-        for (final annotation in remainingText) {
-          if (annotation.page >= 1 &&
-              annotation.page <= pdfController.pages.length) {
-            textByPage.putIfAbsent(annotation.page, () => []).add(annotation);
-          }
-        }
-        for (final entry in textByPage.entries) {
-          final page = pdfController.pages[entry.key - 1];
-          final png = await _textAnnotationsPng(
-            entry.value,
-            page.width,
-            page.height,
-          );
-          await editor.addImageStamp(
-            pdfm.MemorySource(png.bytes),
-            bounds: png.bounds,
-            pages: pdfm.PdfPages.single(entry.key - 1),
-          );
-        }
         for (final image in images) {
           if (image.rotation == 0) {
             await editor.addImageStamp(
@@ -605,6 +585,26 @@ extension _ReaderPdfTools on _ReaderPageState {
               pages: pdfm.PdfPages.single(image.page - 1),
             );
           }
+        }
+        final textByPage = <int, List<BookTextAnnotation>>{};
+        for (final annotation in remainingText) {
+          if (annotation.page >= 1 &&
+              annotation.page <= pdfController.pages.length) {
+            textByPage.putIfAbsent(annotation.page, () => []).add(annotation);
+          }
+        }
+        for (final entry in textByPage.entries) {
+          final page = pdfController.pages[entry.key - 1];
+          final png = await _textAnnotationsPng(
+            entry.value,
+            page.width,
+            page.height,
+          );
+          await editor.addImageStamp(
+            pdfm.MemorySource(png.bytes),
+            bounds: png.bounds,
+            pages: pdfm.PdfPages.single(entry.key - 1),
+          );
         }
       });
       await widget.book.savePdfOutput(output.takeBytes(), widget.onSave);

@@ -47,8 +47,16 @@ class PreferencesStore {
     _values.remove(key);
   }
 
-  Future<void> writeNotebook(Map<String, String?> batch) async {
+  Future<void> writeNotebook(Map<String, String?> batch) => writeBatch(batch);
+
+  Future<void> writeBatch(Map<String, Object?> batch) async {
+    const root = 'readcon_notebooks_v1';
+    final expected = _values[root];
     await _database.transaction((txn) async {
+      if (batch.containsKey(root) &&
+          await _store.record(root).get(txn) != expected) {
+        throw StateError('Cadernos alterados em outra aba. Reabra antes de editar.');
+      }
       for (final e in batch.entries) {
         final record = _store.record(e.key);
         if (e.value == null) {

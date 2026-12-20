@@ -45,6 +45,30 @@ class PreferencesStore {
     }
   }
 
+  Future<void> writeBatch(Map<String, Object?> batch) async {
+    final before = {for (final k in batch.keys) k: _preferences.get(k)};
+    Future<void> put(String key, Object? value) async {
+      final ok = await (switch (value) {
+        null => _preferences.remove(key),
+        int n => _preferences.setInt(key, n),
+        String s => _preferences.setString(key, s),
+        List<String> l => _preferences.setStringList(key, l),
+        _ => throw ArgumentError.value(value),
+      });
+      if (!ok) throw StateError('Falha ao gravar $key');
+    }
+    try {
+      for (final e in batch.entries) {
+        await put(e.key, e.value);
+      }
+    } catch (_) {
+      for (final e in before.entries) {
+        await put(e.key, e.value);
+      }
+      rethrow;
+    }
+  }
+
   Future<void> clear() async {
     await _preferences.clear();
   }

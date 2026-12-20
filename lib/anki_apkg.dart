@@ -12,7 +12,13 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
     '1': _ankiDeckJson(1, 'Default', DateTime.now()),
   };
   final now = DateTime.now();
-  final collectionDay = DateTime.utc(now.year, now.month, now.day);
+  var collectionDay = DateTime(now.year, now.month, now.day);
+  for (final card in decks.expand((d) => d.cards)) {
+    final due = card.dueAt?.toLocal();
+    if (due != null && due.isBefore(collectionDay)) {
+      collectionDay = DateTime(due.year, due.month, due.day);
+    }
+  }
   final collectionCreated = collectionDay.millisecondsSinceEpoch ~/ 1000;
   final modelIds = <String, int>{};
   final deckIds = <String, int>{};
@@ -69,7 +75,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
       );
 
       var newCardDue = 0;
-      var revlogId = now.millisecondsSinceEpoch;
+      final usedReviewIds = <int>{};
       var nextNoteId = now.microsecondsSinceEpoch;
       var nextCardId = now.microsecondsSinceEpoch + 1000000;
       for (final deck in decks) {
@@ -93,7 +99,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
             side: 'front',
           );
           final back = _addMediaMarkup(
-            _ankiFieldHtml(card.back),
+            _ankiFieldHtml(_ankiBackField(card)),
             card.media,
             mediaFiles,
             mediaNames,
@@ -144,19 +150,21 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
               ],
             );
             for (final review in card.reviews) {
-              final reviewTime = review.reviewedAt.millisecondsSinceEpoch;
-              final id = reviewTime > revlogId ? reviewTime : revlogId + 1;
-              revlogId = id;
+              var id = review.reviewedAt.millisecondsSinceEpoch;
+              while (!usedReviewIds.add(id)) {
+                id++;
+              }
               db.execute(
                 'INSERT INTO revlog '
                 '(id, cid, usn, ease, ivl, lastIvl, factor, time, type) '
-                'VALUES (?, ?, -1, ?, ?, 0, ?, 0, ?)',
+                'VALUES (?, ?, -1, ?, ?, 0, ?, ?, ?)',
                 [
                   id,
                   cardId,
                   _ankiEase(review.rating),
                   _ankiReviewInterval(review.intervalSeconds),
                   (card.easeFactor * 1000).round(),
+                  review.durationMs ?? 0,
                   review.rating == FlashcardRating.again ? 1 : 0,
                 ],
               );
@@ -451,7 +459,7 @@ Map<String, int> _ankiTags(List<FlashcardDeck> decks) => {
   DateTime collectionDay,
   int newDue,
 ) {
-  if (card.reviewCount == 0) {
+  if (card.isNew) {
     return (0, card.suspended ? -1 : 0, newDue);
   }
   if (card.intervalDays == 0 && card.dueAt != null) {
@@ -463,8 +471,11 @@ Map<String, int> _ankiTags(List<FlashcardDeck> decks) => {
   }
   final due = card.dueAt;
   if (due == null) return (2, card.suspended ? -1 : 2, card.intervalDays);
-  final dayOffset = due.difference(collectionDay).inDays;
-  return (2, card.suspended ? -1 : 2, dayOffset <= 0 ? 1 : dayOffset);
+  final local = due.toLocal();
+  final dayOffset = DateTime.utc(local.year, local.month, local.day)
+      .difference(DateTime.utc(collectionDay.year, collectionDay.month, collectionDay.day))
+      .inDays;
+  return (2, card.suspended ? -1 : 2, dayOffset);
 }
 
 int _ankiEase(FlashcardRating rating) => switch (rating) {
@@ -492,6 +503,14 @@ String _ankiEscapeText(String value) => value
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll(RegExp(r'\r\n|\r|\n'), '<br>');
+
+// The ReadCon answer template adds this prefix when a cloze is rendered.
+// Keep the complete answer for study and export only its extra field.
+String _ankiBackField(BookFlashcard card) {
+  if (!card.isCloze) return card.back;
+  final prefix = '${card.displayFront(reveal: true)}<hr id="answer">';
+  return card.back.startsWith(prefix) ? card.back.substring(prefix.length) : card.back;
+}
 
 String _ankiFieldHtml(String value) {
   final tagPattern = RegExp(
@@ -627,13 +646,14 @@ List<FlashcardDeck> _readAnkiCollection(
   final reviewsByCard = <int, List<FlashcardReview>>{};
   try {
     for (final row in db.select(
-      'SELECT id, cid, ease, ivl FROM revlog ORDER BY id',
+      'SELECT * FROM revlog ORDER BY id',
     )) {
       final cardId = (row['cid'] as num).toInt();
       reviewsByCard
           .putIfAbsent(cardId, () => [])
           .add(
             FlashcardReview(
+              durationMs: (row['time'] as num?)?.toInt(),
               rating: _flashcardRating((row['ease'] as num).toInt()),
               reviewedAt: DateTime.fromMillisecondsSinceEpoch(
                 (row['id'] as num).toInt(),
@@ -742,11 +762,12 @@ List<FlashcardDeck> _readAnkiCollection(
     final queue = (cardRow['queue'] as num?)?.toInt() ?? 0;
     final type = (cardRow['type'] as num?)?.toInt() ?? 0;
     final due = (cardRow['due'] as num?)?.toInt() ?? 0;
+    DateTime dueDay() => DateTime(creationDate.year, creationDate.month, creationDate.day + due);
     final dueAt = switch (queue) {
       1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
-      2 => creationDate.add(Duration(days: due)),
+      2 || 3 => dueDay(),
       -1 when type == 1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
-      -1 when type == 2 => creationDate.add(Duration(days: due)),
+      -1 when type == 2 || type == 3 => dueDay(),
       _ => null,
     };
     final reviewCount = (cardRow['reps'] as num?)?.toInt() ?? 0;

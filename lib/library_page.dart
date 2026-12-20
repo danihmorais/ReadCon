@@ -43,10 +43,10 @@ class _ReadConAppState extends State<ReadConApp> {
 
   Future<void> _saveAppearancePreferences(AppPreferences value) async {
     final stored = await PreferencesStore.getInstance();
-    await stored.setString(
-      'readcon_appearance_preferences',
-      jsonEncode(value.toJson()),
-    );
+    final encoded = jsonEncode(value.toJson());
+    if (stored.getString('readcon_appearance_preferences') != encoded) {
+      await stored.setString('readcon_appearance_preferences', encoded);
+    }
     if (mounted) setState(() => preferences = value);
   }
 
@@ -200,12 +200,12 @@ class _LibraryPageState extends State<LibraryPage> {
     return _localWrites.run(() async {
       if (_libraryLoadFailed) return;
       final prefs = await PreferencesStore.getInstance();
-      await prefs.setInt('minutes', minutes);
-      await prefs.setStringList('readingDays', readingDays.toList());
-      await prefs.setString(
-        'readingMinutesByDay',
-        jsonEncode(readingMinutesByDay),
-      );
+      await prefs.writeBatch({
+        'minutes': minutes,
+        'readingDays': readingDays.toList(),
+        'readingMinutesByDay': jsonEncode(readingMinutesByDay),
+        'readcon_local_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
+      });
     }).catchError((Object error) {
       debugPrint('Failed to save reading time: $error');
     });
@@ -380,25 +380,30 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         );
       }
-      return;
+      throw StateError('Biblioteca indisponível para gravação.');
     }
     final p = await PreferencesStore.getInstance();
     for (final note in books.expand((b) => b.audioNotes).toList()) {
       await note.store();
     }
-    await p.setStringList('books', [
-      ...books.map((book) => jsonEncode(book.toJson())),
-      ..._unreadableBookEntries,
-    ]);
-    await _study.save(p);
-    await p.setInt('readcon_document_storage_version', 2);
-    await p.setStringList('catalogs', catalogs);
-    await p.setStringList('readingDays', readingDays.toList());
-    await p.setString('readingMinutesByDay', jsonEncode(readingMinutesByDay));
-    await p.setInt('minutes', minutes);
-    await p.setInt('goal', dailyGoal > 0 ? dailyGoal : 20);
-    final revision = (p.getInt('readcon_local_revision') ?? 0) + 1;
-    await p.setInt('readcon_local_revision', revision);
+    await p.writeBatch({
+      'books': [
+        ...books.map((book) => jsonEncode(book.toJson())),
+        ..._unreadableBookEntries,
+      ],
+      'flashcard_decks': [
+        ...flashcardDecks.map((deck) => jsonEncode(deck.toJson())),
+        ..._unreadableDeckEntries,
+      ],
+      'schemaVersion': StudySchema.version,
+      'readcon_document_storage_version': 2,
+      'catalogs': catalogs.toList(),
+      'readingDays': readingDays.toList(),
+      'readingMinutesByDay': jsonEncode(readingMinutesByDay),
+      'minutes': minutes,
+      'goal': dailyGoal > 0 ? dailyGoal : 20,
+      'readcon_local_revision': (p.getInt('readcon_local_revision') ?? 0) + 1,
+    });
     if (scheduleSync && !_backupBlocked) {
       _scheduleGoogleDriveSync(p);
       _scheduleOneDriveSync(p);
@@ -587,6 +592,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Uint8List _makeEpub(String title, String text) {
+    final safeTitle = const HtmlEscape().convert(title);
     final escaped = text
         .split(RegExp(r'\n+'))
         .map(
@@ -608,11 +614,11 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     add(
       'OEBPS/content.opf',
-      '<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">readcon-${DateTime.now().millisecondsSinceEpoch}</dc:identifier><dc:title>${title.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</dc:title><dc:language>pt</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>',
+      '<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">readcon-${DateTime.now().millisecondsSinceEpoch}</dc:identifier><dc:title>$safeTitle</dc:title><dc:language>pt</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>',
     );
     add(
       'OEBPS/chapter.xhtml',
-      '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$title</title><meta charset="utf-8"/></head><body><h1>$title</h1>$escaped</body></html>',
+      '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$safeTitle</title><meta charset="utf-8"/></head><body><h1>$safeTitle</h1>$escaped</body></html>',
     );
     return Uint8List.fromList(ZipEncoder().encode(archive));
   }
@@ -656,7 +662,9 @@ class _LibraryPageState extends State<LibraryPage> {
       if (readingSessionChanged) {
         try {
           await _saveReadingTimeOnly();
-          await _localWrites.run(_recordLocalChange);
+          final prefs = await PreferencesStore.getInstance();
+          _scheduleGoogleDriveSync(prefs);
+          _scheduleOneDriveSync(prefs);
         } catch (error) {
           debugPrint('Could not sync the completed reading session: $error');
         }
@@ -1805,13 +1813,13 @@ class _LibraryPageState extends State<LibraryPage> {
     return notes;
   }
 
-  Future<void> _restoreNotebooks(
+  Map<String, Object?> _notebookBatch(
+    PreferencesStore prefs,
     Map<String, dynamic>? data,
     List<Map<String, dynamic>> payloads,
     List<Book> restored,
-  ) async {
-    if (data == null)
-      return; // A pre-notebook backup must preserve local pages.
+  ) {
+    if (data == null) return {};
     final ids = <String, String>{
       for (var i = 0; i < restored.length; i++)
         if (payloads[i]['storageId'] is String)
@@ -1828,9 +1836,28 @@ class _LibraryPageState extends State<LibraryPage> {
       }
     }
     remap(data);
-    final prefs = await PreferencesStore.getInstance();
-    await prefs.setString(_NotebooksPageState.storageKey, jsonEncode(data));
-    _notebookKey = GlobalKey();
+    const root = _NotebooksPageState.storageKey;
+    const prefix = _NotebooksPageState.pagePrefix;
+    final batch = <String, Object?>{};
+    final previous = prefs.getString(root);
+    if (previous != null) {
+      try {
+        void collect(dynamic node) {
+          if (node is! Map) return;
+          final id = node['pageRef'];
+          if (id is String) batch['$prefix$id'] = null;
+          for (final child in node['children'] ?? []) {
+            collect(child);
+          }
+        }
+        collect(jsonDecode(previous));
+      } on FormatException {
+        // A valid backup can replace a damaged index.
+      }
+    }
+    data['revision'] = DocumentStorage.createId();
+    batch[root] = jsonEncode(data);
+    return batch;
   }
 
   Future<List<Book>> _restoreBooksFromPayload(List<dynamic> payloads) async {
@@ -1943,15 +1970,6 @@ class _LibraryPageState extends State<LibraryPage> {
       final bookPayloads = (data['books'] as List)
           .map((value) => Map<String, dynamic>.from(value as Map))
           .toList();
-      final restoredUnreadableDecks =
-          (data['unreadableDeckEntries'] as List? ?? [])
-              .map((value) => value.toString())
-              .toList();
-      final restoredDailyMinutes = _decodeReadingMinutesByDay(
-        data['readingMinutesByDay'],
-      );
-      final restoredGoal = (data['goal'] as num?)?.toInt() ?? 20;
-
       final yes = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -1974,61 +1992,9 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       if (!mounted || yes != true) return;
 
-      final notebookData = _decodeNotebookBackup(data);
-      final restored = await _restoreBooksFromPayload(bookPayloads);
-      await _restoreNotebooks(notebookData, bookPayloads, restored);
-      if (!mounted) return;
-      final restoredDecks = _study.decode(
-        data['flashcardDecks'] as List?,
-        unreadableEntries: restoredUnreadableDecks,
-      );
-      final previousDocumentIds = <String>{
-        for (final book in books) book.storageId,
-        for (final b in books)
-          for (final note in b.audioNotes)
-            if (note.blobId?.startsWith('audio-doc-') == true) note.blobId!,
-        for (final book in books)
-          if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
-      };
-
-      setState(() {
-        books
-          ..clear()
-          ..addAll(restored);
-        flashcardDecks
-          ..clear()
-          ..addAll(withInbox(restoredDecks));
-        _unreadableDeckEntries
-          ..clear()
-          ..addAll(restoredUnreadableDecks);
-        _unreadableBookEntries.clear();
-        _libraryLoadFailed = false;
-        _loadWarning = restoredUnreadableDecks.isNotEmpty
-            ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
-            : null;
-        minutes = (data['minutes'] as num?)?.toInt() ?? 0;
-        dailyGoal = restoredGoal > 0 ? restoredGoal : 20;
-        readingMinutesByDay
-          ..clear()
-          ..addAll(restoredDailyMinutes);
-        readingDays
-          ..clear()
-          ..addAll((data['readingDays'] as List? ?? []).cast<String>());
-        catalogs
-          ..clear()
-          ..addAll((data['catalogs'] as List? ?? []).cast<String>());
-      });
-      if (data['preferences'] is Map) {
-        await widget.onPreferencesChanged(
-          AppPreferences.fromJson(
-            Map<String, dynamic>.from(data['preferences'] as Map),
-          ),
-        );
-      }
-      await _save();
-      for (final id in previousDocumentIds) {
-        await DocumentStorage.delete(id);
-      }
+      await _notebookWrites.checkpoint();
+      final checkpoint = await _localWrites.checkpoint();
+      await _applyCloudBackup(data, checkpoint, local: true);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -3089,12 +3055,13 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _applyCloudBackup(
     Map<String, dynamic> data,
-    int checkpoint,
-  ) async {
+    int checkpoint, {
+    bool local = false,
+  }) async {
     const message =
         'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
     // A page may still be producing editor updates while a download is in flight.
-    bool canApply() => mounted && tab != 3 &&
+    bool canApply() => mounted && (local || tab != 3) &&
         _localWrites.isCurrent(checkpoint) &&
         (ModalRoute.of(context)?.isCurrent ?? true);
     if (!canApply()) throw StateError(message);
@@ -3131,22 +3098,57 @@ class _LibraryPageState extends State<LibraryPage> {
           )
         : null;
     final notebookData = _decodeNotebookBackup(data);
+    final incoming = withInbox(restoredDecks);
+    final prefs = await PreferencesStore.getInstance();
     final restored = await _restoreBooksFromPayload(bookPayloads);
-    if (!canApply()) {
+    try {
+      for (final b in restored) {
+        for (final note in b.audioNotes) {
+          await note.store();
+        }
+      }
+      if (!canApply()) throw StateError(message);
+      await _localWrites.run(() async {
+        await prefs.writeBatch({
+          ..._notebookBatch(prefs, notebookData, bookPayloads, restored),
+          'books': restored.map((b) => jsonEncode(b.toJson())).toList(),
+          'flashcard_decks': [
+            ...incoming.map((d) => jsonEncode(d.toJson())),
+            ...restoredUnreadableDecks,
+          ],
+          'schemaVersion': StudySchema.version,
+          'readcon_document_storage_version': 2,
+          'catalogs': restoredCatalogs,
+          'readingDays': days,
+          'readingMinutesByDay': jsonEncode(restoredDailyMinutes),
+          'minutes': restoredMinutes,
+          'goal': remoteGoal > 0 ? remoteGoal : 20,
+          if (preferences != null)
+            'readcon_appearance_preferences': jsonEncode(preferences.toJson()),
+          'readcon_local_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
+        });
+      });
+    } catch (_) {
       for (final book in restored) {
+        for (final note in book.audioNotes) {
+          await note.release();
+        }
         await DocumentStorage.delete(book.storageId);
         final output = book.pdfOutputStorageId;
         if (output != null) await DocumentStorage.delete(output);
       }
-      throw StateError(message);
+      rethrow;
     }
+    if (!mounted) return;
     setState(() {
+      if (notebookData != null) _notebookKey = GlobalKey();
+      _unreadableBookEntries.clear();
       books
         ..clear()
         ..addAll(restored);
       flashcardDecks
         ..clear()
-        ..addAll(withInbox(restoredDecks));
+        ..addAll(incoming);
       _unreadableDeckEntries
         ..clear()
         ..addAll(restoredUnreadableDecks);
@@ -3166,13 +3168,17 @@ class _LibraryPageState extends State<LibraryPage> {
         ..clear()
         ..addAll(restoredCatalogs);
     });
-    await _localWrites.run(() async {
-      await _restoreNotebooks(notebookData, bookPayloads, restored);
-      if (preferences != null) await widget.onPreferencesChanged(preferences);
-      await _saveNow(scheduleSync: false);
-    });
+    if (preferences != null) await widget.onPreferencesChanged(preferences);
+    if (local) {
+      _scheduleGoogleDriveSync(prefs);
+      _scheduleOneDriveSync(prefs);
+    }
     for (final id in previousDocumentIds) {
-      await DocumentStorage.delete(id);
+      try {
+        await DocumentStorage.delete(id);
+      } catch (error) {
+        debugPrint('Backup cleanup: $error');
+      }
     }
   }
 
@@ -3845,11 +3851,27 @@ class _LibraryPageState extends State<LibraryPage> {
             },
           ),
           ListTile(
+            enabled: !_libraryLoadFailed,
             leading: const Icon(Icons.delete_outline),
             title: Text(AppLocalizations.of(context)!.removeFromLibraryTitle),
             onTap: () async {
-              setState(() => books.remove(b));
-              await _save();
+              if (_libraryLoadFailed || !books.contains(b)) {
+                Navigator.pop(c);
+                return;
+              }
+              final index = books.indexOf(b);
+              setState(() => books.removeAt(index));
+              try {
+                await _save();
+              } catch (error) {
+                if (mounted) {
+                  setState(() => books.insert(math.min(index, books.length), b));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Falha ao remover livro: $error')),
+                  );
+                }
+                return;
+              }
               await DocumentStorage.delete(b.storageId);
               for (final a in b.audioNotes) {
                 await a.release();

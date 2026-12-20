@@ -75,7 +75,16 @@
     }
   }
   window.readConCheckForUpdates = () => {
-    check ??= checkUpdate().finally(() => { check = null })
+    if (!check) {
+      let timer
+      const timeout = new Promise(resolve => {
+        timer = setTimeout(() => resolve('error'), 25000)
+      })
+      check = Promise.race([checkUpdate(), timeout]).finally(() => {
+        clearTimeout(timer)
+        check = null
+      })
+    }
     return check
   }
   window.readConActivatePwaUpdate = async () => {
@@ -88,10 +97,14 @@
     Boolean((await sw?.getRegistration('./'))?.waiting && sw.controller)
 
   if (!sw) return
-  const hadController = Boolean(sw.controller)
+  let hadController = Boolean(sw.controller)
   let refreshing = false
   sw.addEventListener('controllerchange', () => {
-    if (!hadController || refreshing) return
+    if (refreshing) return
+    if (!hadController) {
+      hadController = true
+      return
+    }
     refreshing = true
     location.reload()
   })
