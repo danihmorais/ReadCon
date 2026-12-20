@@ -1,10 +1,20 @@
 # ReadCon
 
-Leia um PDF, abra um caderno ao lado e transforme os pontos que quer lembrar em flashcards. O ReadCon reúne biblioteca, leitor e ferramentas de estudo em um aplicativo web instalável. A biblioteca funciona sem conta.
+O **Con** de ReadCon vem de **concursos**. O aplicativo reúne apostilas, cadernos e flashcards para quem estuda para provas. Com o Gemini Notebook, você pode criar questões inéditas a partir do seu próprio material e conferir o gabarito na fonte.
 
 [**Abrir o ReadCon**](https://danihmorais.github.io/ReadCon/app/) · [Conhecer o aplicativo](https://danihmorais.github.io/ReadCon/) · [Relatar um problema](https://github.com/danihmorais/ReadCon/issues)
 
-## Primeira leitura
+## Crie questões com o Gemini Notebook
+
+1. Abra a aba **Notebook** no ReadCon e conecte uma conta Google pessoal. Ela pode ser diferente da conta do Drive.
+2. Escolha **Novo notebook** ou abra um existente. Em **Adicionar fonte**, envie ao Google o PDF, texto, Markdown ou link que deseja estudar.
+3. Quando a fonte estiver pronta, escolha **Abrir no Google**. No chat do Gemini Notebook, experimente o pedido abaixo.
+
+> Crie cinco questões inéditas de certo ou errado para concurso usando apenas as fontes selecionadas. Apresente uma por vez e aguarde minha resposta. Depois, explique o gabarito e cite o trecho que o fundamenta. Ao final, liste os assuntos que preciso revisar.
+
+Confira cada justificativa no material original. Para treinar múltipla escolha, peça cinco alternativas com uma única resposta correta. O ReadCon gerencia notebooks e fontes. A geração das questões acontece no Google. Consulte o [guia da integração](docs/gemini-notebook.md).
+
+## Leia e anote lado a lado
 
 1. Na **Biblioteca**, escolha **Importar** e selecione um arquivo do dispositivo.
 2. Abra o livro e selecione um trecho para realçar ou anotar. Para ouvir o texto, escolha uma das vozes disponíveis no navegador.
@@ -22,15 +32,13 @@ Também é possível combinar Cadernos e Flashcards. Use **Trocar posições** p
 | Artigos e capítulos da web | Adicione por URL ou explore catálogos OPDS. Alguns sites bloqueiam a importação. |
 | Baralhos | Crie cartões com imagens, áudio e fórmulas. Programe as revisões com SM-2 ou FSRS. |
 
-**Cadernos** guarda suas anotações na biblioteca. **Notebook** conecta uma conta Google pessoal ao Gemini Notebook. Você pode escolher uma conta diferente da usada no Drive, gerenciar notebooks e adicionar fontes. Para conversar sobre o material ou usar o Estúdio, escolha **Abrir no Google**. Consulte o [guia da integração](docs/gemini-notebook.md).
-
 ## Instalação e dados
 
 Abra o [aplicativo](https://danihmorais.github.io/ReadCon/app/) no navegador. No computador e no Android, procure a opção de instalar no Chrome ou Edge. No iPhone ou iPad, abra no Safari e escolha **Compartilhar → Adicionar à Tela de Início**. A distribuição é exclusivamente pela web.
 
 Depois do primeiro carregamento completo, você pode ler arquivos locais offline. A sincronização, o Gemini Notebook e o primeiro download de modelos de OCR precisam de conexão.
 
-**Exporte uma cópia antes de limpar os dados do site ou trocar de navegador.** A biblioteca fica no armazenamento local do navegador. No menu da nuvem, você pode restaurar uma cópia ou ativar a sincronização opcional com Google Drive ou OneDrive.
+**Exporte uma cópia antes de limpar os dados do site ou trocar de navegador.** A biblioteca funciona sem conta e fica no armazenamento local do navegador. No menu da nuvem, você pode restaurar uma cópia ou ativar a sincronização opcional com Google Drive ou OneDrive.
 
 [Guia de estudo, sincronização e backup](docs/guia.md) · [Privacidade](https://danihmorais.github.io/ReadCon/politica-de-privacidade.html) · [Termos](https://danihmorais.github.io/ReadCon/termos-de-servico.html)
 

@@ -51,7 +51,6 @@ figure { min-width: 0; container-type: inline-size }
 .book { font-family: Georgia, "Times New Roman", serif; color: #192641; box-shadow: inset -16px 0 22px -20px #435277 }
 .folio { display: flex; justify-content: space-between; color: var(--muted); font: .84em/1.2 Arial, sans-serif }
 .book h2 { font-size: 1.7em; margin: .58em 0 .42em; line-height: 1.12; letter-spacing: -.04em }
-.book img { display: block; width: 100%; height: auto; border-radius: .3em }
 .book p { line-height: 1.37; margin-top: .7em }
 mark { background: #ffeb83; color: inherit }
 .study {
@@ -67,13 +66,12 @@ mark { background: #ffeb83; color: inherit }
 .switch [aria-pressed=false]:hover { text-decoration: underline }
 #notes { color: #2146a4; transform: rotate(-3deg); margin: 2em .3em 0; font: italic 1.1em/1.4 Georgia, serif }
 #notes h3 { font-size: 1.12em; display: inline; border-bottom: .16em solid #ffc95c }
-#notes svg { display: block; width: 95%; margin: 1.3em auto }
 #cards { text-align: center; margin-top: 2.2em; background: white; padding: 1.6em .6em; border: 1px solid #c2ceea; border-radius: .7em; box-shadow: 0 6px #d6e1ff }
 #cards h3 { font-size: 1.25em; line-height: 1.2 }
 #cards p { margin-top: 1em; line-height: 1.3 }
 #cards button { margin-top: 1.6em; font-size: .88em }
 figcaption { text-align: center; color: var(--muted); font-size: .95rem; margin-top: 2.1rem }
-#recursos { background: white }
+#gemini, #instalar { background: white }
 .rows { align-items: start; padding-block: clamp(3rem, 7vw, 6rem) }
 .rows h2 { font-size: clamp(2.35rem, 4vw, 3.8rem); max-width: 14ch }
 .rows h3 { font-size: 1.5rem; letter-spacing: -.035em; margin-bottom: .4rem }
@@ -98,10 +96,47 @@ footer strong { margin-right: auto }
   .brand img { width: 34px; height: 34px }
   .spread { grid-template-columns: 1fr; font-size: 1rem }
   .book, .study { border-radius: .65em; box-shadow: none; padding: 1.15em }
-  .book img { max-height: 160px; object-fit: cover; object-position: top }
   .study { border: 0; border-top: 2px dashed #b3c3e6 }
   .switch button { min-height: 44px; font-size: 1rem }
   #notes, #cards { margin: 1.5rem .5rem .5rem }
-  #notes svg { width: min(75%, 200px); margin: 1rem auto }
   footer strong { width: 100% }
+}
+h1 { font-size: clamp(3rem, 4.75vw, 4.25rem); text-wrap: balance }
+.how { display: inline-block; margin: .8rem 0 .8rem 1rem; font-weight: 600; color: var(--blue) }
+small { max-width: 46ch }
+.formula {
+  background: #1c3981;
+  background-image: linear-gradient(#ffffff0d 1px, transparent 1px), linear-gradient(90deg,#ffffff0d 1px,transparent 1px);
+  background-size: 1em 1em;
+  color: white;
+  text-align: center;
+  padding: 1em 0;
+  border-radius: .45em;
+}
+.formula div { font-size: 2.6em; font-style: italic; line-height: 1.25; transform: rotate(-4deg) }
+.formula span { color: #ffeb83; font: .9em/2 Arial,sans-serif }
+#question h3 { margin: 1.45em 0 .6em; font-size: 1.22em }
+#question p { line-height: 1.42 }
+.options { display: flex; gap: .5em; margin: 1em 0 }
+.options button, #copy { border: 1px solid var(--blue); color: var(--blue); background: white; font-weight: 600; border-radius: .55em; padding: .55em 1em }
+.options button { flex: 1 }
+.options [aria-pressed=true], .options button:hover, #copy:hover { color: white; background: var(--blue) }
+#question [role=status] { font-size: .92em; color: #163d8d; font-weight: 600 }
+#notes p, .rows h2 + p { margin-top: 1.2em }
+ol { padding-left: 1.3rem; font-size: 1.15rem; margin: 0 }
+li { padding-left: .5rem; margin-bottom: 1rem }
+li::marker { color: var(--blue); font-weight: bold }
+.prompt { padding: 1.4rem 1.7rem; margin-top: 2rem; background: var(--ice); border-left: .3rem solid var(--blue) }
+.prompt p { font-size: 1.1rem; margin-bottom: 1rem }
+.prompt span { display: inline-block; margin-left: .5rem }
+@media (max-width: 960px) {
+  small, h1 { margin-inline: auto }
+  h1 { max-width: 16ch }
+}
+@media (max-width: 620px) {
+  .how { display: block; margin-left: 0 }
+  h1 { font-size: clamp(2.35rem, 10vw, 3.4rem) }
+  .switch button { font-size: .88rem }
+  .options button { min-height: 44px }
+  .prompt { padding: 1.2rem }
 }
