@@ -29,10 +29,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> restart(WidgetTester tester) async {
+  Future<void> waitForBook(WidgetTester tester) async {
+    // DocumentStorage uses real async I/O outside the widget test clock.
+    for (var i = 0; i < 50 && find.byType(SelectableText).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.byType(SelectableText), findsWidgets);
+  }
+
+  Future<void> restart(WidgetTester tester, {bool withBook = false}) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await tester.pumpWidget(const ReadConApp());
+    if (withBook) await waitForBook(tester);
     await tester.pumpAndSettle();
   }
 
@@ -157,10 +167,7 @@ void main() {
     await start(tester, const Size(1280, 900), book: book);
     await tester.ensureVisible(find.text(book.name));
     await tester.tap(find.text(book.name));
-    for (var i = 0; i < 50 && find.byType(SelectableText).evaluate().isEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 20));
-    }
+    await waitForBook(tester);
     await tester.pumpAndSettle();
     final reader = find.byType(ReaderPage);
     final state = tester.state(reader);
@@ -180,7 +187,7 @@ void main() {
     expect(tester.getSize(reader).width, closeTo(448, 1));
     expect(tester.state(reader), same(state));
     await tap(tester, find.byIcon(Icons.swap_horiz));
-    await restart(tester);
+    await restart(tester, withBook: true);
     expect(tester.widget<ReaderPage>(reader).book.storageId, id);
     expect(tester.getTopLeft(reader).dx, closeTo(472, 1));
     expect(find.byType(FlashcardsPage), findsOneWidget);
