@@ -931,7 +931,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ? null
         : NavigationBar(
             height: 64,
-            labelBehavior: MediaQuery.sizeOf(context).width < (widget.preferences.showGemini ? 480 : 380)
+            labelBehavior: MediaQuery.sizeOf(context).width < 380
                 ? NavigationDestinationLabelBehavior.onlyShowSelected
                 : NavigationDestinationLabelBehavior.alwaysShow,
             selectedIndex: _tabs.indexOf(tab),

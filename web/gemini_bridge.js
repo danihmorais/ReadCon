@@ -6,8 +6,9 @@
     const client = document.querySelector('meta[name="google-signin-client_id"]')?.content;
     const oauth = window.google?.accounts?.oauth2;
     if (!oauth || !client || client.startsWith('%')) throw Error('config');
+    let timer;
     const result = await new Promise((resolve, reject) => {
-      setTimeout(() => reject(Error('login')), 120000);
+      timer = setTimeout(() => reject(Error('login')), 120000);
       oauth.initTokenClient({
         client_id: client,
         scope: 'openid email ' + scope,
@@ -16,7 +17,7 @@
         callback: resolve,
         error_callback: e => reject(Error(e.type)),
       }).requestAccessToken();
-    });
+    }).finally(() => clearTimeout(timer));
     if (!result.access_token || !oauth.hasGrantedAllScopes(result, scope)) throw Error('permission');
     const headers = {Authorization: 'Bearer ' + result.access_token};
     const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {headers});

@@ -34,7 +34,18 @@ window.startGemini = ({language, account, dark}, service) => {
     try {
       await task();
     } catch (e) {
-      if (e.message === '401') render();
+      if (e.message === '401') {
+        const form = root.querySelector('form');
+        if (!form) render();
+        else if (!form.querySelector('[data-reconnect]')) {
+          const reconnect = button(t('Reconectar', 'Reconnect'), async () => {
+            await service.login(false);
+            reconnect.remove();
+          });
+          reconnect.dataset.reconnect = 'true';
+          form.prepend(reconnect);
+        }
+      }
       alert.textContent = errors[e.message] || t('Não foi possível concluir. Verifique sua conexão e tente novamente.', 'Unable to finish. Check your connection and retry.');
       window.scrollTo(0, 0);
     } finally {
@@ -84,7 +95,7 @@ window.startGemini = ({language, account, dark}, service) => {
       search = '';
       render();
     });
-    name.focus();
+    requestAnimationFrame(() => name.focus());
   }
   function finish(form, action) {
     form.append(node('nav', [node('button', t('Salvar', 'Save'), {className:'primary'}),
@@ -156,7 +167,10 @@ window.startGemini = ({language, account, dark}, service) => {
     }, true);
     const controls = node('nav');
     if (account) controls.append(
-      button(t('Trocar conta', 'Switch account'), () => service.login(true)),
+      button(t('Trocar conta', 'Switch account'), async () => {
+        await service.login(true);
+        if (service.email()) { render(); await load(null); }
+      }),
       button(t('Desvincular', 'Unlink'), service.unlink),
     );
     if (!service.email()) {

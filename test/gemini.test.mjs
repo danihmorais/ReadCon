@@ -11,7 +11,8 @@ test('Gemini Notebook uses independent OAuth, linked identity, pagination and so
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const calls = [];
-  let sub = '123';
+  const sub = '123';
+  let expire = true;
   const nb = {name:'notebooks/abc', displayName:'Biologia'};
   const source = {name:nb.name + '/sources/id', displayName:'Leitura', state:'ACTIVE'};
   await page.route('**/*', route => {
@@ -26,6 +27,10 @@ test('Gemini Notebook uses independent OAuth, linked identity, pagination and so
     assert.equal(url.hostname,'notebook.googleapis.com');
     assert.equal(req.headers().authorization,'Bearer temporary');
     calls.push(req);
+    if (expire && req.method() === 'PATCH') {
+      expire = false;
+      return route.fulfill({status:401,json:{}});
+    }
     let json;
     if (url.pathname.endsWith(':upload')) json = {source:{...source, displayName:'Livro.pdf'}};
     else if (url.pathname.endsWith('/sources')) json = req.method() === 'POST' ? source : {sources:[]};
@@ -66,6 +71,10 @@ test('Gemini Notebook uses independent OAuth, linked identity, pagination and so
   assert.ok(calls.some(req => req.url().includes('pageToken=a%2Bb')));
   await click('Renomear');
   await frame.getByLabel('Nome do notebook').fill('Saúde');
+  await click('Salvar');
+  await click('Reconectar');
+  await frame.getByText('Reconectar').waitFor({state:'hidden'});
+  assert.equal(await frame.getByLabel('Nome do notebook').inputValue(),'Saúde');
   await click('Salvar');
   await frame.getByText('Saúde').waitFor();
   assert.equal(calls.at(-1).method(),'PATCH');
