@@ -3,48 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#185d9b">
+  <meta name="theme-color" content="#081832">
   <meta name="description" content="Política de Privacidade do ReadCon: dados mantidos no dispositivo, integrações opcionais e direitos dos titulares.">
   <title>Política de Privacidade — ReadCon</title>
-  <style>
-    :root { color-scheme: light; --blue:#185d9b; --deep:#123d73; --ink:#13233b; --muted:#62728a; --line:#dce6f1; --pale:#f3f7fc; }
-    * { box-sizing:border-box; }
-    body { margin:0; color:var(--ink); background:#f7f9fc; font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; line-height:1.72; }
-    a { color:var(--blue); text-decoration:underline; text-underline-offset:3px; }
-    header { background:#fff; border-bottom:1px solid var(--line); }
-    .wrap { width:min(900px,calc(100% - 36px)); margin:0 auto; }
-    .nav { min-height:68px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
-    .brand { color:var(--deep); font-size:1.1rem; font-weight:800; text-decoration:none; }
-    .back { font-size:.9rem; font-weight:650; }
-    main { margin:36px auto 64px; padding:clamp(24px,5vw,52px); background:#fff; border:1px solid var(--line); border-radius:20px; box-shadow:0 18px 55px rgba(18,61,115,.07); }
-    .kicker { color:var(--blue); text-transform:uppercase; letter-spacing:.12em; font-size:.76rem; font-weight:800; }
-    h1 { margin:8px 0 5px; font-size:clamp(2rem,5vw,3rem); line-height:1.12; letter-spacing:-.05em; }
-    h2 { margin:36px 0 10px; font-size:1.28rem; line-height:1.3; letter-spacing:-.025em; }
-    p,ul,ol { margin:10px 0; }
-    ul,ol { padding-left:24px; }
-    li { margin:6px 0; }
-    .date { color:var(--muted); font-size:.9rem; }
-    .notice { margin:24px 0; padding:17px 19px; border:1px solid #cfe1f4; border-radius:14px; background:var(--pale); }
-    .notice strong { color:var(--deep); }
-    .small { color:var(--muted); font-size:.9rem; }
-    table { width:100%; border-collapse:collapse; margin:16px 0; font-size:.94rem; }
-    th,td { padding:12px; border:1px solid var(--line); text-align:left; vertical-align:top; }
-    th { background:var(--pale); }
-    footer { padding:0 0 34px; color:var(--muted); text-align:center; font-size:.85rem; }
-    @media(max-width:600px) { .nav { min-height:60px; } main { margin:18px auto 38px; border-radius:14px; } table { display:block; overflow-x:auto; } }
-  </style>
+  <link rel="icon" href="./assets/readcon_logo.webp">
+  <link rel="stylesheet" href="./site.css">
 </head>
-<body>
+<body class="legal">
   <header>
-    <nav class="nav wrap" aria-label="Navegação">
-      <a class="brand" href="./index.html">ReadCon</a>
-      <a class="back" href="./index.html">Voltar ao site</a>
+    <nav class="wrap" aria-label="Principal">
+      <a class="brand" href="./"><img src="./assets/readcon_logo.webp" width="44" height="44" alt="">ReadCon</a>
+      <a class="back" href="./">Voltar ao site</a>
+      <a class="git" href="https://github.com/danihmorais/ReadCon">GitHub ↗</a>
     </nav>
   </header>
   <main class="wrap">
     <div class="kicker">Transparência e proteção de dados</div>
     <h1>Política de Privacidade</h1>
-    <p class="date">Última atualização: 15 de dezembro de 2026</p>
+    <p class="date">Última atualização: 20 de dezembro de 2026</p>
 
     <div class="notice">
       <strong>Em resumo:</strong> o ReadCon foi desenvolvido como aplicativo de leitura com funcionamento predominantemente local. O projeto não mantém uma conta própria do usuário nem um servidor central para receber a biblioteca. O conteúdo dos livros permanece no dispositivo, exceto quando o próprio usuário utiliza uma integração ou consulta que exige comunicação com um serviço externo, descrita nesta Política.
@@ -71,7 +47,7 @@
     <p>Esses dados são armazenados no espaço de dados do aplicativo no dispositivo. O mantenedor do ReadCon não recebe automaticamente uma cópia da biblioteca e não opera um banco de dados central com os livros, anotações ou estatísticas de leitura.</p>
 
     <h2>4. Microfone, áudio e notificações</h2>
-    <p>O acesso ao microfone é solicitado quando o usuário escolhe gravar uma nota de áudio. A gravação é limitada pelo aplicativo a 90 segundos e 6 MB, é associada à página selecionada e fica armazenada localmente. O arquivo temporário da gravação é removido após sua incorporação à nota, quando a operação é concluída. O áudio só será transferido a outro serviço se o usuário optar por sincronizar a biblioteca com o Google Drive.</p>
+    <p>O acesso ao microfone é solicitado quando o usuário escolhe gravar uma nota de áudio. A gravação é limitada pelo aplicativo a 90 segundos e 6 MB, é associada à página selecionada e fica armazenada localmente. O arquivo temporário da gravação é removido após sua incorporação à nota, quando a operação é concluída. Se o usuário sincronizar a biblioteca, o ReadCon também envia as notas de áudio ao Google Drive ou OneDrive, em arquivos separados.</p>
     <p>A versão PWA não oferece lembretes de leitura agendados por notificações locais do navegador. Recursos de notificação que venham a ser disponibilizados em versões futuras serão descritos nesta Política antes de sua ativação.</p>
 
     <h2>5. Processamento local de textos, imagens e voz</h2>
@@ -96,7 +72,23 @@
         </tr>
         <tr>
           <td><strong>Google Sign-In e Google Drive</strong><br><a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Política de Privacidade do Google</a></td>
-          <td>Somente quando o usuário autorizado habilita e executa a sincronização. O ReadCon solicita o escopo privado <code>drive.appdata</code> e envia ou recebe um arquivo de backup chamado <code>ReadCon-backup.json</code> na pasta privada de dados do aplicativo no Drive.</td>
+          <td>Ao ativar a sincronização, o aplicativo usa a permissão <code>drive.appdata</code> para ler e gravar dados na pasta oculta do ReadCon.</td>
+        </tr>
+        <tr>
+          <td><strong>Microsoft OneDrive</strong><br><a href="https://privacy.microsoft.com/pt-br/privacystatement">Privacidade da Microsoft</a></td>
+          <td>Para sincronizar com a conta Microsoft, o ReadCon solicita acesso à pasta do aplicativo (<code>Files.ReadWrite.AppFolder</code>) e permissão para renovar a autorização (<code>offline_access</code>).</td>
+        </tr>
+        <tr>
+          <td><strong>Gemini Notebook</strong></td>
+          <td>Com autorização separada (<code>notebook</code>), o ReadCon identifica a conta Google pelo e-mail e identificador, consulta e gerencia notebooks e envia ao Google as fontes escolhidas, como PDFs, textos e links. O Google mantém o conteúdo. A autorização do Notebook fica em memória. O identificador da conta vinculada e a preferência de exibição podem acompanhar a biblioteca nas cópias locais e na nuvem, mesmo quando a conta de sincronização é outra.</td>
+        </tr>
+        <tr>
+          <td><strong>Pesquisa no Google ou ChatGPT</strong></td>
+          <td>Ao escolher a pesquisa externa, o trecho selecionado segue na URL para o Google ou a OpenAI e pode ficar no histórico do navegador.</td>
+        </tr>
+        <tr>
+          <td><strong>Feedback no GitHub</strong></td>
+          <td>O formulário envia à Cloudflare a categoria, o relato, a versão, a plataforma, informações do navegador e a imagem opcional. O serviço usa o IP para limitar envios. O relato e os dados de ambiente são publicados em uma issue pública no GitHub, que também pode incluir a captura de tela. Remova informações pessoais ou sigilosas antes de enviar.</td>
         </tr>
         <tr>
           <td><strong>GitHub Pages</strong></td>
@@ -105,11 +97,11 @@
       </tbody>
     </table>
 
-    <h2>7. Sincronização com Google Drive</h2>
-    <p>A sincronização com Google Drive está em fase de testes e não é oferecida de forma geral a todos os usuários. Quando habilitada para uma instalação e iniciada pelo usuário, ela utiliza a autenticação do Google e o escopo <code>https://www.googleapis.com/auth/drive.appdata</code>, destinado aos dados privados do aplicativo.</p>
-    <p>O backup pode conter os arquivos dos livros e documentos, dados originais de PDFs, imagens, marcações, grifos, notas, flashcards, marcadores, progresso, notas de áudio, estatísticas e metas de leitura, catálogos OPDS e preferências do aplicativo. Esses dados são necessários para restaurar a biblioteca em outro dispositivo conectado à mesma conta Google.</p>
-    <p>A transferência é feita diretamente entre o aplicativo e as APIs do Google, sem um servidor intermediário operado pelo mantenedor. O ReadCon não recebe uma cópia desse arquivo. A pasta <code>appDataFolder</code> é privada e não aparece na listagem comum de arquivos do Drive. O arquivo JSON não recebe criptografia adicional própria do ReadCon antes do envio; por isso, a proteção da cópia remota também depende dos controles de segurança da conta Google.</p>
-    <p>O usuário pode revogar a autorização do ReadCon nas configurações de segurança da Conta Google. A revogação impede novas operações autorizadas, mas não deve ser considerada, por si só, confirmação de que um backup anteriormente criado foi excluído. A versão atual não oferece um comando próprio para excluir remotamente esse arquivo. A retenção e a exclusão dos dados mantidos pelo Google seguem as opções e políticas do próprio Google.</p>
+    <h2>7. Sincronização com Google Drive e OneDrive</h2>
+    <p>A sincronização é opcional. Depois de ativada, pode ocorrer automaticamente enquanto o aplicativo está aberto. O conteúdo da biblioteca trafega diretamente entre o navegador e o provedor escolhido.</p>
+    <p>O backup pode conter os arquivos dos livros e documentos, dados originais de PDFs, imagens, marcações, grifos, notas, flashcards, marcadores, progresso, notas de áudio, estatísticas e metas de leitura, catálogos OPDS e preferências do aplicativo. Esses dados são necessários para restaurar a biblioteca em outro dispositivo conectado à mesma conta do provedor.</p>
+    <p>Para manter a conexão, um serviço do ReadCon na Cloudflare troca o código de autorização com o provedor e renova o acesso. O serviço armazena o token de renovação cifrado e um resumo criptográfico do identificador da sessão. O navegador guarda o identificador cifrado no IndexedDB. A sessão expira após 90 dias sem renovação e uma rotina diária exclui as sessões vencidas. O provedor pode exigir nova autorização antes disso.</p>
+    <p>Para interromper o acesso, desconecte a conta no aplicativo e revogue a permissão nas configurações do provedor. Para remover as cópias já enviadas, verifique também os dados do aplicativo no Google Drive ou a pasta do ReadCon no OneDrive.</p>
 
     <h2>8. Site, cookies e análise de uso</h2>
     <p>O código atual do site oficial não implementa publicidade, ferramentas próprias de analytics, pixels de rastreamento ou cookies próprios de publicidade. A página apresenta links para abrir o PWA e consultar o repositório público. O PWA solicita ao GitHub Pages os arquivos da aplicação e utiliza o Service Worker para preparar e aplicar atualizações. Isso não impede que o provedor de hospedagem ou os serviços externos utilizem registros técnicos necessários à operação, segurança e diagnóstico de suas plataformas.</p>
@@ -120,20 +112,21 @@
     <p>Quando houver tratamento de dados pessoais pelo mantenedor, serão observados os fundamentos legais aplicáveis da Lei nº 13.709/2018 (LGPD), conforme a situação concreta, incluindo execução de funcionalidades solicitadas, consentimento para recursos opcionais quando exigido, legítimo interesse dentro dos limites legais e cumprimento de obrigação legal ou exercício regular de direitos.</p>
 
     <h2>10. Compartilhamento e transferências internacionais</h2>
-    <p>O mantenedor não vende dados pessoais nem compartilha a biblioteca para publicidade. Os dados só são enviados a terceiros quando isso é necessário à função acionada pelo usuário, como nas consultas e integrações descritas nesta Política, ou quando houver obrigação legal válida. GitHub, Google, a API de dicionário, os provedores de catálogos e os sistemas operacionais atuam segundo seus próprios termos e políticas.</p>
+    <p>O mantenedor não vende dados pessoais nem compartilha a biblioteca para publicidade. Os dados só são enviados a terceiros quando isso é necessário à função acionada pelo usuário, como nas consultas e integrações descritas nesta Política, ou quando houver obrigação legal válida. GitHub, Google, Microsoft, Cloudflare, OpenAI, a API de dicionário, os provedores de catálogos e os sistemas operacionais atuam segundo seus próprios termos e políticas.</p>
     <p>Esses provedores podem utilizar infraestrutura localizada fora do Brasil. Nesses casos, o tratamento e eventuais transferências internacionais também estarão sujeitos às regras e salvaguardas aplicáveis e às políticas dos respectivos provedores.</p>
 
     <h2>11. Prazo de armazenamento e exclusão</h2>
     <ul>
       <li><strong>No navegador:</strong> os dados permanecem no armazenamento local do site (IndexedDB e demais mecanismos usados pelo navegador) até que o usuário os exclua no aplicativo, limpe os dados do site/navegador ou remova os dados do perfil. A instalação do PWA não substitui a necessidade de exportar backups.</li>
       <li><strong>Arquivos exportados:</strong> backups exportados são gravados no local escolhido pelo usuário e permanecem ali até que ele os remova.</li>
-      <li><strong>Google Drive:</strong> uma cópia sincronizada pode permanecer na pasta privada do aplicativo até ser excluída conforme os recursos disponibilizados pelo Google. O ReadCon não a apaga automaticamente quando o usuário deixa de sincronizar ou revoga a autorização.</li>
       <li><strong>Serviços externos:</strong> registros de solicitações, autenticação e downloads são conservados conforme as políticas e os prazos definidos por cada provedor.</li>
+      <li><strong>Google Drive e OneDrive:</strong> desconectar a conta não apaga as cópias nem os áudios remotos.</li>
+      <li><strong>Gemini Notebook:</strong> ocultar a aba mantém o vínculo. Desvincular a conta remove o identificador da biblioteca e, na próxima sincronização, da cópia sincronizada. Para excluir notebooks ou fontes, use o serviço do Google.</li>
     </ul>
 
     <h2>12. Segurança</h2>
-    <p>O PWA utiliza o armazenamento isolado da origem Web no navegador, incluindo IndexedDB para a biblioteca local. A autenticação Google é realizada pelo fluxo de login Web. As comunicações com os serviços descritos são realizadas por conexões HTTPS quando suportadas pelos endpoints utilizados.</p>
-    <p>O aplicativo não oferece criptografia própria de ponta a ponta para a biblioteca local ou para o arquivo JSON de backup do Google Drive. O usuário deve proteger o dispositivo com os recursos do sistema operacional, manter a conta Google segura e guardar arquivos de backup em local confiável. Nenhum sistema conectado à internet ou dispositivo pode ter segurança absoluta garantida.</p>
+    <p>O PWA utiliza o armazenamento isolado da origem Web no navegador, incluindo IndexedDB para a biblioteca local. A autenticação com Google ou Microsoft é realizada pelo fluxo de login Web. As comunicações com os serviços descritos são realizadas por conexões HTTPS quando suportadas pelos endpoints utilizados.</p>
+    <p>O aplicativo não oferece criptografia própria de ponta a ponta para a biblioteca local ou para o backup na nuvem. O usuário deve proteger o dispositivo com os recursos do sistema operacional, manter as contas conectadas seguras e guardar arquivos de backup em local confiável. Nenhum sistema conectado à internet ou dispositivo pode ter segurança absoluta garantida.</p>
 
     <h2>13. Direitos do titular</h2>
     <p>Nos termos da LGPD, o titular pode solicitar, conforme aplicável, confirmação da existência de tratamento, acesso, correção, anonimização, bloqueio ou eliminação de dados tratados em desconformidade, portabilidade, informação sobre compartilhamentos e revogação do consentimento. O exercício desses direitos deve respeitar as hipóteses legais de conservação.</p>
@@ -151,6 +144,12 @@
 
     <p class="small">Esta Política descreve os fluxos identificados na versão do ReadCon e no site oficial na data indicada. Recursos em testes ou versões futuras podem alterar esses fluxos e exigirão a revisão deste documento.</p>
   </main>
-  <footer class="wrap">ReadCon · <a href="./termos-de-servico.html">Termos de Serviço</a> · <a href="./index.html">Página inicial</a></footer>
+  <footer class="wrap">
+    <strong>ReadCon</strong>
+    <a href="./politica-de-privacidade.html">Privacidade</a>
+    <a href="./termos-de-servico.html">Termos</a>
+    <a href="https://github.com/danihmorais/ReadCon/issues">Relatar problema</a>
+    <a href="https://github.com/danihmorais/ReadCon">GitHub</a>
+  </footer>
 </body>
 </html>
