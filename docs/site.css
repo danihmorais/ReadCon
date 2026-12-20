@@ -13,6 +13,14 @@ body, h1, h2 { margin: 0 }
 .wrap { width: min(1180px, 87%); margin-inline: auto }
 a { color: inherit; text-decoration: none; text-underline-offset: .28em }
 a:hover, .legal main a { text-decoration: underline }
+.skip { position: absolute; z-index: 2; top: .6rem; left: 5%; padding: .6rem 1rem; background: white; color: var(--night); border-radius: .5rem }
+.skip:not(:focus) { transform: translateY(-150%) }
+:is(a, summary):focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; box-shadow: 0 0 0 3px white }
+header a:focus-visible, .hero a:focus-visible { outline-color: white; box-shadow: 0 0 0 3px var(--night) }
+nav, .actions { flex-wrap: wrap }
+nav > a, footer a, .actions a { display: inline-flex; align-items: center; min-height: 44px }
+nav .git { gap: .3rem }
+main, section { scroll-margin-top: 1rem }
 header, .hero { background: var(--night); color: white }
 nav, footer, .brand, .actions { display: flex; align-items: center; gap: 2rem }
 nav, footer { font-size: .94rem; font-weight: 550 }
@@ -21,13 +29,13 @@ nav { min-height: 84px; border-bottom: 1px solid #ffffff24 }
 .brand:hover { text-decoration: none }
 .git { color: #c7d8f7 }
 .hero { position: relative; overflow: hidden; background-image: radial-gradient(ellipse 44% 68% at 77% 52%, #255db0, #102e65 56%, transparent) }
-.spread, .rows { display: grid; grid-template-columns: 1fr 1fr }
+.spread, .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
 .spread { position: relative; align-items: center; padding-block: clamp(55px,6vw,100px) clamp(92px,9vw,150px) }
 .pages { position: absolute; width: 100%; height: 100%; opacity: .53; pointer-events: none }
 h1, h2 { font: 400 clamp(3.5rem,6.25vw,5.8rem)/1.01 Georgia, 'Times New Roman', serif; letter-spacing: -.055em }
 h1 span { position: relative; white-space: nowrap }
 h1 svg { position: absolute; width: 100%; left: 0; bottom: -.1em; fill: var(--gold) }
-.intro p { max-width: 29em; margin: 2.1rem 0 1.7rem; color: #d0dff6; font-size: clamp(1rem,1.35vw,1.16rem); text-wrap: pretty }
+.intro p { max-width: 29em; margin: 2.1rem 0 1.7rem; color: #d0dff6; font-size: clamp(1rem,1.35vw,1.16rem) }
 .actions { font-weight: 600 }
 .open { display: inline-flex; gap: 1rem; align-items: center; padding: .9rem 1.55rem; border-radius: 2rem; background: var(--gold); color: var(--night); font-weight: 700 }
 .open span { font-size: 1.32em; line-height: 1 }
@@ -46,7 +54,10 @@ h2 { font-size: clamp(2.65rem,4.6vw,4.35rem); text-wrap: balance }
 details { border-bottom: 1px solid #b9cbe0 }
 summary { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-weight: 600; letter-spacing: -.025em; font-size: clamp(1.1rem,1.6vw,1.4rem); padding: 1.15rem 0; cursor: pointer }
 summary::-webkit-details-marker { display: none }
-summary::after { content: '+'; color: var(--blue); font: 1.6rem/1 system-ui }
+summary::after { content: ''; flex: 0 0 1rem; height: 1rem; color: var(--blue); background: linear-gradient(currentColor 0 0) center/100% 2px no-repeat, linear-gradient(currentColor 0 0) center/2px 100% no-repeat }
+@media (forced-colors: active) {
+  summary::after { content: '+'; background: none; line-height: 1; text-align: center }
+}
 details[open] summary::after { transform: rotate(45deg) }
 summary:hover, details[open] summary { color: var(--blue) }
 details p { margin: 0 0 1.6rem }
@@ -72,9 +83,9 @@ th { background: var(--mist) }
   nav { min-height: 70px }
   .brand { gap: .35rem; font-size: 1.2rem }
   .brand img { width: 34px; height: 34px }
-  .spread, .rows { grid-template-columns: 1fr; gap: 2rem }
+  .spread, .rows { grid-template-columns: minmax(0, 1fr); gap: 2rem }
   .spread { text-align: center; padding-block: 3rem 2rem }
-  h1 { font-size: clamp(2.7rem,11.3vw,4.6rem) }
+  h1 { font-size: clamp(2rem,11.3vw,4.6rem) }
   .intro p { margin: 1.7rem auto 1.4rem }
   .actions { justify-content: center }
   .open { padding: .85rem 1.1rem; gap: .5rem }
@@ -84,7 +95,7 @@ th { background: var(--mist) }
   .rows > div:first-child { padding: 0 }
   .rows br { display: none }
   footer strong { width: 100% }
-  thead { position: absolute; clip-path: inset(50%) }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   table, tbody, tr, td { display: block }
   td { padding: .75rem 0 }
   td:first-child { border: none; padding-bottom: 0 }
@@ -92,7 +103,7 @@ th { background: var(--mist) }
 @media (max-width: 380px) {
   nav { gap: .65rem; font-size: .8rem }
   .brand img { display: none }
-  .actions { flex-wrap: wrap }
+  .actions { row-gap: .5rem }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root { scroll-behavior: smooth }
