@@ -5,108 +5,60 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-site-verification" content="7Hvr-4vGzkq9itoT8lOdEfjXQ-dOl60i5Fs5ekr0eeE">
   <meta name="theme-color" content="#edf3ff">
-  <meta name="description" content="Estude para concursos com suas apostilas. Crie questões inéditas a partir do seu material com o Gemini Notebook e revise com flashcards.">
-  <title>ReadCon — Estudo para concursos com Gemini Notebook</title>
+  <meta name="description" content="O ReadCon reúne leitura de PDFs, anotações, cadernos, flashcards e revisão para concursos em um único aplicativo.">
+  <title>ReadCon — Seus estudos para concursos em um só aplicativo</title>
   <link rel="icon" href="./assets/readcon_logo.webp">
   <link rel="stylesheet" href="./site.css">
-  <script defer src="./site.js"></script>
 </head>
 <body>
   <header>
     <nav class="wrap" aria-label="Principal">
       <a class="brand" href="./"><img src="./assets/readcon_logo.webp" width="40" height="40" alt="">ReadCon</a>
-      <a href="#gemini">Gemini Notebook</a>
-      <a class="extra" href="#recursos">Recursos</a>
-      <a class="extra" href="#instalar">Como instalar</a>
+      <a href="#recursos">Recursos</a>
+      <a class="extra" href="#instalar">Instalação</a>
       <a class="extra" href="https://github.com/danihmorais/ReadCon">GitHub</a>
     </nav>
   </header>
   <main>
     <section class="hero wrap">
       <div class="intro">
-        <h1>Estude para concursos com seu material.</h1>
-        <p>Leia suas apostilas e use o Gemini Notebook para criar questões inéditas com base no que você estudou.</p>
+        <h1>Seu estudo para concursos em um só app.</h1>
+        <p>Organize suas apostilas, leia e faça anotações lado a lado. Na hora de revisar, seus cadernos e flashcards já estão no ReadCon.</p>
         <a class="open" href="./app/">Abrir ReadCon</a>
-        <a class="how" href="#gemini">Como criar questões</a>
-        <small>A biblioteca funciona sem conta. O Gemini Notebook requer uma conta Google pessoal.</small>
+        <a class="how" href="#instalar">Como instalar</a>
+        <small>Use no navegador ou instale no seu dispositivo.</small>
       </div>
-      <figure>
-        <div class="spread">
-          <article class="book">
-            <div class="folio">Língua portuguesa <span>24</span></div>
-            <h2>O uso da crase</h2>
-            <div class="formula">
-              <div>a + a = à</div>
-              <span>preposição + artigo</span>
-            </div>
-            <p>Em “entregou o recurso <mark>à banca</mark>”, o verbo pede a preposição <em>a</em> e o substantivo admite o artigo <em>a</em>.</p>
-            <p>Ao trocar “banca” por “conselho”, temos “entregou o recurso <mark>ao conselho</mark>”.</p>
-          </article>
-          <div class="study">
-            <div class="switch" role="group" aria-label="Exemplo de estudo">
-              <button aria-pressed="true" aria-controls="question">Questão</button>
-              <button aria-pressed="false" aria-controls="notes">Caderno</button>
-              <button aria-pressed="false" aria-controls="cards">Flashcard</button>
-            </div>
-            <div id="question">
-              <h3>Julgue o item</h3>
-              <p>Em “A candidata enviou o pedido à comissão”, retirar o acento grave manteria a frase correta.</p>
-              <div class="options">
-                <button aria-pressed="false">Certo</button>
-                <button aria-pressed="false">Errado</button>
-              </div>
-              <p role="status"></p>
-            </div>
-            <div id="notes" hidden>
-              <h3>Teste da substituição</h3>
-              <p>Enviei o pedido à comissão.</p>
-              <p>Enviei o pedido ao setor.</p>
-              <p>Se aparece “ao” no masculino, uso “à” no feminino neste exemplo.</p>
-            </div>
-            <div id="cards" hidden>
-              <h3>Quais são os dois “as” de “à banca”?</h3>
-              <p hidden>A preposição exigida pelo verbo e o artigo que acompanha “banca”.</p>
-              <button>Mostrar resposta</button>
-            </div>
+      <figure role="img" aria-label="Ilustração de uma biblioteca de estudos com apostilas de Português, Direito Constitucional e Raciocínio Lógico">
+        <div class="shelf" aria-hidden="true">
+          <div class="volume language"><span>Língua<br>Portuguesa</span><b>Aa</b></div>
+          <div class="volume law"><span>Direito<br>Constitucional</span>
+            <svg viewBox="0 0 180 128" fill="none" stroke="currentColor" stroke-width="4">
+              <path d="M10 40 90 6l80 34H10ZM16 49h148M16 109h148M8 119h164"/>
+              <path id="column" d="M24 55h17m-14 4v40m11-40v40m-14 4h17"/>
+              <use href="#column" x="38"/><use href="#column" x="76"/><use href="#column" x="114"/>
+            </svg>
           </div>
+          <div class="volume logic"><span>Raciocínio<br>Lógico</span><b>∑</b></div>
         </div>
-        <figcaption>Responda à questão de exemplo e confira o gabarito comentado.</figcaption>
       </figure>
-    </section>
-    <section id="gemini">
-      <div class="wrap rows">
-        <div>
-          <h2>Crie questões inéditas com o Gemini Notebook</h2>
-          <p>Escolha um capítulo da apostila ou um resumo seu. Peça questões no formato da sua prova e confira cada resposta no material original.</p>
-        </div>
-        <div>
-          <ol>
-            <li>No ReadCon, abra <strong>Notebook</strong> e conecte uma conta Google pessoal. Ela pode ser diferente da conta do Drive.</li>
-            <li>Escolha <strong>Novo notebook</strong> ou abra um existente. Em <strong>Adicionar fonte</strong>, envie ao Google apenas o PDF, texto ou link que deseja usar.</li>
-            <li>Quando a fonte estiver pronta, escolha <strong>Abrir no Google</strong>. Cole o pedido abaixo no chat do Gemini Notebook para gerar as questões.</li>
-          </ol>
-          <div class="prompt">
-            <h3>Pedido para o Gemini</h3>
-            <p id="request">Crie cinco questões inéditas de certo ou errado para concurso usando apenas as fontes selecionadas. Apresente uma por vez e espere minha resposta. Depois, explique o gabarito e cite o trecho da fonte que o justifica. Ao final, liste os assuntos que preciso revisar.</p>
-            <button id="copy">Copiar pedido</button>
-            <span role="status"></span>
-          </div>
-        </div>
-      </div>
     </section>
     <section id="recursos">
       <div class="wrap rows">
         <div>
           <h2>Da apostila à revisão</h2>
-          <p>O “Con” de ReadCon vem de concursos. Organize o material por disciplina e guarde as questões que errou para revisar depois.</p>
+          <p>O “Con” de ReadCon vem de concursos. Você pode passar da leitura à revisão sem trocar de aplicativo ou perder a página em que parou.</p>
         </div>
         <div>
-          <h3>Monte sua biblioteca</h3>
-          <p>Importe PDFs, livros em EPUB e quadrinhos em CBZ. Organize por coleção e continue de onde parou, mesmo offline após o primeiro carregamento.</p>
-          <h3>Estude em tela dividida</h3>
-          <p>No computador ou tablet, escolha <strong>Dividir tela</strong> e combine duas áreas entre Leitor, Cadernos e Flashcards. Arraste a divisória ou clique duas vezes para centralizá-la.</p>
-          <h3>Revise no seu ritmo</h3>
-          <p>Crie cartões com perguntas, imagens e áudio. Avalie cada resposta para programar a próxima revisão.</p>
+          <h3>Biblioteca e leitor</h3>
+          <p>Separe PDFs e livros em EPUB por disciplina, grife trechos e ouça o texto em voz alta. Seus arquivos locais ficam disponíveis offline depois do primeiro carregamento.</p>
+          <h3>Cadernos e tela dividida</h3>
+          <p>No computador ou tablet, mantenha a apostila aberta enquanto escreve um resumo no outro painel. Use o teclado ou escreva à mão com uma caneta compatível.</p>
+          <h3>Flashcards e revisão espaçada</h3>
+          <p>Crie cartões com texto, imagens e áudio. A cada revisão, sua avaliação ajuda a definir quando o cartão volta a aparecer.</p>
+          <h3>Gemini Notebook</h3>
+          <p>Escolha no ReadCon os materiais que deseja enviar à sua conta Google pessoal. No chat do Gemini Notebook, você pode gerar questões inéditas com base nessas fontes e pedir justificativas para as respostas.</p>
+          <h3>Sincronização opcional</h3>
+          <p>Use a biblioteca local sem conta ou sincronize pelo Google Drive ou OneDrive para continuar os estudos em outro dispositivo.</p>
         </div>
       </div>
     </section>
@@ -120,7 +72,7 @@
         <details><summary>Windows, macOS e Linux</summary><p>No Chrome ou Edge, escolha a opção de instalar na barra de endereço ou no menu do navegador.</p></details>
         <details><summary>iPhone e iPad</summary><p>No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.</p></details>
         <details><summary>Android</summary><p>No menu do Chrome, escolha Instalar aplicativo ou Adicionar à tela inicial.</p></details>
-        <p>Seus livros ficam no navegador. Antes de limpar os dados do site, exporte uma cópia pelo menu da nuvem. Você também pode sincronizar com Google Drive ou OneDrive.</p>
+        <p>Seus livros ficam no navegador. Antes de limpar os dados do site, exporte uma cópia pelo menu da nuvem.</p>
       </div>
     </section>
   </main>

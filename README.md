@@ -1,18 +1,16 @@
 # ReadCon
 
-O **Con** de ReadCon vem de **concursos**. O aplicativo reúne apostilas, cadernos e flashcards para quem estuda para provas. Com o Gemini Notebook, você pode criar questões inéditas a partir do seu próprio material e conferir o gabarito na fonte.
+O ReadCon reúne **biblioteca, leitor, cadernos e flashcards em um só aplicativo para concursos**. Organize as apostilas por disciplina, leia e anote em tela dividida e programe suas revisões sem precisar alternar entre aplicativos. O “Con” do nome vem de concursos.
 
 [**Abrir o ReadCon**](https://danihmorais.github.io/ReadCon/app/) · [Conhecer o aplicativo](https://danihmorais.github.io/ReadCon/) · [Relatar um problema](https://github.com/danihmorais/ReadCon/issues)
 
-## Crie questões com o Gemini Notebook
+## Recursos para estudar
 
-1. Abra a aba **Notebook** no ReadCon e conecte uma conta Google pessoal. Ela pode ser diferente da conta do Drive.
-2. Escolha **Novo notebook** ou abra um existente. Em **Adicionar fonte**, envie ao Google o PDF, texto, Markdown ou link que deseja estudar.
-3. Quando a fonte estiver pronta, escolha **Abrir no Google**. No chat do Gemini Notebook, experimente o pedido abaixo.
-
-> Crie cinco questões inéditas de certo ou errado para concurso usando apenas as fontes selecionadas. Apresente uma por vez e aguarde minha resposta. Depois, explique o gabarito e cite o trecho que o fundamenta. Ao final, liste os assuntos que preciso revisar.
-
-Confira cada justificativa no material original. Para treinar múltipla escolha, peça cinco alternativas com uma única resposta correta. O ReadCon gerencia notebooks e fontes. A geração das questões acontece no Google. Consulte o [guia da integração](docs/gemini-notebook.md).
+- **Biblioteca e leitor** — organize coleções, destaque trechos e ouça o texto em voz alta.
+- **Cadernos** — digite ou escreva à mão enquanto consulta a apostila.
+- **Flashcards** — revise com repetição espaçada e acompanhe seu progresso.
+- **Gemini Notebook** — selecione suas fontes no ReadCon e use **Abrir no Google** para criar questões inéditas no chat do Gemini Notebook com base no seu material. A [integração](docs/gemini-notebook.md) requer uma conta Google pessoal.
+- **Sincronização** — use Google Drive ou OneDrive para continuar em outro dispositivo ou mantenha a biblioteca local sem conta.
 
 ## Leia e anote lado a lado
 
