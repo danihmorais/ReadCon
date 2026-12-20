@@ -53,6 +53,7 @@ Future<StudyCourse?> _createCourse(
     add();
   }
   return showDialog<StudyCourse>(
+    barrierDismissible: false,
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (context, update) => AlertDialog(

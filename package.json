@@ -8,6 +8,7 @@
   "dependencies": {
     "@azure/msal-browser": "4.30.0",
     "katex": "0.16.47",
+    "pdf-lib": "1.17.1",
     "@highlightjs/cdn-assets": "11.13.0"
   },
   "scripts": {

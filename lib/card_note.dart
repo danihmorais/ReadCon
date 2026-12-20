@@ -209,6 +209,7 @@ Future<void> editNote(
   Future<bool> discard(BuildContext ctx, FieldDraft f) async =>
       f.value.isEmpty ||
       await showDialog<bool>(
+            barrierDismissible: false,
             context: ctx,
             builder: (d) => AlertDialog(
               title: Text(s.changeField),

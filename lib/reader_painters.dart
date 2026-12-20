@@ -1,5 +1,15 @@
 part of 'main.dart';
 
+double inkScale(double width) => width / 400;
+double polygonArea(List<Offset> points) {
+  double sum = 0;
+  for (var i = 0; i < points.length; i++) {
+    final a = points[i], b = points[(i + 1) % points.length];
+    sum += a.dx * b.dy - b.dx * a.dy;
+  }
+  return sum.abs() / 2;
+}
+
 void _paintInk(
   Canvas canvas,
   InkStroke stroke,
@@ -45,13 +55,87 @@ void _paintInk(
   }
 }
 
+class _DrawingLayers extends StatelessWidget {
+  const _DrawingLayers({required this.painter});
+  final CustomPainter painter;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = painter;
+    final (saved, live) = switch (current) {
+      _InkPainter p => (
+        _InkPainter(strokes: p.strokes, page: p.page),
+        p.active == null
+            ? null
+            : _InkPainter(
+                strokes: const [],
+                page: p.page,
+                active: p.active,
+                signal: p.signal,
+              ),
+      ),
+      _MarkupPainter p => (
+        _MarkupPainter(markups: p.markups, page: p.page),
+        p.active == null
+            ? null
+            : _MarkupPainter(markups: const [], page: p.page, active: p.active),
+      ),
+      _VirtualPageInkPainter p => (
+        _VirtualPageInkPainter(
+          strokes: p.strokes,
+          firstPage: p.firstPage,
+          pageHeight: p.pageHeight,
+          pageOffset: p.pageOffset,
+        ),
+        p.active == null
+            ? null
+            : _VirtualPageInkPainter(
+                strokes: const [],
+                firstPage: p.firstPage,
+                pageHeight: p.pageHeight,
+                pageOffset: p.pageOffset,
+                active: p.active,
+                signal: p.signal,
+              ),
+      ),
+      _VirtualPageMarkupPainter p => (
+        _VirtualPageMarkupPainter(
+          markups: p.markups,
+          firstPage: p.firstPage,
+          pageHeight: p.pageHeight,
+          pageOffset: p.pageOffset,
+        ),
+        p.active == null
+            ? null
+            : _VirtualPageMarkupPainter(
+                markups: const [],
+                firstPage: p.firstPage,
+                pageHeight: p.pageHeight,
+                pageOffset: p.pageOffset,
+                active: p.active,
+              ),
+      ),
+      _ => throw StateError('Painter'),
+    };
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(child: CustomPaint(painter: saved)),
+        if (live != null) RepaintBoundary(child: CustomPaint(painter: live)),
+      ],
+    );
+  }
+}
+
 class _InkPainter extends CustomPainter {
   _InkPainter({
-    super.repaint,
-    required this.strokes,
+    this.signal,
+    required List<InkStroke> strokes,
     required this.page,
     this.active,
-  });
+  }) : strokes = List.of(strokes),
+       super(repaint: signal);
+  final Listenable? signal;
   final List<InkStroke> strokes;
   final int page;
   final InkStroke? active;
@@ -59,20 +143,24 @@ class _InkPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final visible = [...strokes.where((s) => s.page == page), ?active];
     for (final stroke in visible) {
-      _paintInk(canvas, stroke, size, (size.width / 400).clamp(.7, 1.5));
+      _paintInk(canvas, stroke, size, inkScale(size.width));
     }
   }
 
   @override
-  bool shouldRepaint(covariant _InkPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _InkPainter oldDelegate) =>
+      active != null ||
+      oldDelegate.active != null ||
+      page != oldDelegate.page ||
+      !listEquals(strokes, oldDelegate.strokes);
 }
 
 class _MarkupPainter extends CustomPainter {
-  const _MarkupPainter({
-    required this.markups,
+  _MarkupPainter({
+    required List<BookMarkup> markups,
     required this.page,
     this.active,
-  });
+  }) : markups = List.of(markups);
 
   final List<BookMarkup> markups;
   final int page;
@@ -87,7 +175,11 @@ class _MarkupPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _MarkupPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _MarkupPainter oldDelegate) =>
+      active != null ||
+      oldDelegate.active != null ||
+      page != oldDelegate.page ||
+      !listEquals(markups, oldDelegate.markups);
 }
 
 void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
@@ -161,7 +253,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
       .toList();
   if (markup.kind == 'eraser' || markup.kind == 'eraserSelect') {
     if (points.isEmpty) return;
-    final radius = (strokeWidth / 2).clamp(7.0, 24.0).toDouble();
+    final radius = markup.width / 2;
     canvas.drawCircle(
       points.last,
       radius,
@@ -244,7 +336,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     case 'highlighter':
       paint
         ..color = color.withValues(alpha: markup.opacity * .28)
-        ..strokeWidth = strokeWidth.clamp(8.0, 40.0);
+        ..strokeWidth = markup.width;
       drawPath(points);
     case 'line':
     case 'tape':
@@ -268,15 +360,14 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     case 'rectangle':
     case 'perimeter':
     case 'rectangleArea':
-    case 'area':
     case 'volume':
       canvas.drawRect(rect, paint);
     case 'ellipse':
       canvas.drawOval(rect, paint);
+    case 'area':
+      drawPath([...points, first]);
     case 'polygon':
-      drawPath(
-        points.length == 2 ? _trianglePoints(first, last) : points,
-      );
+      drawPath(points.length == 2 ? _trianglePoints(first, last) : points);
     case 'cloud':
       final width = rect.width;
       final height = rect.height;
@@ -403,6 +494,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
         paint..strokeWidth = 1,
       );
       textPainter.paint(canvas, Offset(first.dx + 6, first.dy + 4));
+      textPainter.dispose();
     default:
       drawPath(points);
   }
@@ -417,7 +509,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     'rectangleArea',
   }.contains(markup.kind)) {
     final label = markup.text.isEmpty
-        ? '${_formattedMarkupMeasure(markup.kind, points)} pt'
+        ? _formattedMarkupMeasure(markup.kind, points)
         : markup.text;
     final textPainter = TextPainter(
       text: TextSpan(
@@ -431,6 +523,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
       textDirection: TextDirection.ltr,
     )..layout();
     textPainter.paint(canvas, Offset(last.dx + 4, last.dy + 4));
+    textPainter.dispose();
   }
   if (rotatesCallout) canvas.restore();
 }
@@ -439,7 +532,8 @@ String _formattedMarkupMeasure(String kind, List<Offset> points) {
   if (points.length < 2) return '0.0';
   final first = points.first;
   final last = points.last;
-  if (kind == 'area' || kind == 'rectangleArea' || kind == 'volume') {
+  if (kind == 'area') return polygonArea(points).toStringAsFixed(1);
+  if (kind == 'rectangleArea' || kind == 'volume') {
     return ((last.dx - first.dx).abs() * (last.dy - first.dy).abs())
         .toStringAsFixed(1);
   }
@@ -459,13 +553,13 @@ String _formattedMarkupMeasure(String kind, List<Offset> points) {
 }
 
 class _VirtualPageMarkupPainter extends CustomPainter {
-  const _VirtualPageMarkupPainter({
-    required this.markups,
+  _VirtualPageMarkupPainter({
+    required List<BookMarkup> markups,
     required this.firstPage,
     required this.pageHeight,
     required this.pageOffset,
     this.active,
-  });
+  }) : markups = List.of(markups);
 
   final List<BookMarkup> markups;
   final BookMarkup? active;
@@ -494,18 +588,26 @@ class _VirtualPageMarkupPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _VirtualPageMarkupPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _VirtualPageMarkupPainter oldDelegate) =>
+      active != null ||
+      oldDelegate.active != null ||
+      firstPage != oldDelegate.firstPage ||
+      pageHeight != oldDelegate.pageHeight ||
+      pageOffset != oldDelegate.pageOffset ||
+      !listEquals(markups, oldDelegate.markups);
 }
 
 class _VirtualPageInkPainter extends CustomPainter {
   _VirtualPageInkPainter({
-    super.repaint,
-    required this.strokes,
+    this.signal,
+    required List<InkStroke> strokes,
     required this.firstPage,
     required this.pageHeight,
     required this.pageOffset,
     this.active,
-  });
+  }) : strokes = List.of(strokes),
+       super(repaint: signal);
+  final Listenable? signal;
 
   final List<InkStroke> strokes;
   final InkStroke? active;
@@ -527,12 +629,18 @@ class _VirtualPageInkPainter extends CustomPainter {
         canvas,
         stroke,
         Size(size.width, pageHeight),
-        (size.width / 400).clamp(.7, 1.5),
+        inkScale(size.width),
         top: (stroke.page - firstPage) * pageHeight - pageOffset,
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _VirtualPageInkPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _VirtualPageInkPainter oldDelegate) =>
+      active != null ||
+      oldDelegate.active != null ||
+      firstPage != oldDelegate.firstPage ||
+      pageHeight != oldDelegate.pageHeight ||
+      pageOffset != oldDelegate.pageOffset ||
+      !listEquals(strokes, oldDelegate.strokes);
 }

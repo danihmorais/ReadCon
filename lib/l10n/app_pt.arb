@@ -1240,5 +1240,12 @@
   "editorMic": "Gravar áudio",
   "firstStudyTitle": "Primeira revisão",
   "firstStudyHelp": "Toque para revelar a resposta. Use os botões para dar uma nota ou deslize na direção indicada na tela. Volte à mesma revisão para continuar de onde parou.",
-  "startSession": "Começar"
+  "startSession": "Começar",
+  "customUnit": "un.",
+  "pointsUnit": "pt",
+  "unitName": "Unidade",
+  "scaleAll": "Aplicar a todas as páginas",
+  "clearScale": "Remover calibração",
+  "pdfMeasureOnly": "Medições disponíveis apenas em PDF",
+  "calibratedScale": "Escala calibrada"
 }

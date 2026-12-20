@@ -90,7 +90,7 @@ Em **Aparência → Neste dispositivo**, configure o lembrete diário, a vibraç
 - **Lembretes.** A PWA verifica o horário local a cada 15 segundos enquanto o navegador executa a página. Há tolerância de até 15 minutos ao retornar. O aviso ocorre no máximo uma vez por dia. Ao tocar na notificação, o service worker tenta focar ou abrir o app. Sem autorização, o aviso aparece na página visível.
 - **Arquivos.** Abra um baralho e use **Compartilhar CSV** para enviar frente, verso e tags. Use APKG para mídias ou backup JSON para preservar o histórico. Abrir um CSV pelo sistema cria um baralho com o nome do arquivo. Selecione o destino, confira o caminho e toque em **Mover para aqui**. Nomes repetidos recebem um número. A associação depende da instalação e da escolha do usuário no sistema operacional.
 - **Links.** A abertura padrão continua pelo `url_launcher`. A opção de janela separada atende links HTTP e HTTPS em anotações e catálogos. Se bloqueada, volta ao comportamento padrão. Os logins continuam nas interfaces oficiais do Google e da Microsoft.
-- **Abas.** O aviso usa BroadcastChannel ou eventos de armazenamento entre abas da mesma origem. Não bloqueia gravações nem mescla dados. Mantenha apenas uma aba para editar.
+- **Abas.** Com Web Locks, a primeira aba mantém o acesso exclusivo à biblioteca. A próxima aguarda a liberação e carrega os dados atualizados. Em navegadores sem Web Locks há apenas um aviso por BroadcastChannel ou evento de armazenamento. Neles, edite em uma única aba.
 - **Avaliação.** Após dez respostas salvas neste navegador, o próximo resumo oferece uma vez o link do repositório. É possível dispensá-lo sem sair da sessão.
 
 #### Fora de escopo
@@ -118,6 +118,12 @@ O ReadCon salva `ReadCon-backup.json` na pasta de aplicativo do OneDrive, locali
 3. Em **Permissões de API**, use a permissão delegada do Microsoft Graph `Files.ReadWrite.AppFolder` (prévia). Remova `Files.ReadWrite` do registro dedicado ao ReadCon e revogue o consentimento amplo anterior nas contas que já o concederam. O novo fluxo solicita também `offline_access`. Políticas da organização podem exigir aprovação.
 4. Confira o ID público do aplicativo em **GitHub → Settings → Secrets and variables → Actions → Variables → MICROSOFT_OAUTH_WEB_CLIENT_ID**. Após o merge, publique o Worker seguindo o [guia de ativação do OneDrive](cloudflare/drive-worker/README.md#onedrive). Sem a configuração Microsoft no Worker, o navegador usa MSAL e pode pedir nova autorização ao reabrir.
 5. Aguarde a publicação da PWA. Se mudar o ID público, execute também **ReadCon PWA — Deploy**. Em caso de conflito, escolha a versão desejada na sincronização manual.
+
+As notas de áudio ficam em arquivos separados no IndexedDB. A primeira gravação após a atualização migra as notas antigas. A exportação manual em JSON inclui os áudios. O Google Drive e o OneDrive usam arquivos de áudio separados e verificam a integridade antes de restaurar a biblioteca. Atualize os outros dispositivos antes de sincronizar uma biblioteca com áudios. Versões anteriores não leem o novo formato de nuvem. Excluir uma nota não apaga o arquivo de áudio remoto, que pode ser compartilhado por outros registros.
+
+A biblioteca mostra a data da última exportação iniciada ou do envio confirmado à nuvem e lembra de fazer uma cópia após 20 novas anotações. O navegador não confirma a conclusão do download local.
+
+No leitor, as medidas usam as dimensões do PDF. Em textos refluíveis, o primeiro desenho fixa o layout de referência para manter os traços alinhados. Remova os desenhos para voltar a ajustar a fonte. Os novos favoritos em textos guardam a posição do caractere. A lista de marcações permite pesquisar, filtrar, copiar em Markdown e selecionar várias linhas por toque longo.
 
 O ReadCon envia backups grandes em partes de até 5 MiB, sem impor um tamanho máximo ao conjunto de livros e cadernos. A sincronização depende do espaço e dos limites do provedor e da memória disponível no navegador, que prepara o backup completo antes de enviá-lo.
 

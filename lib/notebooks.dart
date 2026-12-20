@@ -275,6 +275,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
     final level = path.length - (node == null ? 0 : 1);
     var value = node?.name ?? '';
     final result = await showDialog<String>(
+      barrierDismissible: false,
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(labels[level]),

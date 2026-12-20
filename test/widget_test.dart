@@ -13,11 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:readcon/main.dart';
 import 'package:readcon/document_storage.dart';
 
-
-Future<String> storeTestDocument(
-  WidgetTester tester,
-  List<int> bytes,
-) async {
+Future<String> storeTestDocument(WidgetTester tester, List<int> bytes) async {
   final id = DocumentStorage.createId();
   await tester.runAsync(
     () => DocumentStorage.writeBytes(id, Uint8List.fromList(bytes)),
@@ -74,35 +70,38 @@ void main() {
     await expectLater(DocumentStorage.length(first), throwsStateError);
   });
 
-  test('erased PDF fragments can be marked again without duplicating others', () {
-    PdfHighlightBox box(int page) => PdfHighlightBox(
-      page: page,
-      pageWidth: 100,
-      pageHeight: 200,
-      left: 10,
-      right: 20,
-      top: 70,
-      bottom: 50,
-    );
-    final boxes = [box(1), box(2)];
-    final marks = [
-      for (final fragment in boxes)
-        BookMarkup(
-          page: fragment.page,
-          kind: 'underline',
-          text: 'texto',
-          points: const [],
-          quads: [fragment.normalizedQuad],
-        ),
-    ];
-    Iterable<PdfHighlightBox> missing() =>
-        unmarkedPdfBoxes(marks, boxes, 'underline', 'texto');
-    expect(missing(), isEmpty);
-    marks.removeLast();
-    expect(missing(), [boxes.last]);
-    marks.clear();
-    expect(missing(), boxes);
-  });
+  test(
+    'erased PDF fragments can be marked again without duplicating others',
+    () {
+      PdfHighlightBox box(int page) => PdfHighlightBox(
+        page: page,
+        pageWidth: 100,
+        pageHeight: 200,
+        left: 10,
+        right: 20,
+        top: 70,
+        bottom: 50,
+      );
+      final boxes = [box(1), box(2)];
+      final marks = [
+        for (final fragment in boxes)
+          BookMarkup(
+            page: fragment.page,
+            kind: 'underline',
+            text: 'texto',
+            points: const [],
+            quads: [fragment.normalizedQuad],
+          ),
+      ];
+      Iterable<PdfHighlightBox> missing() =>
+          unmarkedPdfBoxes(marks, boxes, 'underline', 'texto');
+      expect(missing(), isEmpty);
+      marks.removeLast();
+      expect(missing(), [boxes.last]);
+      marks.clear();
+      expect(missing(), boxes);
+    },
+  );
 
   test('PDF highlight geometry survives serialization', () {
     final highlight = BookHighlight(
@@ -580,7 +579,10 @@ void main() {
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('goal'), 35);
-    expect(prefs.getStringList('books'), ['{not-valid-json', '  {"name": 3}  ']);
+    expect(prefs.getStringList('books'), [
+      '{not-valid-json',
+      '  {"name": 3}  ',
+    ]);
   });
 
   testWidgets('reader tool picker exposes the native markup tools', (
@@ -591,7 +593,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto de teste para desenhar.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto de teste para desenhar.'),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -648,7 +653,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto para testar favoritos.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para testar favoritos.'),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -683,7 +691,7 @@ void main() {
     expect(button.style?.backgroundColor?.resolve({}), selectedColor);
   });
 
-  testWidgets('recalibrating the same line preserves the scale', (
+  testWidgets('flowing text refuses layout-dependent calibration', (
     tester,
   ) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
@@ -712,29 +720,27 @@ void main() {
     await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
-
-    await tester.tap(find.byTooltip(ReaderTool.calibration.localizedLabel(strings)));
+    await tester.tap(
+      find.byTooltip(ReaderTool.calibration.localizedLabel(strings)),
+    );
     await tester.pumpAndSettle();
     final center = tester.getCenter(find.byType(ListView).first);
-    for (var attempt = 0; attempt < 2; attempt++) {
-      await tester.dragFrom(center, const Offset(100, 0));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '25');
-      await tester.tap(find.text(strings.calibrate));
-      await tester.pumpAndSettle();
-      expect(book.calibrationScales[0], closeTo(.25, .001));
-    }
+    await tester.dragFrom(center, const Offset(100, 0));
+    await tester.pumpAndSettle();
+    expect(find.text(strings.pdfMeasureOnly), findsOneWidget);
+    expect(book.calibrationScales, isEmpty);
   });
 
-  testWidgets('vertical bookmark follows the reader viewport', (
-    tester,
-  ) async {
+  testWidgets('vertical bookmark follows the reader viewport', (tester) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode(List.filled(8000, 'texto').join(' '))),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -758,10 +764,17 @@ void main() {
 
     await tester.tap(find.byTooltip(strings.nextPage));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(ReaderTool.bookmark.localizedLabel(strings)));
+    await tester.tap(
+      find.byTooltip(ReaderTool.bookmark.localizedLabel(strings)),
+    );
     await tester.pumpAndSettle();
 
     expect(book.bookmarks, [1]);
+    expect(book.bookmarkOffsets[1], greaterThan(0));
+    await tester.tap(find.byTooltip(ReaderTool.bookmark.localizedLabel(strings)));
+    await tester.pumpAndSettle();
+    expect(book.bookmarkOffsets, isEmpty);
+    expect(book.bookmarks, isEmpty);
   });
 
   testWidgets('text reader paginates horizontally with quick page navigation', (
@@ -772,7 +785,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode(List.filled(8000, 'texto').join(' '))),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -819,7 +835,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode(List.filled(8000, 'texto').join(' '))),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -866,7 +885,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode(List.filled(8000, 'texto').join(' '))),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -893,12 +915,18 @@ void main() {
 
     final pageRect = tester.getRect(find.byType(PageView));
     final start = pageRect.center;
-    final first = await tester.startGesture(start, kind: PointerDeviceKind.stylus);
+    final first = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.stylus,
+    );
     await first.moveBy(const Offset(30, 5));
     await first.cancel();
     expect(book.inkStrokes, isEmpty);
     final palm = await tester.startGesture(start + const Offset(40, 50));
-    final pen = await tester.startGesture(start, kind: PointerDeviceKind.stylus);
+    final pen = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.stylus,
+    );
     await tester.pump();
     await palm.up();
     await tester.tapAt(start + const Offset(70, 20));
@@ -919,14 +947,17 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('S Pen erases in the air then returns to ink', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({'readcon_stylus_highlighter': true});
+  testWidgets('S Pen erases in the air then returns to ink', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'readcon_stylus_highlighter': true,
+    });
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto para apagar uma marcação.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para apagar uma marcação.'),
+      ),
       inkStrokes: [
         InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
       ],
@@ -973,7 +1004,10 @@ void main() {
     expect(book.markups, isEmpty);
 
     state.penHover.observe('pointerdown', 0, 1, .5, start.dx, start.dy);
-    final normal = await tester.startGesture(start, kind: PointerDeviceKind.stylus);
+    final normal = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.stylus,
+    );
     await normal.moveTo(end);
     await normal.up();
     await tester.pumpAndSettle();
@@ -987,7 +1021,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto para apagar uma marcação.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para apagar uma marcação.'),
+      ),
       inkStrokes: [
         InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
       ],
@@ -1121,7 +1158,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto selecionável para realçar.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto selecionável para realçar.'),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1170,7 +1210,10 @@ void main() {
       final book = Book(
         name: 'Leitura.txt',
         ext: 'txt',
-        storageId: await storeTestDocument(tester, utf8.encode('Texto selecionável para realçar.')),
+        storageId: await storeTestDocument(
+          tester,
+          utf8.encode('Texto selecionável para realçar.'),
+        ),
       );
       await tester.pumpWidget(
         MaterialApp(
@@ -1233,7 +1276,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto curto para testar inserção.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto curto para testar inserção.'),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1275,7 +1321,19 @@ void main() {
     );
     expect(input, findsOneWidget);
     expect(tester.testTextInput.isVisible, isFalse);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, strings.saveButton),
+          )
+          .onPressed,
+      isNull,
+    );
     await tester.enterText(input, 'Balão editável');
+    await tester.pump();
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Balão editável'), findsOneWidget);
     await tester.tap(find.text(strings.saveButton));
     await tester.pumpAndSettle();
 
@@ -1298,7 +1356,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto para edição do balão.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para edição do balão.'),
+      ),
       markups: [callout],
     );
     await tester.pumpWidget(
@@ -1358,7 +1419,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto para cancelar a edição.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para cancelar a edição.'),
+      ),
       markups: [callout],
     );
     await tester.pumpWidget(
@@ -1406,7 +1470,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Página para editar a anotação.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Página para editar a anotação.'),
+      ),
       textAnnotations: [annotation],
     );
     await tester.pumpWidget(
@@ -1456,7 +1523,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto para destacar.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para destacar.'),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1496,7 +1566,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto para desenhar um triângulo.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para desenhar um triângulo.'),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1546,7 +1619,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto para desenhar uma polilinha.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para desenhar uma polilinha.'),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1592,7 +1668,10 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto para apagar uma marcação.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto para apagar uma marcação.'),
+      ),
       inkStrokes: [
         InkStroke(page: 0, points: const [Offset(.3, .5), Offset(.7, .5)]),
       ],
@@ -1682,13 +1761,83 @@ void main() {
     expect(book.highlights, isEmpty);
   });
 
+  testWidgets(
+    'saved handwriting is grouped, searchable and confirmed before removal',
+    (tester) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      SharedPreferences.setMockInitialValues({});
+      final book = Book(
+        name: 'Notas.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(
+          tester,
+          utf8.encode('Texto para anotar.'),
+        ),
+        inkStrokes: List.generate(
+          84,
+          (i) => InkStroke(page: 0, points: const [Offset(.4, .5)]),
+        ),
+        bookmarks: [0],
+        highlights: [
+          BookHighlight(start: 0, end: 5, quote: 'Texto', note: 'Lembrete'),
+        ],
+      );
+      var saves = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(
+            book: book,
+            onSave: () async {
+              saves++;
+            },
+            onMinute: () {},
+          ),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(strings.savedMarkups));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('84 traços'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Lembrete');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('84 traços'), findsNothing);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
+      await tester.longPress(find.textContaining('84 traços'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Lembrete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.delete));
+      await tester.pumpAndSettle();
+      expect(book.inkStrokes, hasLength(84));
+      final before = saves;
+      await tester.tap(find.text(strings.deleteButton));
+      await tester.pumpAndSettle();
+      expect(book.inkStrokes, isEmpty);
+      expect(book.highlights, isEmpty);
+      expect(book.bookmarks, [0]);
+      expect(saves, before + 1);
+      await tester.tap(find.text(strings.undo));
+      await tester.pumpAndSettle();
+      expect(book.inkStrokes, hasLength(84));
+      expect(book.highlights.single.note, 'Lembrete');
+    },
+  );
+
   testWidgets('reader saves a drawn shape markup', (tester) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, utf8.encode('Texto de teste para desenhar.')),
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto de teste para desenhar.'),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(

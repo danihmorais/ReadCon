@@ -100,6 +100,33 @@ class _DriveAuthorizationExpired implements Exception {}
 
 class _LibraryPageState extends State<LibraryPage> {
   final List<Book> books = [];
+  int _lastBackup = 0, _backedUpCount = 0;
+  int get _annotationCount => books.fold(
+    0,
+    (n, b) =>
+        n +
+        b.inkStrokes.length +
+        b.highlights.length +
+        b.markups.length +
+        b.textAnnotations.length +
+        b.audioNotes.length,
+  );
+  int get _audioBytes => books
+      .expand((b) => b.audioNotes)
+      .fold(
+        0,
+        (n, a) =>
+            n + (a.byteLength > 0 ? a.byteLength : a.data.length * 3 ~/ 4),
+      );
+  Future<void> _recordBackup(int count) async {
+    final p = await PreferencesStore.getInstance();
+    _lastBackup = DateTime.now().millisecondsSinceEpoch;
+    _backedUpCount = count;
+    await p.setInt('lastBackup', _lastBackup);
+    await p.setInt('backedUpCount', count);
+    if (mounted) setState(() {});
+  }
+
   final _study = FlashcardRepository();
   List<FlashcardDeck> get flashcardDecks => _study.decks;
   final List<String> catalogs = [];
@@ -255,6 +282,8 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final prefs = await PreferencesStore.getInstance();
       drivePrefs = prefs;
+      _lastBackup = prefs.getInt('lastBackup') ?? 0;
+      _backedUpCount = prefs.getInt('backedUpCount') ?? 0;
       _installHidden = prefs.getBool('install.reminder.hidden') ?? false;
       final savedBooks = prefs.getStringList('books') ?? [];
       for (final item in savedBooks) {
@@ -283,12 +312,16 @@ class _LibraryPageState extends State<LibraryPage> {
         } catch (error) {
           loadFailed = true;
           hasUnreadableRecords = true;
-          debugPrint('Could not load daily reading totals; writes are disabled: $error');
+          debugPrint(
+            'Could not load daily reading totals; writes are disabled: $error',
+          );
         }
       }
     } catch (error) {
       loadFailed = true;
-      debugPrint('Failed to load library preferences; writes are disabled: $error');
+      debugPrint(
+        'Failed to load library preferences; writes are disabled: $error',
+      );
     }
     if (!mounted) return;
     setState(() {
@@ -328,9 +361,8 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     if (!loadFailed && kIsWeb) consumeFiles(_receiveDeck);
     if (loadFailed || hasUnreadableRecords) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_loadWarning!)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_loadWarning!)));
     }
   }
 
@@ -351,6 +383,9 @@ class _LibraryPageState extends State<LibraryPage> {
       return;
     }
     final p = await PreferencesStore.getInstance();
+    for (final note in books.expand((b) => b.audioNotes).toList()) {
+      await note.store();
+    }
     await p.setStringList('books', [
       ...books.map((book) => jsonEncode(book.toJson())),
       ..._unreadableBookEntries,
@@ -359,10 +394,7 @@ class _LibraryPageState extends State<LibraryPage> {
     await p.setInt('readcon_document_storage_version', 2);
     await p.setStringList('catalogs', catalogs);
     await p.setStringList('readingDays', readingDays.toList());
-    await p.setString(
-      'readingMinutesByDay',
-      jsonEncode(readingMinutesByDay),
-    );
+    await p.setString('readingMinutesByDay', jsonEncode(readingMinutesByDay));
     await p.setInt('minutes', minutes);
     await p.setInt('goal', dailyGoal > 0 ? dailyGoal : 20);
     final revision = (p.getInt('readcon_local_revision') ?? 0) + 1;
@@ -390,7 +422,11 @@ class _LibraryPageState extends State<LibraryPage> {
       setState(() => tab = 1);
       final count = added.fold<int>(0, (n, deck) => n + deck.cards.length);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.importedFlashcards(count))),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context)!.importedFlashcards(count),
+          ),
+        ),
       );
     } catch (error) {
       if (mounted) {
@@ -469,10 +505,7 @@ class _LibraryPageState extends State<LibraryPage> {
         var outputName = file.name;
   
         if (supportsLargeFiles) {
-          await DocumentStorage.writeStream(
-            storageId,
-            file.readAsByteStream(),
-          );
+          await DocumentStorage.writeStream(storageId, file.readAsByteStream());
         } else {
           final bytes = await file.readAsBytes();
           if (bytes.length > maximumOtherFormatBytes) {
@@ -488,9 +521,16 @@ class _LibraryPageState extends State<LibraryPage> {
             continue;
           }
           var outputBytes = bytes;
-  
-          if (['mobi', 'azw', 'azw3', 'fb2', 'docx', 'odt', 'rtf']
-              .contains(ext)) {
+
+          if ([
+            'mobi',
+            'azw',
+            'azw3',
+            'fb2',
+            'docx',
+            'odt',
+            'rtf',
+          ].contains(ext)) {
             try {
               final parsed = await unseal.Unseal.read(bytes);
               if (!mounted) return;
@@ -508,19 +548,14 @@ class _LibraryPageState extends State<LibraryPage> {
                 extracted,
               );
               outputExt = 'epub';
-              outputName = file.name.replaceFirst(
-                RegExp(r'\.[^.]+$'),
-                '.epub',
-              );
+              outputName = file.name.replaceFirst(RegExp(r'\.[^.]+$'), '.epub');
             } catch (error) {
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      AppLocalizations.of(context)!.conversionError(
-                        file.name,
-                        error,
-                      ),
+                      AppLocalizations.of(context)!
+                          .conversionError(file.name, error),
                     ),
                   ),
                 );
@@ -535,11 +570,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (!mounted) return;
         setState(() {
           books.add(
-            Book(
-              name: outputName,
-              ext: outputExt,
-              storageId: storageId,
-            ),
+            Book(name: outputName, ext: outputExt, storageId: storageId),
           );
         });
       } catch (error) {
@@ -939,14 +970,21 @@ class _LibraryPageState extends State<LibraryPage> {
             (Icons.menu_book_outlined, strings.library),
             (Icons.style_outlined, strings.flashcardLibraryTitle),
             (Icons.explore_outlined, strings.discover),
-            (Icons.auto_stories_outlined, _noteText(context, 'Cadernos', 'Notebooks')),
+            (
+              Icons.auto_stories_outlined,
+              _noteText(context, 'Cadernos', 'Notebooks'),
+            ),
           ].indexed)
             ListTile(
               leading: Icon(entry.$1),
               title: Text(entry.$2),
               selected: tab == i,
-              selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              selectedTileColor: Theme.of(context)
+                  .colorScheme
+                  .secondaryContainer,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
               onTap: () => setState(() => tab = i),
             ),
           const Divider(),
@@ -1033,6 +1071,37 @@ class _LibraryPageState extends State<LibraryPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
       children: [
+        if (books.isNotEmpty)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              _annotationCount - _backedUpCount >= 20
+                  ? Icons.warning_amber
+                  : Icons.backup_outlined,
+            ),
+            title: Text(
+              _lastBackup == 0
+                  ? _noteText(
+                      context,
+                      'Sem backup registrado',
+                      'No backup recorded',
+                    )
+                  : '${_noteText(context, "Último backup", "Last backup")} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
+            ),
+            subtitle: Text(
+              [
+                if (_annotationCount - _backedUpCount >= 20)
+                  _noteText(
+                    context,
+                    'Salve uma cópia das novas anotações',
+                    'Back up your new annotations',
+                  ),
+                if (_audioBytes > 0)
+                  '${_noteText(context, "Áudio", "Audio")} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB',
+              ].join(' · '),
+            ),
+            onTap: _backup,
+          ),
         if (updateAvailable) ...[
           _updateAvailableCard(),
           const SizedBox(height: 12),
@@ -1663,11 +1732,7 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       setState(() {
         books.add(
-          Book(
-            name: '$title.$extension',
-            ext: extension,
-            storageId: storageId,
-          ),
+          Book(name: '$title.$extension', ext: extension, storageId: storageId),
         );
       });
       await _save();
@@ -1675,7 +1740,9 @@ class _LibraryPageState extends State<LibraryPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.downloadBookError(error)),
+            content: Text(
+              AppLocalizations.of(context)!.downloadBookError(error),
+            ),
           ),
         );
       }
@@ -1684,13 +1751,19 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<Map<String, dynamic>> _backupPayload() async {
+  Future<Map<String, dynamic>> _backupPayload({
+    Future<Map<String, dynamic>> Function(BookAudioNote)? audio,
+  }) async {
     await _notebookWrites.checkpoint();
     final prefs = await PreferencesStore.getInstance();
     final notes = prefs.getString(_NotebooksPageState.storageKey);
     final bookPayloads = <Map<String, dynamic>>[];
     for (final book in books) {
-      final payload = book.toJson();
+      final payload = book.toJson(includeAudioNotes: false);
+      payload['audioNotes'] = [
+        for (final note in book.audioNotes.toList())
+          await (audio ?? _portableNote)(note),
+      ];
       payload['documentBytes'] = base64Encode(
         await DocumentStorage.readAll(book.storageId),
       );
@@ -1702,7 +1775,11 @@ class _LibraryPageState extends State<LibraryPage> {
       bookPayloads.add(payload);
     }
     return {
-      'schema': 2,
+      'schema':
+          audio != null &&
+              bookPayloads.any((b) => (b['audioNotes'] as List).isNotEmpty)
+          ? 3
+          : 2,
       'schemaVersion': StudySchema.version,
       'books': bookPayloads,
       if (notes != null) 'notebooks': jsonDecode(notes),
@@ -1727,9 +1804,13 @@ class _LibraryPageState extends State<LibraryPage> {
     return notes;
   }
 
-  Future<void> _restoreNotebooks(Map<String, dynamic>? data,
-      List<Map<String, dynamic>> payloads, List<Book> restored) async {
-    if (data == null) return; // A pre-notebook backup must preserve local pages.
+  Future<void> _restoreNotebooks(
+    Map<String, dynamic>? data,
+    List<Map<String, dynamic>> payloads,
+    List<Book> restored,
+  ) async {
+    if (data == null)
+      return; // A pre-notebook backup must preserve local pages.
     final ids = <String, String>{
       for (var i = 0; i < restored.length; i++)
         if (payloads[i]['storageId'] is String)
@@ -1753,13 +1834,16 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<List<Book>> _restoreBooksFromPayload(List<dynamic> payloads) async {
     final restored = <Book>[];
+    var repaired = 0;
     final storedDocumentIds = <String>[];
     try {
       for (final value in payloads) {
         final payload = Map<String, dynamic>.from(value as Map);
         final encodedDocument = payload.remove('documentBytes');
         if (encodedDocument is! String || encodedDocument.isEmpty) {
-          throw const FormatException('O backup não contém os arquivos dos livros.');
+          throw const FormatException(
+            'O backup não contém os arquivos dos livros.',
+          );
         }
 
         final storageId = DocumentStorage.createId();
@@ -1782,8 +1866,30 @@ class _LibraryPageState extends State<LibraryPage> {
 
         payload['storageId'] = storageId;
         payload['pdfOutputStorageId'] = pdfOutputStorageId;
+        for (final note in payload['audioNotes'] as List? ?? []) {
+          if (note is! Map ||
+              note['data'] is! String ||
+              (note['data'] as String).isEmpty)
+            throw const FormatException('Áudio ausente');
+          note.remove('blobId');
+        }
+        for (final stroke in payload['inkStrokes'] as List? ?? []) {
+          if (stroke['color'] == null || stroke['width'] == null) repaired++;
+        }
         restored.add(Book.fromJson(payload));
       }
+      if (repaired > 0 && mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _noteText(
+                context,
+                'Traços reparados: $repaired',
+                'Repaired strokes: $repaired',
+              ),
+            ),
+          ),
+        );
       return restored;
     } catch (_) {
       for (final id in storedDocumentIds) {
@@ -1804,12 +1910,14 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       return;
     }
+    final count = _annotationCount;
     final payload = jsonEncode(await _backupPayload());
-    await FilePicker.saveFile(
+    final saved = await FilePicker.saveFile(
       fileName: 'readcon-backup.json',
       mimeType: 'application/json',
       bytes: Uint8List.fromList(utf8.encode(payload)),
     );
+    if (kIsWeb || saved != null) await _recordBackup(count);
   }
 
   Future<void> _restore() async {
@@ -1820,9 +1928,10 @@ class _LibraryPageState extends State<LibraryPage> {
     if (files.isEmpty) return;
 
     try {
-      final data = StudySchema.migrate(jsonDecode(
-        utf8.decode(await files.first.readAsBytes()),
-      ) as Map<String, dynamic>);
+      final data = StudySchema.migrate(
+        jsonDecode(utf8.decode(await files.first.readAsBytes()))
+            as Map<String, dynamic>,
+      );
       if (!mounted) return;
       if (data['schema'] != 2 || data['books'] is! List) {
         throw FormatException(
@@ -1874,6 +1983,9 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       final previousDocumentIds = <String>{
         for (final book in books) book.storageId,
+        for (final b in books)
+          for (final note in b.audioNotes)
+            if (note.blobId?.startsWith('audio-doc-') == true) note.blobId!,
         for (final book in books)
           if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
       };
@@ -1931,6 +2043,7 @@ class _LibraryPageState extends State<LibraryPage> {
     var goal = '$dailyGoal';
     var invalid = false;
     await showDialog<void>(
+      barrierDismissible: false,
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, setDialogState) => AlertDialog(
@@ -2034,6 +2147,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _searchAnnotations() async {
     final controller = TextEditingController();
     await showDialog<void>(
+      barrierDismissible: false,
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
@@ -2189,28 +2303,40 @@ class _LibraryPageState extends State<LibraryPage> {
     final selected = await showDialog<int>(
       context: context,
       builder: (dialog) => SimpleDialog(
-        title: Text(oneDrive ? strings.oneDriveInterval : strings.driveInterval),
+        title: Text(
+          oneDrive ? strings.oneDriveInterval : strings.driveInterval,
+        ),
         children: [
           if (last != null)
-            ListTile(title: Text(strings.lastSynced),
-              subtitle: Text('${MaterialLocalizations.of(dialog).formatShortDate(DateTime.fromMillisecondsSinceEpoch(last))} · ${TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(last)).format(dialog)}')),
+            ListTile(
+              title: Text(strings.lastSynced),
+              subtitle: Text(
+                '${MaterialLocalizations.of(dialog).formatShortDate(DateTime.fromMillisecondsSinceEpoch(last))} · ${TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(last)).format(dialog)}',
+              ),
+            ),
           for (final seconds in DriveSchedule.options)
             ListTile(
               selected: current == seconds,
-              leading: Icon(current == seconds
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked),
-              title: Text(seconds == 0
-                  ? strings.driveManualOnly
-                  : seconds < 60
-                      ? '$seconds s'
-                      : '${seconds ~/ 60} min'),
+              leading: Icon(
+                current == seconds
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: Text(
+                seconds == 0
+                    ? strings.driveManualOnly
+                    : seconds < 60
+                    ? '$seconds s'
+                    : '${seconds ~/ 60} min',
+              ),
               onTap: () => Navigator.pop(dialog, seconds),
             ),
           if (prefs.getBool('${prefix}_linked') == true)
             ListTile(
               leading: const Icon(Icons.link_off),
-              title: Text(oneDrive ? strings.oneDriveDisconnect : strings.driveDisconnect),
+              title: Text(
+                oneDrive ? strings.oneDriveDisconnect : strings.driveDisconnect,
+              ),
               onTap: () => Navigator.pop(dialog, -1),
             ),
         ],
@@ -2235,7 +2361,13 @@ class _LibraryPageState extends State<LibraryPage> {
         } catch (error) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(oneDrive ? strings.oneDriveSyncError : strings.driveSyncError(error))),
+            SnackBar(
+              content: Text(
+                oneDrive
+                    ? strings.oneDriveSyncError
+                    : strings.driveSyncError(error),
+              ),
+            ),
           );
         }
       });
@@ -2254,8 +2386,12 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  void _scheduleGoogleDriveSync(PreferencesStore prefs, {bool startup = false}) {
-    if (!mounted || _backupBlocked ||
+  void _scheduleGoogleDriveSync(
+    PreferencesStore prefs, {
+    bool startup = false,
+  }) {
+    if (!mounted ||
+        _backupBlocked ||
         _driveStatus == _DriveStatus.reconnect ||
         !(prefs.getBool('readcon_google_drive_linked') ?? false)) return;
     _driveSchedule.schedule(
@@ -2265,7 +2401,11 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  void _showDriveStatus(_DriveStatus status, {String? label, bool oneDrive = false}) {
+  void _showDriveStatus(
+    _DriveStatus status, {
+    String? label,
+    bool oneDrive = false,
+  }) {
     if (!mounted) return;
     _driveFade?.cancel();
     _driveOverlay?.remove();
@@ -2282,8 +2422,13 @@ class _LibraryPageState extends State<LibraryPage> {
     if (done) {
       final key = oneDrive ? 'readcon_onedrive_app_last_success' : 'readcon_google_drive_last_success';
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      unawaited(PreferencesStore.getInstance().then((prefs) =>
-          prefs.setInt(key, timestamp)).catchError((Object e) {debugPrint('$e');}));
+      unawaited(
+        PreferencesStore.getInstance()
+            .then((prefs) => prefs.setInt(key, timestamp))
+            .catchError((Object e) {
+              debugPrint('$e');
+            }),
+      );
     }
     if (!done && status != _DriveStatus.syncing) return;
     final description = label ?? (oneDrive ? _appStrings(context).oneDriveWorking : _appStrings(context).driveWorking);
@@ -2305,15 +2450,20 @@ class _LibraryPageState extends State<LibraryPage> {
                   customBorder: const CircleBorder(),
                   onTap: () => _chooseDriveInterval(oneDrive: oneDrive),
                   child: SizedBox.square(
-                  dimension: 48,
-                  child: Center(
-                    child: done
-                        ? const Icon(Icons.check_rounded, color: Color(0xff16834a))
-                        : const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          ),
-                  ),
+                    dimension: 48,
+                    child: Center(
+                      child: done
+                          ? const Icon(
+                              Icons.check_rounded,
+                              color: Color(0xff16834a),
+                            )
+                          : const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                              ),
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -2325,8 +2475,10 @@ class _LibraryPageState extends State<LibraryPage> {
     _driveOverlay = entry;
     Overlay.of(context, rootOverlay: true).insert(entry);
     if (done) {
-      _driveFade = Timer(const Duration(milliseconds: 1600),
-          () => _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive));
+      _driveFade = Timer(
+        const Duration(milliseconds: 1600),
+        () => _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive),
+      );
     }
   }
 
@@ -2347,10 +2499,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (clientId.isEmpty) {
       throw StateError(AppLocalizations.of(context)!.oneDriveClientMissing);
     }
-    return getOneDriveAccessToken(
-      clientId,
-      interactiveAuth: interactiveAuth,
-    );
+    return getOneDriveAccessToken(clientId, interactiveAuth: interactiveAuth);
   }
 
   Future<_DriveResponse> _googleDriveRequest(
@@ -2418,9 +2567,94 @@ class _LibraryPageState extends State<LibraryPage> {
     return data;
   }
 
-  Future<Map<String, dynamic>?> _findGoogleDriveBackup(String token) async {
+  Future<Map<String, dynamic>> _portableNote(BookAudioNote note) =>
+      note.portable();
+
+  Future<Map<String, dynamic>> _cloudNote(
+    BookAudioNote note,
+    String token, {
+    String? folder,
+  }) async {
+    final bytes = await note.bytes();
+    final hash = sha256.convert(bytes).toString();
+    final name = 'ReadCon-audio-$hash.json';
+    final existing = folder == null
+        ? await _findGoogleDriveBackup(token, name: name)
+        : await _findOneDriveBackup(token, folder, name: name);
+    if (existing == null) {
+      final payload = jsonEncode({'data': base64Encode(bytes)});
+      if (folder == null) {
+        await _uploadGoogleDriveBackup(token, payload, name: name);
+      } else {
+        await _uploadOneDriveBackup(
+          token,
+          payload,
+          folderId: folder,
+          name: name,
+        );
+      }
+    }
+    return note.toJson()
+      ..remove('blobId')
+      ..remove('data')
+      ..['audioHash'] = hash;
+  }
+
+  Future<void> _resolveCloudAudio(
+    Map<String, dynamic> data,
+    String token, {
+    String? folder,
+  }) async {
+    if (data['schema'] != 3) return;
+    for (final book in data['books'] as List) {
+      for (final note in book['audioNotes'] as List? ?? []) {
+        final hash = note['audioHash'];
+        if (hash is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash))
+          throw const FormatException('Referência de áudio inválida');
+        final name = 'ReadCon-audio-$hash.json';
+        String payload;
+        if (folder == null) {
+          final file = await _findGoogleDriveBackup(token, name: name);
+          if (file == null)
+            throw const FormatException('Áudio ausente no Google Drive');
+          final response = await _googleDriveRequest(
+            'GET',
+            Uri.https('www.googleapis.com', '/drive/v3/files/${file['id']}', {
+              'alt': 'media',
+            }),
+            token: token,
+          );
+          if (response.statusCode != 200)
+            throw const FormatException(
+              'Falha ao baixar áudio do Google Drive',
+            );
+          payload = response.text;
+        } else {
+          final file = await _findOneDriveBackup(token, folder, name: name);
+          final url = Uri.tryParse(
+            file?['@microsoft.graph.downloadUrl']?.toString() ?? '',
+          );
+          if (url == null || url.scheme != 'https' || url.host.isEmpty)
+            throw const FormatException('Áudio ausente no OneDrive');
+          final response = await http
+              .get(url)
+              .timeout(const Duration(minutes: 1));
+          if (response.statusCode != 200)
+            throw const FormatException('Falha ao baixar áudio do OneDrive');
+          payload = utf8.decode(response.bodyBytes);
+        }
+        note['data'] = verifiedAudioData(payload, hash);
+      }
+    }
+    data['schema'] = 2;
+  }
+
+  Future<Map<String, dynamic>?> _findGoogleDriveBackup(
+    String token, {
+    String name = 'ReadCon-backup.json',
+  }) async {
     final uri = Uri.https('www.googleapis.com', '/drive/v3/files', {
-      'q': "name = 'ReadCon-backup.json' and 'appDataFolder' in parents and trashed = false",
+      'q': "name = '$name' and 'appDataFolder' in parents and trashed = false",
       'spaces': 'appDataFolder',
       'fields': 'files(id,name,modifiedTime,md5Checksum)',
       'pageSize': '1',
@@ -2433,12 +2667,13 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<Map<String, dynamic>> _uploadGoogleDriveBackup(
     String token,
     String payload, {
+    String name = 'ReadCon-backup.json',
     String? fileId,
   }) async {
     final strings = AppLocalizations.of(context)!;
     final media = utf8.encode(payload);
     final metadata = jsonEncode({
-      if (fileId == null) 'name': 'ReadCon-backup.json',
+      if (fileId == null) 'name': name,
       if (fileId == null) 'mimeType': 'application/json',
       if (fileId == null) 'parents': ['appDataFolder'],
     });
@@ -2473,36 +2708,40 @@ class _LibraryPageState extends State<LibraryPage> {
         body: chunk,
         headers: {'Content-Range': range},
       );
-      return (status: response.statusCode, body: response.text, range: response.range);
+      return (
+        status: response.statusCode,
+        body: response.text,
+        range: response.range,
+      );
     });
   }
 
   Future<String?> _chooseSyncDirection({bool oneDrive = false}) =>
       showDialog<String>(
-    context: context,
-    builder: (d) => AlertDialog(
-      title: Text(AppLocalizations.of(context)!.syncConflictTitle),
-      content: Text(AppLocalizations.of(context)!.syncConflictDescription),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(d, 'cancel'),
-          child: Text(AppLocalizations.of(context)!.cancel),
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.syncConflictTitle),
+          content: Text(AppLocalizations.of(context)!.syncConflictDescription),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, 'cancel'),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(d, 'remote'),
+              child: Text(
+                oneDrive
+                    ? AppLocalizations.of(context)!.useOneDrive
+                    : AppLocalizations.of(context)!.useGoogleDrive,
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(d, 'local'),
+              child: Text(AppLocalizations.of(context)!.useLocalLibrary),
+            ),
+          ],
         ),
-        TextButton(
-          onPressed: () => Navigator.pop(d, 'remote'),
-          child: Text(
-            oneDrive
-                ? AppLocalizations.of(context)!.useOneDrive
-                : AppLocalizations.of(context)!.useGoogleDrive,
-          ),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(d, 'local'),
-          child: Text(AppLocalizations.of(context)!.useLocalLibrary),
-        ),
-      ],
-    ),
-  );
+      );
 
   bool get _canInstall => kIsWeb && pwaInstallMode() != 'installed';
 
@@ -2586,6 +2825,7 @@ class _LibraryPageState extends State<LibraryPage> {
     List<int>? attachmentBytes;
 
     await showDialog<void>(
+      barrierDismissible: false,
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
@@ -2846,8 +3086,12 @@ class _LibraryPageState extends State<LibraryPage> {
     descriptionController.dispose();
   }
 
-  Future<void> _applyCloudBackup(Map<String, dynamic> data, int checkpoint) async {
-    const message = 'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
+  Future<void> _applyCloudBackup(
+    Map<String, dynamic> data,
+    int checkpoint,
+  ) async {
+    const message =
+        'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
     // A page may still be producing editor updates while a download is in flight.
     bool canApply() => mounted && tab != 3 &&
         _localWrites.isCurrent(checkpoint) &&
@@ -2858,6 +3102,9 @@ class _LibraryPageState extends State<LibraryPage> {
         .toList();
     final previousDocumentIds = <String>{
       for (final book in books) book.storageId,
+      for (final b in books)
+        for (final note in b.audioNotes)
+          if (note.blobId?.startsWith('audio-doc-') == true) note.blobId!,
       for (final book in books)
         if (book.pdfOutputStorageId != null) book.pdfOutputStorageId!,
     };
@@ -2878,7 +3125,9 @@ class _LibraryPageState extends State<LibraryPage> {
     final restoredCatalogs = (data['catalogs'] as List? ?? [])
         .map((value) => value.toString()).toList();
     final preferences = data['preferences'] is Map
-        ? AppPreferences.fromJson(Map<String, dynamic>.from(data['preferences'] as Map))
+        ? AppPreferences.fromJson(
+            Map<String, dynamic>.from(data['preferences'] as Map),
+          )
         : null;
     final notebookData = _decodeNotebookBackup(data);
     final restored = await _restoreBooksFromPayload(bookPayloads);
@@ -2949,7 +3198,10 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _syncGoogleDriveNow(bool interactiveAuth, {bool retry = false}) async {
+  Future<void> _syncGoogleDriveNow(
+    bool interactiveAuth, {
+    bool retry = false,
+  }) async {
     if (!mounted) return;
     try {
       if (_backupBlocked) {
@@ -2967,7 +3219,10 @@ class _LibraryPageState extends State<LibraryPage> {
           (prefs.getInt(DriveSchedule.key) == 0 ||
               prefs.getBool('readcon_google_drive_linked') != true)) return;
       if (interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
-      final token = await getGoogleDriveToken(clientId, interactiveAuth && !retry);
+      final token = await getGoogleDriveToken(
+        clientId,
+        interactiveAuth && !retry,
+      );
       if (!mounted) return;
       if (token.isEmpty) {
         if (!interactiveAuth || retry) throw _DriveAuthorizationExpired();
@@ -3024,8 +3279,10 @@ class _LibraryPageState extends State<LibraryPage> {
         return;
       }
       if (direction == 'none') {
-        _showDriveStatus(_DriveStatus.done,
-            label: _appStrings(context).driveAlreadySynced);
+        _showDriveStatus(
+          _DriveStatus.done,
+          label: _appStrings(context).driveAlreadySynced,
+        );
         return;
       }
       if (direction == 'remote') {
@@ -3049,14 +3306,21 @@ class _LibraryPageState extends State<LibraryPage> {
           throw Exception(
             AppLocalizations.of(context)!.driveDownloadError(response.text),
           );
-        final data = StudySchema.migrate(jsonDecode(response.text) as Map<String, dynamic>);
+        final data = StudySchema.migrate(
+          jsonDecode(response.text) as Map<String, dynamic>,
+        );
+        await _resolveCloudAudio(data, token);
+        if (!mounted) return;
         if (data['schema'] != 2 || data['books'] is! List)
           throw FormatException(
             AppLocalizations.of(context)!.driveBackupIncompatible,
           );
         await _applyCloudBackup(data, checkpoint);
       } else {
-        final payload = jsonEncode(await _backupPayload());
+        final count = _annotationCount;
+        final payload = jsonEncode(
+          await _backupPayload(audio: (note) => _cloudNote(note, token)),
+        );
         if (!mounted) return;
         if (!_localWrites.isCurrent(checkpoint)) return;
         final uploaded = await _uploadGoogleDriveBackup(
@@ -3064,6 +3328,7 @@ class _LibraryPageState extends State<LibraryPage> {
           payload,
           fileId: remoteData?['id']?.toString(),
         );
+        await _recordBackup(count);
         final tag =
             uploaded['md5Checksum']?.toString() ??
             uploaded['modifiedTime']?.toString();
@@ -3087,10 +3352,12 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       if (!mounted) return;
       final strings = _appStrings(context);
-      _showDriveStatus(_DriveStatus.done,
-          label: direction == 'remote'
-              ? strings.driveLibraryDownloaded
-              : strings.driveLibraryUploaded);
+      _showDriveStatus(
+        _DriveStatus.done,
+        label: direction == 'remote'
+            ? strings.driveLibraryDownloaded
+            : strings.driveLibraryUploaded,
+      );
     } on _DriveAuthorizationExpired {
       if (!retry && mounted && _driveStatus == _DriveStatus.syncing) {
         await _syncGoogleDriveNow(interactiveAuth, retry: true);
@@ -3135,25 +3402,31 @@ class _LibraryPageState extends State<LibraryPage> {
         request.headers['Content-Type'] = contentType;
         request.bodyBytes = body;
       }
-      final streamed = await client.send(request).timeout(
-        const Duration(seconds: 60),
-      );
-      final response = await http.Response.fromStream(streamed).timeout(
-        const Duration(seconds: 60),
-      );
+      final streamed = await client
+          .send(request)
+          .timeout(const Duration(seconds: 60));
+      final response = await http.Response.fromStream(streamed)
+          .timeout(const Duration(seconds: 60));
       if (response.statusCode == 401) {
         forgetOneDriveToken(token);
         throw _DriveAuthorizationExpired();
       }
-      return _DriveResponse(response.statusCode, response.bodyBytes,
-          response.headers['etag'], response.headers['location']);
+      return _DriveResponse(
+        response.statusCode,
+        response.bodyBytes,
+        response.headers['etag'],
+        response.headers['location'],
+      );
     } finally {
       client.close();
     }
   }
 
   Future<String> _oneDriveAppFolder(String token) async {
-    final uri = Uri.https('graph.microsoft.com', '/v1.0/me/drive/special/approot');
+    final uri = Uri.https(
+      'graph.microsoft.com',
+      '/v1.0/me/drive/special/approot',
+    );
     final response = await _oneDriveRequest('GET', uri, token: token);
     if (response.statusCode != 200) throw Exception('OneDrive app folder unavailable');
     final folder = jsonDecode(response.text);
@@ -3163,11 +3436,18 @@ class _LibraryPageState extends State<LibraryPage> {
     return folder['id'] as String;
   }
 
-  Future<Map<String, dynamic>?> _findOneDriveBackup(String token, String folderId) async {
+  Future<Map<String, dynamic>?> _findOneDriveBackup(
+    String token,
+    String folderId, {
+    String name = 'ReadCon-backup.json',
+  }) async {
     final uri = Uri.https(
       'graph.microsoft.com',
-      '/v1.0/me/drive/items/$folderId:/ReadCon-backup.json',
-      {'\$select': 'id,name,eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl'},
+      '/v1.0/me/drive/items/$folderId:/$name',
+      {
+        '\$select':
+            'id,name,eTag,lastModifiedDateTime,@microsoft.graph.downloadUrl',
+      },
     );
     final response = await _oneDriveRequest('GET', uri, token: token);
     if (response.statusCode == 404) return null;
@@ -3184,13 +3464,14 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<Map<String, dynamic>> _uploadOneDriveBackup(
     String token,
     String payload, {
+    String name = 'ReadCon-backup.json',
     required String folderId,
     String? etag,
     String? fileId,
   }) async {
     final strings = AppLocalizations.of(context)!;
     final media = utf8.encode(payload);
-    final path = '/v1.0/me/drive/items/$folderId:/ReadCon-backup.json:';
+    final path = '/v1.0/me/drive/items/$folderId:/$name:';
     final headers = {if (etag != null && etag.isNotEmpty) 'If-Match': etag};
     if (media.length > driveChunkSize) {
       final item = fileId == null ? path : '/v1.0/me/drive/items/$fileId';
@@ -3199,11 +3480,15 @@ class _LibraryPageState extends State<LibraryPage> {
         Uri.https('graph.microsoft.com', '$item/createUploadSession'),
         token: token,
         headers: headers,
-        body: utf8.encode(jsonEncode({
-          'item': {
-            '@microsoft.graph.conflictBehavior': fileId == null ? 'fail' : 'replace',
-          },
-        })),
+        body: utf8.encode(
+          jsonEncode({
+            'item': {
+              '@microsoft.graph.conflictBehavior': fileId == null
+                  ? 'fail'
+                  : 'replace',
+            },
+          }),
+        ),
       );
       if (init.statusCode == 412 || init.statusCode == 409) {
         throw StateError(strings.oneDriveConcurrentChange);
@@ -3211,21 +3496,35 @@ class _LibraryPageState extends State<LibraryPage> {
       if (init.statusCode != 200 && init.statusCode != 201) {
         throw Exception(strings.driveUploadInitError(init.text));
       }
-      final url = Uri.tryParse(jsonDecode(init.text)['uploadUrl']?.toString() ?? '');
+      final url = Uri.tryParse(
+        jsonDecode(init.text)['uploadUrl']?.toString() ?? '',
+      );
       if (url == null || url.scheme != 'https' || url.host.isEmpty) {
         throw Exception(strings.driveTransferUrlMissing);
       }
       // The pre-authorized OneDrive URL must not receive the Graph bearer token.
-      return uploadDriveChunks(media, DriveProvider.microsoft, (chunk, range) async {
-        final part = await http.put(
-          url,
-          headers: {'Content-Range': range, 'Content-Type': 'application/octet-stream'},
-          body: chunk,
-        ).timeout(const Duration(minutes: 2));
+      return uploadDriveChunks(media, DriveProvider.microsoft, (
+        chunk,
+        range,
+      ) async {
+        final part = await http
+            .put(
+              url,
+              headers: {
+                'Content-Range': range,
+                'Content-Type': 'application/octet-stream',
+              },
+              body: chunk,
+            )
+            .timeout(const Duration(minutes: 2));
         if (part.statusCode == 412 || part.statusCode == 409) {
           throw StateError(strings.oneDriveConcurrentChange);
         }
-        return (status: part.statusCode, body: utf8.decode(part.bodyBytes, allowMalformed: true), range: null);
+        return (
+          status: part.statusCode,
+          body: utf8.decode(part.bodyBytes, allowMalformed: true),
+          range: null,
+        );
       });
     }
     final response = await _oneDriveRequest(
@@ -3272,7 +3571,10 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _syncOneDriveNow(bool interactiveAuth, {bool retry = false}) async {
+  Future<void> _syncOneDriveNow(
+    bool interactiveAuth, {
+    bool retry = false,
+  }) async {
     if (!mounted) return;
     try {
       if (_backupBlocked) {
@@ -3309,9 +3611,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final checkpoint = await _localWrites.checkpoint();
       if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
-      final lastRevision = prefs.getInt(
-        'readcon_onedrive_app_synced_revision',
-      );
+      final lastRevision = prefs.getInt('readcon_onedrive_app_synced_revision');
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
                 books.isNotEmpty ||
@@ -3349,13 +3649,18 @@ class _LibraryPageState extends State<LibraryPage> {
         return;
       }
       if (direction == 'none') {
-        _showDriveStatus(_DriveStatus.done, oneDrive: true,
-            label: _appStrings(context).oneDriveAlreadySynced);
+        _showDriveStatus(
+          _DriveStatus.done,
+          oneDrive: true,
+          label: _appStrings(context).oneDriveAlreadySynced,
+        );
         return;
       }
 
       if (direction == 'remote') {
-        final url = Uri.tryParse(remoteData!['@microsoft.graph.downloadUrl']?.toString() ?? '');
+        final url = Uri.tryParse(
+          remoteData!['@microsoft.graph.downloadUrl']?.toString() ?? '',
+        );
         if (url == null || url.scheme != 'https' || url.host.isEmpty) {
           throw const FormatException('Invalid OneDrive download URL');
         }
@@ -3367,6 +3672,8 @@ class _LibraryPageState extends State<LibraryPage> {
           throw const FormatException('A cópia do OneDrive é inválida.');
         }
         final data = StudySchema.migrate(Map<String, dynamic>.from(decoded));
+        await _resolveCloudAudio(data, token, folder: folderId);
+        if (!mounted) return;
         if (data['schema'] != 2 || data['books'] is! List) {
           throw FormatException(
             AppLocalizations.of(context)!.oneDriveBackupIncompatible,
@@ -3375,7 +3682,12 @@ class _LibraryPageState extends State<LibraryPage> {
 
         await _applyCloudBackup(data, checkpoint);
       } else {
-        final payload = jsonEncode(await _backupPayload());
+        final count = _annotationCount;
+        final payload = jsonEncode(
+          await _backupPayload(
+            audio: (note) => _cloudNote(note, token, folder: folderId),
+          ),
+        );
         if (!mounted) return;
         if (!_localWrites.isCurrent(checkpoint)) return;
         final uploaded = await _uploadOneDriveBackup(
@@ -3385,6 +3697,7 @@ class _LibraryPageState extends State<LibraryPage> {
           etag: remoteData?['eTag']?.toString(),
           fileId: remoteData?['id']?.toString(),
         );
+        await _recordBackup(count);
         final tag =
             uploaded['eTag']?.toString() ??
             uploaded['lastModifiedDateTime']?.toString();
@@ -3408,10 +3721,13 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       if (!mounted) return;
       final strings = _appStrings(context);
-      _showDriveStatus(_DriveStatus.done, oneDrive: true,
-          label: direction == 'remote'
-              ? strings.oneDriveLibraryDownloaded
-              : strings.oneDriveLibraryUploaded);
+      _showDriveStatus(
+        _DriveStatus.done,
+        oneDrive: true,
+        label: direction == 'remote'
+            ? strings.oneDriveLibraryDownloaded
+            : strings.oneDriveLibraryUploaded,
+      );
     } on _DriveAuthorizationExpired {
       if (!retry && mounted) {
         await _syncOneDriveNow(interactiveAuth, retry: true);
@@ -3427,8 +3743,10 @@ class _LibraryPageState extends State<LibraryPage> {
           details.contains('interaction_required') ||
           details.contains('login_required');
       if (reconnect) _oneSchedule.cancel();
-      _showDriveStatus(reconnect ? _DriveStatus.reconnect : _DriveStatus.failed,
-          oneDrive: true);
+      _showDriveStatus(
+        reconnect ? _DriveStatus.reconnect : _DriveStatus.failed,
+        oneDrive: true,
+      );
       if (interactiveAuth && !reconnect) {
         final strings = _appStrings(context);
         final message = microsoftOneDriveWebClientId.trim().isEmpty
@@ -3448,20 +3766,36 @@ class _LibraryPageState extends State<LibraryPage> {
     var name = book.collection;
     final names = books.map((b) => b.collection).where((n) => n.isNotEmpty).toSet().toList()..sort();
     final next = await showDialog<String>(
+      barrierDismissible: false,
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: Text(strings.bookCollection),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextFormField(initialValue: name, onChanged: (v) => name = v.trim(),
-            decoration: InputDecoration(labelText: strings.bookCollection)),
-          for (final n in names)
-            ListTile(title: Text(n), onTap: () => Navigator.pop(ctx, n)),
-          TextButton(onPressed: () => Navigator.pop(ctx, ''), child: Text(strings.noCollection)),
-        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              initialValue: name,
+              onChanged: (v) => name = v.trim(),
+              decoration: InputDecoration(labelText: strings.bookCollection),
+            ),
+            for (final n in names)
+              ListTile(title: Text(n), onTap: () => Navigator.pop(ctx, n)),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, ''),
+              child: Text(strings.noCollection),
+            ),
+          ],
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(strings.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(ctx, name), child: Text(strings.saveButton)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, name),
+            child: Text(strings.saveButton),
+          ),
         ],
       ),
     );
@@ -3487,7 +3821,11 @@ class _LibraryPageState extends State<LibraryPage> {
           ListTile(
             leading: const Icon(Icons.folder_outlined),
             title: Text(_appStrings(context).bookCollection),
-            subtitle: Text(b.collection.isEmpty ? _appStrings(context).noCollection : b.collection),
+            subtitle: Text(
+              b.collection.isEmpty
+                  ? _appStrings(context).noCollection
+                  : b.collection,
+            ),
             onTap: () {
               Navigator.pop(c);
               _assignCollection(b);
@@ -3508,6 +3846,9 @@ class _LibraryPageState extends State<LibraryPage> {
               setState(() => books.remove(b));
               await _save();
               await DocumentStorage.delete(b.storageId);
+              for (final a in b.audioNotes) {
+                await a.release();
+              }
               if (b.pdfOutputStorageId != null) {
                 await DocumentStorage.delete(b.pdfOutputStorageId!);
               }
@@ -3521,6 +3862,7 @@ class _LibraryPageState extends State<LibraryPage> {
   void _note(Book b) async {
     final c = TextEditingController(text: b.note);
     await showDialog(
+      barrierDismissible: false,
       context: context,
       builder: (d) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.bookNotesTitle),

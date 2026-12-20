@@ -4600,6 +4600,48 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Começar'**
   String get startSession;
+
+  /// No description provided for @customUnit.
+  ///
+  /// In pt, this message translates to:
+  /// **'un.'**
+  String get customUnit;
+
+  /// No description provided for @pointsUnit.
+  ///
+  /// In pt, this message translates to:
+  /// **'pt'**
+  String get pointsUnit;
+
+  /// No description provided for @unitName.
+  ///
+  /// In pt, this message translates to:
+  /// **'Unidade'**
+  String get unitName;
+
+  /// No description provided for @scaleAll.
+  ///
+  /// In pt, this message translates to:
+  /// **'Aplicar a todas as páginas'**
+  String get scaleAll;
+
+  /// No description provided for @clearScale.
+  ///
+  /// In pt, this message translates to:
+  /// **'Remover calibração'**
+  String get clearScale;
+
+  /// No description provided for @pdfMeasureOnly.
+  ///
+  /// In pt, this message translates to:
+  /// **'Medições disponíveis apenas em PDF'**
+  String get pdfMeasureOnly;
+
+  /// No description provided for @calibratedScale.
+  ///
+  /// In pt, this message translates to:
+  /// **'Escala calibrada'**
+  String get calibratedScale;
 }
 
 class _AppLocalizationsDelegate

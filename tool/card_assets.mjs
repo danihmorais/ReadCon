@@ -11,3 +11,5 @@ for (const file of ['highlight.min.js','styles/github-dark.min.css']) {
 for (const pkg of ['katex','@highlightjs/cdn-assets']) {
   cpSync('node_modules/'+pkg+'/LICENSE',out+'/'+pkg.split('/').pop()+'-LICENSE.txt')
 }
+cpSync('node_modules/pdf-lib/dist/pdf-lib.min.js',out+'/pdf-lib.min.js')
+cpSync('node_modules/pdf-lib/LICENSE.md',out+'/pdf-lib-LICENSE.md')

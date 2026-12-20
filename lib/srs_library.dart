@@ -99,6 +99,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
     final key = GlobalKey<FormState>();
     var name = '';
     final result = await showDialog<String>(
+      barrierDismissible: false,
       context: context,
       builder: (ctx) {
         void submit() {

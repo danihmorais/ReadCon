@@ -25,6 +25,7 @@ Future<void> _configureKeys(
     strings.easy,
   ];
   await showDialog<void>(
+    barrierDismissible: false,
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Atalhos de teclado'),

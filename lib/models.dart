@@ -191,7 +191,13 @@ class BookTextAnnotation {
 }
 
 class _DriveResponse {
-  const _DriveResponse(this.statusCode, this.body, this.etag, this.location, [this.range]);
+  const _DriveResponse(
+    this.statusCode,
+    this.body,
+    this.etag,
+    this.location, [
+    this.range,
+  ]);
   final String? range;
   final int statusCode;
   final Uint8List body;
@@ -313,10 +319,9 @@ class BookFlashcard {
           lapses++;
           delay = const Duration(days: 1);
         case FlashcardRating.hard:
-          intervalDays = math.max(
-            intervalDays + 1,
-            (intervalDays * 1.2).round(),
-          ).toInt();
+          intervalDays = math
+              .max(intervalDays + 1, (intervalDays * 1.2).round())
+              .toInt();
           delay = Duration(days: intervalDays);
         case FlashcardRating.good:
           intervalDays = math
@@ -556,6 +561,8 @@ class FlashcardDeck {
   );
 }
 
+const kMinAnnotationFont = 8.0, kMaxAnnotationFont = 144.0;
+
 class InkStroke {
   InkStroke({
     required this.page,
@@ -578,14 +585,26 @@ class InkStroke {
   };
   factory InkStroke.fromJson(Map<String, dynamic> j) => InkStroke(
     page: j['page'],
-    color: j['color'] ?? 0x66ffeb3b,
-    width: (j['width'] as num?)?.toDouble() ?? 23,
-    widthFactors: (j['widthFactors'] as List?)
-        ?.map((value) => (value as num).toDouble()).toList() ?? const [],
+    color: j['color'] ?? 0xff202020,
+    width: (j['width'] as num?)?.toDouble() ?? 3,
+    widthFactors:
+        (j['widthFactors'] as List?)
+            ?.map((value) => (value as num).toDouble())
+            .toList() ??
+        const [],
     points: (j['points'] as List)
         .map((p) => Offset((p[0] as num).toDouble(), (p[1] as num).toDouble()))
         .toList(),
   );
+}
+
+String verifiedAudioData(String payload, String expectedHash) {
+  final data = jsonDecode(payload)['data'];
+  if (data is! String ||
+      sha256.convert(base64Decode(data)).toString() != expectedHash) {
+    throw const FormatException('Áudio corrompido');
+  }
+  return data;
 }
 
 class BookAudioNote {
@@ -593,6 +612,8 @@ class BookAudioNote {
     required this.id,
     required this.page,
     required this.data,
+    this.blobId,
+    this.byteLength = 0,
     required this.durationMs,
     this.name = '',
     this.mimeType = 'audio/mp4',
@@ -600,7 +621,34 @@ class BookAudioNote {
 
   final String id;
   final int page;
-  final String data;
+  String data;
+  String? blobId;
+  int byteLength;
+  Future<Uint8List> bytes() async =>
+      blobId == null ? base64Decode(data) : DocumentStorage.readAll(blobId!);
+  Future<void> store() async {
+    if (blobId != null || data.isEmpty) return;
+    final id = 'audio-${DocumentStorage.createId()}';
+    final decoded = base64Decode(data);
+    await DocumentStorage.writeBytes(id, decoded);
+    blobId = id;
+    byteLength = decoded.length;
+    data = '';
+  }
+
+  Future<Map<String, dynamic>> portable() async => toJson()
+    ..remove('blobId')
+    ..['data'] = base64Encode(await bytes());
+  Future<void> release() async {
+    final id = blobId;
+    if (id == null || !id.startsWith('audio-doc-')) return;
+    try {
+      await DocumentStorage.delete(id);
+    } catch (error) {
+      debugPrint('Audio cleanup: $error');
+    }
+  }
+
   final int durationMs;
   final String name;
   final String mimeType;
@@ -609,6 +657,8 @@ class BookAudioNote {
     'id': id,
     'page': page,
     'data': data,
+    if (blobId != null) 'blobId': blobId,
+    if (byteLength > 0) 'byteLength': byteLength,
     'durationMs': durationMs,
     'name': name,
     'mimeType': mimeType,
@@ -618,6 +668,8 @@ class BookAudioNote {
     id: (json['id'] ?? '').toString(),
     page: (json['page'] as num).toInt(),
     data: (json['data'] ?? '').toString(),
+    blobId: json['blobId'] as String?,
+    byteLength: (json['byteLength'] as num?)?.toInt() ?? 0,
     durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
     name: (json['name'] ?? '').toString(),
     mimeType: (json['mimeType'] ?? 'audio/mp4').toString(),
@@ -797,6 +849,9 @@ class Book {
     List<InkStroke>? inkStrokes,
     List<BookMarkup>? markups,
     List<int>? bookmarks,
+    this.drawingLayout,
+    Map<int, String>? calibrationUnits,
+    Map<int, int>? bookmarkOffsets,
     Map<int, double>? calibrationScales,
     List<BookImage>? images,
     List<BookTextAnnotation>? textAnnotations,
@@ -806,6 +861,8 @@ class Book {
        inkStrokes = inkStrokes ?? [],
        markups = markups ?? [],
        bookmarks = bookmarks ?? [],
+       calibrationUnits = calibrationUnits ?? {},
+       bookmarkOffsets = bookmarkOffsets ?? {},
        calibrationScales = calibrationScales ?? {},
        images = images ?? [],
        textAnnotations = textAnnotations ?? [],
@@ -820,6 +877,22 @@ class Book {
   final List<InkStroke> inkStrokes;
   final List<BookMarkup> markups;
   final List<int> bookmarks;
+  Map<String, dynamic>? drawingLayout;
+  static Map<String, dynamic>? _parseLayout(dynamic data) {
+    if (data is! Map ||
+        data['horizontal'] is! bool ||
+        data['family'] is! String) {
+      return null;
+    }
+    for (final key in ['w', 'h', 'font', 'scale', 'spacing']) {
+      final v = data[key];
+      if (v is! num || !v.isFinite || v <= 0 || v > 16384) return null;
+    }
+    return Map<String, dynamic>.from(data);
+  }
+
+  final Map<int, String> calibrationUnits;
+  final Map<int, int> bookmarkOffsets;
   final Map<int, double> calibrationScales;
   final List<BookImage> images;
   final List<BookTextAnnotation> textAnnotations;
@@ -838,6 +911,19 @@ class Book {
     'flashcards': flashcards.map((c) => c.toJson()).toList(),
     'inkStrokes': inkStrokes.map((s) => s.toJson()).toList(),
     'markups': markups.map((markup) => markup.toJson()).toList(),
+    if (calibrationUnits.isNotEmpty)
+      'calibrationUnits': calibrationUnits.map(
+        (k, v) => MapEntry(k.toString(), v),
+      ),
+    if (bookmarkOffsets.isNotEmpty)
+      'bookmarkOffsets': bookmarkOffsets.map(
+        (k, v) => MapEntry(k.toString(), v),
+      ),
+    if (drawingLayout != null &&
+        (inkStrokes.isNotEmpty ||
+            markups.isNotEmpty ||
+            textAnnotations.isNotEmpty))
+      'drawingLayout': drawingLayout,
     'bookmarks': bookmarks,
     'calibrationScales': calibrationScales.map(
       (page, scale) => MapEntry(page.toString(), scale),
@@ -876,8 +962,17 @@ class Book {
         ?.map((s) => InkStroke.fromJson(Map<String, dynamic>.from(s)))
         .toList(),
     markups: (j['markups'] as List?)
-        ?.map((markup) => BookMarkup.fromJson(Map<String, dynamic>.from(markup)))
+        ?.map(
+          (markup) => BookMarkup.fromJson(Map<String, dynamic>.from(markup)),
+        )
         .toList(),
+    calibrationUnits: (j['calibrationUnits'] as Map?)?.map(
+      (k, v) => MapEntry(int.parse(k.toString()), v as String),
+    ),
+    bookmarkOffsets: (j['bookmarkOffsets'] as Map?)?.map(
+      (k, v) => MapEntry(int.parse(k.toString()), v as int),
+    ),
+    drawingLayout: _parseLayout(j['drawingLayout']),
     bookmarks: (j['bookmarks'] as List?)
         ?.map((page) => (page as num).toInt())
         .toList(),

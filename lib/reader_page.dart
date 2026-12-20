@@ -29,19 +29,93 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool stylusMode = false;
   final _penSurfaces = <_PenSurfaceState>{};
   _PenSurfaceState? _shortcutSurface;
+  final _hoverWarning = ValueNotifier(false);
+  bool _reportedLargePage = false;
+  double _eraserRadius = 12;
+  double _markerWidth = 18;
+  final _textMetrics = <(String, double, double, TextDirection), Size>{};
   final _hoverReady = ValueNotifier<bool>(false);
   late final PenHoverButton penHover;
   late final void Function() _stopPenHover;
 
   bool _canUseHoverButton() =>
-      stylusMode && !isNativeTextSelectionTool(activeTool) &&
-      !insertTextMode && inkPointerId == null && _activeMarkupPointerId == null &&
+      stylusMode &&
+      !isNativeTextSelectionTool(activeTool) &&
+      !insertTextMode &&
+      inkPointerId == null &&
+      _activeMarkupPointerId == null &&
       ModalRoute.of(context)?.isCurrent == true;
   bool insertTextMode = false;
   bool isSpeaking = false;
   bool isSpeechPaused = false;
   String? currentSpeechChunk;
-  late double _readerFontSize;
+  late double _preferredFontSize;
+  final _textBodyKey = GlobalKey();
+  bool get _flowing => widget.book.ext != 'pdf' && widget.book.ext != 'cbz';
+  bool get _hasDrawing =>
+      _flowing &&
+      (widget.book.inkStrokes.isNotEmpty ||
+          widget.book.markups.isNotEmpty ||
+          widget.book.textAnnotations.isNotEmpty);
+  Map<String, dynamic>? get _layout =>
+      _hasDrawing ? widget.book.drawingLayout : null;
+  double get _readerFontSize =>
+      (_layout?['font'] as num?)?.toDouble() ?? _preferredFontSize;
+  set _readerFontSize(double value) => _preferredFontSize = value;
+  double get _lineSpacing =>
+      (_layout?['spacing'] as num?)?.toDouble() ??
+      widget.preferences.readerLineSpacing;
+  RenderEditable? get _editable {
+    RenderEditable? found;
+    void scan(RenderObject node) {
+      if (node is RenderEditable) {
+        found = node;
+      } else {
+        node.visitChildren(scan);
+      }
+    }
+
+    final root = _textBodyKey.currentContext?.findRenderObject();
+    if (root != null) scan(root);
+    return found;
+  }
+
+  int _visibleOffset() {
+    if (_usesHorizontalTextFlow)
+      return _textPageRanges.elementAtOrNull(_currentInkPage)?.start ?? 0;
+    final editable = _editable;
+    if (editable == null) return 0;
+    final viewport = RenderAbstractViewport.of(editable) as RenderBox;
+    return editable
+        .getPositionForPoint(viewport.localToGlobal(const Offset(28, 2)))
+        .offset
+        .clamp(0, text.length);
+  }
+
+  Future<void> _goToOffset(int offset) async {
+    if (text.isEmpty) return;
+    offset = offset.clamp(0, text.length - 1);
+    if (_usesHorizontalTextFlow) {
+      final page = _textPageRanges.indexWhere(
+        (r) => offset >= r.start && offset < r.end,
+      );
+      await _navigateToPage(math.max(0, page));
+      return;
+    }
+    final scrollPosition = _readerScrollPosition;
+    final editable = _editable;
+    if (scrollPosition == null || editable == null) return;
+    final caret = editable.getLocalRectForCaret(TextPosition(offset: offset));
+    final top = RenderAbstractViewport.of(editable)
+        .getOffsetToReveal(editable, 0, rect: caret)
+        .offset;
+    await scrollPosition.animateTo(
+      (top - 2).clamp(0.0, scrollPosition.maxScrollExtent),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+  }
+
   ReaderTool? activeTool;
   final GlobalKey _snapshotBoundaryKey = GlobalKey();
   final GlobalKey _selectedPdfImageKey = GlobalKey();
@@ -115,6 +189,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   double _calloutTransformLastRotation = 0;
   AudioRecorder? _audioRecorder;
   AudioPlayer? _audioPlayer;
+  bool _audioBusy = false;
+  BookAudioNote? _playingNote;
+  StreamSubscription<void>? _audioComplete;
+  StreamSubscription<Duration>? _audioPosition;
+  Duration _playPosition = Duration.zero;
+  Duration? _playDuration;
+  Timer? _audioTicker;
+  double _level = 0;
+  bool _readingLevel = false;
   Timer? _audioRecordingLimit;
   String? _audioRecordingPath;
   DateTime? _audioRecordingStartedAt;
@@ -129,6 +212,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     penHover = PenHoverButton(
       _canUseHoverButton,
       (ready) => _hoverReady.value = ready,
+      onWarning: (value) => _hoverWarning.value = value,
       onDrag: _shortcutDrag,
     );
     _stopPenHover = observePenHover(penHover);
@@ -223,10 +307,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
       loadedText = loadedText
           .replaceAll(
-            RegExp(
-              r'<(script|style)[^>]*>[\s\S]*?</\1>',
-              caseSensitive: false,
-            ),
+            RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false),
             ' ',
           )
           .replaceAll(RegExp(r'<[^>]+>'), ' ')
@@ -263,11 +344,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (position != null) {
           final target = widget.book.currentPage == null
               ? position.maxScrollExtent * widget.book.progress
-              : (widget.book.currentPage! - 1) *
-                  position.viewportDimension;
-          scroll.jumpTo(
-            target.clamp(0.0, position.maxScrollExtent).toDouble(),
-          );
+              : (widget.book.currentPage! - 1) * position.viewportDimension;
+          scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
         }
       });
     } catch (error) {
@@ -313,6 +391,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _shortcutSurface = null;
     penHover.reset();
     _hoverReady.dispose();
+    _hoverWarning.dispose();
     _inkRepaint.dispose();
     WidgetsBinding.instance.removeObserver(this);
     readingTimer?.cancel();
@@ -326,6 +405,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (recorder != null) {
       unawaited(_discardAudioRecording().whenComplete(recorder.dispose));
     }
+    _audioTicker?.cancel();
+    _audioPosition?.cancel();
+    _audioComplete?.cancel();
     final player = _audioPlayer;
     if (player != null) unawaited(player.dispose());
     pdfTextSearcher.removeListener(_onPdfSearchChanged);
@@ -442,12 +524,29 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _setReaderState(VoidCallback update) => setState(update);
 
   String? get _readerFontFamily =>
-      widget.preferences.readerFontFamily == 'system'
+      (_layout?['family'] ?? widget.preferences.readerFontFamily) == 'system'
       ? null
-      : widget.preferences.readerFontFamily;
+      : (_layout?['family'] as String?) ?? widget.preferences.readerFontFamily;
 
   Future<void> _updateReaderPreferences(AppPreferences value) async {
     final previousFontSize = _readerFontSize;
+    if (_hasDrawing &&
+        (value.readerFontSize != _readerFontSize ||
+            value.readerLineSpacing != _lineSpacing ||
+            value.readerPageFlow != widget.preferences.readerPageFlow ||
+            value.readerFontFamily != widget.preferences.readerFontFamily)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _noteText(
+              context,
+              'O layout deste livro fica fixo enquanto houver desenhos.',
+              'This book keeps its layout while drawings exist.',
+            ),
+          ),
+        ),
+      );
+    }
     if (value.readerFontSize != _readerFontSize && mounted) {
       setState(() => _readerFontSize = value.readerFontSize);
     }
@@ -479,15 +578,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   );
 
   Future<void> _adjustReadingSize(int delta) async {
+    if (_hasDrawing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _noteText(
+              context,
+              'Fonte e layout fixos para manter os desenhos alinhados ao texto.',
+              'Font and layout are fixed to keep drawings aligned with text.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     if (widget.book.ext == 'pdf') {
       try {
         if (!pdfController.isReady) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(
-                  AppLocalizations.of(context)!.pdfNotReady,
-                ),
+                content: Text(AppLocalizations.of(context)!.pdfNotReady),
               ),
             );
           }
@@ -539,7 +650,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool get _usesHorizontalTextFlow =>
       widget.book.ext != 'pdf' &&
       widget.book.ext != 'cbz' &&
-      widget.preferences.readerPageFlow == ReaderPageFlow.horizontal;
+      (_layout?['horizontal'] as bool? ??
+          (widget.preferences.readerPageFlow == ReaderPageFlow.horizontal));
 
   int get _readingPageCount {
     if (widget.book.ext == 'pdf') {
@@ -613,7 +725,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _pendingTextMarkup = apply;
     if (_selectionPointers.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && identical(_pendingTextMarkup, apply) &&
+        if (mounted &&
+            identical(_pendingTextMarkup, apply) &&
             _selectionPointers.isEmpty) {
           _pendingTextMarkup = null;
           apply();
@@ -649,24 +762,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       await _navigateToSavedPage(highlight.pdfBoxes.first.page);
       return;
     }
-    if (widget.book.ext == 'cbz' || text.isEmpty) return;
-    if (_usesHorizontalTextFlow) {
-      final page = _textPageRanges.indexWhere(
-        (range) =>
-            highlight.start >= range.start && highlight.start < range.end,
-      );
-      await _navigateToPage(page < 0 ? 0 : page);
-      return;
-    }
-    final position = _readerScrollPosition;
-    if (position == null || !position.hasContentDimensions) return;
-    await position.animateTo(
-      (position.maxScrollExtent * (highlight.start / text.length))
-          .clamp(0.0, position.maxScrollExtent)
-          .toDouble(),
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOut,
-    );
+    if (_flowing) await _goToOffset(highlight.start);
   }
 
   Future<void> _showPageJumpDialog(
@@ -677,6 +773,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     var pageInput = '$currentPage';
     String? errorText;
     final requestedPage = await showDialog<int>(
+      barrierDismissible: false,
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
@@ -785,7 +882,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final contentWidth = (area.width - 52).clamp(1.0, double.infinity);
     final contentHeight = (area.height - 56).clamp(1.0, double.infinity);
     final averageCharacterWidth = _readerFontSize * .52;
-    final lineHeight = _readerFontSize * widget.preferences.readerLineSpacing;
+    final lineHeight = _readerFontSize * _lineSpacing;
     final charactersPerPage = math.max(
       120,
       (contentWidth / averageCharacterWidth * contentHeight / lineHeight)
@@ -998,19 +1095,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       (activeTool != null && _usesMarkupGestures(activeTool!));
 
   bool _rejectPalm(PointerEvent event) =>
-      stylusMode && event.kind == PointerDeviceKind.touch &&
-      (inkPointerId != null || _activeMarkupPointerId != null || event.radiusMajor >= 30);
+      stylusMode &&
+      event.kind == PointerDeviceKind.touch &&
+      (inkPointerId != null ||
+          _activeMarkupPointerId != null ||
+          event.radiusMajor >= 30);
 
   void _sampleInk(PointerEvent event, Size area) {
     final point = _normalizedMarkupPoint(event.localPosition, area, inkPage);
     final points = activeInkPoints!;
     if (points.isNotEmpty && (points.last - point).distance < .0015) return;
     points.add(point);
-    _inkWidths.add(event is PointerUpEvent ? _inkWidths.last : penWidthFactor(event));
+    _inkWidths.add(
+      event is PointerUpEvent ? _inkWidths.last : penWidthFactor(event),
+    );
   }
 
   void _pointerDown(PointerDownEvent event, Size area, {int? pageNumber}) {
-    if (_activeMarkupPointerId != null || inkPointerId != null || _rejectPalm(event)) return;
+    if (_activeMarkupPointerId != null ||
+        inkPointerId != null ||
+        _rejectPalm(event))
+      return;
     if (_isStylus(event)) {
       fingerPointerId = null;
       fingerDownPosition = null;
@@ -1056,8 +1161,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _pointerMove(PointerMoveEvent event, Size area) {
     if (_activeMarkupPointerId == null &&
         (inkPointerId == null || inkPointerId == event.pointer) &&
-        _beginStylusButtonMarkup(event, area,
-            pageNumber: inkPointerId == null ? null : inkPage)) {
+        _beginStylusButtonMarkup(
+          event,
+          area,
+          pageNumber: inkPointerId == null ? null : inkPage,
+        )) {
       return;
     }
     if (event.pointer == _activeMarkupPointerId &&
@@ -1070,6 +1178,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           tool == ReaderTool.eraser ||
           tool == ReaderTool.eraserSelect ||
           tool == ReaderTool.signature ||
+          tool == ReaderTool.area ||
+          tool == ReaderTool.polyLength ||
           tool == ReaderTool.polyLine ||
           tool == ReaderTool.lassoSelect) {
         activeMarkupPoints!.add(point);
@@ -1111,6 +1221,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ReaderTool.eraser,
         ReaderTool.eraserSelect,
         ReaderTool.signature,
+        ReaderTool.area,
+        ReaderTool.polyLength,
         ReaderTool.polyLine,
         ReaderTool.lassoSelect,
       }.contains(tool)) {
@@ -1269,13 +1381,39 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _ => widget.preferences.readerMarkupColor,
   };
 
+  String _previewMeasure(int page, Size area) {
+    final tool = _effectiveActiveMarkupTool;
+    if (tool == null ||
+        !isTransientMeasurementTool(tool) ||
+        widget.book.ext != 'pdf')
+      return '';
+    final strings = AppLocalizations.of(context)!;
+    final unit = widget.book.calibrationScales.containsKey(page)
+        ? widget.book.calibrationUnits[page] ?? strings.customUnit
+        : strings.pointsUnit;
+    final power =
+        {
+          ReaderTool.area,
+          ReaderTool.rectangleArea,
+          ReaderTool.volume,
+        }.contains(tool)
+        ? '²'
+        : '';
+    final value = _markupMeasurement(tool, activeMarkupPoints!, page, area);
+    return '${value.toStringAsFixed(1)} $unit$power';
+  }
+
   double _markupWidthFor(ReaderTool tool) => tool == ReaderTool.highlighter
-      ? 18
+      ? _markerWidth
+      : (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect)
+      ? _eraserRadius * 2
       : widget.preferences.readerMarkupWidth;
 
   Offset _normalizedMarkupPoint(Offset position, Size area, [int? pageNumber]) {
     var y = position.dy;
-    if (!_usesHorizontalTextFlow && widget.book.ext != 'pdf' && widget.book.ext != 'cbz') {
+    if (!_usesHorizontalTextFlow &&
+        widget.book.ext != 'pdf' &&
+        widget.book.ext != 'cbz') {
       final page =
           pageNumber ?? activeMarkupPage ?? _virtualPageAt(position, area);
       final documentY = (_readerScrollPosition?.pixels ?? 0.0) + position.dy;
@@ -1312,9 +1450,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           page: entry.key,
           kind: kind,
           points: const [],
-          quads: [
-            for (final box in entry.value) box.normalizedQuad,
-          ],
+          quads: [for (final box in entry.value) box.normalizedQuad],
           color: color,
           fillColor: color,
           text: text,
@@ -1468,12 +1604,35 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     if (tool == ReaderTool.bookmark) {
       _deactivateMarkupTool();
-      final page = widget.book.ext == 'pdf'
+      final current = widget.book.ext == 'pdf'
           ? (pdfController.pageNumber ?? 1)
           : widget.book.ext == 'cbz'
           ? comicPageIndex
           : _currentInkPage;
+      final offsets = widget.book.bookmarkOffsets;
+      var page = current;
+      if (_flowing) {
+        final anchor = _visibleOffset();
+        final existing = widget.book.bookmarks.where((key) {
+          final offset = offsets[key];
+          return offset == anchor ||
+              (offset == null ? key : _pageForOffset(offset)) == current;
+        }).firstOrNull;
+        if (existing != null) {
+          page = existing;
+        } else {
+          while (widget.book.bookmarks.contains(page)) {
+            page++;
+          }
+        }
+      }
+      final previousOffset = offsets[page];
       final wasBookmarked = widget.book.bookmarks.contains(page);
+      if (wasBookmarked) {
+        offsets.remove(page);
+      } else if (_flowing) {
+        offsets[page] = _visibleOffset();
+      }
       if (wasBookmarked) {
         widget.book.bookmarks.remove(page);
       } else {
@@ -1483,6 +1642,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       try {
         await widget.onSave();
       } catch (error) {
+        if (previousOffset == null) {
+          offsets.remove(page);
+        } else {
+          offsets[page] = previousOffset;
+        }
         if (wasBookmarked) {
           widget.book.bookmarks.add(page);
           widget.book.bookmarks.sort();
@@ -1507,7 +1671,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               widget.book.bookmarks.contains(page)
                   ? AppLocalizations.of(
                       context,
-                    )!.bookmarkAdded(page + (widget.book.ext == 'pdf' ? 0 : 1))
+                    )!.bookmarkAdded(current + (widget.book.ext == 'pdf' ? 0 : 1))
                   : AppLocalizations.of(context)!.bookmarkRemoved,
             ),
           ),
@@ -1689,6 +1853,68 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     },
                   ),
                 ),
+                if (group.$1 == strings.inkAndSelection)
+                  StatefulBuilder(
+                    builder: (context, refresh) => Column(
+                      children: [
+                        for (final marker in [false, true])
+                          Row(
+                            children: [
+                              Tooltip(
+                                message:
+                                    (marker
+                                            ? ReaderTool.highlighter
+                                            : ReaderTool.eraserSelect)
+                                        .localizedLabel(strings),
+                                child: Icon(
+                                  marker ? Icons.brush : Icons.auto_fix_normal,
+                                ),
+                              ),
+                              Expanded(
+                                child: Slider(
+                                  min: marker ? 8 : 6,
+                                  max: marker ? 40 : 24,
+                                  divisions: marker ? 16 : 3,
+                                  value: marker ? _markerWidth : _eraserRadius,
+                                  onChanged: (v) => refresh(() {
+                                    if (marker) {
+                                      _markerWidth = v;
+                                    } else {
+                                      _eraserRadius = v;
+                                    }
+                                  }),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 52,
+                                height: 52,
+                                child: Center(
+                                  child: Container(
+                                    width: marker ? 48 : _eraserRadius * 2,
+                                    height: marker
+                                        ? _markerWidth
+                                        : _eraserRadius * 2,
+                                    decoration: BoxDecoration(
+                                      shape: marker
+                                          ? BoxShape.rectangle
+                                          : BoxShape.circle,
+                                      border: Border.all(),
+                                      color: marker
+                                          ? Color(
+                                              widget
+                                                  .preferences
+                                                  .readerMarkupColor,
+                                            ).withValues(alpha: .28)
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
               ],
             ],
           ),
@@ -1754,203 +1980,246 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-      backgroundColor: widget.preferences.readerBackground.color,
-      appBar: AppBar(
         backgroundColor: widget.preferences.readerBackground.color,
-        foregroundColor: widget.preferences.readerBackground.foreground,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          widget.book.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          if (widget.book.ext == 'cbz')
-            IconButton(
-              tooltip: strings.comicOcr,
-              onPressed: _ocrComicPage,
-              icon: const Icon(Icons.document_scanner_outlined),
-            ),
-          if (isPdf)
-            IconButton(
-              tooltip: strings.insertImagePdf,
-              onPressed: _insertImage,
-              icon: const Icon(Icons.add_photo_alternate_outlined),
-            ),
-          IconButton(
-            tooltip: strings.savedMarkups,
-            onPressed: _showHighlights,
-            icon: const Icon(Icons.edit_note),
+        appBar: AppBar(
+          backgroundColor: widget.preferences.readerBackground.color,
+          foregroundColor: widget.preferences.readerBackground.foreground,
+          surfaceTintColor: Colors.transparent,
+          title: Text(
+            widget.book.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          IconButton(
-            tooltip: strings.searchInBook,
-            onPressed: _searchBook,
-            icon: const Icon(Icons.search),
-          ),
-          IconButton(
-            tooltip: isPdf ? strings.zoomOut : strings.decreaseText,
+          actions: [
+            if (isPdf &&
+                widget.book.calibrationScales.containsKey(_currentInkPage))
+              PopupMenuButton<int>(
+                tooltip: strings.calibratedScale,
+                icon: const Icon(Icons.straighten, color: Colors.green),
+                onSelected: (page) => unawaited(_setScale([page], null, '')),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    enabled: false,
+                    child: Text(strings.calibratedScale),
+                  ),
+                  PopupMenuItem(
+                    value: _currentInkPage,
+                    child: Text(strings.clearScale),
+                  ),
+                ],
+              ),
+            if (widget.book.ext == 'cbz')
+              IconButton(
+                tooltip: strings.comicOcr,
+                onPressed: _ocrComicPage,
+                icon: const Icon(Icons.document_scanner_outlined),
+              ),
+            if (isPdf)
+              IconButton(
+                tooltip: strings.insertImagePdf,
+                onPressed: _insertImage,
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+              ),
+            IconButton(
+              tooltip: strings.savedMarkups,
+              onPressed: _showHighlights,
+              icon: const Icon(Icons.edit_note),
+            ),
+            IconButton(
+              tooltip: strings.searchInBook,
+              onPressed: _searchBook,
+              icon: const Icon(Icons.search),
+            ),
+            IconButton(
+              tooltip: isPdf ? strings.zoomOut : strings.decreaseText,
               onPressed: () => unawaited(_adjustReadingSize(-1)),
-            icon: const Icon(Icons.text_decrease),
-          ),
-          IconButton(
-            tooltip: isPdf ? strings.zoomIn : strings.increaseText,
+              icon: const Icon(Icons.text_decrease),
+            ),
+            IconButton(
+              tooltip: isPdf ? strings.zoomIn : strings.increaseText,
               onPressed: () => unawaited(_adjustReadingSize(1)),
-            icon: const Icon(Icons.text_increase),
-          ),
-          IconButton(
-            tooltip: _appStrings(context).readerAppearance,
-            onPressed: _openReaderAppearanceSettings,
-            icon: const Icon(Icons.palette_outlined),
-          ),
-          PopupMenuButton<String>(
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'stylus',
-                child: Row(
-                  children: [
-                    Icon(
-                      stylusMode
-                          ? Icons.check_box
-                          : Icons.check_box_outline_blank,
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        AppLocalizations.of(context)!.stylusModeLabel,
+              icon: const Icon(Icons.text_increase),
+            ),
+            IconButton(
+              tooltip: _appStrings(context).readerAppearance,
+              onPressed: _openReaderAppearanceSettings,
+              icon: const Icon(Icons.palette_outlined),
+            ),
+            PopupMenuButton<String>(
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'stylus',
+                  child: Row(
+                    children: [
+                      Icon(
+                        stylusMode
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank,
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              if (stylusMode)
-                PopupMenuItem(
-                  value: 'undo-ink',
-                  child: Text(AppLocalizations.of(context)!.undoLastStroke),
-                ),
-              if (isSpeaking)
-                PopupMenuItem(
-                  value: 'stop',
-                  child: Text(AppLocalizations.of(context)!.stopReading),
-                ),
-              PopupMenuItem(
-                value: 'tts',
-                child: Text(AppLocalizations.of(context)!.readAloud),
-              ),
-              PopupMenuItem(
-                value: 'voice',
-                child: Text(AppLocalizations.of(context)!.voiceSpeed),
-              ),
-              PopupMenuItem(
-                value: 'sleep',
-                child: Text(AppLocalizations.of(context)!.readingTimer),
-              ),
-              PopupMenuItem(
-                value: 'note',
-                child: Text(AppLocalizations.of(context)!.bookAnnotation),
-              ),
-            ],
-            onSelected: (v) async {
-              if (v == 'stylus') {
-                await _toggleStylusMode();
-                return;
-              }
-              if (v == 'undo-ink') {
-                await _undoInkStroke();
-                return;
-              }
-              if (v == 'stop') {
-                await _stopSpeaking();
-                return;
-              }
-              if (v == 'tts') {
-                await _speak();
-                return;
-              }
-              if (v == 'voice') {
-                await _voiceSettings();
-                return;
-              }
-              if (v == 'sleep') {
-                await _sleepSettings();
-                return;
-              }
-              if (v == 'note') {
-                final c = TextEditingController(text: widget.book.note);
-                await showDialog(
-                  context: context,
-                  builder: (d) => AlertDialog(
-                    title: Text(AppLocalizations.of(context)!.bookAnnotation),
-                    content: TextField(controller: c, maxLines: 5),
-                    actions: [
-                      FilledButton(
-                        onPressed: () async {
-                          widget.book.note = c.text;
-                          await widget.onSave();
-                          if (d.mounted) Navigator.pop(d);
-                        },
-                        child: Text(AppLocalizations.of(context)!.saveButton),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          AppLocalizations.of(context)!.stylusModeLabel,
+                        ),
                       ),
                     ],
                   ),
-                );
-                c.dispose();
-              }
-            },
-          ),
-        ],
-      ),
-      body: _documentLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _documentLoadError != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Não foi possível abrir este documento: $_documentLoadError',
-                  textAlign: TextAlign.center,
                 ),
-              ),
-            )
-          : LayoutBuilder(
-        builder: (context, constraints) {
-          final horizontalTextFlow = _usesHorizontalTextFlow;
-          final textPageRanges = horizontalTextFlow
-              ? _paginateText(constraints.biggest)
-              : const <TextRange>[];
-          if (horizontalTextFlow) {
-            _textPageRanges = textPageRanges;
-            _scheduleTextPageRestoration(textPageRanges.length);
-          } else if (!isPdf &&
-              widget.book.ext != 'cbz' &&
-              !_pageMetricsInitialized) {
-            _pageMetricsInitialized = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) setState(() {});
-            });
-          }
-          final pdfMarkupsByPage = <int, List<BookMarkup>>{};
-          final pdfInkByPage = <int, List<InkStroke>>{};
-          final pdfImagesByPage = <int, List<MapEntry<int, BookImage>>>{};
-          final pdfTextByPage =
-              <int, List<MapEntry<int, BookTextAnnotation>>>{};
-          if (isPdf) {
-            for (final markup in _pdfDisplayMarkups) {
-              (pdfMarkupsByPage[markup.page] ??= []).add(markup);
-            }
-            for (final stroke in widget.book.inkStrokes) {
-              if (_eraserHits.contains(stroke)) continue;
-              (pdfInkByPage[stroke.page] ??= []).add(stroke);
-            }
-            for (final entry in widget.book.images.asMap().entries) {
-              if (_eraserHits.contains(entry.value)) continue;
-              (pdfImagesByPage[entry.value.page] ??= []).add(entry);
-            }
-            for (final entry in widget.book.textAnnotations.asMap().entries) {
-              if (_eraserHits.contains(entry.value)) continue;
-              (pdfTextByPage[entry.value.page] ??= []).add(entry);
-            }
-          }
-          final pdfViewerParams = PdfViewerParams(
+                if (stylusMode)
+                  PopupMenuItem(
+                    value: 'undo-ink',
+                    child: Text(AppLocalizations.of(context)!.undoLastStroke),
+                  ),
+                if (isSpeaking)
+                  PopupMenuItem(
+                    value: 'stop',
+                    child: Text(AppLocalizations.of(context)!.stopReading),
+                  ),
+                PopupMenuItem(
+                  value: 'tts',
+                  child: Text(AppLocalizations.of(context)!.readAloud),
+                ),
+                PopupMenuItem(
+                  value: 'voice',
+                  child: Text(AppLocalizations.of(context)!.voiceSpeed),
+                ),
+                PopupMenuItem(
+                  value: 'sleep',
+                  child: Text(AppLocalizations.of(context)!.readingTimer),
+                ),
+                PopupMenuItem(
+                  value: 'note',
+                  child: Text(AppLocalizations.of(context)!.bookAnnotation),
+                ),
+              ],
+              onSelected: (v) async {
+                if (v == 'stylus') {
+                  await _toggleStylusMode();
+                  return;
+                }
+                if (v == 'undo-ink') {
+                  await _undoInkStroke();
+                  return;
+                }
+                if (v == 'stop') {
+                  await _stopSpeaking();
+                  return;
+                }
+                if (v == 'tts') {
+                  await _speak();
+                  return;
+                }
+                if (v == 'voice') {
+                  await _voiceSettings();
+                  return;
+                }
+                if (v == 'sleep') {
+                  await _sleepSettings();
+                  return;
+                }
+                if (v == 'note') {
+                  final c = TextEditingController(text: widget.book.note);
+                  await showDialog(
+                    barrierDismissible: false,
+                    context: context,
+                    builder: (d) => AlertDialog(
+                      title: Text(AppLocalizations.of(context)!.bookAnnotation),
+                      content: TextField(controller: c, maxLines: 5),
+                      actions: [
+                        FilledButton(
+                          onPressed: () async {
+                            widget.book.note = c.text;
+                            await widget.onSave();
+                            if (d.mounted) Navigator.pop(d);
+                          },
+                          child: Text(AppLocalizations.of(context)!.saveButton),
+                        ),
+                      ],
+                    ),
+                  );
+                  c.dispose();
+                }
+              },
+            ),
+          ],
+        ),
+        body: _documentLoading
+            ? const Center(child: CircularProgressIndicator())
+            : _documentLoadError != null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Não foi possível abrir este documento: $_documentLoadError',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final viewportSize = constraints.biggest;
+                  if (_flowing && !viewportSize.isEmpty) {
+                    if (!_hasDrawing || widget.book.drawingLayout == null) {
+                      widget.book.drawingLayout = {
+                        'w': viewportSize.width,
+                        'h': viewportSize.height,
+                        'font': _preferredFontSize,
+                        'spacing': widget.preferences.readerLineSpacing,
+                        'family': widget.preferences.readerFontFamily,
+                        'horizontal': _usesHorizontalTextFlow,
+                        'scale':
+                            MediaQuery.textScalerOf(context).scale(16) / 16,
+                      };
+                    }
+                    final layout = _layout;
+                    if (layout != null)
+                      constraints = BoxConstraints.tight(
+                        Size(
+                          (layout['w'] as num).toDouble(),
+                          (layout['h'] as num).toDouble(),
+                        ),
+                      );
+                  }
+                  final horizontalTextFlow = _usesHorizontalTextFlow;
+                  final textPageRanges = horizontalTextFlow
+                      ? _paginateText(constraints.biggest)
+                      : const <TextRange>[];
+                  if (horizontalTextFlow) {
+                    _textPageRanges = textPageRanges;
+                    _scheduleTextPageRestoration(textPageRanges.length);
+                  } else if (!isPdf &&
+                      widget.book.ext != 'cbz' &&
+                      !_pageMetricsInitialized) {
+                    _pageMetricsInitialized = true;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) setState(() {});
+                    });
+                  }
+                  final pdfMarkupsByPage = <int, List<BookMarkup>>{};
+                  final pdfInkByPage = <int, List<InkStroke>>{};
+                  final pdfImagesByPage =
+                      <int, List<MapEntry<int, BookImage>>>{};
+                  final pdfTextByPage =
+                      <int, List<MapEntry<int, BookTextAnnotation>>>{};
+                  if (isPdf) {
+                    for (final markup in _pdfDisplayMarkups) {
+                      (pdfMarkupsByPage[markup.page] ??= []).add(markup);
+                    }
+                    for (final stroke in widget.book.inkStrokes) {
+                      if (_eraserHits.contains(stroke)) continue;
+                      (pdfInkByPage[stroke.page] ??= []).add(stroke);
+                    }
+                    for (final entry in widget.book.images.asMap().entries) {
+                      if (_eraserHits.contains(entry.value)) continue;
+                      (pdfImagesByPage[entry.value.page] ??= []).add(entry);
+                    }
+                    for (final entry
+                        in widget.book.textAnnotations.asMap().entries) {
+                      if (_eraserHits.contains(entry.value)) continue;
+                      (pdfTextByPage[entry.value.page] ??= []).add(entry);
+                    }
+                  }
+                  final pdfViewerParams = PdfViewerParams(
                     limitRenderingCache: true,
                     maxImageBytesCachedOnMemory: 64 * 1024 * 1024,
                     backgroundColor: widget.preferences.readerBackground.color,
@@ -1960,9 +2229,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             fitMode: PdfFitMode.fit,
                           )
                         : const SequentialPagesLayout(),
-                      paging: _usesHorizontalPageFlow
-                          ? const PdfPaging()
-                          : null,
+                    paging: _usesHorizontalPageFlow ? const PdfPaging() : null,
                     onPageChanged: _handlePdfPageChanged,
                     onViewerReady: (document, controller) {
                       unawaited(
@@ -1977,8 +2244,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           pdfMarkupsByPage[page.pageNumber] ??
                           const <BookMarkup>[];
                       final pageInk =
-                            pdfInkByPage[page.pageNumber] ??
-                            const <InkStroke>[];
+                          pdfInkByPage[page.pageNumber] ?? const <InkStroke>[];
                       final pageImages =
                           pdfImagesByPage[page.pageNumber] ??
                           const <MapEntry<int, BookImage>>[];
@@ -1990,7 +2256,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       final pageHasText = pageText.isNotEmpty;
                       final pageHasImages = pageImages.isNotEmpty;
                       final acceptsPointerInput = _capturesMarkupPointers;
-                      if (!acceptsPointerInput && !stylusMode &&
+                      if (!acceptsPointerInput &&
+                          !stylusMode &&
                           !pageHasMarkups &&
                           !pageHasInk &&
                           !pageHasText &&
@@ -2037,9 +2304,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             child: Stack(
                               children: [
                                 IgnorePointer(
-                                  child: CustomPaint(
+                                  child: _DrawingLayers(
                                     painter: _InkPainter(
-                                      repaint: inkPage == page.pageNumber && activeInkPoints != null ? _inkRepaint : null,
+                                      signal:
+                                          inkPage == page.pageNumber &&
+                                              activeInkPoints != null
+                                          ? _inkRepaint
+                                          : null,
                                       strokes: pageInk,
                                       page: page.pageNumber,
                                       active:
@@ -2062,7 +2333,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                                 Positioned.fill(
                                   child: IgnorePointer(
-                                    child: CustomPaint(
+                                    child: _DrawingLayers(
                                       painter: _MarkupPainter(
                                         markups: pageMarkups,
                                         page: page.pageNumber,
@@ -2078,6 +2349,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                         ?.name ??
                                                     'ink',
                                                 points: activeMarkupPoints!,
+                                                text: _previewMeasure(
+                                                  activeMarkupPage ?? inkPage,
+                                                  area,
+                                                ),
                                                 color: _markupColorFor(
                                                   _effectiveActiveMarkupTool ??
                                                       ReaderTool.ink,
@@ -2109,7 +2384,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                                 if (_capturesMarkupPointers || stylusMode)
                                   Positioned.fill(
-                                    child: _PenSurface(reader: this, area: area, page: page.pageNumber),
+                                    child: _PenSurface(
+                                      reader: this,
+                                      area: area,
+                                      page: page.pageNumber,
+                                    ),
                                   ),
                                 ...pageMarkups
                                     .where(
@@ -2146,7 +2425,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           }
                           return;
                         }
-                        if (mounted && selectedText.isNotEmpty &&
+                        if (mounted &&
+                            selectedText.isNotEmpty &&
                             !isTextMarkupTool(activeTool)) {
                           setState(() {
                             selectedText = '';
@@ -2162,8 +2442,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           final boxes = <PdfHighlightBox>[];
                           for (final range in ranges) {
                             if (range.pageNumber < 1 ||
-                                  range.pageNumber >
-                                      pdfController.pages.length) {
+                                range.pageNumber > pdfController.pages.length) {
                               continue;
                             }
                             final page =
@@ -2224,707 +2503,843 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       },
                     ),
                   );
-          final reader = isPdf
-              ? (kIsWeb
-                    ? PdfViewer.data(
-                        _loadedPdfBytes!,
-                        sourceName: widget.book.storageId,
-                        controller: pdfController,
-                        params: pdfViewerParams,
-                      )
-                    : PdfViewer.custom(
-                        fileSize: _pdfFileSize,
-                        read: (buffer, position, size) =>
-                            DocumentStorage.readRange(
-                              widget.book.storageId,
-                              buffer,
-                              position,
-                              size,
-                            ),
-                        sourceName: widget.book.storageId,
-                        controller: pdfController,
-                        params: pdfViewerParams,
-                      ))
-              : widget.book.ext == 'cbz'
-              ? PageView.builder(
-                  controller: comicController,
-                  physics: _capturesMarkupPointers
-                      ? const NeverScrollableScrollPhysics()
-                      : null,
-                  itemCount: comicPages.length,
-                  itemBuilder: (pageContext, index) => LayoutBuilder(
-                    builder: (pageContext, pageConstraints) {
-                      final area = Size(
-                        pageConstraints.maxWidth,
-                        pageConstraints.maxHeight,
-                      );
-                      final acceptsPointerInput = _capturesMarkupPointers;
-                      final pageReader = InteractiveViewer(
-                        child: Center(
-                          child: Image.memory(
-                            Uint8List.fromList(
-                              comicPages[index].content as List<int>,
-                            ),
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                      );
-                      final pageNotes = _visibleItems(widget.book.textAnnotations).where(
-                        (annotation) => annotation.page == index,
-                      );
-                      return Listener(
-                        behavior: HitTestBehavior.translucent,
-                        onPointerDown: (event) {
-                          if (!acceptsPointerInput &&
-                              _isStylusButtonPressed(event)) {
-                            _pointerDown(event, area, pageNumber: index);
-                          }
-                        },
-                        onPointerMove: (event) {
-                          if (!acceptsPointerInput &&
-                              (event.pointer == _activeMarkupPointerId ||
-                                  _isStylusButtonPressed(event))) {
-                            _pointerMove(event, area);
-                          }
-                        },
-                        onPointerUp: (event) {
-                          if (!acceptsPointerInput &&
-                              event.pointer == _activeMarkupPointerId) {
-                            _pointerUp(event, area, pageNumber: index);
-                          }
-                        },
-                        onPointerCancel: (event) {
-                          if (event.pointer == _activeMarkupPointerId) {
-                            _pointerCancel(event);
-                          }
-                        },
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (_capturesMarkupPointers)
-                              IgnorePointer(child: pageReader)
-                            else
-                              pageReader,
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: CustomPaint(
-                                  painter: _InkPainter(
-                                    repaint: inkPage == index && activeInkPoints != null ? _inkRepaint : null,
-                                    strokes: _visibleItems(widget.book.inkStrokes),
-                                    page: index,
-                                    active:
-                                        activeInkPoints == null ||
-                                            inkPage != index
-                                        ? null
-                                        : InkStroke(
-                                            page: inkPage,
-                                            points: activeInkPoints!,
-                                            widthFactors: _inkWidths,
-                                            color: widget
-                                                .preferences
-                                                .readerMarkupColor,
-                                            width: widget
-                                                .preferences
-                                                .readerMarkupWidth,
-                                          ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: CustomPaint(
-                                  painter: _MarkupPainter(
-                                    markups: _visibleItems(widget.book.markups),
-                                    page: index,
-                                    active:
-                                        activeMarkupPoints == null ||
-                                            activeMarkupPage != index
-                                        ? null
-                                        : BookMarkup(
-                                            page: index,
-                                            kind:
-                                                _effectiveActiveMarkupTool
-                                                    ?.name ??
-                                                'ink',
-                                            points: activeMarkupPoints!,
-                                            color: _markupColorFor(
-                                              _effectiveActiveMarkupTool ??
-                                                  ReaderTool.ink,
-                                            ),
-                                            width: _markupWidthFor(
-                                              _effectiveActiveMarkupTool ??
-                                                  ReaderTool.ink,
-                                            ),
-                                          ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            ...pageNotes.map(
-                              (annotation) => _positionTextAnnotation(
-                                annotation,
-                                area,
-                                index: widget.book.textAnnotations.indexOf(
-                                  annotation,
-                                ),
-                              ),
-                            ),
-                            if (_capturesMarkupPointers || stylusMode)
-                              Positioned.fill(
-                                child: _PenSurface(reader: this, area: area, page: index),
-                              ),
-                            ..._visibleItems(widget.book.markups)
-                                .where(
-                                  (markup) =>
-                                      markup.page == index &&
-                                      markup.kind == ReaderTool.callout.name,
-                                )
-                                .map(
-                                  (markup) => _positionCalloutInteraction(
-                                    markup,
-                                    area,
-                                    index: widget.book.markups.indexWhere(
-                                      (item) => item.id == markup.id,
-                                    ),
-                                  ),
-                                ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                  onPageChanged: (index) {
-                    setState(() {
-                      comicPageIndex = index;
-                      recognizedComicText = '';
-                      selectedText = '';
-                      selectedTextIsOcr = false;
-                    });
-                    if (comicPages.isNotEmpty) {
-                      widget.book.currentPage = index + 1;
-                      widget.book.progress = (index + 1) / comicPages.length;
-                      widget.onSave();
-                    }
-                  },
-                )
-              : horizontalTextFlow
-              ? PageView.builder(
-                  controller: comicController,
-                  physics:
-                      _capturesMarkupPointers ||
-                          selectedTextAnnotationIndex != null
-                      ? const NeverScrollableScrollPhysics()
-                      : null,
-                  itemCount: textPageRanges.length,
-                  onPageChanged: (index) =>
-                      _handleTextPageChanged(index, textPageRanges.length),
-                  itemBuilder: (pageContext, index) => LayoutBuilder(
-                    builder: (pageContext, pageConstraints) {
-                      final area = Size(
-                        pageConstraints.maxWidth,
-                        pageConstraints.maxHeight,
-                      );
-                      final range = textPageRanges[index];
-                      final pageNotes = _visibleItems(widget.book.textAnnotations).where(
-                        (annotation) => annotation.page == index,
-                      );
-                      final pageReader = Padding(
-                        padding: const EdgeInsets.fromLTRB(26, 28, 26, 28),
-                        child: Align(
-                          alignment: Alignment.topLeft,
-                          child: _selectableTextRange(range),
-                        ),
-                      );
-                      final acceptsPointerInput = _capturesMarkupPointers;
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (acceptsPointerInput)
-                            IgnorePointer(child: pageReader)
-                          else
-                            pageReader,
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: CustomPaint(
-                                painter: _InkPainter(
-                                  repaint: inkPage == index && activeInkPoints != null ? _inkRepaint : null,
-                                  strokes: _visibleItems(widget.book.inkStrokes),
-                                  page: index,
-                                  active:
-                                      activeInkPoints == null ||
-                                          inkPage != index
-                                      ? null
-                                      : InkStroke(
-                                          page: inkPage,
-                                          points: activeInkPoints!,
-                                          widthFactors: _inkWidths,
-                                          color: widget
-                                              .preferences
-                                              .readerMarkupColor,
-                                          width: widget
-                                              .preferences
-                                              .readerMarkupWidth,
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: CustomPaint(
-                                painter: _MarkupPainter(
-                                  markups: _visibleItems(widget.book.markups),
-                                  page: index,
-                                  active:
-                                      activeMarkupPoints == null ||
-                                          activeMarkupPage != index
-                                      ? null
-                                      : BookMarkup(
-                                          page: index,
-                                          kind:
-                                              _effectiveActiveMarkupTool
-                                                  ?.name ??
-                                              'ink',
-                                          points: activeMarkupPoints!,
-                                          color: _markupColorFor(
-                                            _effectiveActiveMarkupTool ??
-                                                ReaderTool.ink,
-                                          ),
-                                          width: _markupWidthFor(
-                                            _effectiveActiveMarkupTool ??
-                                                ReaderTool.ink,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          ...pageNotes.map(
-                            (annotation) => _positionTextAnnotation(
-                              annotation,
-                              area,
-                              index: widget.book.textAnnotations.indexOf(
-                                annotation,
-                              ),
-                            ),
-                          ),
-                          if (_capturesMarkupPointers || stylusMode)
-                            Positioned.fill(
-                              child: _PenSurface(reader: this, area: area, page: index),
-                            ),
-                          ..._visibleItems(widget.book.markups)
-                              .where(
-                                (markup) =>
-                                    markup.page == index &&
-                                    markup.kind == ReaderTool.callout.name,
+                  final reader = isPdf
+                      ? (kIsWeb
+                            ? PdfViewer.data(
+                                _loadedPdfBytes!,
+                                sourceName: widget.book.storageId,
+                                controller: pdfController,
+                                params: pdfViewerParams,
                               )
-                              .map(
-                                (markup) => _positionCalloutInteraction(
-                                  markup,
-                                  area,
-                                  index: widget.book.markups.indexWhere(
-                                    (item) => item.id == markup.id,
+                            : PdfViewer.custom(
+                                fileSize: _pdfFileSize,
+                                read: (buffer, position, size) =>
+                                    DocumentStorage.readRange(
+                                      widget.book.storageId,
+                                      buffer,
+                                      position,
+                                      size,
+                                    ),
+                                sourceName: widget.book.storageId,
+                                controller: pdfController,
+                                params: pdfViewerParams,
+                              ))
+                      : widget.book.ext == 'cbz'
+                      ? PageView.builder(
+                          controller: comicController,
+                          physics: _capturesMarkupPointers
+                              ? const NeverScrollableScrollPhysics()
+                              : null,
+                          itemCount: comicPages.length,
+                          itemBuilder: (pageContext, index) => LayoutBuilder(
+                            builder: (pageContext, pageConstraints) {
+                              final area = Size(
+                                pageConstraints.maxWidth,
+                                pageConstraints.maxHeight,
+                              );
+                              final acceptsPointerInput =
+                                  _capturesMarkupPointers;
+                              final pageReader = InteractiveViewer(
+                                child: Center(
+                                  child: Image.memory(
+                                    Uint8List.fromList(
+                                      comicPages[index].content as List<int>,
+                                    ),
+                                    fit: BoxFit.contain,
                                   ),
                                 ),
+                              );
+                              final pageNotes = _visibleItems(
+                                widget.book.textAnnotations,
+                              ).where((annotation) => annotation.page == index);
+                              return Listener(
+                                behavior: HitTestBehavior.translucent,
+                                onPointerDown: (event) {
+                                  if (!acceptsPointerInput &&
+                                      _isStylusButtonPressed(event)) {
+                                    _pointerDown(
+                                      event,
+                                      area,
+                                      pageNumber: index,
+                                    );
+                                  }
+                                },
+                                onPointerMove: (event) {
+                                  if (!acceptsPointerInput &&
+                                      (event.pointer ==
+                                              _activeMarkupPointerId ||
+                                          _isStylusButtonPressed(event))) {
+                                    _pointerMove(event, area);
+                                  }
+                                },
+                                onPointerUp: (event) {
+                                  if (!acceptsPointerInput &&
+                                      event.pointer == _activeMarkupPointerId) {
+                                    _pointerUp(event, area, pageNumber: index);
+                                  }
+                                },
+                                onPointerCancel: (event) {
+                                  if (event.pointer == _activeMarkupPointerId) {
+                                    _pointerCancel(event);
+                                  }
+                                },
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (_capturesMarkupPointers)
+                                      IgnorePointer(child: pageReader)
+                                    else
+                                      pageReader,
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: _DrawingLayers(
+                                          painter: _InkPainter(
+                                            signal:
+                                                inkPage == index &&
+                                                    activeInkPoints != null
+                                                ? _inkRepaint
+                                                : null,
+                                            strokes: _visibleItems(
+                                              widget.book.inkStrokes,
+                                            ),
+                                            page: index,
+                                            active:
+                                                activeInkPoints == null ||
+                                                    inkPage != index
+                                                ? null
+                                                : InkStroke(
+                                                    page: inkPage,
+                                                    points: activeInkPoints!,
+                                                    widthFactors: _inkWidths,
+                                                    color: widget
+                                                        .preferences
+                                                        .readerMarkupColor,
+                                                    width: widget
+                                                        .preferences
+                                                        .readerMarkupWidth,
+                                                  ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: _DrawingLayers(
+                                          painter: _MarkupPainter(
+                                            markups: _visibleItems(
+                                              widget.book.markups,
+                                            ),
+                                            page: index,
+                                            active:
+                                                activeMarkupPoints == null ||
+                                                    activeMarkupPage != index
+                                                ? null
+                                                : BookMarkup(
+                                                    page: index,
+                                                    kind:
+                                                        _effectiveActiveMarkupTool
+                                                            ?.name ??
+                                                        'ink',
+                                                    points: activeMarkupPoints!,
+                                                    text: _previewMeasure(
+                                                      activeMarkupPage ??
+                                                          inkPage,
+                                                      area,
+                                                    ),
+                                                    color: _markupColorFor(
+                                                      _effectiveActiveMarkupTool ??
+                                                          ReaderTool.ink,
+                                                    ),
+                                                    width: _markupWidthFor(
+                                                      _effectiveActiveMarkupTool ??
+                                                          ReaderTool.ink,
+                                                    ),
+                                                  ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    ...pageNotes.map(
+                                      (annotation) => _positionTextAnnotation(
+                                        annotation,
+                                        area,
+                                        index: widget.book.textAnnotations
+                                            .indexOf(annotation),
+                                      ),
+                                    ),
+                                    if (_capturesMarkupPointers || stylusMode)
+                                      Positioned.fill(
+                                        child: _PenSurface(
+                                          reader: this,
+                                          area: area,
+                                          page: index,
+                                        ),
+                                      ),
+                                    ..._visibleItems(widget.book.markups)
+                                        .where(
+                                          (markup) =>
+                                              markup.page == index &&
+                                              markup.kind ==
+                                                  ReaderTool.callout.name,
+                                        )
+                                        .map(
+                                          (markup) =>
+                                              _positionCalloutInteraction(
+                                                markup,
+                                                area,
+                                                index: widget.book.markups
+                                                    .indexWhere(
+                                                      (item) =>
+                                                          item.id == markup.id,
+                                                    ),
+                                              ),
+                                        ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                          onPageChanged: (index) {
+                            setState(() {
+                              comicPageIndex = index;
+                              recognizedComicText = '';
+                              selectedText = '';
+                              selectedTextIsOcr = false;
+                            });
+                            if (comicPages.isNotEmpty) {
+                              widget.book.currentPage = index + 1;
+                              widget.book.progress =
+                                  (index + 1) / comicPages.length;
+                              widget.onSave();
+                            }
+                          },
+                        )
+                      : horizontalTextFlow
+                      ? PageView.builder(
+                          controller: comicController,
+                          physics:
+                              _capturesMarkupPointers ||
+                                  selectedTextAnnotationIndex != null
+                              ? const NeverScrollableScrollPhysics()
+                              : null,
+                          itemCount: textPageRanges.length,
+                          onPageChanged: (index) => _handleTextPageChanged(
+                            index,
+                            textPageRanges.length,
+                          ),
+                          itemBuilder: (pageContext, index) => LayoutBuilder(
+                            builder: (pageContext, pageConstraints) {
+                              final area = Size(
+                                pageConstraints.maxWidth,
+                                pageConstraints.maxHeight,
+                              );
+                              final range = textPageRanges[index];
+                              final pageNotes = _visibleItems(
+                                widget.book.textAnnotations,
+                              ).where((annotation) => annotation.page == index);
+                              final pageReader = Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  26,
+                                  28,
+                                  26,
+                                  28,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.topLeft,
+                                  child: _selectableTextRange(range),
+                                ),
+                              );
+                              final acceptsPointerInput =
+                                  _capturesMarkupPointers;
+                              return Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (acceptsPointerInput)
+                                    IgnorePointer(child: pageReader)
+                                  else
+                                    pageReader,
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: _DrawingLayers(
+                                        painter: _InkPainter(
+                                          signal:
+                                              inkPage == index &&
+                                                  activeInkPoints != null
+                                              ? _inkRepaint
+                                              : null,
+                                          strokes: _visibleItems(
+                                            widget.book.inkStrokes,
+                                          ),
+                                          page: index,
+                                          active:
+                                              activeInkPoints == null ||
+                                                  inkPage != index
+                                              ? null
+                                              : InkStroke(
+                                                  page: inkPage,
+                                                  points: activeInkPoints!,
+                                                  widthFactors: _inkWidths,
+                                                  color: widget
+                                                      .preferences
+                                                      .readerMarkupColor,
+                                                  width: widget
+                                                      .preferences
+                                                      .readerMarkupWidth,
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: _DrawingLayers(
+                                        painter: _MarkupPainter(
+                                          markups: _visibleItems(
+                                            widget.book.markups,
+                                          ),
+                                          page: index,
+                                          active:
+                                              activeMarkupPoints == null ||
+                                                  activeMarkupPage != index
+                                              ? null
+                                              : BookMarkup(
+                                                  page: index,
+                                                  kind:
+                                                      _effectiveActiveMarkupTool
+                                                          ?.name ??
+                                                      'ink',
+                                                  points: activeMarkupPoints!,
+                                                  text: _previewMeasure(
+                                                    activeMarkupPage ?? inkPage,
+                                                    area,
+                                                  ),
+                                                  color: _markupColorFor(
+                                                    _effectiveActiveMarkupTool ??
+                                                        ReaderTool.ink,
+                                                  ),
+                                                  width: _markupWidthFor(
+                                                    _effectiveActiveMarkupTool ??
+                                                        ReaderTool.ink,
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  ...pageNotes.map(
+                                    (annotation) => _positionTextAnnotation(
+                                      annotation,
+                                      area,
+                                      index: widget.book.textAnnotations
+                                          .indexOf(annotation),
+                                    ),
+                                  ),
+                                  if (_capturesMarkupPointers || stylusMode)
+                                    Positioned.fill(
+                                      child: _PenSurface(
+                                        reader: this,
+                                        area: area,
+                                        page: index,
+                                      ),
+                                    ),
+                                  ..._visibleItems(widget.book.markups)
+                                      .where(
+                                        (markup) =>
+                                            markup.page == index &&
+                                            markup.kind ==
+                                                ReaderTool.callout.name,
+                                      )
+                                      .map(
+                                        (markup) => _positionCalloutInteraction(
+                                          markup,
+                                          area,
+                                          index: widget.book.markups.indexWhere(
+                                            (item) => item.id == markup.id,
+                                          ),
+                                        ),
+                                      ),
+                                ],
+                              );
+                            },
+                          ),
+                        )
+                      : NotificationListener<ScrollNotification>(
+                          onNotification: (notification) {
+                            if (notification.metrics.maxScrollExtent > 0) {
+                              widget.book.progress =
+                                  (notification.metrics.pixels /
+                                          notification.metrics.maxScrollExtent)
+                                      .clamp(0.0, 1.0);
+                              if (notification.metrics.viewportDimension > 0) {
+                                widget.book.currentPage =
+                                    (notification.metrics.pixels /
+                                            notification
+                                                .metrics
+                                                .viewportDimension)
+                                        .floor() +
+                                    1;
+                              }
+                              if (notification is ScrollEndNotification)
+                                widget.onSave();
+                            }
+                            return false;
+                          },
+                          child: ListView(
+                            controller: scroll,
+                            physics: _capturesMarkupPointers
+                                ? const NeverScrollableScrollPhysics()
+                                : null,
+                            padding: const EdgeInsets.fromLTRB(26, 28, 26, 100),
+                            children: [
+                              Text(
+                                widget.book.name.replaceAll(
+                                  RegExp(r'\.[^.]+$'),
+                                  '',
+                                ),
+                                style: TextStyle(
+                                  fontSize: _readerFontSize + 8,
+                                  fontFamily: _readerFontFamily,
+                                  color: widget
+                                      .preferences
+                                      .readerBackground
+                                      .foreground,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                        ],
-                      );
-                    },
-                  ),
-                )
-              : NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    if (notification.metrics.maxScrollExtent > 0) {
-                      widget.book.progress =
-                          (notification.metrics.pixels /
-                                  notification.metrics.maxScrollExtent)
-                              .clamp(0.0, 1.0);
-                      if (notification.metrics.viewportDimension > 0) {
-                        widget.book.currentPage =
-                            (notification.metrics.pixels /
-                                    notification.metrics.viewportDimension)
-                                .floor() +
-                            1;
-                      }
-                      if (notification is ScrollEndNotification)
-                        widget.onSave();
-                    }
-                    return false;
-                  },
-                  child: ListView(
-                    controller: scroll,
-                    physics: _capturesMarkupPointers
-                        ? const NeverScrollableScrollPhysics()
-                        : null,
-                    padding: const EdgeInsets.fromLTRB(26, 28, 26, 100),
-                    children: [
-                      Text(
-                        widget.book.name.replaceAll(RegExp(r'\.[^.]+$'), ''),
-                        style: TextStyle(
-                            fontSize: _readerFontSize + 8,
-                          fontFamily: _readerFontFamily,
-                            color:
-                                widget.preferences.readerBackground.foreground,
-                          fontWeight: FontWeight.bold,
+                              const SizedBox(height: 26),
+                              KeyedSubtree(
+                                key: _textBodyKey,
+                                child: _selectableTextRange(
+                                  TextRange(start: 0, end: text.length),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+
+                  if (isPdf || widget.book.ext == 'cbz') {
+                    return RepaintBoundary(
+                      key: _snapshotBoundaryKey,
+                      child: reader,
+                    );
+                  }
+
+                  final area = constraints.biggest;
+                  final acceptsPointerInput =
+                      !_usesHorizontalTextFlow && _capturesMarkupPointers;
+                  return FittedBox(
+                    fit: BoxFit.contain,
+                    child: SizedBox.fromSize(
+                      size: area,
+                      child: MediaQuery(
+                        data: MediaQuery.of(context).copyWith(
+                          textScaler: _layout == null
+                              ? MediaQuery.textScalerOf(context)
+                              : TextScaler.linear(
+                                  (_layout!['scale'] as num).toDouble(),
+                                ),
+                        ),
+                        child: RepaintBoundary(
+                          key: _snapshotBoundaryKey,
+                          child: Listener(
+                            behavior: HitTestBehavior.translucent,
+                            onPointerDown: (event) {
+                              if (!acceptsPointerInput &&
+                                  _isStylusButtonPressed(event)) {
+                                _pointerDown(event, area);
+                              }
+                            },
+                            onPointerMove: (event) {
+                              if (!acceptsPointerInput &&
+                                  (event.pointer == _activeMarkupPointerId ||
+                                      _isStylusButtonPressed(event))) {
+                                _pointerMove(event, area);
+                              }
+                            },
+                            onPointerUp: (event) {
+                              if (!acceptsPointerInput &&
+                                  event.pointer == _activeMarkupPointerId) {
+                                _pointerUp(event, area);
+                              }
+                            },
+                            onPointerCancel: (event) {
+                              if (event.pointer == _activeMarkupPointerId) {
+                                _pointerCancel(event);
+                              }
+                            },
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (!_usesHorizontalTextFlow &&
+                                    _capturesMarkupPointers)
+                                  IgnorePointer(child: reader)
+                                else
+                                  reader,
+                                if (!_usesHorizontalTextFlow)
+                                  Positioned.fill(
+                                    child: AnimatedBuilder(
+                                      animation: scroll,
+                                      builder: (context, _) {
+                                        final offset =
+                                            _readerScrollPosition?.pixels ??
+                                            0.0;
+                                        final firstPage = area.height > 0
+                                            ? (offset / area.height).floor()
+                                            : 0;
+                                        final pageOffset = area.height > 0
+                                            ? offset - firstPage * area.height
+                                            : 0.0;
+                                        final visibleNotes =
+                                            _visibleItems(
+                                              widget.book.textAnnotations,
+                                            ).where(
+                                              (annotation) =>
+                                                  annotation.page >=
+                                                      firstPage - 1 &&
+                                                  annotation.page <=
+                                                      firstPage + 2,
+                                            );
+                                        return Stack(
+                                          children: [
+                                            Positioned.fill(
+                                              child: IgnorePointer(
+                                                child: _DrawingLayers(
+                                                  painter: _VirtualPageInkPainter(
+                                                    signal:
+                                                        activeInkPoints == null
+                                                        ? null
+                                                        : _inkRepaint,
+                                                    strokes: _visibleItems(
+                                                      widget.book.inkStrokes,
+                                                    ),
+                                                    active:
+                                                        activeInkPoints == null
+                                                        ? null
+                                                        : InkStroke(
+                                                            page: inkPage,
+                                                            points:
+                                                                activeInkPoints!,
+                                                            widthFactors:
+                                                                _inkWidths,
+                                                            color: widget
+                                                                .preferences
+                                                                .readerMarkupColor,
+                                                            width: widget
+                                                                .preferences
+                                                                .readerMarkupWidth,
+                                                          ),
+                                                    firstPage: firstPage,
+                                                    pageHeight: area.height,
+                                                    pageOffset: pageOffset,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            Positioned.fill(
+                                              child: IgnorePointer(
+                                                child: _DrawingLayers(
+                                                  painter: _VirtualPageMarkupPainter(
+                                                    markups: _visibleItems(
+                                                      widget.book.markups,
+                                                    ),
+                                                    active:
+                                                        activeMarkupPoints ==
+                                                                null ||
+                                                            activeMarkupPage ==
+                                                                null
+                                                        ? null
+                                                        : BookMarkup(
+                                                            page:
+                                                                activeMarkupPage ??
+                                                                inkPage,
+                                                            kind:
+                                                                _effectiveActiveMarkupTool
+                                                                    ?.name ??
+                                                                'ink',
+                                                            points:
+                                                                activeMarkupPoints!,
+                                                            text: _previewMeasure(
+                                                              activeMarkupPage ??
+                                                                  inkPage,
+                                                              area,
+                                                            ),
+                                                            color: _markupColorFor(
+                                                              _effectiveActiveMarkupTool ??
+                                                                  ReaderTool
+                                                                      .ink,
+                                                            ),
+                                                            width: _markupWidthFor(
+                                                              _effectiveActiveMarkupTool ??
+                                                                  ReaderTool
+                                                                      .ink,
+                                                            ),
+                                                          ),
+                                                    firstPage: firstPage,
+                                                    pageHeight: area.height,
+                                                    pageOffset: pageOffset,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            ...visibleNotes.map(
+                                              (annotation) =>
+                                                  _positionTextAnnotation(
+                                                    annotation,
+                                                    area,
+                                                    index: widget
+                                                        .book
+                                                        .textAnnotations
+                                                        .indexOf(annotation),
+                                                    topOffset:
+                                                        (annotation.page -
+                                                                firstPage) *
+                                                            area.height -
+                                                        pageOffset,
+                                                  ),
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                if (!_usesHorizontalTextFlow &&
+                                    (_capturesMarkupPointers || stylusMode))
+                                  Positioned.fill(
+                                    child: _PenSurface(
+                                      reader: this,
+                                      area: area,
+                                    ),
+                                  ),
+                                if (!_usesHorizontalTextFlow)
+                                  Positioned.fill(
+                                    child: AnimatedBuilder(
+                                      animation: scroll,
+                                      builder: (context, _) {
+                                        final offset =
+                                            _readerScrollPosition?.pixels ??
+                                            0.0;
+                                        final firstPage = area.height > 0
+                                            ? (offset / area.height).floor()
+                                            : 0;
+                                        final pageOffset = area.height > 0
+                                            ? offset - firstPage * area.height
+                                            : 0.0;
+                                        return Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            ..._visibleItems(
+                                                  widget.book.markups,
+                                                )
+                                                .where(
+                                                  (markup) =>
+                                                      markup.kind ==
+                                                          ReaderTool
+                                                              .callout
+                                                              .name &&
+                                                      markup.page >=
+                                                          firstPage - 1 &&
+                                                      markup.page <=
+                                                          firstPage + 2,
+                                                )
+                                                .map(
+                                                  (markup) =>
+                                                      _positionCalloutInteraction(
+                                                        markup,
+                                                        area,
+                                                        index: widget
+                                                            .book
+                                                            .markups
+                                                            .indexWhere(
+                                                              (item) =>
+                                                                  item.id ==
+                                                                  markup.id,
+                                                            ),
+                                                        topOffset:
+                                                            (markup.page -
+                                                                    firstPage) *
+                                                                area.height -
+                                                            pageOffset,
+                                                      ),
+                                                ),
+                                          ],
+                                        );
+                                      },
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 26),
-                      _selectableTextRange(
-                        TextRange(start: 0, end: text.length),
-                      ),
-                    ],
-                  ),
-                );
-
-          if (isPdf || widget.book.ext == 'cbz') {
-            return RepaintBoundary(key: _snapshotBoundaryKey, child: reader);
-          }
-
-          final area = constraints.biggest;
-          final acceptsPointerInput =
-              !_usesHorizontalTextFlow && _capturesMarkupPointers;
-          return RepaintBoundary(
-            key: _snapshotBoundaryKey,
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (event) {
-                if (!acceptsPointerInput && _isStylusButtonPressed(event)) {
-                  _pointerDown(event, area);
-                }
-              },
-              onPointerMove: (event) {
-                if (!acceptsPointerInput &&
-                    (event.pointer == _activeMarkupPointerId ||
-                        _isStylusButtonPressed(event))) {
-                  _pointerMove(event, area);
-                }
-              },
-              onPointerUp: (event) {
-                if (!acceptsPointerInput &&
-                    event.pointer == _activeMarkupPointerId) {
-                  _pointerUp(event, area);
-                }
-              },
-              onPointerCancel: (event) {
-                if (event.pointer == _activeMarkupPointerId) {
-                  _pointerCancel(event);
-                }
-              },
-              child: Stack(
-                fit: StackFit.expand,
+                    ),
+                  );
+                },
+              ),
+        bottomNavigationBar: ColoredBox(
+          color: widget.preferences.readerBackground.color,
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              iconTheme: IconThemeData(
+                color: widget.preferences.readerBackground.foreground,
+              ),
+              textButtonTheme: TextButtonThemeData(
+                style: TextButton.styleFrom(
+                  foregroundColor:
+                      widget.preferences.readerBackground.foreground,
+                ),
+              ),
+              iconButtonTheme: IconButtonThemeData(
+                style: IconButton.styleFrom(
+                  foregroundColor:
+                      widget.preferences.readerBackground.foreground,
+                ),
+              ),
+            ),
+            child: SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (!_usesHorizontalTextFlow && _capturesMarkupPointers)
-                    IgnorePointer(child: reader)
-                  else
-                    reader,
-                  if (!_usesHorizontalTextFlow)
-                    Positioned.fill(
-                      child: AnimatedBuilder(
-                        animation: scroll,
-                        builder: (context, _) {
-                          final offset = _readerScrollPosition?.pixels ?? 0.0;
-                          final firstPage = area.height > 0
-                              ? (offset / area.height).floor()
-                              : 0;
-                          final pageOffset = area.height > 0
-                              ? offset - firstPage * area.height
-                              : 0.0;
-                          final visibleNotes = _visibleItems(widget.book.textAnnotations)
-                              .where(
-                                (annotation) =>
-                                    annotation.page >= firstPage - 1 &&
-                                    annotation.page <= firstPage + 2,
-                              );
-                          return Stack(
-                            children: [
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: CustomPaint(
-                                    painter: _VirtualPageInkPainter(
-                                      repaint: activeInkPoints == null ? null : _inkRepaint,
-                                      strokes: _visibleItems(widget.book.inkStrokes),
-                                      active: activeInkPoints == null
-                                          ? null
-                                          : InkStroke(
-                                              page: inkPage,
-                                              points: activeInkPoints!,
-                                              widthFactors: _inkWidths,
-                                              color: widget
-                                                  .preferences
-                                                  .readerMarkupColor,
-                                              width: widget
-                                                  .preferences
-                                                  .readerMarkupWidth,
-                                            ),
-                                      firstPage: firstPage,
-                                      pageHeight: area.height,
-                                      pageOffset: pageOffset,
-                                    ),
-                                  ),
+                  _pageNavigationBar(strings),
+                  if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Tooltip(
+                            message: strings.annotationTools,
+                            child: TextButton.icon(
+                              onPressed: _openToolPicker,
+                              icon: Icon(
+                                activeTool?.icon ?? Icons.build_outlined,
+                              ),
+                              label: Text(
+                                activeTool?.localizedLabel(strings) ??
+                                    strings.tools,
+                              ),
+                            ),
+                          ),
+                          if (_searchSelection.isNotEmpty)
+                            _searchMenu(_searchSelection),
+                          if (_canHighlightSelection &&
+                              activeTool != ReaderTool.textHighlight)
+                            TextButton.icon(
+                              onPressed: _addHighlight,
+                              icon: const Icon(Icons.edit_note),
+                              label: Text(strings.highlight),
+                            ),
+                          for (final tool in ReaderTool.values)
+                            if ((!isExternalSearchTool(tool) ||
+                                    _searchSelection.isNotEmpty) &&
+                                tool != ReaderTool.text &&
+                                tool != ReaderTool.eraser &&
+                                tool != ReaderTool.signature &&
+                                tool != ReaderTool.textCleaner &&
+                                widget.preferences.favoriteReaderTools.contains(
+                                  tool.name,
+                                ))
+                              IconButton(
+                                tooltip: tool.localizedLabel(strings),
+                                onPressed: isExternalSearchTool(tool)
+                                    ? () => _launchExternalTextSearch(
+                                        tool,
+                                        _searchSelection,
+                                      )
+                                    : () => _activateTool(tool),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: _isToolActive(tool)
+                                      ? Theme.of(context)
+                                            .colorScheme
+                                            .primaryContainer
+                                      : Colors.transparent,
+                                  foregroundColor: _isToolActive(tool)
+                                      ? Theme.of(context)
+                                            .colorScheme
+                                            .onPrimaryContainer
+                                      : null,
+                                  hoverColor: Colors.transparent,
+                                  focusColor: Colors.transparent,
+                                  overlayColor: Colors.transparent,
+                                ),
+                                icon: Icon(tool.icon),
+                              ),
+                          if (selectedTextAnnotationIndex != null &&
+                              selectedTextAnnotationIndex! <
+                                  widget.book.textAnnotations.length)
+                            IconButton(
+                              tooltip: AppLocalizations.of(context)!
+                                  .editInsertedTextTitle,
+                              onPressed: () => unawaited(
+                                _editTextAnnotation(
+                                  selectedTextAnnotationIndex!,
                                 ),
                               ),
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: CustomPaint(
-                                    painter: _VirtualPageMarkupPainter(
-                                      markups: _visibleItems(widget.book.markups),
-                                      active:
-                                          activeMarkupPoints == null ||
-                                              activeMarkupPage == null
-                                          ? null
-                                          : BookMarkup(
-                                                page:
-                                                    activeMarkupPage ?? inkPage,
-                                              kind:
-                                                  _effectiveActiveMarkupTool
-                                                      ?.name ??
-                                                  'ink',
-                                              points: activeMarkupPoints!,
-                                              color: _markupColorFor(
-                                                _effectiveActiveMarkupTool ??
-                                                    ReaderTool.ink,
-                                              ),
-                                              width: _markupWidthFor(
-                                                _effectiveActiveMarkupTool ??
-                                                    ReaderTool.ink,
-                                              ),
-                                            ),
-                                      firstPage: firstPage,
-                                      pageHeight: area.height,
-                                      pageOffset: pageOffset,
-                                    ),
-                                  ),
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
+                          if (selectedText.isNotEmpty)
+                            IconButton(
+                              tooltip: strings.dictionaryLookup,
+                              onPressed: _lookupTerm,
+                              icon: const Icon(Icons.menu_book_outlined),
+                            ),
+                          if (selectedText.isNotEmpty)
+                            Tooltip(
+                              message: AppLocalizations.of(context)!
+                                  .createFlashcardFromSelection,
+                              child: TextButton.icon(
+                                onPressed: _addFlashcard,
+                                icon: const Icon(Icons.style_outlined),
+                                label: Text(
+                                  AppLocalizations.of(context)!
+                                      .flashcardCreateButton,
                                 ),
                               ),
-                              ...visibleNotes.map(
-                                (annotation) => _positionTextAnnotation(
-                                  annotation,
-                                  area,
-                                  index: widget.book.textAnnotations.indexOf(
-                                    annotation,
-                                  ),
-                                  topOffset:
-                                      (annotation.page - firstPage) *
-                                          area.height -
-                                      pageOffset,
-                                ),
-                              ),
-                            ],
-                          );
-                        },
+                            ),
+                          TextButton.icon(
+                            onPressed: _toggleStylusMode,
+                            icon: Icon(
+                              stylusMode ? Icons.edit_off : Icons.draw_outlined,
+                            ),
+                            label: Text(
+                              stylusMode
+                                  ? strings.finishWriting
+                                  : strings.stylusModeLabel,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: strings.stopReading,
+                            onPressed: isSpeaking ? _stopSpeaking : null,
+                            icon: const Icon(Icons.stop_circle_outlined),
+                          ),
+                          IconButton(
+                            tooltip: !isSpeaking
+                                ? strings.playReading
+                                : isSpeechPaused
+                                ? strings.resumeReading
+                                : strings.pauseReading,
+                            onPressed: _speak,
+                            icon: Icon(
+                              isSpeaking && !isSpeechPaused
+                                  ? Icons.pause
+                                  : Icons.play_arrow,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text('${(widget.book.progress * 100).round()}%'),
+                        ],
                       ),
                     ),
-                  if (!_usesHorizontalTextFlow && (_capturesMarkupPointers || stylusMode))
-                    Positioned.fill(
-                      child: _PenSurface(reader: this, area: area),
-                    ),
-                  if (!_usesHorizontalTextFlow)
-                    Positioned.fill(
-                      child: AnimatedBuilder(
-                        animation: scroll,
-                        builder: (context, _) {
-                          final offset = _readerScrollPosition?.pixels ?? 0.0;
-                          final firstPage = area.height > 0
-                              ? (offset / area.height).floor()
-                              : 0;
-                          final pageOffset = area.height > 0
-                              ? offset - firstPage * area.height
-                              : 0.0;
-                          return Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              ..._visibleItems(widget.book.markups)
-                                  .where(
-                                    (markup) =>
-                                        markup.kind ==
-                                            ReaderTool.callout.name &&
-                                        markup.page >= firstPage - 1 &&
-                                        markup.page <= firstPage + 2,
-                                  )
-                                  .map(
-                                    (markup) => _positionCalloutInteraction(
-                                      markup,
-                                      area,
-                                      index: widget.book.markups.indexWhere(
-                                        (item) => item.id == markup.id,
-                                      ),
-                                      topOffset:
-                                          (markup.page - firstPage) *
-                                              area.height -
-                                          pageOffset,
-                                    ),
-                                  ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
+                  ),
                 ],
               ),
             ),
-          );
-        },
-      ),
-      bottomNavigationBar: ColoredBox(
-        color: widget.preferences.readerBackground.color,
-        child: Theme(
-          data: Theme.of(context).copyWith(
-            iconTheme: IconThemeData(
-              color: widget.preferences.readerBackground.foreground,
-            ),
-            textButtonTheme: TextButtonThemeData(
-              style: TextButton.styleFrom(
-                foregroundColor: widget.preferences.readerBackground.foreground,
-              ),
-            ),
-            iconButtonTheme: IconButtonThemeData(
-              style: IconButton.styleFrom(
-                foregroundColor: widget.preferences.readerBackground.foreground,
-              ),
-            ),
-          ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-          children: [
-            _pageNavigationBar(strings),
-            if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
-            Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Tooltip(
-                      message: strings.annotationTools,
-                      child: TextButton.icon(
-                        onPressed: _openToolPicker,
-                        icon: Icon(activeTool?.icon ?? Icons.build_outlined),
-                        label: Text(
-                            activeTool?.localizedLabel(strings) ??
-                                strings.tools,
-                        ),
-                      ),
-                    ),
-                    if (_searchSelection.isNotEmpty)
-                      _searchMenu(_searchSelection),
-                    if (_canHighlightSelection &&
-                        activeTool != ReaderTool.textHighlight)
-                      TextButton.icon(
-                        onPressed: _addHighlight,
-                        icon: const Icon(Icons.edit_note),
-                        label: Text(strings.highlight),
-                      ),
-                    for (final tool in ReaderTool.values)
-                      if ((!isExternalSearchTool(tool) ||
-                              _searchSelection.isNotEmpty) &&
-                          tool != ReaderTool.text &&
-                          tool != ReaderTool.eraser &&
-                          tool != ReaderTool.signature &&
-                          tool != ReaderTool.textCleaner &&
-                          widget.preferences.favoriteReaderTools.contains(
-                            tool.name,
-                          ))
-                        IconButton(
-                          tooltip: tool.localizedLabel(strings),
-                          onPressed: isExternalSearchTool(tool)
-                              ? () => _launchExternalTextSearch(
-                                  tool,
-                                  _searchSelection,
-                                )
-                              : () => _activateTool(tool),
-                          style: IconButton.styleFrom(
-                            backgroundColor: _isToolActive(tool)
-                                  ? Theme.of(context)
-                                        .colorScheme
-                                        .primaryContainer
-                                : Colors.transparent,
-                            foregroundColor: _isToolActive(tool)
-                                ? Theme.of(context)
-                                      .colorScheme
-                                      .onPrimaryContainer
-                                : null,
-                            hoverColor: Colors.transparent,
-                            focusColor: Colors.transparent,
-                            overlayColor: Colors.transparent,
-                          ),
-                          icon: Icon(tool.icon),
-                        ),
-                    if (selectedTextAnnotationIndex != null &&
-                        selectedTextAnnotationIndex! <
-                            widget.book.textAnnotations.length)
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)!
-                            .editInsertedTextTitle,
-                        onPressed: () => unawaited(
-                          _editTextAnnotation(selectedTextAnnotationIndex!),
-                        ),
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
-                    if (selectedText.isNotEmpty)
-                      IconButton(
-                        tooltip: strings.dictionaryLookup,
-                        onPressed: _lookupTerm,
-                        icon: const Icon(Icons.menu_book_outlined),
-                      ),
-                    if (selectedText.isNotEmpty)
-                        Tooltip(
-                          message: AppLocalizations.of(context)!
-                            .createFlashcardFromSelection,
-                          child: TextButton.icon(
-                        onPressed: _addFlashcard,
-                        icon: const Icon(Icons.style_outlined),
-                            label: Text(
-                              AppLocalizations.of(context)!
-                                  .flashcardCreateButton,
-                            ),
-                          ),
-                      ),
-                    TextButton.icon(
-                      onPressed: _toggleStylusMode,
-                      icon: Icon(
-                        stylusMode ? Icons.edit_off : Icons.draw_outlined,
-                      ),
-                      label: Text(
-                        stylusMode
-                            ? strings.finishWriting
-                            : strings.stylusModeLabel,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: strings.stopReading,
-                      onPressed: isSpeaking ? _stopSpeaking : null,
-                      icon: const Icon(Icons.stop_circle_outlined),
-                    ),
-                    IconButton(
-                      tooltip: !isSpeaking
-                          ? strings.playReading
-                          : isSpeechPaused
-                          ? strings.resumeReading
-                          : strings.pauseReading,
-                      onPressed: _speak,
-                      icon: Icon(
-                        isSpeaking && !isSpeechPaused
-                            ? Icons.pause
-                            : Icons.play_arrow,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('${(widget.book.progress * 100).round()}%'),
-                  ],
-                ),
-              ),
-            ),
-              ],
-            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -2991,7 +3406,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     TextSpan(
       style: TextStyle(
         fontSize: _readerFontSize,
-        height: widget.preferences.readerLineSpacing,
+        height: _lineSpacing,
         fontFamily: _readerFontFamily,
         color: widget.preferences.readerBackground.foreground,
       ),
@@ -3051,8 +3466,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     for (var i = 0; i < positions.length - 1; i++) {
       final start = positions[i], end = positions[i + 1];
       if (end <= start) continue;
-      final matchingMarks = marks.where((mark) =>
-          mark.start <= start && mark.end >= end && mark.end > mark.start).toList();
+      final matchingMarks = marks
+          .where(
+            (mark) =>
+                mark.start <= start && mark.end >= end && mark.end > mark.start,
+          )
+          .toList();
       BookHighlight? savedHighlight;
       final decorations = <TextDecoration>[];
       Color? decorationColor;
@@ -3078,11 +3497,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       }
       final activeTextTool = isTextMarkupTool(activeTool) ? activeTool : null;
-      final activeSelection = activeTextTool != null &&
-          selectionStart != null && selectionEnd != null &&
-          selectionStart! <= start && selectionEnd! >= end;
-      final activeHighlight = activeSelection &&
-          activeTextTool == ReaderTool.textHighlight;
+      final activeSelection =
+          activeTextTool != null &&
+          selectionStart != null &&
+          selectionEnd != null &&
+          selectionStart! <= start &&
+          selectionEnd! >= end;
+      final activeHighlight =
+          activeSelection && activeTextTool == ReaderTool.textHighlight;
       if (activeSelection) {
         switch (activeTextTool) {
           case ReaderTool.textUnderline:
@@ -3109,24 +3531,32 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final searchColor = matchIndex == textSearchIndex
           ? const Color(0xffffab91)
           : const Color(0xffffe082);
-      spans.add(TextSpan(
-        text: text.substring(start, end),
-        style: TextStyle(
-          backgroundColor: isSearchMatch
-              ? searchColor
-              : activeHighlight
-              ? Color(widget.preferences.readerMarkupColor).withValues(alpha: .5)
-              : savedHighlight == null ? null : Color(savedHighlight.color),
-          decoration: decorations.isEmpty
-              ? null
-              : TextDecoration.combine(decorations),
-          decorationColor: decorations.isEmpty ? null : decorationColor,
-          decorationThickness: decorations.isEmpty ? null : 3,
-          decorationStyle: hasWavyDecoration ? TextDecorationStyle.wavy : null,
+      spans.add(
+        TextSpan(
+          text: text.substring(start, end),
+          style: TextStyle(
+            backgroundColor: isSearchMatch
+                ? searchColor
+                : activeHighlight
+                ? Color(widget.preferences.readerMarkupColor)
+                      .withValues(alpha: .5)
+                : savedHighlight == null
+                ? null
+                : Color(savedHighlight.color),
+            decoration: decorations.isEmpty
+                ? null
+                : TextDecoration.combine(decorations),
+            decorationColor: decorations.isEmpty ? null : decorationColor,
+            decorationThickness: decorations.isEmpty ? null : 3,
+            decorationStyle: hasWavyDecoration
+                ? TextDecorationStyle.wavy
+                : null,
+          ),
         ),
-      ));
+      );
     }
-    if (spans.isEmpty) spans.add(TextSpan(text: text.substring(pageStart, pageEnd)));
+    if (spans.isEmpty)
+      spans.add(TextSpan(text: text.substring(pageStart, pageEnd)));
     return spans;
   }
 
@@ -3137,6 +3567,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }) async {
     var value = '';
     final accepted = await showDialog<bool>(
+      barrierDismissible: false,
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.insertTextPageTitle),
@@ -3236,8 +3667,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (index < 0 || index >= widget.book.textAnnotations.length) return;
     final original = widget.book.textAnnotations[index];
     var text = original.text;
-    var fontSize = original.fontSize.clamp(8.0, 144.0).toDouble();
+    var fontSize = original.fontSize
+        .clamp(kMinAnnotationFont, kMaxAnnotationFont)
+        .toDouble();
     final accepted = await showDialog<bool>(
+      barrierDismissible: false,
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
@@ -3264,8 +3698,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ),
               Slider(
                 value: fontSize,
-                min: 8,
-                max: 144,
+                min: kMinAnnotationFont,
+                max: kMaxAnnotationFont,
                 divisions: 136,
                 onChanged: (value) => setDialogState(() => fontSize = value),
               ),
@@ -3596,7 +4030,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           (anchor.dy + delta.dy / area.height).clamp(0.0, 1.0).toDouble(),
         ),
       ],
-      fontSize: (current.fontSize * scaleFactor).clamp(8.0, 72.0).toDouble(),
+      fontSize: (current.fontSize * scaleFactor)
+          .clamp(kMinAnnotationFont, kMaxAnnotationFont)
+          .toDouble(),
       rotation: math.atan2(math.sin(nextRotation), math.cos(nextRotation)),
     );
     if (delta != Offset.zero || scaleFactor != 1 || rotationDelta != 0) {
@@ -3651,6 +4087,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     )..layout(maxWidth: (area.width - anchor.dx).clamp(30.0, 320.0));
     final width = textPainter.width + 12;
     final height = textPainter.height + 8;
+    textPainter.dispose();
     final interactionWidth = math.max(width, 48.0);
     final selected = selectedMarkupIndex == index;
     final strings = AppLocalizations.of(context)!;
@@ -3733,7 +4170,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final selected = selectedTextAnnotationIndex == index;
     final textStyle = TextStyle(
       color: Color(annotation.color),
-      fontSize: (annotation.fontSize * scaleY).clamp(10.0, 144.0).toDouble(),
+      fontSize: (annotation.fontSize * scaleY)
+          .clamp(kMinAnnotationFont, kMaxAnnotationFont)
+          .toDouble(),
       height: 1.2,
     );
     final maxWidth = (annotation.width * scaleX)
@@ -3744,6 +4183,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       textDirection: Directionality.of(context),
     )..layout(maxWidth: maxWidth - 6);
     final fieldWidth = (textPainter.width + 6).clamp(40.0, maxWidth).toDouble();
+    textPainter.dispose();
     return Positioned(
       left: annotation.x * scaleX,
       top: annotation.y * scaleY + topOffset,
@@ -3773,7 +4213,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 .clamp(40.0, annotation.pageWidth)
                 .toDouble();
             final nextFontSize = (current.fontSize * scaleFactor)
-                .clamp(8.0, 144.0)
+                .clamp(kMinAnnotationFont, kMaxAnnotationFont)
                 .toDouble();
             final dx = details.focalPointDelta.dx / scaleX;
             final dy = details.focalPointDelta.dy / scaleY;
@@ -3869,7 +4309,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final scaleFactor = nextWidth / current.width;
     widget.book.textAnnotations[index] = current.copyWith(
       width: nextWidth,
-      fontSize: (current.fontSize * scaleFactor).clamp(8.0, 144.0).toDouble(),
+      fontSize: (current.fontSize * scaleFactor)
+          .clamp(kMinAnnotationFont, kMaxAnnotationFont)
+          .toDouble(),
     );
     _textTransformChanged = true;
     setState(() {});
@@ -3919,6 +4361,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     var cardType = 'basic';
     try {
       final accepted = await showDialog<bool>(
+        barrierDismissible: false,
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (dialogContext, setDialogState) => AlertDialog(
@@ -4063,6 +4506,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         selectedText.trim();
     final controller = TextEditingController(text: selectedWord);
     final term = await showDialog<String>(
+      barrierDismissible: false,
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(strings.lookupTerm),
@@ -4257,7 +4701,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ? _appStrings(context).noTextRecognized
                       : recognizedText,
                   onSelectionChanged: (selection, _) {
-                    final next = selection.isValid && !selection.isCollapsed &&
+                    final next =
+                        selection.isValid &&
+                            !selection.isCollapsed &&
                             selection.end <= recognizedText.length
                         ? selection.textInside(recognizedText).trim()
                         : '';
@@ -4287,360 +4733,483 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  void _showHighlights() => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    builder: (sheetContext) => SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(sheetContext).height * .72,
-        child: StatefulBuilder(
-          builder: (sheetContext, setSheetState) => ListView(
-            children: [
-              ListTile(
-                title: Text(
-                  _appStrings(context).markedTools,
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-              if (widget.book.highlights.isEmpty &&
-                  widget.book.textAnnotations.isEmpty &&
-                  widget.book.inkStrokes.isEmpty &&
-                  widget.book.markups.isEmpty &&
-                  widget.book.audioNotes.isEmpty &&
-                  widget.book.bookmarks.isEmpty)
-                Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(AppLocalizations.of(context)!.noSavedAnnotations),
-                ),
-              ...widget.book.highlights.asMap().entries.map(
-                (entry) => ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: Color(entry.value.color),
-                  ),
-                  title: Text(
-                    entry.value.quote,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: entry.value.note.isEmpty
-                      ? null
-                      : Text(entry.value.note),
-                  trailing: Wrap(
-                    spacing: 4,
-                    children: [
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)!.jumpToPage,
-                        icon: const Icon(Icons.arrow_forward),
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_navigateToSavedHighlight(entry.value));
-                        },
-                      ),
-                      IconButton(
-                    tooltip: AppLocalizations.of(context)!
-                        .deleteSavedMarkupTooltip,
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                      final removed = widget.book.highlights.removeAt(
-                        entry.key,
-                      );
-                      if (mounted) setState(() {});
-                      if (sheetContext.mounted) setSheetState(() {});
-                      try {
-                        if (widget.book.ext == 'pdf') {
-                          await _rebuildPdf();
-                        } else {
-                          await widget.onSave();
-                        }
-                        if (sheetContext.mounted) setSheetState(() {});
-                      } catch (error) {
-                        widget.book.highlights.insert(entry.key, removed);
-                        if (mounted) {
-                          setState(() {});
-                          if (sheetContext.mounted) setSheetState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                AppLocalizations.of(context)!
-                                    .deleteMarkupError(error),
+  Future<void> _showHighlights() async {
+    final b = widget.book;
+    final strings = AppLocalizations.of(context)!;
+    final selected = <Object>{};
+    var query = '';
+    String? filter;
+    int? color;
+    final strokes = <int, List<InkStroke>>{};
+    for (final stroke in b.inkStrokes) {
+      (strokes[stroke.page] ??= []).add(stroke);
+    }
+    final rows =
+        <
+          ({
+            Object item,
+            int page,
+            String type,
+            String label,
+            int? color,
+            IconData icon,
+          })
+        >[];
+    void add(
+      Object item,
+      int page,
+      String type,
+      String label,
+      IconData icon, [
+      int? color,
+    ]) {
+      rows.add((
+        item: item,
+        page: page,
+        type: type,
+        label: label.isEmpty ? type : label,
+        color: color,
+        icon: icon,
+      ));
+    }
+
+    for (final h in b.highlights) {
+      add(
+        h,
+        h.pdfBoxes.firstOrNull?.page ?? _pageForOffset(h.start),
+        strings.highlight,
+        [h.quote, if (h.note.isNotEmpty) h.note].join(' — '),
+        Icons.highlight,
+        h.color,
+      );
+    }
+    for (final m in b.markups) {
+      final tool = readerToolFromName(m.kind);
+      add(
+        m,
+        m.page,
+        tool?.localizedLabel(strings) ?? m.kind,
+        m.text,
+        tool?.icon ?? Icons.draw,
+        m.color,
+      );
+    }
+    for (final note in b.audioNotes) {
+      add(note, note.page, strings.toolAudioNote, note.name, Icons.headphones);
+    }
+    for (final page in b.bookmarks) {
+      final offset = b.bookmarkOffsets[page];
+      final label = offset == null
+          ? strings.bookmarkPageLabel(page + (b.ext == 'pdf' ? 0 : 1))
+          : text.substring(
+              offset.clamp(0, text.length),
+              (offset + 80).clamp(0, text.length),
+            );
+      add(
+        page,
+        offset == null ? page : _pageForOffset(offset),
+        _noteText(context, 'Favoritos', 'Bookmarks'),
+        label,
+        Icons.bookmark,
+      );
+    }
+    for (final entry in strokes.entries) {
+      add(
+        entry.value,
+        entry.key,
+        strings.toolPen,
+        '${_noteText(context, "Escrita à mão", "Handwriting")} · ${entry.value.length} ${_noteText(context, "traços", "strokes")}',
+        Icons.gesture,
+      );
+    }
+    for (final a in b.textAnnotations) {
+      add(
+        a,
+        a.page,
+        strings.insertedTextKind,
+        a.text,
+        Icons.text_fields,
+        a.color,
+      );
+    }
+    rows.sort((a, b) => a.page.compareTo(b.page));
+    String pageLabel(int p) =>
+        strings.handwritingPageLabel(p + (b.ext == 'pdf' ? 0 : 1));
+    final removal = await showModalBottomSheet<Set<Object>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheet).bottom,
+          ),
+          child: FractionallySizedBox(
+            heightFactor: .86,
+            child: StatefulBuilder(
+              builder: (sheet, refresh) {
+                final visible = rows
+                    .where(
+                      (row) =>
+                          (filter == null || filter == row.type) &&
+                          (color == null || color == row.color) &&
+                          '${row.label} ${row.type} ${pageLabel(row.page)}'
+                              .toLowerCase()
+                              .contains(query),
+                    )
+                    .toList();
+                void toggle(Object item) => refresh(() {
+                  if (!selected.remove(item)) selected.add(item);
+                });
+                Future<void> remove(Set<Object> items) async {
+                  if (await _confirmRemoval(
+                        sheet,
+                        '${strings.deleteSavedMarkupTooltip} (${items.length})?',
+                      ) &&
+                      sheet.mounted)
+                    Navigator.pop(sheet, items);
+                }
+
+                return Column(
+                  children: [
+                    ListTile(
+                      title: Text(strings.savedMarkups),
+                      trailing: Wrap(
+                        children: [
+                          IconButton(
+                            tooltip: strings.copyCards,
+                            icon: const Icon(Icons.copy),
+                            onPressed: visible.isEmpty
+                                ? null
+                                : () async {
+                                    await keys.Clipboard.setData(
+                                      keys.ClipboardData(
+                                        text: [
+                                          '# ${b.name}',
+                                          for (final row in visible)
+                                            '- ${pageLabel(row.page)} · ${row.type} — ${row.label}',
+                                        ].join('\n'),
+                                      ),
+                                    );
+                                  },
+                          ),
+                          if (selected.isEmpty && visible.isNotEmpty)
+                            IconButton(
+                              tooltip: _noteText(
+                                context,
+                                "Selecionar",
+                                "Select",
                               ),
+                              onPressed: () => toggle(visible.first.item),
+                              icon: const Icon(Icons.checklist),
                             ),
-                          );
-                        }
-                      }
-                    },
-                  ),
-                    ],
-                  ),
-                ),
-              ),
-              ...widget.book.markups.asMap().entries.map(
-                (entry) => ListTile(
-                  leading: Icon(
-                    ReaderTool.values
-                            .where((tool) => tool.name == entry.value.kind)
-                            .firstOrNull
-                            ?.icon ??
-                        Icons.draw_outlined,
-                  ),
-                  title: Text(
-                    entry.value.text.isEmpty
-                        ? (ReaderTool.values
-                                  .where(
-                                    (tool) => tool.name == entry.value.kind,
-                                  )
-                                  .firstOrNull
-                                  ?.localizedLabel(
-                                    AppLocalizations.of(context)!,
-                                  ) ??
-                              entry.value.kind)
-                        : entry.value.text,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    '${AppLocalizations.of(context)!.markupPageLabel(entry.value.page + (widget.book.ext == "pdf" ? 0 : 1))}'
-                    '${entry.value.author.isEmpty ? '' : ' · ${entry.value.author}'}'
-                    '${entry.value.replies.isEmpty ? '' : ' · ${AppLocalizations.of(context)!.repliesCount(entry.value.replies.length)}'}',
-                  ),
-                  onTap: () => unawaited(_editMarkup(entry.value)),
-                  trailing: Wrap(
-                    spacing: 4,
-                    children: [
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)!.jumpToPage,
-                        icon: const Icon(Icons.arrow_forward),
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_navigateToSavedPage(entry.value.page));
-                        },
-                      ),
-                      IconButton(
-                    tooltip: AppLocalizations.of(context)!
-                        .deleteSavedMarkupTooltip,
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                          final removed = widget.book.markups.removeAt(
-                            entry.key,
-                          );
-                      if (mounted) setState(() {});
-                      if (sheetContext.mounted) setSheetState(() {});
-                      try {
-                        await _persistReaderChanges();
-                        if (sheetContext.mounted) setSheetState(() {});
-                      } catch (error) {
-                        widget.book.markups.insert(entry.key, removed);
-                        if (mounted) {
-                          setState(() {});
-                          if (sheetContext.mounted) setSheetState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                AppLocalizations.of(context)!
-                                    .deleteMarkupError(error),
-                              ),
+                          if (selected.isNotEmpty)
+                            TextButton.icon(
+                              onPressed: () => remove(selected),
+                              icon: const Icon(Icons.delete),
+                              label: Text('${selected.length}'),
                             ),
-                          );
-                        }
-                      }
-                    },
-                  ),
-                    ],
-                  ),
-                ),
-              ),
-              ...widget.book.audioNotes.map(
-                (note) => ListTile(
-                  leading: const Icon(Icons.headphones),
-                  title: Text(
-                    note.name.isEmpty
-                        ? AppLocalizations.of(context)!.toolAudioNote
-                        : note.name,
-                  ),
-                  subtitle: Text(
-                    '${AppLocalizations.of(context)!.audioNotePageLabel(note.page + (widget.book.ext == 'pdf' ? 0 : 1))} · ${(note.durationMs / 1000).round()} s',
-                  ),
-                  trailing: Wrap(
-                    spacing: 4,
-                    children: [
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)!.jumpToPage,
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_navigateToSavedPage(note.page));
-                        },
-                        icon: const Icon(Icons.arrow_forward),
+                          const CloseButton(),
+                        ],
                       ),
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)!
-                            .playAudioNoteTooltip,
-                    onPressed: () => unawaited(_playAudioNote(note)),
-                    icon: const Icon(Icons.play_arrow),
-                  ),
-                    ],
-                  ),
-                ),
-              ),
-              ...widget.book.bookmarks.map(
-                (page) => ListTile(
-                  leading: const Icon(Icons.bookmark_outline),
-                  title: Text(
-                    AppLocalizations.of(context)!.bookmarkPageLabel(
-                      page + (widget.book.ext == "pdf" ? 0 : 1),
                     ),
-                  ),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    if (widget.book.ext == 'pdf') {
-                      pdfController.goToPage(pageNumber: page);
-                    } else if (widget.book.ext == 'cbz') {
-                      comicController.animateToPage(
-                        page,
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOut,
-                      );
-                    } else if (scroll.hasClients) {
-                      final position = _readerScrollPosition;
-                      scroll.animateTo(
-                        (page * MediaQuery.sizeOf(context).height)
-                            .clamp(0.0, position?.maxScrollExtent ?? 0.0)
-                            .toDouble(),
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOut,
-                      );
-                    }
-                  },
-                ),
-              ),
-              ...widget.book.inkStrokes.asMap().entries.map(
-                (entry) => ListTile(
-                  leading: const Icon(Icons.draw_outlined),
-                  title: Text(AppLocalizations.of(context)!.freehandWriting),
-                  subtitle: Text(
-                    AppLocalizations.of(context)!.handwritingPageLabel(
-                      entry.value.page + (widget.book.ext == "pdf" ? 0 : 1),
-                    ),
-                  ),
-                  trailing: Wrap(
-                    spacing: 4,
-                    children: [
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)!.jumpToPage,
-                        icon: const Icon(Icons.arrow_forward),
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_navigateToSavedPage(entry.value.page));
-                        },
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: TextField(
+                        decoration: InputDecoration(
+                          hintText: strings.searchAnnotations,
+                          prefixIcon: const Icon(Icons.search),
+                        ),
+                        onChanged: (v) =>
+                            refresh(() => query = v.trim().toLowerCase()),
                       ),
-                      IconButton(
-                    tooltip: AppLocalizations.of(context)!
-                        .deleteHandwritingTooltip,
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                      final removed = widget.book.inkStrokes.removeAt(
-                        entry.key,
-                      );
-                      if (mounted) setState(() {});
-                      if (sheetContext.mounted) setSheetState(() {});
-                      try {
-                        if (widget.book.ext == 'pdf') {
-                          await _rebuildPdf();
-                        } else {
-                          await widget.onSave();
-                        }
-                        if (sheetContext.mounted) setSheetState(() {});
-                      } catch (error) {
-                        widget.book.inkStrokes.insert(entry.key, removed);
-                        if (mounted) {
-                          setState(() {});
-                          if (sheetContext.mounted) setSheetState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                AppLocalizations.of(context)!
-                                    .deleteHandwritingError(error),
-                              ),
-                            ),
-                          );
-                        }
-                      }
-                    },
-                  ),
-                    ],
-                  ),
-                ),
-              ),
-              ...widget.book.textAnnotations.asMap().entries.map(
-                (entry) => ListTile(
-                  leading: const Icon(Icons.text_fields),
-                  title: Text(
-                    entry.value.text,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    AppLocalizations.of(context)!.insertedTextPageLabel(
-                      entry.value.page + (widget.book.ext == "pdf" ? 0 : 1),
                     ),
-                  ),
-                  trailing: Wrap(
-                    spacing: 4,
-                    children: [
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)!.jumpToPage,
-                        icon: const Icon(Icons.arrow_forward),
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_navigateToSavedPage(entry.value.page));
-                        },
-                      ),
-                      IconButton(
-                    tooltip: AppLocalizations.of(context)!
-                        .deleteInsertedTextTooltip,
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                      final removed = widget.book.textAnnotations.removeAt(
-                        entry.key,
-                      );
-                      if (mounted) setState(() {});
-                      if (sheetContext.mounted) setSheetState(() {});
-                      try {
-                        if (widget.book.ext == 'pdf') {
-                          await _rebuildPdf();
-                        } else {
-                          await widget.onSave();
-                        }
-                        if (sheetContext.mounted) setSheetState(() {});
-                      } catch (error) {
-                            widget.book.textAnnotations.insert(
-                              entry.key,
-                              removed,
-                            );
-                        if (mounted) {
-                          setState(() {});
-                          if (sheetContext.mounted) setSheetState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                AppLocalizations.of(context)!
-                                    .deleteInsertedTextError(error),
-                              ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.all(8),
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          for (final type in rows.map((r) => r.type).toSet())
+                            FilterChip(
+                              label: Text(type),
+                              selected: filter == type,
+                              onSelected: (v) =>
+                                  refresh(() => filter = v ? type : null),
                             ),
-                          );
-                        }
-                      }
-                    },
-                  ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+                          for (final c
+                              in rows
+                                  .map((r) => r.color)
+                                  .whereType<int>()
+                                  .toSet())
+                            FilterChip(
+                              label: CircleAvatar(
+                                radius: 10,
+                                backgroundColor: Color(c),
+                              ),
+                              selected: color == c,
+                              onSelected: (v) =>
+                                  refresh(() => color = v ? c : null),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: visible.isEmpty
+                          ? Center(
+                              child: Text(
+                                rows.isEmpty
+                                    ? strings.noSavedAnnotations
+                                    : strings.noSearchMatches,
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: visible.length,
+                              itemBuilder: (_, i) {
+                                final row = visible[i], item = row.item;
+                                return ListTile(
+                                  selected: selected.contains(item),
+                                  leading: selected.isEmpty
+                                      ? Icon(
+                                          row.icon,
+                                          color: row.color == null
+                                              ? null
+                                              : Color(row.color!),
+                                        )
+                                      : Checkbox(
+                                          value: selected.contains(item),
+                                          onChanged: (_) => toggle(item),
+                                        ),
+                                  onLongPress: () => toggle(item),
+                                  title: Text(
+                                    row.label,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    '${pageLabel(row.page)} · ${row.type}',
+                                  ),
+                                  onTap: () {
+                                    if (selected.isNotEmpty) {
+                                      toggle(item);
+                                      return;
+                                    }
+                                    Navigator.pop(sheet);
+                                    if (item is BookHighlight) {
+                                      unawaited(
+                                        _navigateToSavedHighlight(item),
+                                      );
+                                    } else if (item is int &&
+                                        b.bookmarkOffsets.containsKey(item)) {
+                                      unawaited(
+                                        _goToOffset(b.bookmarkOffsets[item]!),
+                                      );
+                                    } else {
+                                      unawaited(_navigateToSavedPage(row.page));
+                                    }
+                                  },
+                                  trailing: Wrap(
+                                    children: [
+                                      if (item is BookAudioNote)
+                                        IconButton(
+                                          icon: const Icon(Icons.play_arrow),
+                                          onPressed: () => _playAudioNote(item),
+                                        ),
+                                      if (item is BookHighlight ||
+                                          item is BookMarkup ||
+                                          item is BookTextAnnotation)
+                                        IconButton(
+                                          icon: const Icon(Icons.edit_outlined),
+                                          onPressed: () async {
+                                            Navigator.pop(sheet);
+                                            if (item is BookMarkup) {
+                                              await _editMarkup(item);
+                                            }
+                                            if (item is BookTextAnnotation) {
+                                              await _editTextAnnotation(
+                                                b.textAnnotations.indexOf(item),
+                                              );
+                                            }
+                                            if (item is BookHighlight &&
+                                                mounted) {
+                                              final result = await _readerInput(
+                                                context,
+                                                strings.toolNote,
+                                                initial: item.note,
+                                                multiline: true,
+                                                allowEmpty: true,
+                                              );
+                                              if (result == null || !mounted)
+                                                return;
+                                              final previous = item.note;
+                                              item.note = result.text;
+                                              try {
+                                                await widget.onSave();
+                                              } catch (error) {
+                                                item.note = previous;
+                                                if (mounted)
+                                                  ScaffoldMessenger.of(
+                                                    context,
+                                                  ).showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(
+                                                        strings
+                                                            .saveHighlightError(
+                                                              error,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  );
+                                              }
+                                            }
+                                          },
+                                        ),
+                                      IconButton(
+                                        tooltip:
+                                            strings.deleteSavedMarkupTooltip,
+                                        icon: const Icon(Icons.delete_outline),
+                                        onPressed: () => remove({item}),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+    if (removal == null || !mounted) return;
+    final undo = <void Function()>[];
+    void erase<T>(List<T> list, Set<Object> targets) {
+      for (var i = list.length - 1; i >= 0; i--) {
+        final item = list[i];
+        if (!targets.contains(item)) continue;
+        final index = i;
+        list.removeAt(index);
+        undo.add(() {
+          if (!list.contains(item))
+            list.insert(math.min(list.length, index), item);
+        });
+      }
+    }
+
+    final offsets = Map.of(b.bookmarkOffsets);
+    erase(b.highlights, removal);
+    erase(b.markups, removal);
+    erase(b.textAnnotations, removal);
+    erase(
+      b.inkStrokes,
+      removal.whereType<List<InkStroke>>().expand((s) => s).toSet(),
+    );
+    final rebuild = undo.isNotEmpty;
+    erase(b.bookmarks, removal);
+    erase(b.audioNotes, removal);
+    b.bookmarkOffsets.removeWhere((page, _) => removal.contains(page));
+    setState(() {
+      selectedMarkupIndex = null;
+      selectedTextAnnotationIndex = null;
+    });
+    try {
+      if (rebuild) {
+        await _persistReaderChanges();
+      } else {
+        await widget.onSave();
+      }
+    } catch (error) {
+      for (final restore in undo.reversed) {
+        restore();
+      }
+      for (final page in removal.whereType<int>()) {
+        if (offsets.containsKey(page)) b.bookmarkOffsets[page] = offsets[page]!;
+      }
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.deleteMarkupError(error))),
+        );
+      }
+      return;
+    }
+    if (removal.contains(_playingNote)) {
+      await _audioPlayer?.stop();
+      _playingNote = null;
+    }
+    var restored = false;
+    if (mounted) {
+      final notice = ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _noteText(
+              context,
+              'Itens excluídos: ${removal.length}',
+              'Items deleted: ${removal.length}',
+            ),
+          ),
+          action: SnackBarAction(
+            label: strings.undo,
+            onPressed: () async {
+              if (!mounted || restored) return;
+              restored = true;
+              for (final restore in undo.reversed) {
+                restore();
+              }
+              for (final page in removal.whereType<int>()) {
+                if (offsets.containsKey(page))
+                  b.bookmarkOffsets.putIfAbsent(page, () => offsets[page]!);
+              }
+              b.bookmarks.sort();
+              setState(() {});
+              try {
+                if (rebuild) {
+                  await _persistReaderChanges();
+                } else {
+                  await widget.onSave();
+                }
+              } catch (error) {
+                if (mounted)
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(strings.saveMarkupError(error))),
+                  );
+              }
+            },
+          ),
+        ),
+      );
+      await notice.closed;
+    }
+    if (!restored) {
+      for (final note in removal.whereType<BookAudioNote>()) {
+        await note.release();
+      }
+    }
+  }
+
+  int _pageForOffset(int offset) {
+    if (_usesHorizontalTextFlow)
+      return math.max(
+        0,
+        _textPageRanges.indexWhere((r) => r.start <= offset && offset < r.end),
+      );
+    final editable = _editable, position = _readerScrollPosition;
+    if (editable == null ||
+        position == null ||
+        position.viewportDimension <= 0 ||
+        text.isEmpty)
+      return 0;
+    final caret = editable.getLocalRectForCaret(
+      TextPosition(offset: offset.clamp(0, text.length)),
+    );
+    final top = RenderAbstractViewport.of(editable)
+        .getOffsetToReveal(editable, 0, rect: caret)
+        .offset;
+    return math.max(0, ((top + caret.height) / position.viewportDimension).floor());
+  }
+
   List<String> _speechChunks(String value) {
     const limit = 2600;
     final chunks = <String>[];
@@ -4949,6 +5518,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final strings = _appStrings(context);
     final controller = TextEditingController(text: activeSearchQuery);
     final query = await showDialog<String>(
+      barrierDismissible: false,
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(strings.searchInBook),

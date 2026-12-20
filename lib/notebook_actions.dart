@@ -196,6 +196,7 @@ extension _NotebookActions on _NotebooksPageState {
     var back = page.content;
     if (back.startsWith(front)) back = back.substring(front.length).trim();
     final ok = await showDialog<bool>(
+      barrierDismissible: false,
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(t('Criar flashcard', 'Create flashcard')),

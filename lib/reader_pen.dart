@@ -176,13 +176,19 @@ class _PenSurfaceState extends State<_PenSurface> {
           child: IgnorePointer(
             child: ValueListenableBuilder<bool>(
               valueListenable: reader._hoverReady,
-              builder: (_, ready, _) => CustomPaint(
-                painter: _PenCursor(
-                  hover,
-                  ready: ready,
-                  action: readerToolFromName(
-                    reader.widget.preferences.stylusButtonTool,
-                  )?.icon,
+              builder: (_, ready, _) => ValueListenableBuilder<bool>(
+                valueListenable: reader._hoverWarning,
+                builder: (_, warning, _) => Opacity(
+                  opacity: warning ? .35 : 1,
+                  child: CustomPaint(
+                    painter: _PenCursor(
+                      hover,
+                      ready: ready,
+                      action: readerToolFromName(
+                        reader.widget.preferences.stylusButtonTool,
+                      )?.icon,
+                    ),
+                  ),
                 ),
               ),
             ),

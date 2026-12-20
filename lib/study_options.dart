@@ -82,6 +82,7 @@ Future<Map<String, Object?>?> studySettings(
     onChanged: (v) => draft[name] = int.tryParse(v),
   );
   return showDialog<Map<String, Object?>>(
+    barrierDismissible: false,
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (context, update) => AlertDialog(
