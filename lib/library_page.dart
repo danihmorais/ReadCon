@@ -175,7 +175,8 @@ class _LibraryPageState extends State<LibraryPage> {
     _saveWorkspace();
   }
 
-  bool? _tablet;
+  bool? _usesWorkspace;
+  bool _canSplit = false;
   bool get _split => _secondTab != null;
   bool get _paneBusy => _paneKeys.any((key) => key.currentState?.canPop() == true);
   int dailyGoal = 20;
@@ -375,7 +376,7 @@ class _LibraryPageState extends State<LibraryPage> {
       minutes = loadedMinutes;
       dailyGoal = loadedGoal;
       loading = false;
-      if (_tablet == true && _loadWarning == null && drivePrefs != null) {
+      if (_canSplit && _loadWarning == null && drivePrefs != null) {
         _restoreWorkspace(drivePrefs);
       }
     });
@@ -666,7 +667,7 @@ class _LibraryPageState extends State<LibraryPage> {
       return;
     }
     _activePane = index;
-    final rememberBook = _tablet == true && (tab == 0 || _secondTab == 0);
+    final rememberBook = _usesWorkspace == true && (tab == 0 || _secondTab == 0);
     if (rememberBook) {
       _openBookId = b.storageId;
       _saveWorkspace();
@@ -725,12 +726,18 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final platform = Theme.of(context).platform;
-    // Keep the navigator mounted when the keyboard or browser changes size.
-    _tablet ??= size.shortestSide >= 600 &&
-        (platform == TargetPlatform.android ||
-            platform == TargetPlatform.iOS ||
-            hasTouchScreen);
-    if (!_tablet!) return _home(context, tab);
+    final desktop = platform == TargetPlatform.windows ||
+        platform == TargetPlatform.macOS ||
+        platform == TargetPlatform.linux;
+    _usesWorkspace ??= desktop ||
+        (size.shortestSide >= 600 &&
+            (platform == TargetPlatform.android ||
+                platform == TargetPlatform.iOS ||
+                hasTouchScreen));
+    _canSplit = _usesWorkspace! &&
+        (size.shortestSide >= 600 ||
+            (desktop && size.width >= 664 && size.height >= 420));
+    if (!_usesWorkspace!) return _home(context, tab);
     return _workspace(context);
   }
 
@@ -974,7 +981,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 selectedIcon: const Icon(Icons.auto_stories),
                 label: _noteText(context, 'Cadernos', 'Notebooks'),
               ),
-              if (_tablet == true && !loading && tab != 2 && tab != 4)
+              if (_canSplit && !loading && tab != 2 && tab != 4)
                 NavigationDestination(
                   icon: const Icon(Icons.vertical_split_outlined),
                   label: _noteText(context, 'Dividir', 'Split'),
@@ -1111,7 +1118,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
               onTap: () => _selectTab(_tabs[i]),
             ),
-          if (_tablet == true && !loading && tab != 2 && tab != 4)
+          if (_canSplit && !loading && tab != 2 && tab != 4)
             ListTile(
               leading: const Icon(Icons.vertical_split_outlined),
               title: Text(_noteText(context, 'Dividir tela', 'Split screen')),

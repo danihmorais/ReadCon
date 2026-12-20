@@ -56,6 +56,35 @@ void main() {
     expect(find.byIcon(Icons.vertical_split_outlined), findsNothing);
   });
 
+  testWidgets(
+    'Desktop enables split after resizing and accepts mouse drags',
+    (tester) async {
+      await start(tester, const Size(480, 800));
+      final action = find.byIcon(Icons.vertical_split_outlined);
+      expect(action, findsNothing);
+      tester.view.physicalSize = const Size(1280, 560);
+      await tester.pumpAndSettle();
+      await tap(tester, action);
+      await tap(tester, find.descendant(
+        of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
+      ));
+      final notes = find.byType(NotebooksPage);
+      final state = tester.state(notes);
+      await tester.drag(
+        find.byKey(const ValueKey('pane-divider')),
+        const Offset(100, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(notes).width, closeTo(528, 1));
+      tester.view.physicalSize = const Size(800, 1200);
+      await tester.pumpAndSettle();
+      expect(tester.state(notes), same(state));
+      expect(tester.getSize(notes).width, 800);
+    },
+    variant: TargetPlatformVariant.desktop(),
+  );
+
   testWidgets('A linked book opens over notes and leaves flashcards visible',
       (tester) async {
     const speech = MethodChannel('flutter_tts');

@@ -1,0 +1,106 @@
+:root {
+  --ink: #14264b;
+  --blue: #214ed5;
+  --ice: #edf3ff;
+  --muted: #455779;
+  color: var(--ink);
+  background: var(--ice);
+  font: 100%/1.55 "Avenir Next", "Segoe UI", Arial, sans-serif;
+}
+* { box-sizing: border-box }
+body, figure, h1, h2, h3, p { margin: 0 }
+a { color: inherit; text-underline-offset: .22em }
+summary { cursor: pointer; color: inherit; font: inherit }
+:focus-visible { outline: 3px solid #a42856; outline-offset: 4px }
+.wrap { width: min(1240px, 90%); margin-inline: auto }
+nav, footer, .brand { display: flex; align-items: center; gap: clamp(1rem, 3vw, 3rem) }
+nav { padding-block: 1.6rem; font-weight: 600 }
+nav a { text-decoration: none }
+nav a:hover, summary:hover { color: var(--blue); text-decoration: underline }
+.brand { gap: .65rem; font-size: 1.5rem; letter-spacing: -.05em; font-weight: 750; margin-right: auto }
+.brand img { border-radius: 11px }
+.hero, .rows { display: grid; grid-template-columns: 38fr 57fr; gap: 5%; align-items: center }
+.hero { padding: clamp(3.5rem, 7vw, 7rem) 0 clamp(4rem, 8vw, 8rem) }
+h1, .rows h2 { text-wrap: balance; font-size: clamp(3rem, 4.75vw, 4.25rem); line-height: 1.02; letter-spacing: -.065em }
+.intro p, .rows p { color: var(--muted); font-size: clamp(1.08rem, 1.47vw, 1.3rem) }
+.intro p { margin: 1.5rem 0 2rem; max-width: 40ch }
+.open {
+  display: inline-block;
+  padding: .85em 1.6em;
+  background: var(--blue);
+  border-radius: .8em;
+  color: white;
+  font-weight: 650;
+  font-size: 1.1rem;
+  text-decoration: none;
+  border: 0;
+}
+.open:hover { background: #143aa9 }
+small { display: block; margin-top: .8rem; font-size: .92rem; color: var(--muted) }
+figure { min-width: 0; container-type: inline-size }
+.shelf {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: 6cqw;
+  font: bold 3.5cqw/1.04 Georgia, serif;
+  isolation: isolate;
+}
+.volume {
+  width: 34%;
+  aspect-ratio: .69;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.15em .8em .85em 1.1em;
+  position: relative;
+  color: white;
+  border-radius: .18em .4em .4em .18em;
+  letter-spacing: -.04em;
+  background: var(--cover);
+  box-shadow: 0 .12em #b4bdcd, 0 .35em white, 0 .45em var(--cover), .25em .95em 1.2em #14264b42;
+}
+.volume::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: .8em;
+  background: linear-gradient(90deg, #0002, #fff2 35%, #0002 78%, transparent);
+  border-radius: .18em 0 0 .18em;
+}
+.volume b { align-self: center; font-size: 4.7em; line-height: 1; letter-spacing: -.12em; margin-right: .12em }
+.language { --cover: #244dc6; transform: translateX(5%) rotate(-12deg) }
+.language b { color: #abcaff; font-style: italic }
+.law { --cover: #132951; z-index: 1; transform: translateY(-5%) scale(1.12); flex-shrink: 0 }
+.law svg { color: #ffda80; margin-bottom: .4em }
+.logic { --cover: #ffcd61; color: #14264b; transform: translateX(-5%) rotate(12deg); padding-left: 1.6em }
+.logic b { color: #a64a18 }
+.how { display: inline-block; margin: .8rem 0 .8rem 1rem; font-weight: 600; color: var(--blue) }
+.rows h2 + p, .rows p + p { margin-top: 1.2em }
+#recursos { background: white }
+.rows { align-items: start; padding-block: clamp(3rem, 7vw, 6rem) }
+.rows h2 { font-size: clamp(2.35rem, 4vw, 3.8rem); max-width: 14ch }
+.rows h3 { font-size: 1.5rem; letter-spacing: -.035em; margin-bottom: .4rem }
+.rows p + h3, .rows .open, details + p, p + details { margin-top: 2rem }
+details { border-bottom: 1px solid #bbcae7; padding: 1rem 0 }
+summary { font-size: 1.15rem; font-weight: 650 }
+details p { margin-top: .6rem }
+footer { border-top: 1px solid #bbcae7; padding-block: 2rem; flex-wrap: wrap }
+footer strong { margin-right: auto }
+@media (max-width: 960px) {
+  .hero, .rows { grid-template-columns: 1fr; gap: 2.5rem; max-width: 680px }
+  .hero { padding-top: 2rem }
+  .intro { text-align: center }
+  .intro p { margin: 1.2rem auto }
+  h1 { font-size: clamp(3.2rem, 10vw, 4.5rem); max-width: 16ch; margin-inline: auto }
+  .rows h2 { max-width: 19ch }
+}
+@media (max-width: 620px) {
+  .extra { display: none }
+  nav { font-size: .94rem }
+  .brand { font-size: 1.25rem }
+  .brand img { width: 34px; height: 34px }
+  .how { display: block; margin-left: 0 }
+  h1 { font-size: clamp(2.35rem, 10vw, 3.4rem) }
+  footer strong { width: 100% }
+}
