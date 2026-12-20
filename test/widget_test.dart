@@ -41,6 +41,103 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
 
+  test('Audio numbers ignore gaps, custom names and language changes', () {
+    expect(
+      nextAudioNumber([
+        for (final name in ['Audio note 1', 'Nota de áudio 3', 'Chapter 10'])
+          BookAudioNote(
+            id: name,
+            page: 0,
+            data: '',
+            durationMs: 100,
+            name: name,
+          ),
+      ]),
+      4,
+    );
+    expect(foldReaderSearch('Reunião ÇÁFÉ'), 'reuniao cafe');
+  });
+  testWidgets(
+    'Clear confirms page count, protects locks and restores multi-page notes',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      PdfHighlightBox box(int page) => PdfHighlightBox(
+        page: page,
+        pageWidth: 200,
+        pageHeight: 500,
+        left: 12,
+        bottom: 20,
+        right: 52,
+        top: 40,
+      );
+      final shared = BookHighlight(
+        start: 0,
+        end: 5,
+        quote: 'Texto',
+        note: 'Nota',
+        pdfBoxes: [box(0), box(1)],
+      );
+      final other = BookHighlight(
+        start: 0,
+        end: 5,
+        quote: 'Texto',
+        pdfBoxes: [box(1)],
+      );
+      final locked = BookMarkup(
+        page: 0,
+        kind: 'textHighlight',
+        points: const [Offset(.1, .2), Offset(.2, .3)],
+        flags: PdfMarkupOperations.flagLocked,
+      );
+      final book = Book(
+        name: 'Test.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(tester, utf8.encode('Texto')),
+        markups: [locked],
+        highlights: [
+          shared,
+          other,
+          BookHighlight(start: 0, end: 5, quote: 'Texto'),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(strings.annotationTools));
+      await tester.pumpAndSettle();
+      final clear = find.text(strings.toolClearTextMarkups);
+      await tester.scrollUntilVisible(
+        clear,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(clear);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(find.text('${strings.toolClearTextMarkups} (2)?'), findsOneWidget);
+      expect(book.highlights, hasLength(3));
+      await tester.tap(find.text(strings.deleteButton));
+      await tester.pumpAndSettle();
+      expect(book.markups.single, locked);
+      expect(book.highlights, [shared, other]);
+      expect(shared.pdfBoxes.single.page, 1);
+      expect(shared.note, 'Nota');
+      await tester.tap(find.text(strings.undo));
+      await tester.pumpAndSettle();
+      expect(shared.pdfBoxes, hasLength(2));
+      expect(book.highlights, hasLength(3));
+    },
+  );
+
   test('successive PDF edits always start from the original bytes', () async {
     final book = Book(
       name: 'Leitura.pdf',
@@ -396,7 +493,6 @@ void main() {
     expect(restored.audioNotes.single.data, base64Encode([1, 2, 3]));
   });
 
-
   test(
     'appearance preferences round-trip theme, reading style and shortcuts',
     () {
@@ -479,7 +575,8 @@ void main() {
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
-      storageId: await storeTestDocument(tester, 
+      storageId: await storeTestDocument(
+        tester,
         utf8.encode('Texto para validar o tamanho da leitura.'),
       ),
     );
@@ -499,9 +596,12 @@ void main() {
     await waitForReaderDocument(tester, book);
     await tester.pump(const Duration(milliseconds: 100));
 
-    final increaseTextButton = find.byTooltip(strings.increaseText);
+    await tester.tap(find.byTooltip(strings.readerAppearance));
+    await tester.pumpAndSettle();
+    final increaseTextButton = find.text(strings.increaseText);
     expect(increaseTextButton, findsOneWidget);
-    await tester.tapAt(tester.getCenter(increaseTextButton));
+    await tester.tap(increaseTextButton);
+    await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(changedPreferences?.readerFontSize, 19);
@@ -642,6 +742,17 @@ void main() {
       find.text(ReaderTool.redaction.localizedLabel(strings)),
       findsOneWidget,
     );
+    expect(
+      tester
+          .widget<ListTile>(
+            find.ancestor(
+              of: find.text(ReaderTool.redaction.localizedLabel(strings)),
+              matching: find.byType(ListTile),
+            ),
+          )
+          .enabled,
+      isFalse,
+    );
     expect(find.text(strings.toolSignature), findsNothing);
   });
 
@@ -720,14 +831,10 @@ void main() {
     await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
-    await tester.tap(
+    expect(
       find.byTooltip(ReaderTool.calibration.localizedLabel(strings)),
+      findsNothing,
     );
-    await tester.pumpAndSettle();
-    final center = tester.getCenter(find.byType(ListView).first);
-    await tester.dragFrom(center, const Offset(100, 0));
-    await tester.pumpAndSettle();
-    expect(find.text(strings.pdfMeasureOnly), findsOneWidget);
     expect(book.calibrationScales, isEmpty);
   });
 
@@ -761,7 +868,6 @@ void main() {
     await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
 
-
     await tester.tap(find.byTooltip(strings.nextPage));
     await tester.pumpAndSettle();
     await tester.tap(
@@ -771,7 +877,9 @@ void main() {
 
     expect(book.bookmarks, [1]);
     expect(book.bookmarkOffsets[1], greaterThan(0));
-    await tester.tap(find.byTooltip(ReaderTool.bookmark.localizedLabel(strings)));
+    await tester.tap(
+      find.byTooltip(ReaderTool.bookmark.localizedLabel(strings)),
+    );
     await tester.pumpAndSettle();
     expect(book.bookmarkOffsets, isEmpty);
     expect(book.bookmarks, isEmpty);
@@ -1187,16 +1295,8 @@ void main() {
     expect(find.text(strings.highlight), findsOneWidget);
     await tester.tap(find.text(strings.highlight));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(CircleAvatar).first);
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text(strings.highlight),
-      ),
-    );
-    await tester.pumpAndSettle();
-
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Adicionar nota'), findsOneWidget);
     expect(book.highlights, hasLength(1));
     expect(book.highlights.single.quote, 'Texto');
   });
@@ -1588,6 +1688,10 @@ void main() {
       250,
       scrollable: find.byType(Scrollable).last,
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text(ReaderTool.polygon.localizedLabel(strings)),
+    );
     await tester.tap(find.text(ReaderTool.polygon.localizedLabel(strings)));
     await tester.pumpAndSettle();
 
@@ -1640,6 +1744,10 @@ void main() {
       find.text(ReaderTool.polyLine.localizedLabel(strings)),
       250,
       scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text(ReaderTool.polyLine.localizedLabel(strings)),
     );
     await tester.tap(find.text(ReaderTool.polyLine.localizedLabel(strings)));
     await tester.pumpAndSettle();
@@ -1759,6 +1867,13 @@ void main() {
     expect(book.images, isEmpty);
     expect(book.textAnnotations, isEmpty);
     expect(book.highlights, isEmpty);
+    await tester.tap(find.text(strings.undo));
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, hasLength(1));
+    expect(book.markups, hasLength(1));
+    expect(book.textAnnotations, hasLength(1));
+    expect(book.images, hasLength(1));
+    expect(book.highlights, hasLength(1));
   });
 
   testWidgets(
@@ -1853,6 +1968,10 @@ void main() {
       find.text(ReaderTool.rectangle.localizedLabel(strings)),
       300,
       scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text(ReaderTool.rectangle.localizedLabel(strings)),
     );
     await tester.tap(find.text(ReaderTool.rectangle.localizedLabel(strings)));
     await tester.pumpAndSettle();

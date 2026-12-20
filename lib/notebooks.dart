@@ -3,6 +3,42 @@ part of 'main.dart';
 String _noteText(BuildContext context, String pt, String en) =>
     Localizations.localeOf(context).languageCode == 'pt' ? pt : en;
 
+String foldReaderSearch(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'[\u0300-\u036f]'), '')
+    .replaceAll(RegExp('[áàâãä]'), 'a')
+    .replaceAll(RegExp('[éèêë]'), 'e')
+    .replaceAll(RegExp('[íìîï]'), 'i')
+    .replaceAll(RegExp('[óòôõö]'), 'o')
+    .replaceAll(RegExp('[úùûü]'), 'u')
+    .replaceAll('ç', 'c')
+    .replaceAll('ñ', 'n');
+
+Future<void> _saveDocument(
+  BuildContext context,
+  String name,
+  String data,
+) async {
+  String result;
+  try {
+    final saved = await FilePicker.saveFile(
+      fileName: name,
+      mimeType: name.endsWith('.md') ? 'text/markdown' : 'application/json',
+      bytes: Uint8List.fromList(utf8.encode(data)),
+    );
+    if (!context.mounted) return;
+    result = kIsWeb && saved == null
+        ? _noteText(context, 'Download solicitado', 'Download requested')
+        : saved == null
+        ? _noteText(context, 'Exportação cancelada', 'Export cancelled')
+        : _noteText(context, 'Arquivo exportado', 'File exported');
+  } catch (e) {
+    if (!context.mounted) return;
+    result = "${_noteText(context, 'Falha ao exportar', 'Export failed')} · $e";
+  }
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+}
+
 enum _BlockKind { text, heading, task }
 
 class _NoteBlock {
@@ -58,6 +94,7 @@ class _NoteNode {
   }
 
   void restore(Map<String, dynamic> data) {
+    boardHistory.clear();
     name = data['name'];
     rich = data['rich'];
     indexText = data['text'] ?? '';
@@ -76,8 +113,10 @@ class _NoteNode {
 
   String name;
   final children = <_NoteNode>[];
+  final unreadable = <dynamic>[];
   final blocks = <_NoteBlock>[];
   final ink = <InkStroke>[];
+  final boardHistory = <VoidCallback>[];
   bool board = false;
 
   Map<String, dynamic> toJson() {
@@ -100,12 +139,13 @@ class _NoteNode {
       'id': id,
       'favorite': favorite,
       'children': children,
+      if (unreadable.isNotEmpty) 'unreadable': unreadable,
       'versions': versions.map(pack).toList(),
       if (assets.isNotEmpty) 'assets': assets,
     };
   }
 
-  factory _NoteNode.read(Map<String, dynamic> m) {
+  factory _NoteNode.read(Map<String, dynamic> m, {VoidCallback? onInvalid}) {
     Map<String, dynamic> unpack(Map<String, dynamic> state) {
       final rich = state['rich'] as Map<String, dynamic>?;
       if (rich == null) return state;
@@ -127,13 +167,33 @@ class _NoteNode {
       };
     }
 
-    return _NoteNode(m['name'], id: m['id'])
+    final node = _NoteNode(m['name'], id: m['id'])
       ..restore(unpack(m))
       ..favorite = m['favorite'] ?? false
       ..versions.addAll(
-        List<Map<String, dynamic>>.from(m['versions'] ?? []).map(unpack),
-      )
-      ..children.addAll((m['children'] as List).map((v) => _NoteNode.read(v)));
+        List<Map<String, dynamic>>.from(m['versions'] ?? []).map((v) {
+          final value = unpack(v);
+          if (value['time'] is! int) {
+            throw const FormatException('Missing version date');
+          }
+          _NoteNode('', id: 'version').restore(value);
+          return value;
+        }),
+      );
+    for (final value in m['unreadable'] as List? ?? const []) {
+      node.unreadable.add(value);
+      onInvalid?.call();
+    }
+    for (final value in m['children'] as List) {
+      try {
+        node.children.add(_NoteNode.read(value, onInvalid: onInvalid));
+      } catch (_) {
+        if (onInvalid == null) rethrow;
+        node.unreadable.add(value);
+        onInvalid();
+      }
+    }
+    return node;
   }
 }
 
@@ -153,7 +213,7 @@ class NotebooksPage extends StatefulWidget {
   final List<FlashcardDeck> decks;
   final void Function(Book)? onBook;
   final Future<void> Function(String, BookFlashcard)? onCard;
-  final Future<void> Function(String)? persist;
+  final Future<void> Function(Map<String, String?>)? persist;
   final SerialTasks? writes;
   final AppPreferences preferences;
   final VoidCallback Function(PenHoverButton) observe;
@@ -161,8 +221,59 @@ class NotebooksPage extends StatefulWidget {
   State<NotebooksPage> createState() => _NotebooksPageState();
 }
 
-class _NotebooksPageState extends State<NotebooksPage> {
+class _NotebooksPageState extends State<NotebooksPage>
+    with WidgetsBindingObserver {
   static const storageKey = 'readcon_notebooks_v1';
+  static const pagePrefix = 'readcon_notebook_page_';
+  static String? expanded(PreferencesStore store) {
+    final raw = store.getString(storageKey);
+    if (raw == null) return null;
+    final data = jsonDecode(raw);
+    void visit(Map<String, dynamic> node) {
+      final children = node['children'];
+      if (children is! List) return;
+      for (var i = 0; i < children.length; i++) {
+        final child = children[i];
+        if (child is! Map<String, dynamic>) continue;
+        if (child['pageRef'] is String) {
+          final value = store.getString('$pagePrefix${child['pageRef']}');
+          if (value != null) {
+            try {
+              children[i] = jsonDecode(value);
+            } catch (_) {
+              children[i] = {'invalidPage': value};
+            }
+          }
+        } else {
+          visit(child);
+        }
+      }
+    }
+
+    visit(data);
+    return jsonEncode(data);
+  }
+
+  String? original;
+  int invalid = 0;
+  Timer? pending;
+  final dirty = <_NoteNode>{};
+  final known = <_NoteNode>{};
+  void scheduleSave() {
+    dirty.add(page);
+    pending?.cancel();
+    pending = Timer(const Duration(milliseconds: 800), flush);
+  }
+
+  void flush() {
+    if (pending != null) save(rebuild: false);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) flush();
+  }
+
   late final writes = widget.writes ?? SerialTasks();
   final path = <_NoteNode>[];
   bool failed = false;
@@ -183,11 +294,14 @@ class _NotebooksPageState extends State<NotebooksPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    flush();
     scroll.dispose();
     transform.dispose();
     super.dispose();
@@ -197,13 +311,22 @@ class _NotebooksPageState extends State<NotebooksPage> {
     try {
       await writes.checkpoint();
       final store = await PreferencesStore.getInstance();
-      final raw = store.getString(storageKey);
+      original = store.getString(storageKey);
+      final raw = expanded(store);
+      original = raw;
+      invalid = 0;
       if (!mounted) return;
       final data = raw == null ? null : jsonDecode(raw);
-      final root = data == null ? _NoteNode('') : _NoteNode.read(data);
+      final root = data == null
+          ? _NoteNode('')
+          : _NoteNode.read(data, onInvalid: () => invalid++);
+      if (invalid == 0) original = null;
       path.add(root);
-      if (raw != null) {
+      if (raw != null && invalid == 0 && data['path'] is List) {
         for (final index in data['path'] as List) {
+          if (index is! int || index < 0 || index >= page.children.length) {
+            break;
+          }
           path.add(page.children[index]);
         }
       }
@@ -214,31 +337,67 @@ class _NotebooksPageState extends State<NotebooksPage> {
     }
   }
 
-  void save() {
+  void save({bool rebuild = true}) {
+    pending?.cancel();
+    pending = null;
     final version = ++revision;
     final persist = widget.persist;
-    setState(() => saving = true);
+    dirty.add(page);
+    if (rebuild) setState(() => saving = true);
     writes
         .run(() async {
-          final store = await PreferencesStore.getInstance();
-          // Skip superseded writes before encoding large drawings.
-          if (revision != version) return;
-          final data = jsonEncode({
-            ...path.first.toJson(),
+          if (version != revision) return;
+          final batch = <String, String?>{};
+          final pages = <_NoteNode>{};
+          final ids = <String>{};
+          Map<String, dynamic> encode(_NoteNode node, int depth) {
+            if (depth == 3) {
+              if (!ids.add(node.id)) {
+                throw const FormatException('Duplicate page ID');
+              }
+              pages.add(node);
+              if (!known.contains(node) || dirty.contains(node)) {
+                batch['$pagePrefix${node.id}'] = jsonEncode(node);
+              }
+              return {'pageRef': node.id};
+            }
+            return {
+              ...node.toJson(),
+              'children': [
+                for (final child in node.children) encode(child, depth + 1),
+              ],
+            };
+          }
+
+          batch[storageKey] = jsonEncode({
+            ...encode(path.first, 0),
             'path': [
               for (int i = 1; i < path.length; i++)
                 path[i - 1].children.indexOf(path[i]),
             ],
           });
-          if (persist == null) {
-            await store.setString(storageKey, data);
-          } else {
-            await persist(data);
+          for (final old in known.difference(pages)) {
+            if (!ids.contains(old.id)) batch['$pagePrefix${old.id}'] = null;
+          }
+          final changed = Set.of(dirty);
+          dirty.clear();
+          try {
+            if (persist != null) {
+              await persist(batch);
+            } else {
+              await (await PreferencesStore.getInstance()).writeNotebook(batch);
+            }
+            known
+              ..clear()
+              ..addAll(pages);
+          } catch (_) {
+            dirty.addAll(changed);
+            rethrow;
           }
         })
         .then(
           (_) => finish(version, false),
-          onError: (Object error) => finish(version, true),
+          onError: (Object e) => finish(version, true),
         );
   }
 
@@ -359,15 +518,33 @@ class _NotebooksPageState extends State<NotebooksPage> {
     );
     if (!mounted || ok != true) return;
     final removed = path.removeLast();
-    page.children.remove(removed);
+    final parent = page;
+    final index = parent.children.indexOf(removed);
+    parent.children.remove(removed);
     navigate([...path]);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(t('Item excluído', 'Item deleted')),
+        action: SnackBarAction(
+          label: t('Desfazer', 'Undo'),
+          onPressed: () {
+            if (!mounted || parent.children.contains(removed)) return;
+            parent.children.insert(
+              math.min(index, parent.children.length),
+              removed,
+            );
+            save();
+          },
+        ),
+      ),
+    );
   }
 
   Iterable<List<_NoteNode>> matches(List<_NoteNode> prefix) sync* {
     for (final node in prefix.last.children) {
       final next = [...prefix, node];
-      if (node.name.toLowerCase().contains(query) ||
-          node.content.toLowerCase().contains(query)) {
+      if (foldReaderSearch(node.name).contains(query) ||
+          foldReaderSearch(node.content).contains(query)) {
         yield next;
       }
       if (query.isNotEmpty) yield* matches(next);
@@ -395,7 +572,8 @@ class _NotebooksPageState extends State<NotebooksPage> {
               ),
               border: const OutlineInputBorder(),
             ),
-            onChanged: (s) => setState(() => query = s.trim().toLowerCase()),
+            onChanged: (s) =>
+                setState(() => query = foldReaderSearch(s.trim())),
           ),
         ),
         Expanded(
@@ -445,6 +623,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
                   ),
                   onPressed: () {
                     next.last.favorite = !next.last.favorite;
+                    dirty.add(next.last);
                     save();
                   },
                 ),
@@ -487,11 +666,13 @@ class _NotebooksPageState extends State<NotebooksPage> {
     }
     page.blocks.add(_NoteBlock(kind, position));
     if (page.board) {
-      transform.value = Matrix4.translationValues(
-        24 - position.dx,
-        24 - position.dy,
+      final matrix = transform.value.clone();
+      matrix.setTranslationRaw(
+        24 - position.dx * matrix.entry(0, 0),
+        24 - position.dy * matrix.entry(1, 1),
         0,
       );
+      transform.value = matrix;
     }
     save();
     if (!page.board) {
@@ -533,7 +714,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
             ),
             onChanged: (s) {
               b.text = s;
-              save();
+              scheduleSave();
             },
           ),
         ),
@@ -614,6 +795,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
       Expanded(
         child: page.board
             ? _NotebookBoard(
+                preferences: widget.preferences,
                 observe: widget.observe,
                 shortcut: readerToolFromName(
                   widget.preferences.stylusButtonTool,
@@ -648,14 +830,28 @@ class _NotebooksPageState extends State<NotebooksPage> {
 
   @override
   Widget build(BuildContext context) {
+    final rawExport = TextButton(
+      onPressed: () =>
+          _saveDocument(context, 'ReadCon-original.json', original ?? ''),
+      child: Text(t('Exportar dados brutos', 'Export raw data')),
+    );
     if (path.isEmpty) {
       return Center(
         child: failed
-            ? TextButton(
-                onPressed: load,
-                child: Text(
-                  t('Falha ao abrir. Tentar novamente', 'Open failed. Retry'),
-                ),
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (original != null) rawExport,
+                  TextButton(
+                    onPressed: load,
+                    child: Text(
+                      t(
+                        'Falha ao abrir. Tentar novamente',
+                        'Open failed. Retry',
+                      ),
+                    ),
+                  ),
+                ],
               )
             : const CircularProgressIndicator(),
       );
@@ -663,6 +859,18 @@ class _NotebooksPageState extends State<NotebooksPage> {
     return SafeArea(
       child: Column(
         children: [
+          if (invalid > 0)
+            Wrap(
+              children: [
+                Text(
+                  t(
+                    'Itens ilegíveis preservados: $invalid',
+                    'Unreadable items preserved: $invalid',
+                  ),
+                ),
+                rawExport,
+              ],
+            ),
           ListTile(
             leading: path.length > 1
                 ? BackButton(

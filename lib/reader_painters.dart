@@ -183,6 +183,7 @@ class _MarkupPainter extends CustomPainter {
 }
 
 void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
+  if (markup.hidden) return;
   final color = Color(markup.color).withValues(alpha: markup.opacity);
   final strokeWidth = (markup.width * size.width / 400)
       .clamp(1.0, 40.0)
@@ -316,7 +317,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     }
   }
 
-  final rotatesCallout = markup.kind == 'callout' && markup.rotation != 0;
+  final rotatesCallout = markup.hasTextBox && markup.rotation != 0;
   if (rotatesCallout) {
     canvas
       ..save()
@@ -332,7 +333,12 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
     case 'polyLine':
       drawPath(points);
     case 'lassoSelect':
-      drawDashedPath(points);
+      drawDashedPath([
+        rect.topLeft,
+        rect.topRight,
+        rect.bottomRight,
+        rect.bottomLeft,
+      ]);
     case 'highlighter':
       paint
         ..color = color.withValues(alpha: markup.opacity * .28)
@@ -358,12 +364,12 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
       );
       drawPath([left, last, right]);
     case 'rectangle':
-    case 'perimeter':
     case 'rectangleArea':
     case 'volume':
       canvas.drawRect(rect, paint);
     case 'ellipse':
       canvas.drawOval(rect, paint);
+    case 'perimeter':
     case 'area':
       drawPath([...points, first]);
     case 'polygon':

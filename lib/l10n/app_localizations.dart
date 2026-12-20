@@ -2408,7 +2408,7 @@ abstract class AppLocalizations {
   /// No description provided for @toolLassoSelection.
   ///
   /// In pt, this message translates to:
-  /// **'Laço de seleção'**
+  /// **'Seleção retangular'**
   String get toolLassoSelection;
 
   /// No description provided for @toolSelectText.
@@ -2528,8 +2528,20 @@ abstract class AppLocalizations {
   /// No description provided for @toolClearTextMarkups.
   ///
   /// In pt, this message translates to:
-  /// **'Limpar marcações'**
+  /// **'Limpar marcações de texto da página'**
   String get toolClearTextMarkups;
+
+  /// No description provided for @documentOpenFailure.
+  ///
+  /// In pt, this message translates to:
+  /// **'Não foi possível abrir este documento'**
+  String get documentOpenFailure;
+
+  /// No description provided for @redactedSuffix.
+  ///
+  /// In pt, this message translates to:
+  /// **'redigido'**
+  String get redactedSuffix;
 
   /// No description provided for @toolNote.
   ///

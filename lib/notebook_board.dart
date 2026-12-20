@@ -5,12 +5,14 @@ enum _BoardTool { move, pen, eraser }
 class _NotebookBoard extends StatefulWidget {
   const _NotebookBoard({
     required this.page,
+    required this.preferences,
     required this.shortcut,
     required this.observe,
     required this.block,
     required this.transform,
     required this.save,
   });
+  final AppPreferences preferences;
   final ReaderTool? shortcut;
   final VoidCallback Function(PenHoverButton) observe;
   final _NoteNode page;
@@ -26,7 +28,15 @@ class _NotebookBoardState extends State<_NotebookBoard> {
   _BoardTool tool = _BoardTool.move;
   int? pointer;
   InkStroke? stroke;
-  final history = <List<InkStroke>>[];
+  List<VoidCallback> get history => widget.page.boardHistory;
+  late int color = widget.preferences.readerMarkupColor;
+  late double width = widget.preferences.readerMarkupWidth;
+  bool hinted = false;
+  void remember(VoidCallback restore) {
+    history.add(restore);
+    if (history.length > 32) history.removeAt(0);
+  }
+
   List<InkStroke> get ink => widget.page.ink;
   String t(String pt, String en) => _noteText(context, pt, en);
 
@@ -93,12 +103,7 @@ class _NotebookBoardState extends State<_NotebookBoard> {
     if (pointer != null || tool == _BoardTool.move) return;
     pointer = e.pointer;
     if (tool == _BoardTool.pen && !_button(e)) {
-      stroke = InkStroke(
-        page: 0,
-        points: [],
-        color: Theme.of(context).colorScheme.primary.toARGB32(),
-        width: 2,
-      );
+      stroke = InkStroke(page: 0, points: [], color: color, width: width);
     }
     _sample(e.localPosition);
   }
@@ -141,8 +146,13 @@ class _NotebookBoardState extends State<_NotebookBoard> {
     final changed = !cancel && (_hits.isNotEmpty || stroke != null);
     setState(() {
       if (changed) {
-        history.add([...ink]);
-        if (history.length > 32) history.removeAt(0);
+        final list = ink;
+        final previous = List.of(list);
+        remember(
+          () => list
+            ..clear()
+            ..addAll(previous),
+        );
         ink.removeWhere(_hits.contains);
         if (stroke != null) ink.add(stroke!);
       }
@@ -205,56 +215,101 @@ class _NotebookBoardState extends State<_NotebookBoard> {
     final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (final item in _BoardTool.values)
-              IconButton(
-                tooltip: [
-                  t('Mover', 'Move'),
-                  t('Caneta', 'Pen'),
-                  t('Borracha', 'Eraser'),
-                ][item.index],
-                icon: Icon(
-                  [
-                    Icons.pan_tool_outlined,
-                    Icons.draw_outlined,
-                    Icons.auto_fix_normal,
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final item in _BoardTool.values)
+                IconButton(
+                  tooltip: [
+                    t('Mover', 'Move'),
+                    t('Caneta', 'Pen'),
+                    t('Borracha', 'Eraser'),
                   ][item.index],
+                  icon: Icon(
+                    [
+                      Icons.pan_tool_outlined,
+                      Icons.draw_outlined,
+                      Icons.auto_fix_normal,
+                    ][item.index],
+                  ),
+                  isSelected: item == tool,
+                  style: IconButton.styleFrom(
+                    backgroundColor: item == tool
+                        ? colors.secondaryContainer
+                        : null,
+                  ),
+                  onPressed: () {
+                    penHover.reset();
+                    if (pointer != null) _finish(pointer!, cancel: true);
+                    setState(() {
+                      if (item != _BoardTool.move && !hinted) {
+                        hinted = true;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              t(
+                                'Use Mover para editar blocos de texto',
+                                'Use Move to edit text blocks',
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                      tool = item;
+                      _cursor = null;
+                    });
+                  },
                 ),
-                isSelected: item == tool,
-                style: IconButton.styleFrom(
-                  backgroundColor: item == tool
-                      ? colors.secondaryContainer
-                      : null,
-                ),
-                onPressed: () {
-                  penHover.reset();
-                  if (pointer != null) _finish(pointer!, cancel: true);
-                  setState(() {
-                    tool = item;
-                    _cursor = null;
-                  });
-                },
+              IconButton(
+                tooltip: t('Desfazer', 'Undo'),
+                icon: const Icon(Icons.undo),
+                onPressed: history.isEmpty || pointer != null
+                    ? null
+                    : () {
+                        setState(history.removeLast());
+                        widget.save();
+                      },
               ),
-            IconButton(
-              tooltip: t('Desfazer', 'Undo'),
-              icon: const Icon(Icons.undo),
-              onPressed: history.isEmpty || pointer != null
-                  ? null
-                  : () {
-                      ink
-                        ..clear()
-                        ..addAll(history.removeLast());
-                      widget.save();
-                    },
-            ),
-            IconButton(
-              tooltip: t('Voltar à origem', 'Reset view'),
-              icon: const Icon(Icons.center_focus_strong),
-              onPressed: () => widget.transform.value = Matrix4.identity(),
-            ),
-          ],
+              IconButton(
+                tooltip: t('Voltar à origem', 'Reset view'),
+                icon: const Icon(Icons.center_focus_strong),
+                onPressed: () => widget.transform.value = Matrix4.identity(),
+              ),
+              if (tool == _BoardTool.pen) ...[
+                PopupMenuButton<int>(
+                  tooltip: t('Cor', 'Color'),
+                  icon: Icon(Icons.circle, color: Color(color)),
+                  onSelected: (v) => setState(() => color = v),
+                  itemBuilder: (_) => [
+                    for (final c in {
+                      widget.preferences.readerMarkupColor,
+                      0xff185d9b,
+                      0xffc62828,
+                      0xff2e7d32,
+                      0xff6a1b9a,
+                      0xff202020,
+                      0xffffffff,
+                    })
+                      PopupMenuItem(
+                        value: c,
+                        child: Icon(Icons.circle, color: Color(c)),
+                      ),
+                  ],
+                ),
+                PopupMenuButton<double>(
+                  tooltip: t('Espessura', 'Width'),
+                  icon: const Icon(Icons.line_weight),
+                  onSelected: (v) => setState(() => width = v),
+                  itemBuilder: (_) => [
+                    for (final w in [1.0, 2.0, 3.0, 5.0, 8.0])
+                      PopupMenuItem(value: w, child: Text('${w.round()} px')),
+                  ],
+                ),
+              ],
+            ],
+          ),
         ),
         Expanded(
           child: _surface(
@@ -286,6 +341,10 @@ class _NotebookBoardState extends State<_NotebookBoard> {
                                 GestureDetector(
                                   behavior: HitTestBehavior.opaque,
                                   dragStartBehavior: DragStartBehavior.down,
+                                  onPanStart: (_) {
+                                    final old = b.position;
+                                    remember(() => b.position = old);
+                                  },
                                   onPanUpdate: (d) => setState(() {
                                     final next = b.position + d.delta;
                                     b.position = Offset(

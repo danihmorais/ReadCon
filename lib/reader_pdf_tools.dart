@@ -452,7 +452,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     final source = await widget.book.readPdfSource();
 
     final ink = List.of(widget.book.inkStrokes),
-        marks = List.of(widget.book.markups),
+        marks = widget.book.markups.where((m) => !m.hidden).toList(),
         texts = List.of(widget.book.textAnnotations);
     final shapes = marks
         .where(

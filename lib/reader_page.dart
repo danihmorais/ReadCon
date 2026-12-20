@@ -32,6 +32,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _hoverWarning = ValueNotifier(false);
   bool _reportedLargePage = false;
   double _eraserRadius = 12;
+  int? _highlightColor;
   double _markerWidth = 18;
   final _textMetrics = <(String, double, double, TextDirection), Size>{};
   final _hoverReady = ValueNotifier<bool>(false);
@@ -172,9 +173,23 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int? activeMarkupPage;
   int? _activeMarkupPointerId;
   ReaderTool? _activeMarkupPointerTool;
-  int? selectedMarkupIndex;
-  int? selectedImageIndex;
-  int? selectedTextAnnotationIndex;
+  int? _selectedIndex;
+  String? _selectedType;
+  void _selectObject(String type, int? index) {
+    if (index == null && _selectedType != type) return;
+    _selectedType = index == null ? null : type;
+    _selectedIndex = index;
+  }
+
+  int? get selectedMarkupIndex =>
+      _selectedType == 'markup' ? _selectedIndex : null;
+  int? get selectedImageIndex =>
+      _selectedType == 'image' ? _selectedIndex : null;
+  int? get selectedTextAnnotationIndex =>
+      _selectedType == 'text' ? _selectedIndex : null;
+  set selectedMarkupIndex(int? v) => _selectObject('markup', v);
+  set selectedImageIndex(int? v) => _selectObject('image', v);
+  set selectedTextAnnotationIndex(int? v) => _selectObject('text', v);
   BookImage? _imageTransformStart;
   bool _imageTransformChanged = false;
   double _imageTransformLastScale = 1;
@@ -226,6 +241,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     comicController = PageController();
     PreferencesStore.getInstance().then((prefs) {
       if (mounted) {
+        _highlightColor = prefs.getInt('reader_highlight_color') ?? 0xffffeb3b;
         setState(
           () =>
               stylusMode = prefs.getBool('readcon_stylus_highlighter') ?? false,
@@ -1179,9 +1195,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           tool == ReaderTool.eraserSelect ||
           tool == ReaderTool.signature ||
           tool == ReaderTool.area ||
+          tool == ReaderTool.perimeter ||
           tool == ReaderTool.polyLength ||
-          tool == ReaderTool.polyLine ||
-          tool == ReaderTool.lassoSelect) {
+          tool == ReaderTool.polyLine) {
         activeMarkupPoints!.add(point);
       } else {
         if (activeMarkupPoints!.length == 1) {
@@ -1222,9 +1238,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ReaderTool.eraserSelect,
         ReaderTool.signature,
         ReaderTool.area,
+        ReaderTool.perimeter,
         ReaderTool.polyLength,
         ReaderTool.polyLine,
-        ReaderTool.lassoSelect,
       }.contains(tool)) {
         if (points.last != finalPoint) points.add(finalPoint);
       } else if (points.length == 1) {
@@ -1567,8 +1583,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _pendingTextMarkup = null;
       _pdfSelectionRequestId++;
     }
-    if (selectedImageIndex != null) {
-      setState(() => selectedImageIndex = null);
+    if (_selectedIndex != null) {
+      setState(() {
+        _selectedIndex = null;
+        _selectedType = null;
+      });
     }
     if (tool == ReaderTool.textSelect) {
       setState(() {
@@ -1669,9 +1688,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           SnackBar(
             content: Text(
               widget.book.bookmarks.contains(page)
-                  ? AppLocalizations.of(
-                      context,
-                    )!.bookmarkAdded(current + (widget.book.ext == 'pdf' ? 0 : 1))
+                  ? AppLocalizations.of(context)!.bookmarkAdded(
+                      current + (widget.book.ext == 'pdf' ? 0 : 1),
+                    )
                   : AppLocalizations.of(context)!.bookmarkRemoved,
             ),
           ),
@@ -1730,6 +1749,100 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   String get _searchSelection => selectedTextIsOcr ? '' : selectedText.trim();
 
+  bool _available(ReaderTool t) =>
+      widget.book.ext == 'pdf' ||
+      !(isTransientMeasurementTool(t) ||
+          const {
+            ReaderTool.image,
+            ReaderTool.imgFromCamera,
+            ReaderTool.calibration,
+            ReaderTool.redaction,
+          }.contains(t));
+  String _hint(ReaderTool tool, String group) {
+    String t(String pt, String en) => _noteText(context, pt, en);
+    if (!_available(tool)) return t('Somente PDF', 'PDF only');
+    return switch (tool) {
+      ReaderTool.lassoSelect => t(
+        'Arraste um retângulo para selecionar um item',
+        'Drag a rectangle to select one item',
+      ),
+      ReaderTool.textCleaner => t(
+        'Inclui grifos e suas notas',
+        'Includes highlights and their notes',
+      ),
+      ReaderTool.textHighlight => t(
+        'Realce o trecho sem adicionar nota',
+        'Highlight a passage without a note',
+      ),
+      ReaderTool.highlighter => t(
+        'Desenhe um traço translúcido',
+        'Draw a translucent stroke',
+      ),
+      ReaderTool.audio => t(
+        'Grave ou ouça nesta página',
+        'Record or listen on this page',
+      ),
+      ReaderTool.select => t(
+        'Toque para editar, duplicar ou apagar',
+        'Tap to edit, duplicate or delete',
+      ),
+      ReaderTool.note ||
+      ReaderTool.stamp ||
+      ReaderTool.callout ||
+      ReaderTool.pin ||
+      ReaderTool.hyperlink => t(
+        'Toque para inserir e arraste para mover',
+        'Tap to insert and drag to move',
+      ),
+      ReaderTool.perimeter ||
+      ReaderTool.area => t('Trace o contorno da figura', 'Trace the outline'),
+      ReaderTool.eraserSelect => t(
+        'Arraste sobre os itens para apagar',
+        'Drag across items to erase',
+      ),
+      ReaderTool.textSelect => t(
+        'Selecione para grifar com nota ou pesquisar',
+        'Select to highlight with a note or search',
+      ),
+      ReaderTool.pan => t('Arraste para navegar', 'Drag to navigate'),
+      ReaderTool.bookmark => t(
+        'Marque ou desmarque a página',
+        'Toggle the page bookmark',
+      ),
+      ReaderTool.markupLibrary => t(
+        'Busque e exporte anotações',
+        'Find and export annotations',
+      ),
+      ReaderTool.snapshot => t(
+        'Capture uma região da página',
+        'Capture a page region',
+      ),
+      ReaderTool.image => t(
+        'Escolha um arquivo de imagem',
+        'Choose an image file',
+      ),
+      ReaderTool.redaction => t(
+        'Remova conteúdo em uma cópia',
+        'Remove content in a copy',
+      ),
+      ReaderTool.calibration => t(
+        'Defina uma distância de referência',
+        'Set a reference distance',
+      ),
+      _ =>
+        isExternalSearchTool(tool)
+            ? t('Pesquise o trecho selecionado', 'Search for the selection')
+            : isTransientMeasurementTool(tool)
+            ? t('Arraste para medir', 'Drag to measure')
+            : tool.name.startsWith('text')
+            ? t('Selecione um trecho de texto', 'Select a passage')
+            : t(
+                'Arraste sobre a página para desenhar',
+                'Drag on the page to draw',
+              ),
+    };
+  }
+
   Future<void> _openToolPicker() async {
     final query = _searchSelection;
     final strings = _appStrings(context);
@@ -1784,6 +1897,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ReaderTool.textUnderline,
                     ReaderTool.textSquiggly,
                     ReaderTool.textStrike,
+                    ReaderTool.textCleaner,
                     ReaderTool.note,
                     ReaderTool.pin,
                     ReaderTool.markupLibrary,
@@ -1826,6 +1940,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ...group.$2.map(
                   (tool) => ListTile(
                     leading: Icon(tool.icon),
+                    enabled: _available(tool),
+                    subtitle: Text(_hint(tool, group.$1)),
                     title: Text(tool.localizedLabel(strings)),
                     selected: activeTool == tool,
                     selectedTileColor: Theme.of(sheetContext)
@@ -1991,62 +2107,58 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
-            if (isPdf &&
-                widget.book.calibrationScales.containsKey(_currentInkPage))
-              PopupMenuButton<int>(
-                tooltip: strings.calibratedScale,
-                icon: const Icon(Icons.straighten, color: Colors.green),
-                onSelected: (page) => unawaited(_setScale([page], null, '')),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    enabled: false,
-                    child: Text(strings.calibratedScale),
-                  ),
-                  PopupMenuItem(
-                    value: _currentInkPage,
-                    child: Text(strings.clearScale),
-                  ),
-                ],
-              ),
-            if (widget.book.ext == 'cbz')
-              IconButton(
-                tooltip: strings.comicOcr,
-                onPressed: _ocrComicPage,
-                icon: const Icon(Icons.document_scanner_outlined),
-              ),
-            if (isPdf)
-              IconButton(
-                tooltip: strings.insertImagePdf,
-                onPressed: _insertImage,
-                icon: const Icon(Icons.add_photo_alternate_outlined),
-              ),
             IconButton(
               tooltip: strings.savedMarkups,
               onPressed: _showHighlights,
-              icon: const Icon(Icons.edit_note),
+              icon: Badge(
+                isLabelVisible: widget.book.audioNotes.any(
+                  (n) => n.page == _currentInkPage,
+                ),
+                label: const Icon(
+                  Icons.headphones,
+                  size: 12,
+                  color: Colors.white,
+                ),
+                child: const Icon(Icons.edit_note),
+              ),
             ),
             IconButton(
               tooltip: strings.searchInBook,
               onPressed: _searchBook,
               icon: const Icon(Icons.search),
             ),
-            IconButton(
-              tooltip: isPdf ? strings.zoomOut : strings.decreaseText,
-              onPressed: () => unawaited(_adjustReadingSize(-1)),
-              icon: const Icon(Icons.text_decrease),
-            ),
-            IconButton(
-              tooltip: isPdf ? strings.zoomIn : strings.increaseText,
-              onPressed: () => unawaited(_adjustReadingSize(1)),
-              icon: const Icon(Icons.text_increase),
-            ),
-            IconButton(
-              tooltip: _appStrings(context).readerAppearance,
-              onPressed: _openReaderAppearanceSettings,
-              icon: const Icon(Icons.palette_outlined),
+            PopupMenuButton<int>(
+              tooltip: strings.readerAppearance,
+              icon: const Icon(Icons.text_fields),
+              onSelected: (v) {
+                if (v == 0) {
+                  _openReaderAppearanceSettings();
+                } else {
+                  unawaited(_adjustReadingSize(v));
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: -1,
+                  child: Text(isPdf ? strings.zoomOut : strings.decreaseText),
+                ),
+                PopupMenuItem(
+                  value: 1,
+                  child: Text(isPdf ? strings.zoomIn : strings.increaseText),
+                ),
+                PopupMenuItem(value: 0, child: Text(strings.readerAppearance)),
+              ],
             ),
             PopupMenuButton<String>(
               itemBuilder: (_) => [
+                if (widget.book.ext == 'cbz')
+                  PopupMenuItem(value: 'ocr', child: Text(strings.comicOcr)),
+                if (isPdf &&
+                    widget.book.calibrationScales.containsKey(_currentInkPage))
+                  PopupMenuItem(
+                    value: 'scale',
+                    child: Text(strings.clearScale),
+                  ),
                 PopupMenuItem(
                   value: 'stylus',
                   child: Row(
@@ -2093,6 +2205,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ),
               ],
               onSelected: (v) async {
+                if (v == 'ocr') {
+                  await _ocrComicPage();
+                  return;
+                }
+                if (v == 'scale') {
+                  await _setScale([_currentInkPage], null, '');
+                  return;
+                }
                 if (v == 'stylus') {
                   await _toggleStylusMode();
                   return;
@@ -2150,7 +2270,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'Não foi possível abrir este documento: $_documentLoadError',
+                    '${strings.documentOpenFailure}: $_documentLoadError',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -2393,8 +2513,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ...pageMarkups
                                     .where(
                                       (markup) =>
-                                          markup.kind ==
-                                          ReaderTool.callout.name,
+                                          (!markup.hidden &&
+                                          (markup.hasTextBox ||
+                                              markup.kind == 'pin')),
                                     )
                                     .map(
                                       (markup) => _positionCalloutInteraction(
@@ -2679,8 +2800,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                         .where(
                                           (markup) =>
                                               markup.page == index &&
-                                              markup.kind ==
-                                                  ReaderTool.callout.name,
+                                              (!markup.hidden &&
+                                                  (markup.hasTextBox ||
+                                                      markup.kind == 'pin')),
                                         )
                                         .map(
                                           (markup) =>
@@ -2846,8 +2968,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       .where(
                                         (markup) =>
                                             markup.page == index &&
-                                            markup.kind ==
-                                                ReaderTool.callout.name,
+                                            (!markup.hidden &&
+                                                (markup.hasTextBox ||
+                                                    markup.kind == 'pin')),
                                       )
                                       .map(
                                         (markup) => _positionCalloutInteraction(
@@ -3132,10 +3255,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                 )
                                                 .where(
                                                   (markup) =>
-                                                      markup.kind ==
-                                                          ReaderTool
-                                                              .callout
-                                                              .name &&
+                                                      (!markup.hidden &&
+                                                          (markup.hasTextBox ||
+                                                              markup.kind ==
+                                                                  'pin')) &&
                                                       markup.page >=
                                                           firstPage - 1 &&
                                                       markup.page <=
@@ -3174,6 +3297,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ),
                   );
                 },
+              ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+        floatingActionButton: _selectedIndex == null
+            ? null
+            : Material(
+                elevation: 4,
+                borderRadius: BorderRadius.circular(20),
+                child: _objectActions(),
               ),
         bottomNavigationBar: ColoredBox(
           color: widget.preferences.readerBackground.color,
@@ -3230,11 +3361,42 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               activeTool != ReaderTool.textHighlight)
                             TextButton.icon(
                               onPressed: _addHighlight,
-                              icon: const Icon(Icons.edit_note),
+                              onLongPress: _chooseHighlightColor,
+                              icon: const Icon(Icons.highlight),
                               label: Text(strings.highlight),
                             ),
+                          if (_canHighlightSelection &&
+                              activeTool != ReaderTool.textHighlight)
+                            IconButton(
+                              tooltip: strings.chooseHighlighterColor,
+                              onPressed: _chooseHighlightColor,
+                              icon: Icon(
+                                Icons.circle,
+                                color: Color(_highlightColor ?? 0xffffeb3b),
+                              ),
+                            ),
+                          if (selectedText.isNotEmpty)
+                            IconButton(
+                              tooltip: strings.dictionaryLookup,
+                              onPressed: _lookupTerm,
+                              icon: const Icon(Icons.menu_book_outlined),
+                            ),
+                          if (selectedText.isNotEmpty)
+                            Tooltip(
+                              message: AppLocalizations.of(context)!
+                                  .createFlashcardFromSelection,
+                              child: TextButton.icon(
+                                onPressed: _addFlashcard,
+                                icon: const Icon(Icons.style_outlined),
+                                label: Text(
+                                  AppLocalizations.of(context)!
+                                      .flashcardCreateButton,
+                                ),
+                              ),
+                            ),
                           for (final tool in ReaderTool.values)
-                            if ((!isExternalSearchTool(tool) ||
+                            if (_available(tool) &&
+                                (!isExternalSearchTool(tool) ||
                                     _searchSelection.isNotEmpty) &&
                                 tool != ReaderTool.text &&
                                 tool != ReaderTool.eraser &&
@@ -3268,38 +3430,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                                 icon: Icon(tool.icon),
                               ),
-                          if (selectedTextAnnotationIndex != null &&
-                              selectedTextAnnotationIndex! <
-                                  widget.book.textAnnotations.length)
-                            IconButton(
-                              tooltip: AppLocalizations.of(context)!
-                                  .editInsertedTextTitle,
-                              onPressed: () => unawaited(
-                                _editTextAnnotation(
-                                  selectedTextAnnotationIndex!,
-                                ),
-                              ),
-                              icon: const Icon(Icons.edit_outlined),
-                            ),
-                          if (selectedText.isNotEmpty)
-                            IconButton(
-                              tooltip: strings.dictionaryLookup,
-                              onPressed: _lookupTerm,
-                              icon: const Icon(Icons.menu_book_outlined),
-                            ),
-                          if (selectedText.isNotEmpty)
-                            Tooltip(
-                              message: AppLocalizations.of(context)!
-                                  .createFlashcardFromSelection,
-                              child: TextButton.icon(
-                                onPressed: _addFlashcard,
-                                icon: const Icon(Icons.style_outlined),
-                                label: Text(
-                                  AppLocalizations.of(context)!
-                                      .flashcardCreateButton,
-                                ),
-                              ),
-                            ),
                           TextButton.icon(
                             onPressed: _toggleStylusMode,
                             icon: Icon(
@@ -3639,7 +3769,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
     }
 
-    widget.book.textAnnotations.add(annotation);
+    widget.book.textAnnotations.add(_fitText(annotation));
     selectedTextAnnotationIndex = widget.book.textAnnotations.length - 1;
     insertTextMode = false;
     setState(() {});
@@ -3723,7 +3853,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     text = text.trim();
     if (accepted != true || !mounted || text.isEmpty) return;
 
-    final updated = original.copyWith(text: text, fontSize: fontSize);
+    final updated = _fitText(original.copyWith(text: text, fontSize: fontSize));
     widget.book.textAnnotations[index] = updated;
     setState(() {});
     try {
@@ -3900,26 +4030,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _deleteImage(int index) async {
     if (index < 0 || index >= widget.book.images.length) return;
-    final removed = widget.book.images.removeAt(index);
-    selectedImageIndex = null;
-    _imageTransformStart = null;
-    _imageTransformChanged = false;
-    setState(() {});
-    try {
-      await _rebuildPdf();
-    } catch (error) {
-      widget.book.images.insert(index, removed);
-      if (mounted) {
-        setState(() => selectedImageIndex = index);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.insertImageError(error),
-            ),
-          ),
-        );
-      }
-    }
+    await _eraseItems({widget.book.images[index]});
   }
 
   void _beginImageHandleTransform(BookImage image, int index) {
@@ -4067,13 +4178,195 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _changeObjects(VoidCallback apply, VoidCallback rollback) async {
+    setState(apply);
+    try {
+      await _persistReaderChanges();
+    } catch (e) {
+      rollback();
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_appStrings(context).saveMarkupError(e))),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleFlag(BookMarkup m, int flag) async {
+    final list = widget.book.markups;
+    final i = list.indexOf(m);
+    if (i < 0 || m.flags & PdfMarkupOperations.flagReadOnly != 0) return;
+    final next = m.copyWith(flags: m.flags ^ flag);
+    await _changeObjects(
+      () {
+        list[i] = next;
+        if (next.hidden) selectedMarkupIndex = null;
+      },
+      () {
+        final pos = list.indexOf(next);
+        if (pos >= 0) list[pos] = m;
+      },
+    );
+  }
+
+  Widget _objectActions() {
+    final b = widget.book;
+    final i = _selectedIndex!;
+    final m = selectedMarkupIndex == null ? null : b.markups.elementAtOrNull(i);
+    final a = selectedTextAnnotationIndex == null
+        ? null
+        : b.textAnnotations.elementAtOrNull(i);
+    final image = selectedImageIndex == null
+        ? null
+        : b.images.elementAtOrNull(i);
+    final item = m ?? a ?? image;
+    if (item == null) return const SizedBox.shrink();
+    final strings = _appStrings(context);
+    final locked = m?.protected ?? false;
+    String t(String pt, String en) => _noteText(context, pt, en);
+    Future<void> duplicate() async {
+      if (m != null) {
+        final copy = PdfMarkupOperations([m]).copyAnnotation(
+          m.id,
+          offset: Offset(
+            (m.bounds?.right ?? 0) > .96 ? -.025 : .025,
+            (m.bounds?.bottom ?? 0) > .96 ? -.025 : .025,
+          ),
+        );
+        await _saveMarkup(copy);
+      } else if (a != null) {
+        final copy = _fitText(
+          a.copyWith(x: math.min(a.pageWidth - a.width, a.x + 12), y: a.y + 12),
+        );
+        await _changeObjects(
+          () => b.textAnnotations.add(copy),
+          () => b.textAnnotations.remove(copy),
+        );
+      } else if (image != null) {
+        final copy = image.copyWith(
+          x: image.x > 12 ? image.x - 12 : 0,
+          y: image.y > 12 ? image.y - 12 : 0,
+        );
+        await _changeObjects(
+          () => b.images.add(copy),
+          () => b.images.remove(copy),
+        );
+      }
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!locked && image == null)
+            IconButton(
+              key: m == null ? null : ValueKey('edit-callout-${m.id}'),
+              tooltip: m == null
+                  ? strings.editInsertedTextTitle
+                  : strings.markupProperties,
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () =>
+                  m == null ? _editTextAnnotation(i) : _editMarkup(m),
+            ),
+          if (image != null)
+            IconButton(
+              tooltip: strings.rotation,
+              icon: const Icon(Icons.rotate_right),
+              onPressed: () => _changeObjects(
+                () => b.images[i] = image.copyWith(
+                  rotation: image.rotation + math.pi / 2,
+                ),
+                () => b.images[i] = image,
+              ),
+            ),
+          if (!locked && image == null)
+            PopupMenuButton<int>(
+              tooltip: strings.colorLabel,
+              icon: Icon(
+                Icons.palette_outlined,
+                color: Color(m?.color ?? a!.color),
+              ),
+              itemBuilder: (_) => [
+                for (final color in [
+                  0xff185d9b,
+                  0xffc62828,
+                  0xff2e7d32,
+                  0xff6a1b9a,
+                  0xff202020,
+                ])
+                  PopupMenuItem(
+                    value: color,
+                    child: Icon(Icons.circle, color: Color(color)),
+                  ),
+              ],
+              onSelected: (color) {
+                if (m != null) {
+                  unawaited(
+                    _changeObjects(
+                      () => b.markups[i] = m.copyWith(color: color),
+                      () => b.markups[i] = m,
+                    ),
+                  );
+                } else if (a != null) {
+                  unawaited(
+                    _changeObjects(
+                      () => b.textAnnotations[i] = a.copyWith(color: color),
+                      () => b.textAnnotations[i] = a,
+                    ),
+                  );
+                }
+              },
+            ),
+          IconButton(
+            tooltip: t('Duplicar', 'Duplicate'),
+            icon: const Icon(Icons.copy),
+            onPressed: duplicate,
+          ),
+          if (m != null && m.flags & PdfMarkupOperations.flagReadOnly == 0) ...[
+            IconButton(
+              tooltip: locked
+                  ? t('Desbloquear', 'Unlock')
+                  : t('Bloquear', 'Lock'),
+              icon: Icon(locked ? Icons.lock : Icons.lock_open),
+              onPressed: () => _toggleFlag(m, PdfMarkupOperations.flagLocked),
+            ),
+            if (!locked)
+              IconButton(
+                tooltip: t('Ocultar', 'Hide'),
+                icon: const Icon(Icons.visibility_off_outlined),
+                onPressed: () => _toggleFlag(m, PdfMarkupOperations.flagHidden),
+              ),
+          ],
+          if (!locked)
+            IconButton(
+              tooltip: strings.deleteButton,
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _eraseItems({item}),
+            ),
+          CloseButton(
+            onPressed: () => setState(() {
+              _selectedIndex = null;
+              _selectedType = null;
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _positionCalloutInteraction(
     BookMarkup markup,
     Size area, {
     required int index,
     double topOffset = 0,
   }) {
-    if (markup.points.isEmpty) return const SizedBox.shrink();
+    if (markup.points.isEmpty ||
+        index < 0 ||
+        _capturesMarkupPointers ||
+        markup.hidden)
+      return const SizedBox.shrink();
     final anchor = Offset(
       markup.points.first.dx * area.width,
       markup.points.first.dy * area.height,
@@ -4085,78 +4378,65 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: (area.width - anchor.dx).clamp(30.0, 320.0));
-    final width = textPainter.width + 12;
-    final height = textPainter.height + 8;
+    final pin = markup.kind == 'pin';
+    final width = pin ? 28.0 : textPainter.width + 12;
+    final height = pin ? 28.0 : textPainter.height + 8;
     textPainter.dispose();
-    final interactionWidth = math.max(width, 48.0);
     final selected = selectedMarkupIndex == index;
-    final strings = AppLocalizations.of(context)!;
     return Positioned(
-      left: anchor.dx,
-      top: anchor.dy + topOffset,
-      child: Listener(
-        onPointerDown: (_) {
-          if (selectedMarkupIndex != index) {
-            setState(() => selectedMarkupIndex = index);
-          }
-        },
-        child: Transform.rotate(
-          angle: markup.rotation,
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: interactionWidth,
-            height: height + 48,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  width: width,
-                  height: height,
-                  child: GestureDetector(
-                    key: ValueKey('callout-markup-${markup.id}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => selectedMarkupIndex = index),
-                    onDoubleTap: () => unawaited(_editMarkup(markup)),
-                    onScaleStart: (_) => _beginCalloutTransform(index),
-                    onScaleUpdate: (details) =>
-                        _updateCalloutTransform(index, details, area),
-                    onScaleEnd: (_) => unawaited(_finishCalloutTransform()),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: selected
-                            ? Border.all(
-                                color: Theme.of(context).colorScheme.primary,
-                                width: 1.5,
-                              )
-                            : null,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                ),
-                if (selected)
-                  Positioned(
-                    left: (interactionWidth - 40) / 2,
-                    top: height + 2,
-                    child: Material(
-                      color: Theme.of(context).colorScheme.surface,
-                      shape: const CircleBorder(),
-                      elevation: 2,
-                      child: IconButton(
-                        key: ValueKey('edit-callout-${markup.id}'),
-                        tooltip: strings.markupProperties,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => unawaited(_editMarkup(markup)),
-                        icon: const Icon(Icons.edit_outlined, size: 18),
-                      ),
-                    ),
-                  ),
-              ],
+      left: anchor.dx - (pin ? 14 : 0),
+      top: anchor.dy + topOffset - (pin ? 14 : 0),
+      child: Transform.rotate(
+        angle: pin ? 0 : markup.rotation,
+        alignment: Alignment.topLeft,
+        child: Listener(
+          onPointerDown: (_) => setState(() => selectedMarkupIndex = index),
+          child: GestureDetector(
+            key: ValueKey('callout-markup-${markup.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => selectedMarkupIndex = index),
+            onDoubleTap: markup.protected
+                ? null
+                : () => unawaited(_editMarkup(markup)),
+            onScaleStart: markup.protected
+                ? null
+                : (_) => _beginCalloutTransform(index),
+            onScaleUpdate: markup.protected
+                ? null
+                : (details) => _updateCalloutTransform(index, details, area),
+            onScaleEnd: markup.protected
+                ? null
+                : (_) => unawaited(_finishCalloutTransform()),
+            child: Container(
+              width: width,
+              height: height,
+              decoration: BoxDecoration(
+                border: selected
+                    ? Border.all(
+                        color: Theme.of(context).colorScheme.primary,
+                        width: 1.5,
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(4),
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  BookTextAnnotation _fitText(BookTextAnnotation a) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: a.text,
+        style: TextStyle(fontSize: a.fontSize, height: 1.2),
+      ),
+      textDirection: Directionality.of(context),
+    )..layout(maxWidth: math.max(1, a.width - 6));
+    final bottom = math.max(0.0, a.pageHeight - painter.height - 6);
+    painter.dispose();
+    return a.copyWith(y: a.y.clamp(0.0, bottom));
   }
 
   Widget _positionTextAnnotation(
@@ -4182,105 +4462,120 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       text: TextSpan(text: annotation.text, style: textStyle),
       textDirection: Directionality.of(context),
     )..layout(maxWidth: maxWidth - 6);
+    final fieldHeight = textPainter.height + 6;
     final fieldWidth = (textPainter.width + 6).clamp(40.0, maxWidth).toDouble();
     textPainter.dispose();
     return Positioned(
       left: annotation.x * scaleX,
       top: annotation.y * scaleY + topOffset,
       width: fieldWidth,
-      child: Transform.rotate(
-        angle: annotation.rotation,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => selectedTextAnnotationIndex = index),
-          onDoubleTap: () => unawaited(_editTextAnnotation(index)),
-          onScaleStart: (details) {
-            _textTransformStart = annotation;
-            _textTransformChanged = false;
-            _textTransformLastScale = 1;
-            _textTransformLastRotation = 0;
-            setState(() => selectedTextAnnotationIndex = index);
-          },
-          onScaleUpdate: (details) {
-            final start = _textTransformStart;
-            if (start == null) return;
-            final current = widget.book.textAnnotations[index];
-            final scaleFactor = details.scale / _textTransformLastScale;
-            final rotationDelta = details.rotation - _textTransformLastRotation;
-            _textTransformLastScale = details.scale;
-            _textTransformLastRotation = details.rotation;
-            final nextWidth = (current.width * scaleFactor)
-                .clamp(40.0, annotation.pageWidth)
-                .toDouble();
-            final nextFontSize = (current.fontSize * scaleFactor)
-                .clamp(kMinAnnotationFont, kMaxAnnotationFont)
-                .toDouble();
-            final dx = details.focalPointDelta.dx / scaleX;
-            final dy = details.focalPointDelta.dy / scaleY;
-            widget.book.textAnnotations[index] = current.copyWith(
-              x: (current.x + dx)
-                  .clamp(0.0, annotation.pageWidth - nextWidth)
-                  .toDouble(),
-              y: (current.y + dy).clamp(0.0, annotation.pageHeight).toDouble(),
-              width: nextWidth,
-              fontSize: nextFontSize,
-              rotation: current.rotation + rotationDelta,
-            );
-            _textTransformChanged = true;
-            setState(() {});
-          },
-          onScaleEnd: (_) => unawaited(_finishTextTransform(index)),
-          child: DecoratedBox(
-            key: ValueKey('text-annotation-$index'),
-            decoration: BoxDecoration(
-              color: selected ? const Color(0x22ffeb3b) : null,
-              border: selected
-                  ? Border.all(
-                      color: Theme.of(context).colorScheme.primary,
-                      width: 1.5,
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(3),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(3),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Text(annotation.text, style: textStyle),
-                  if (selected)
-                    Positioned(
-                      right: -9,
-                      bottom: -9,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onPanStart: (_) =>
-                            _beginTextHandleTransform(annotation, index),
-                        onPanUpdate: (details) => _resizeTextFromHandle(
-                          index,
-                          details.delta.dx,
-                          scaleX,
-                          annotation.pageWidth,
+      child: Builder(
+        builder: (boxContext) => Transform.rotate(
+          angle: annotation.rotation,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => selectedTextAnnotationIndex = index),
+            onDoubleTap: () => unawaited(_editTextAnnotation(index)),
+            onScaleStart: (details) {
+              _textTransformStart = annotation;
+              _textTransformChanged = false;
+              _textTransformLastScale = 1;
+              _textTransformLastRotation = 0;
+              setState(() => selectedTextAnnotationIndex = index);
+            },
+            onScaleUpdate: (details) {
+              final start = _textTransformStart;
+              if (start == null) return;
+              final current = widget.book.textAnnotations[index];
+              final scaleFactor = details.scale / _textTransformLastScale;
+              final rotationDelta =
+                  details.rotation - _textTransformLastRotation;
+              _textTransformLastScale = details.scale;
+              _textTransformLastRotation = details.rotation;
+              final nextWidth = (current.width * scaleFactor)
+                  .clamp(40.0, annotation.pageWidth)
+                  .toDouble();
+              final nextFontSize = (current.fontSize * scaleFactor)
+                  .clamp(kMinAnnotationFont, kMaxAnnotationFont)
+                  .toDouble();
+              final dx = details.focalPointDelta.dx / scaleX;
+              final dy = details.focalPointDelta.dy / scaleY;
+              widget.book.textAnnotations[index] = _fitText(
+                current.copyWith(
+                  x: (current.x + dx)
+                      .clamp(0.0, annotation.pageWidth - nextWidth)
+                      .toDouble(),
+                  y: (current.y + dy)
+                      .clamp(0.0, annotation.pageHeight)
+                      .toDouble(),
+                  width: nextWidth,
+                  fontSize: nextFontSize,
+                  rotation: current.rotation + rotationDelta,
+                ),
+              );
+              _textTransformChanged = true;
+              setState(() {});
+            },
+            onScaleEnd: (_) => unawaited(_finishTextTransform(index)),
+            child: DecoratedBox(
+              key: ValueKey('text-annotation-$index'),
+              decoration: BoxDecoration(
+                color: selected ? const Color(0x22ffeb3b) : null,
+                border: selected
+                    ? Border.all(
+                        color: Theme.of(context).colorScheme.primary,
+                        width: 1.5,
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Text(annotation.text, style: textStyle),
+                    if (selected)
+                      Positioned(
+                        right: -9,
+                        bottom: -9,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanStart: (_) =>
+                              _beginTextHandleTransform(annotation, index),
+                          onPanUpdate: (details) => _resizeTextFromHandle(
+                            index,
+                            details.delta.dx,
+                            scaleX,
+                            annotation.pageWidth,
+                          ),
+                          onPanEnd: (_) =>
+                              unawaited(_finishTextTransform(index)),
+                          child: const Icon(Icons.open_in_full, size: 22),
                         ),
-                        onPanEnd: (_) => unawaited(_finishTextTransform(index)),
-                        child: const Icon(Icons.open_in_full, size: 22),
                       ),
-                    ),
-                  if (selected)
-                    Positioned(
-                      right: -9,
-                      top: -9,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onPanStart: (_) =>
-                            _beginTextHandleTransform(annotation, index),
-                        onPanUpdate: (details) =>
-                            _rotateTextFromHandle(index, details.delta.dx),
-                        onPanEnd: (_) => unawaited(_finishTextTransform(index)),
-                        child: const Icon(Icons.rotate_right, size: 22),
+                    if (selected)
+                      Positioned(
+                        right: -9,
+                        top: -9,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanStart: (_) =>
+                              _beginTextHandleTransform(annotation, index),
+                          onPanUpdate: (details) => _rotateTextFromHandle(
+                            index,
+                            details.globalPosition,
+                            boxContext,
+                            fieldWidth,
+                            fieldHeight,
+                          ),
+                          onPanEnd: (_) =>
+                              unawaited(_finishTextTransform(index)),
+                          child: const Icon(Icons.rotate_right, size: 22),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -4307,21 +4602,31 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         .clamp(40.0, maxWidth)
         .toDouble();
     final scaleFactor = nextWidth / current.width;
-    widget.book.textAnnotations[index] = current.copyWith(
-      width: nextWidth,
-      fontSize: (current.fontSize * scaleFactor)
-          .clamp(kMinAnnotationFont, kMaxAnnotationFont)
-          .toDouble(),
+    widget.book.textAnnotations[index] = _fitText(
+      current.copyWith(
+        width: nextWidth,
+        fontSize: (current.fontSize * scaleFactor)
+            .clamp(kMinAnnotationFont, kMaxAnnotationFont)
+            .toDouble(),
+      ),
     );
     _textTransformChanged = true;
     setState(() {});
   }
 
-  void _rotateTextFromHandle(int index, double deltaX) {
-    final current = widget.book.textAnnotations[index];
-    widget.book.textAnnotations[index] = current.copyWith(
-      rotation: current.rotation + deltaX * .01,
-    );
+  void _rotateTextFromHandle(
+    int index,
+    Offset pointer,
+    BuildContext boxContext,
+    double w,
+    double h,
+  ) {
+    final box = boxContext.findRenderObject() as RenderBox;
+    final center = box.localToGlobal(box.size.center(Offset.zero));
+    final angle = (pointer - center).direction - Offset(w, -h).direction;
+    final snap = (angle / (math.pi / 2)).round() * math.pi / 2;
+    widget.book.textAnnotations[index] = widget.book.textAnnotations[index]
+        .copyWith(rotation: (snap - angle).abs() < .08 ? snap : angle);
     _textTransformChanged = true;
     setState(() {});
   }
@@ -4773,66 +5078,77 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ));
     }
 
-    for (final h in b.highlights) {
-      add(
-        h,
-        h.pdfBoxes.firstOrNull?.page ?? _pageForOffset(h.start),
-        strings.highlight,
-        [h.quote, if (h.note.isNotEmpty) h.note].join(' — '),
-        Icons.highlight,
-        h.color,
-      );
+    void collect() {
+      rows.clear();
+      for (final h in b.highlights) {
+        add(
+          h,
+          h.pdfBoxes.firstOrNull?.page ?? _pageForOffset(h.start),
+          strings.highlight,
+          [h.quote, if (h.note.isNotEmpty) h.note].join(' — '),
+          Icons.highlight,
+          h.color,
+        );
+      }
+      for (final m in b.markups) {
+        final tool = readerToolFromName(m.kind);
+        add(
+          m,
+          m.page,
+          tool?.localizedLabel(strings) ?? m.kind,
+          m.text,
+          tool?.icon ?? Icons.draw,
+          m.color,
+        );
+      }
+      for (final note in b.audioNotes) {
+        add(
+          note,
+          note.page,
+          strings.toolAudioNote,
+          note.name,
+          Icons.headphones,
+        );
+      }
+      for (final page in b.bookmarks) {
+        final offset = b.bookmarkOffsets[page];
+        final label = offset == null
+            ? strings.bookmarkPageLabel(page + (b.ext == 'pdf' ? 0 : 1))
+            : text.substring(
+                offset.clamp(0, text.length),
+                (offset + 80).clamp(0, text.length),
+              );
+        add(
+          page,
+          offset == null ? page : _pageForOffset(offset),
+          _noteText(context, 'Favoritos', 'Bookmarks'),
+          label,
+          Icons.bookmark,
+        );
+      }
+      for (final entry in strokes.entries) {
+        add(
+          entry.value,
+          entry.key,
+          strings.toolPen,
+          '${_noteText(context, "Escrita à mão", "Handwriting")} · ${entry.value.length} ${_noteText(context, "traços", "strokes")}',
+          Icons.gesture,
+        );
+      }
+      for (final a in b.textAnnotations) {
+        add(
+          a,
+          a.page,
+          strings.insertedTextKind,
+          a.text,
+          Icons.text_fields,
+          a.color,
+        );
+      }
+      rows.sort((a, b) => a.page.compareTo(b.page));
     }
-    for (final m in b.markups) {
-      final tool = readerToolFromName(m.kind);
-      add(
-        m,
-        m.page,
-        tool?.localizedLabel(strings) ?? m.kind,
-        m.text,
-        tool?.icon ?? Icons.draw,
-        m.color,
-      );
-    }
-    for (final note in b.audioNotes) {
-      add(note, note.page, strings.toolAudioNote, note.name, Icons.headphones);
-    }
-    for (final page in b.bookmarks) {
-      final offset = b.bookmarkOffsets[page];
-      final label = offset == null
-          ? strings.bookmarkPageLabel(page + (b.ext == 'pdf' ? 0 : 1))
-          : text.substring(
-              offset.clamp(0, text.length),
-              (offset + 80).clamp(0, text.length),
-            );
-      add(
-        page,
-        offset == null ? page : _pageForOffset(offset),
-        _noteText(context, 'Favoritos', 'Bookmarks'),
-        label,
-        Icons.bookmark,
-      );
-    }
-    for (final entry in strokes.entries) {
-      add(
-        entry.value,
-        entry.key,
-        strings.toolPen,
-        '${_noteText(context, "Escrita à mão", "Handwriting")} · ${entry.value.length} ${_noteText(context, "traços", "strokes")}',
-        Icons.gesture,
-      );
-    }
-    for (final a in b.textAnnotations) {
-      add(
-        a,
-        a.page,
-        strings.insertedTextKind,
-        a.text,
-        Icons.text_fields,
-        a.color,
-      );
-    }
-    rows.sort((a, b) => a.page.compareTo(b.page));
+
+    collect();
     String pageLabel(int p) =>
         strings.handwritingPageLabel(p + (b.ext == 'pdf' ? 0 : 1));
     final removal = await showModalBottomSheet<Set<Object>>(
@@ -4852,12 +5168,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       (row) =>
                           (filter == null || filter == row.type) &&
                           (color == null || color == row.color) &&
-                          '${row.label} ${row.type} ${pageLabel(row.page)}'
-                              .toLowerCase()
-                              .contains(query),
+                          foldReaderSearch(
+                            '${row.label} ${row.type} ${pageLabel(row.page)}',
+                          ).contains(query),
                     )
                     .toList();
                 void toggle(Object item) => refresh(() {
+                  if (item is BookMarkup && item.protected) return;
                   if (!selected.remove(item)) selected.add(item);
                 });
                 Future<void> remove(Set<Object> items) async {
@@ -4869,48 +5186,81 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     Navigator.pop(sheet, items);
                 }
 
+                String markdown() => [
+                  '# ${b.name}',
+                  for (final row in visible)
+                    if (selected.isEmpty || selected.contains(row.item))
+                      '- ${pageLabel(row.page)} · ${row.type} — ${row.label}',
+                ].join('\n');
                 return Column(
                   children: [
-                    ListTile(
-                      title: Text(strings.savedMarkups),
-                      trailing: Wrap(
-                        children: [
-                          IconButton(
-                            tooltip: strings.copyCards,
-                            icon: const Icon(Icons.copy),
-                            onPressed: visible.isEmpty
-                                ? null
-                                : () async {
-                                    await keys.Clipboard.setData(
-                                      keys.ClipboardData(
-                                        text: [
-                                          '# ${b.name}',
-                                          for (final row in visible)
-                                            '- ${pageLabel(row.page)} · ${row.type} — ${row.label}',
-                                        ].join('\n'),
-                                      ),
-                                    );
-                                  },
+                    Text(
+                      strings.savedMarkups,
+                      style: Theme.of(sheet).textTheme.titleMedium,
+                    ),
+                    Wrap(
+                      children: [
+                        IconButton(
+                          tooltip: strings.copyCards,
+                          icon: const Icon(Icons.copy),
+                          onPressed: visible.isEmpty
+                              ? null
+                              : () => keys.Clipboard.setData(
+                                  keys.ClipboardData(text: markdown()),
+                                ),
+                        ),
+                        IconButton(
+                          tooltip: _noteText(
+                            context,
+                            'Exportar Markdown',
+                            'Export Markdown',
                           ),
-                          if (selected.isEmpty && visible.isNotEmpty)
-                            IconButton(
-                              tooltip: _noteText(
-                                context,
-                                "Selecionar",
-                                "Select",
-                              ),
-                              onPressed: () => toggle(visible.first.item),
-                              icon: const Icon(Icons.checklist),
-                            ),
-                          if (selected.isNotEmpty)
-                            TextButton.icon(
-                              onPressed: () => remove(selected),
-                              icon: const Icon(Icons.delete),
-                              label: Text('${selected.length}'),
-                            ),
-                          const CloseButton(),
+                          icon: const Icon(Icons.download),
+                          onPressed: visible.isEmpty
+                              ? null
+                              : () => _saveDocument(
+                                  sheet,
+                                  'ReadCon.md',
+                                  markdown(),
+                                ),
+                        ),
+                        IconButton(
+                          tooltip: _noteText(
+                            context,
+                            'Selecionar tudo',
+                            'Select all',
+                          ),
+                          icon: const Icon(Icons.select_all),
+                          onPressed: visible.isEmpty
+                              ? null
+                              : () => refresh(() {
+                                  selected
+                                    ..clear()
+                                    ..addAll(
+                                      visible
+                                          .map((r) => r.item)
+                                          .where(
+                                            (item) =>
+                                                item is! BookMarkup ||
+                                                !item.protected,
+                                          ),
+                                    );
+                                }),
+                        ),
+                        if (selected.isNotEmpty) ...[
+                          IconButton(
+                            tooltip: strings.cancel,
+                            icon: const Icon(Icons.deselect),
+                            onPressed: () => refresh(selected.clear),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => remove(selected),
+                            icon: const Icon(Icons.delete),
+                            label: Text('${selected.length}'),
+                          ),
                         ],
-                      ),
+                        const CloseButton(),
+                      ],
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -4920,7 +5270,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           prefixIcon: const Icon(Icons.search),
                         ),
                         onChanged: (v) =>
-                            refresh(() => query = v.trim().toLowerCase()),
+                            refresh(() => query = foldReaderSearch(v.trim())),
                       ),
                     ),
                     SingleChildScrollView(
@@ -5014,13 +5364,43 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                           icon: const Icon(Icons.play_arrow),
                                           onPressed: () => _playAudioNote(item),
                                         ),
-                                      if (item is BookHighlight ||
+                                      if (item is BookMarkup &&
+                                          (item.hidden || item.protected))
+                                        IconButton(
+                                          icon: Icon(
+                                            item.hidden
+                                                ? Icons.visibility
+                                                : Icons.lock_open,
+                                          ),
+                                          tooltip: item.hidden
+                                              ? _noteText(
+                                                  context,
+                                                  'Mostrar',
+                                                  'Show',
+                                                )
+                                              : _noteText(
+                                                  context,
+                                                  'Desbloquear',
+                                                  'Unlock',
+                                                ),
+                                          onPressed: () async {
+                                            await _toggleFlag(
+                                              item,
+                                              item.hidden
+                                                  ? PdfMarkupOperations
+                                                        .flagHidden
+                                                  : PdfMarkupOperations
+                                                        .flagLocked,
+                                            );
+                                            if (sheet.mounted) refresh(collect);
+                                          },
+                                        )
+                                      else if (item is BookHighlight ||
                                           item is BookMarkup ||
                                           item is BookTextAnnotation)
                                         IconButton(
                                           icon: const Icon(Icons.edit_outlined),
                                           onPressed: () async {
-                                            Navigator.pop(sheet);
                                             if (item is BookMarkup) {
                                               await _editMarkup(item);
                                             }
@@ -5061,13 +5441,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                   );
                                               }
                                             }
+                                            if (sheet.mounted) refresh(collect);
                                           },
                                         ),
                                       IconButton(
                                         tooltip:
                                             strings.deleteSavedMarkupTooltip,
                                         icon: const Icon(Icons.delete_outline),
-                                        onPressed: () => remove({item}),
+                                        onPressed:
+                                            item is BookMarkup && item.protected
+                                            ? null
+                                            : () => remove({item}),
                                       ),
                                     ],
                                   ),
@@ -5084,6 +5468,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ),
     );
     if (removal == null || !mounted) return;
+    await _eraseItems(removal);
+  }
+
+  Future<void> _eraseItems(Set<Object> removal, {int? onlyPage}) async {
+    final b = widget.book;
+    final strings = _appStrings(context);
+    removal = removal
+        .where((item) => item is! BookMarkup || !item.protected)
+        .toSet();
+    if (removal.isEmpty) return;
+    final count = removal.length;
     final undo = <void Function()>[];
     void erase<T>(List<T> list, Set<Object> targets) {
       for (var i = list.length - 1; i >= 0; i--) {
@@ -5099,9 +5494,30 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
 
     final offsets = Map.of(b.bookmarkOffsets);
+    if (onlyPage != null) {
+      for (final h in removal.whereType<BookHighlight>().toList()) {
+        if (h.pdfBoxes.any((box) => box.page != onlyPage)) {
+          final original = List.of(h.pdfBoxes);
+          h.pdfBoxes.removeWhere((box) => box.page == onlyPage);
+          removal.remove(h);
+          undo.add(() {
+            final remaining = h.pdfBoxes.toSet();
+            h.pdfBoxes
+              ..clear()
+              ..addAll(
+                original.where(
+                  (box) => box.page == onlyPage || remaining.contains(box),
+                ),
+              );
+          });
+        }
+      }
+    }
+    erase(b.images, removal);
     erase(b.highlights, removal);
     erase(b.markups, removal);
     erase(b.textAnnotations, removal);
+    erase(b.inkStrokes, removal);
     erase(
       b.inkStrokes,
       removal.whereType<List<InkStroke>>().expand((s) => s).toSet(),
@@ -5111,6 +5527,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     erase(b.audioNotes, removal);
     b.bookmarkOffsets.removeWhere((page, _) => removal.contains(page));
     setState(() {
+      selectedImageIndex = null;
       selectedMarkupIndex = null;
       selectedTextAnnotationIndex = null;
     });
@@ -5141,13 +5558,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     var restored = false;
     if (mounted) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
       final notice = ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             _noteText(
               context,
-              'Itens excluídos: ${removal.length}',
-              'Items deleted: ${removal.length}',
+              'Itens excluídos: $count',
+              'Items deleted: $count',
             ),
           ),
           action: SnackBarAction(
@@ -5180,7 +5598,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ),
         ),
       );
-      await notice.closed;
+      if (removal.any((item) => item is BookAudioNote)) await notice.closed;
     }
     if (!restored) {
       for (final note in removal.whereType<BookAudioNote>()) {
@@ -5207,7 +5625,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final top = RenderAbstractViewport.of(editable)
         .getOffsetToReveal(editable, 0, rect: caret)
         .offset;
-    return math.max(0, ((top + caret.height) / position.viewportDimension).floor());
+    return math.max(
+      0,
+      ((top + caret.height) / position.viewportDimension).floor(),
+    );
   }
 
   List<String> _speechChunks(String value) {

@@ -209,6 +209,13 @@ class BookMarkup {
   final String text;
   final String author;
   final int flags;
+  bool get hidden => flags & PdfMarkupOperations.flagHidden != 0;
+  bool get protected =>
+      flags &
+          (PdfMarkupOperations.flagLocked | PdfMarkupOperations.flagReadOnly) !=
+      0;
+  bool get hasTextBox =>
+      const {'note', 'callout', 'stamp', 'hyperlink'}.contains(kind);
   final String layer;
   final List<PdfMarkupReply> replies;
   final List<PdfMarkupQuad> quads;

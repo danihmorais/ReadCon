@@ -9,8 +9,7 @@ class PreferencesStore {
 
   static Future<PreferencesStore>? _instance;
 
-  static Future<PreferencesStore> getInstance() =>
-      _instance ??= _open();
+  static Future<PreferencesStore> getInstance() => _instance ??= _open();
 
   static Future<PreferencesStore> _open() async {
     final database = await databaseFactoryWeb.openDatabase(
@@ -23,7 +22,6 @@ class PreferencesStore {
     };
     return PreferencesStore._(database, values);
   }
-
 
   String? getString(String key) => _values[key] as String?;
   int? getInt(String key) => (_values[key] as num?)?.toInt();
@@ -47,6 +45,26 @@ class PreferencesStore {
   Future<void> remove(String key) async {
     await _store.record(key).delete(_database);
     _values.remove(key);
+  }
+
+  Future<void> writeNotebook(Map<String, String?> batch) async {
+    await _database.transaction((txn) async {
+      for (final e in batch.entries) {
+        final record = _store.record(e.key);
+        if (e.value == null) {
+          await record.delete(txn);
+        } else {
+          await record.put(txn, e.value);
+        }
+      }
+    });
+    for (final e in batch.entries) {
+      if (e.value == null) {
+        _values.remove(e.key);
+      } else {
+        _values[e.key] = e.value;
+      }
+    }
   }
 
   Future<void> clear() async {

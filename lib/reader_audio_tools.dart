@@ -22,15 +22,84 @@ Future<bool> _confirmRemoval(BuildContext context, String label) async {
       false;
 }
 
+int nextAudioNumber(Iterable<BookAudioNote> notes) {
+  final pattern = RegExp(
+    r'^(?:Nota de áudio|Audio note) (\d+)$',
+    caseSensitive: false,
+  );
+  var largest = 0;
+  for (final note in notes) {
+    final match = pattern.firstMatch(note.name.trim());
+    if (match != null) {
+      largest = math.max(largest, int.tryParse(match[1]!) ?? 0);
+    }
+  }
+  return largest + 1;
+}
+
 extension _ReaderAudioTools on _ReaderPageState {
   Future<void> _openAudioNotes() async {
     final page = _currentInkPage;
     if (_audioSheetOpen) return;
     _audioSheetOpen = true;
+    final prefs = await PreferencesStore.getInstance();
+    if (!mounted) return;
+    final providers = [
+      if (prefs.getBool('readcon_google_drive_linked') == true) 'Google Drive',
+      if (prefs.getBool('readcon_onedrive_app_linked') == true) 'OneDrive',
+    ];
+    final sync = providers.isEmpty
+        ? _noteText(context, 'Somente neste aparelho', 'Only on this device')
+        : "${_noteText(context, 'Sincronização configurada', 'Sync configured')} · ${providers.join(' / ')}";
+    var prompting = false;
+    Future<void> exit(BuildContext sheet, {bool close = true}) async {
+      if (prompting || _audioBusy || !_isRecordingAudio) return;
+      prompting = true;
+      final action = await showDialog<String>(
+        context: sheet,
+        builder: (c) => AlertDialog(
+          title: Text(
+            close
+                ? _noteText(
+                    c,
+                    'Salvar ou descartar a gravação?',
+                    'Save or discard the recording?',
+                  )
+                : _noteText(c, 'Descartar a gravação?', 'Discard recording?'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: Text(_noteText(c, 'Continuar gravando', 'Keep recording')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, 'discard'),
+              child: Text(_noteText(c, 'Descartar', 'Discard')),
+            ),
+            if (close)
+              FilledButton(
+                onPressed: () => Navigator.pop(c, 'save'),
+                child: Text(_appStrings(c).saveButton),
+              ),
+          ],
+        ),
+      );
+      prompting = false;
+      if (action == null || !mounted || !_isRecordingAudio || _audioBusy) {
+        return;
+      }
+      if (action == 'save') {
+        await _stopAudioRecording();
+      } else {
+        await _cancelAudioRecording();
+      }
+      if (close && sheet.mounted && !_isRecordingAudio) Navigator.pop(sheet);
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      isDismissible: false,
+      isDismissible: true,
       enableDrag: false,
       builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, setSheetState) {
@@ -46,6 +115,9 @@ extension _ReaderAudioTools on _ReaderPageState {
                     .clamp(0, 90);
           return PopScope(
             canPop: !_isRecordingAudio && !_audioBusy,
+            onPopInvokedWithResult: (popped, _) {
+              if (!popped) unawaited(exit(sheetContext));
+            },
             child: SafeArea(
               child: SizedBox(
                 height: math.max(
@@ -63,9 +135,7 @@ extension _ReaderAudioTools on _ReaderPageState {
                           page + (widget.book.ext == 'pdf' ? 0 : 1),
                         ),
                       ),
-                      subtitle: Text(
-                        '${AppLocalizations.of(context)!.audioNotesDriveSync} · 90 s',
-                      ),
+                      subtitle: Text('$sync · 90 s'),
                     ),
                     if (_isRecordingAudio) ...[
                       Text(
@@ -98,6 +168,45 @@ extension _ReaderAudioTools on _ReaderPageState {
                                       selected: _playingNote == note,
                                       leading: const Icon(Icons.headphones),
                                       title: Text(note.name),
+                                      onLongPress: () async {
+                                        final v = await _readerInput(
+                                          sheetContext,
+                                          _noteText(
+                                            context,
+                                            'Renomear',
+                                            'Rename',
+                                          ),
+                                          initial: note.name,
+                                        );
+                                        if (v == null ||
+                                            !sheetContext.mounted ||
+                                            !mounted) {
+                                          return;
+                                        }
+                                        final old = note.name;
+                                        setSheetState(
+                                          () => note.name = v.text.trim(),
+                                        );
+                                        try {
+                                          await widget.onSave();
+                                        } catch (e) {
+                                          note.name = old;
+                                          _refreshAudioSheet();
+                                          if (mounted) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  _appStrings(
+                                                    context,
+                                                  ).saveAudioRecordingError(e),
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        }
+                                      },
                                       subtitle: _playingNote == note
                                           ? Slider(
                                               value: _playPosition
@@ -179,17 +288,7 @@ extension _ReaderAudioTools on _ReaderPageState {
                                   .cancelAudioRecording,
                               onPressed: _audioBusy
                                   ? null
-                                  : () async {
-                                      if (await _confirmRemoval(
-                                            context,
-                                            AppLocalizations.of(context)!
-                                                .cancelAudioRecording,
-                                          ) &&
-                                          _isRecordingAudio &&
-                                          !_audioBusy) {
-                                        await _cancelAudioRecording();
-                                      }
-                                    },
+                                  : () => exit(sheetContext, close: false),
                               icon: const Icon(Icons.close),
                             ),
                           ],
@@ -342,7 +441,7 @@ extension _ReaderAudioTools on _ReaderPageState {
         page: page,
         data: base64Encode(audioBytes),
         durationMs: duration.inMilliseconds,
-        name: strings.audioNoteName(widget.book.audioNotes.length + 1),
+        name: strings.audioNoteName(nextAudioNumber(widget.book.audioNotes)),
         mimeType: recordedAudio.mimeType,
       );
       widget.book.audioNotes.add(note);

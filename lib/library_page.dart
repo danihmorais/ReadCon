@@ -134,7 +134,7 @@ class _LibraryPageState extends State<LibraryPage> {
   bool loading = true;
   final _cloudSync = SerialTasks();
   final _localWrites = SerialTasks();
-  int _notebookGeneration = 0;
+  GlobalKey<_NotebooksPageState> _notebookKey = GlobalKey();
   final _notebookWrites = SerialTasks();
   bool updateAvailable = false;
   bool _installHidden = false;
@@ -943,7 +943,7 @@ class _LibraryPageState extends State<LibraryPage> {
         )
       : tab == 3
       ? NotebooksPage(
-          key: ValueKey(_notebookGeneration),
+          key: _notebookKey,
           writes: _notebookWrites,
           preferences: widget.preferences,
           books: books,
@@ -952,7 +952,7 @@ class _LibraryPageState extends State<LibraryPage> {
           onCard: _addFlashcard,
           persist: (value) => _localWrites.run(() async {
             final prefs = await PreferencesStore.getInstance();
-            await prefs.setString(_NotebooksPageState.storageKey, value);
+            await prefs.writeNotebook(value);
             await _recordLocalChange();
           }),
         )
@@ -1754,9 +1754,10 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<Map<String, dynamic>> _backupPayload({
     Future<Map<String, dynamic>> Function(BookAudioNote)? audio,
   }) async {
+    _notebookKey.currentState?.flush();
     await _notebookWrites.checkpoint();
     final prefs = await PreferencesStore.getInstance();
-    final notes = prefs.getString(_NotebooksPageState.storageKey);
+    final notes = _NotebooksPageState.expanded(prefs);
     final bookPayloads = <Map<String, dynamic>>[];
     for (final book in books) {
       final payload = book.toJson(includeAudioNotes: false);
@@ -1829,7 +1830,7 @@ class _LibraryPageState extends State<LibraryPage> {
     remap(data);
     final prefs = await PreferencesStore.getInstance();
     await prefs.setString(_NotebooksPageState.storageKey, jsonEncode(data));
-    _notebookGeneration++;
+    _notebookKey = GlobalKey();
   }
 
   Future<List<Book>> _restoreBooksFromPayload(List<dynamic> payloads) async {
@@ -3240,6 +3241,8 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteData?['md5Checksum']?.toString() ??
           remoteData?['modifiedTime']?.toString();
       final lastTag = prefs.getString('readcon_google_drive_checksum');
+      _notebookKey.currentState?.flush();
+      await _notebookWrites.checkpoint();
       final checkpoint = await _localWrites.checkpoint();
       if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
@@ -3608,6 +3611,8 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteData?['eTag']?.toString() ??
           remoteData?['lastModifiedDateTime']?.toString();
       final lastTag = prefs.getString('readcon_onedrive_app_checksum');
+      _notebookKey.currentState?.flush();
+      await _notebookWrites.checkpoint();
       final checkpoint = await _localWrites.checkpoint();
       if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
