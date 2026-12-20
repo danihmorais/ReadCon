@@ -1,89 +1,105 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="google-site-verification" content="7Hvr-4vGzkq9itoT8lOdEfjXQ-dOl60i5Fs5ekr0eeE" />
-  <meta name="theme-color" content="#173b68">
-  <meta name="description" content="ReadCon: sua biblioteca pessoal de livros, PDFs e quadrinhos. Instale no celular ou computador.">
-  <title>ReadCon — sua biblioteca, em qualquer dispositivo</title>
+  <meta name="google-site-verification" content="7Hvr-4vGzkq9itoT8lOdEfjXQ-dOl60i5Fs5ekr0eeE">
+  <meta name="theme-color" content="#edf3ff">
+  <meta name="description" content="Leia PDFs, livros e quadrinhos, faça anotações em tela dividida e revise com flashcards. Use o ReadCon offline, sem criar conta.">
+  <title>ReadCon — Biblioteca, cadernos e flashcards</title>
   <link rel="icon" href="./assets/readcon_logo.webp">
-  <style>
-    :root { color-scheme: light; font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #17283e; background: #f6f8fc; }
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-    a { color: inherit; }
-    .wrap { width: min(1100px, calc(100% - 40px)); margin: auto; }
-    header { padding: 20px 0; background: #fff; border-bottom: 1px solid #e1e8f0; }
-    nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-size: 1.15rem; font-weight: 800; }
-    .brand img { width: 42px; height: 42px; border-radius: 12px; }
-    .github { color: #49627d; font-size: .92rem; font-weight: 650; }
-    main { padding: 80px 0 72px; }
-    .hero { display: grid; grid-template-columns: 1.3fr .7fr; align-items: center; gap: 55px; }
-    .eyebrow { color: #2764a0; font-size: .78rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-    h1 { margin: 15px 0; color: #12385f; font-size: clamp(2.7rem, 6vw, 4.5rem); line-height: 1.02; letter-spacing: -.06em; }
-    .lead { max-width: 650px; color: #53677f; font-size: 1.15rem; line-height: 1.7; }
-    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0; }
-    .button { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 20px; border-radius: 13px; text-decoration: none; font-weight: 800; }
-    .primary { background: #174d80; color: #fff; box-shadow: 0 9px 25px #174d8028; }
-    .secondary { border: 1px solid #cbd8e6; background: #fff; color: #21496e; }
-    .visual { padding: 32px; border-radius: 32px; background: linear-gradient(150deg,#eaf2fb,#d7e7f7); box-shadow: 0 25px 70px #153f6820; }
-    .visual img { width: 100%; border-radius: 26px; display: block; }
-    .facts { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-top: 66px; }
-    .fact { padding: 22px; border: 1px solid #e0e8f1; border-radius: 17px; background: #fff; }
-    .fact strong { display: block; margin-bottom: 6px; }
-    .fact span { color: #64788f; font-size: .9rem; line-height: 1.5; }
-    .install { margin-top: 58px; padding: 30px; border: 1px solid #d9e4ef; border-radius: 20px; background: #fff; }
-    .install h2 { margin: 0 0 9px; color: #173f68; }
-    .install p { color: #5b6e83; line-height: 1.65; }
-    .platforms { display: grid; grid-template-columns: repeat(3,1fr); gap: 15px; margin-top: 18px; }
-    .platform { padding: 17px; border-radius: 14px; background: #f5f8fc; }
-    .platform b { display: block; margin-bottom: 6px; }
-    .platform small { color: #5b6e83; line-height: 1.5; }
-    footer { padding: 24px 0 34px; color: #687b90; font-size: .86rem; }
-    .foot { display:flex; justify-content:space-between; flex-wrap:wrap; gap:15px; }
-    @media(max-width:760px) { main { padding: 55px 0; } .hero { grid-template-columns: 1fr; } .visual { max-width: 280px; padding: 20px; } .facts,.platforms { grid-template-columns: 1fr; } }
-  </style>
+  <link rel="stylesheet" href="./site.css">
+  <script defer src="./site.js"></script>
 </head>
 <body>
-  <header><nav class="wrap">
-    <a class="brand" href="./"><img src="./assets/readcon_logo.webp" alt=""><span>ReadCon</span></a>
-    <a class="github" href="https://github.com/danihmorais/ReadCon">Código-fonte ↗</a>
-  </nav></header>
-  <main class="wrap">
-    <section class="hero">
-      <div>
-        <div class="eyebrow">Leitura digital, sem instalação tradicional</div>
-        <h1>Sua biblioteca.<br>Sua leitura.<br>Seu jeito.</h1>
-        <p class="lead">Leia livros, PDFs e quadrinhos, grife trechos, escreva nas páginas, organize seus estudos e leve sua biblioteca com você. O ReadCon agora é um aplicativo Web instalável.</p>
-        <div class="actions">
-          <a class="button primary" href="./app/">Abrir ReadCon</a>
-          <a class="button secondary" href="https://github.com/danihmorais/ReadCon">Ver projeto</a>
+  <header>
+    <nav class="wrap" aria-label="Principal">
+      <a class="brand" href="./"><img src="./assets/readcon_logo.webp" width="40" height="40" alt="">ReadCon</a>
+      <a class="extra" href="#recursos">Recursos</a>
+      <a href="#instalar">Como instalar</a>
+      <a class="extra" href="https://github.com/danihmorais/ReadCon">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div class="intro">
+        <h1>Leia e anote<br>lado a lado.</h1>
+        <p>Abra um livro de um lado e o caderno do outro. Depois, revise o que aprendeu com flashcards.</p>
+        <a class="open" href="./app/">Abrir ReadCon</a>
+        <small>Use no navegador, sem criar conta.</small>
+      </div>
+      <figure>
+        <div class="spread">
+          <article class="book">
+            <div class="folio">Astronomia <span>24</span></div>
+            <h2>As fases da Lua</h2>
+            <img src="assets/lua.svg" width="320" height="168" alt="Cinco fases da Lua sobre montanhas à noite">
+            <p>A Lua não tem luz própria. O brilho que vemos é <mark>luz do Sol refletida pela superfície lunar.</mark></p>
+            <p>Ao longo da órbita, vemos diferentes porções da face iluminada.</p>
+          </article>
+          <div class="study">
+            <div class="switch" role="group" aria-label="Demonstração de tela dividida">
+              <button aria-pressed="true" aria-controls="notes">Caderno</button>
+              <button aria-pressed="false" aria-controls="cards">Flashcards</button>
+            </div>
+            <div id="notes">
+              <h3>Por que a Lua brilha?</h3>
+              <svg viewBox="0 0 240 115" role="img" aria-label="Raios do Sol chegam à Lua e parte da luz segue para a Terra" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <g stroke="#dd8704">
+                  <path fill="#ffe587" d="M42 21C64 18 67 55 43 56S17 25 42 21Z"/>
+                  <path d="M40 12l-1-9m18 15 7-9m3 25 10-2m-14 22 8 6m-26 4 2 10M24 60l-6 8m-3-25-12 2m16-23-8-6"/>
+                </g>
+                <path d="M86 32q26-6 60-1m-8-7 10 7-11 4M85 45q34-6 61-3m-8-5 9 5-10 5"/>
+                <path fill="#d6e3ff" d="M182 17c34-5 31 43 2 43-31 1-30-39-2-43Z"/>
+                <path d="M184 18q-19 16-2 41m7-30 4 3m-6 12 3 3m-26 13q-16 11-25 24l11-4m-11 4 2-10"/>
+                <circle cx="111" cy="94" r="18" fill="#a8ebdd"/>
+                <path d="m103 79 9 8-6 5 5 5-4 12m17-27-6 11 9 5"/>
+              </svg>
+              <p>O Sol ilumina a Lua. A luz que ela reflete chega até nós.</p>
+            </div>
+            <div id="cards" hidden>
+              <h3>De onde vem a luz da Lua?</h3>
+              <p hidden>Do Sol. A superfície da Lua reflete parte da luz que recebe.</p>
+              <button>Mostrar resposta</button>
+            </div>
+          </div>
+        </div>
+        <figcaption>Experimente trocar o caderno pelos flashcards.</figcaption>
+      </figure>
+    </section>
+    <section id="recursos">
+      <div class="wrap rows">
+        <h2>Da primeira página à revisão</h2>
+        <div>
+          <h3>Monte sua biblioteca</h3>
+          <p>Importe PDFs, livros em EPUB e quadrinhos em CBZ. Organize por coleção e continue de onde parou, mesmo offline após o primeiro carregamento.</p>
+          <h3>Estude em tela dividida</h3>
+          <p>No computador ou tablet, escolha <strong>Dividir tela</strong> e combine duas áreas entre Leitor, Cadernos e Flashcards. Arraste a divisória ou clique duas vezes para centralizá-la.</p>
+          <h3>Revise no seu ritmo</h3>
+          <p>Crie cartões com perguntas, imagens e áudio. Avalie cada resposta para programar a próxima revisão. Para explorar fontes com o Gemini Notebook, conecte sua conta Google pessoal na aba Notebook.</p>
         </div>
       </div>
-      <div class="visual"><img src="./assets/readcon_logo.webp" alt="ReadCon"></div>
     </section>
-    <section class="facts">
-      <div class="fact"><strong>Biblioteca local</strong><span>Livros, marcações e preferências ficam no dispositivo. Não é necessário criar conta.</span></div>
-      <div class="fact"><strong>Leitura ativa</strong><span>PDF, EPUB, CBZ, grifos, anotações, áudio, flashcards e leitura em voz alta.</span></div>
-      <div class="fact"><strong>Funciona offline</strong><span>Depois do primeiro carregamento, o aplicativo e os arquivos locais ficam disponíveis sem conexão.</span></div>
-    </section>
-    <section class="install">
-      <h2>Instale como aplicativo</h2>
-      <p>O ReadCon é um Progressive Web App. Abra o aplicativo no navegador e adicione-o à Tela de Início ou instale-o pelo menu do navegador.</p>
-      <div class="platforms">
-        <div class="platform"><b>iPhone e iPad</b><small>Abra no Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”.</small></div>
-        <div class="platform"><b>Android</b><small>Abra no Chrome e use “Instalar aplicativo” ou “Adicionar à tela inicial”.</small></div>
-        <div class="platform"><b>Windows, macOS e Linux</b><small>Abra no Chrome ou Edge e escolha a opção de instalar ReadCon na barra de endereço ou no menu.</small></div>
+    <section id="instalar" class="wrap rows">
+      <div>
+        <h2>Leve o ReadCon com você</h2>
+        <a class="open" href="./app/">Abrir ReadCon</a>
       </div>
-      <p>O Google Drive é opcional. Você pode usar a biblioteca local e exportar backups sem entrar em uma conta.</p>
+      <div>
+        <p>Abra o aplicativo e siga os passos do seu dispositivo para criar um atalho.</p>
+        <details><summary>Windows, macOS e Linux</summary><p>No Chrome ou Edge, escolha a opção de instalar na barra de endereço ou no menu do navegador.</p></details>
+        <details><summary>iPhone e iPad</summary><p>No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.</p></details>
+        <details><summary>Android</summary><p>No menu do Chrome, escolha Instalar aplicativo ou Adicionar à tela inicial.</p></details>
+        <p>Seus livros ficam no navegador. Antes de limpar os dados do site, exporte uma cópia pelo menu da nuvem. Você também pode sincronizar com Google Drive ou OneDrive.</p>
+      </div>
     </section>
   </main>
-  <footer><div class="wrap foot">
-    <span>© <span id="year"></span> ReadCon · Projeto independente e open source.</span>
-    <span><a href="./politica-de-privacidade.html">Privacidade</a> · <a href="./termos-de-servico.html">Termos</a> · <a href="https://github.com/danihmorais/ReadCon/issues">Reportar problema</a></span>
-  </div></footer>
-  <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
+  <footer class="wrap">
+    <strong>ReadCon</strong>
+    <a href="./politica-de-privacidade.html">Privacidade</a>
+    <a href="./termos-de-servico.html">Termos</a>
+    <a href="https://github.com/danihmorais/ReadCon/issues">Relatar problema</a>
+    <a href="https://github.com/danihmorais/ReadCon">GitHub</a>
+  </footer>
 </body>
 </html>

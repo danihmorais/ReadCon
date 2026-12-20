@@ -1,0 +1,107 @@
+:root {
+  --ink: #14264b;
+  --blue: #214ed5;
+  --ice: #edf3ff;
+  --muted: #455779;
+  color: var(--ink);
+  background: var(--ice);
+  font: 100%/1.55 "Avenir Next", "Segoe UI", Arial, sans-serif;
+}
+* { box-sizing: border-box }
+body, figure, h1, h2, h3, p { margin: 0 }
+a { color: inherit; text-underline-offset: .22em }
+button, summary { cursor: pointer; color: inherit; font: inherit }
+:focus-visible { outline: 3px solid #a42856; outline-offset: 4px }
+.wrap { width: min(1240px, 90%); margin-inline: auto }
+nav, footer, .brand { display: flex; align-items: center; gap: clamp(1rem, 3vw, 3rem) }
+nav { padding-block: 1.6rem; font-weight: 600 }
+nav a { text-decoration: none }
+nav a:hover, summary:hover { color: var(--blue); text-decoration: underline }
+.brand { gap: .65rem; font-size: 1.5rem; letter-spacing: -.05em; font-weight: 750; margin-right: auto }
+.brand img { border-radius: 11px }
+.hero, .rows { display: grid; grid-template-columns: 38fr 57fr; gap: 5%; align-items: center }
+.hero { padding: clamp(3.5rem, 7vw, 7rem) 0 clamp(4rem, 8vw, 8rem) }
+h1, .rows h2 { font-size: clamp(3rem, 5.65vw, 5rem); line-height: 1.02; letter-spacing: -.065em }
+.intro p, .rows p { color: var(--muted); font-size: clamp(1.08rem, 1.47vw, 1.3rem) }
+.intro p { margin: 1.5rem 0 2rem; max-width: 35ch }
+.open, #cards button {
+  display: inline-block;
+  padding: .85em 1.6em;
+  background: var(--blue);
+  border-radius: .8em;
+  color: white;
+  font-weight: 650;
+  font-size: 1.1rem;
+  text-decoration: none;
+  border: 0;
+}
+.open:hover, #cards button:hover { background: #143aa9 }
+small { display: block; margin-top: .8rem; font-size: .92rem; color: var(--muted) }
+figure { min-width: 0; container-type: inline-size }
+.spread {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font-size: 2.6cqw;
+  border-radius: 1em;
+  border: .42em solid #243c78;
+  background: #243c78;
+  box-shadow: 0 4px #b0bcd7, 0 8px white, 0 13px #243c78, 0 32px 40px -18px #24417670;
+}
+.book, .study { padding: 1.45em; min-width: 0; background-color: white; border-radius: .7em .2em .2em .7em }
+.book { font-family: Georgia, "Times New Roman", serif; color: #192641; box-shadow: inset -16px 0 22px -20px #435277 }
+.folio { display: flex; justify-content: space-between; color: var(--muted); font: .84em/1.2 Arial, sans-serif }
+.book h2 { font-size: 1.7em; margin: .58em 0 .42em; line-height: 1.12; letter-spacing: -.04em }
+.book img { display: block; width: 100%; height: auto; border-radius: .3em }
+.book p { line-height: 1.37; margin-top: .7em }
+mark { background: #ffeb83; color: inherit }
+.study {
+  background-image: radial-gradient(#c9d5ed .8px, transparent 1px);
+  background-size: .84em .84em;
+  border-radius: .2em .7em .7em .2em;
+  box-shadow: inset 16px 0 22px -20px #435277;
+  border-left: 1px solid #bcc8de;
+}
+.switch { display: flex; background: var(--ice); border-radius: .6em; padding: .2em }
+.switch button { flex: 1; padding: .65em .1em; background: transparent; font-size: .86em; font-weight: 600; border: 0; border-radius: .5em }
+.switch [aria-pressed=true] { background: var(--ink); color: white }
+.switch [aria-pressed=false]:hover { text-decoration: underline }
+#notes { color: #2146a4; transform: rotate(-3deg); margin: 2em .3em 0; font: italic 1.1em/1.4 Georgia, serif }
+#notes h3 { font-size: 1.12em; display: inline; border-bottom: .16em solid #ffc95c }
+#notes svg { display: block; width: 95%; margin: 1.3em auto }
+#cards { text-align: center; margin-top: 2.2em; background: white; padding: 1.6em .6em; border: 1px solid #c2ceea; border-radius: .7em; box-shadow: 0 6px #d6e1ff }
+#cards h3 { font-size: 1.25em; line-height: 1.2 }
+#cards p { margin-top: 1em; line-height: 1.3 }
+#cards button { margin-top: 1.6em; font-size: .88em }
+figcaption { text-align: center; color: var(--muted); font-size: .95rem; margin-top: 2.1rem }
+#recursos { background: white }
+.rows { align-items: start; padding-block: clamp(3rem, 7vw, 6rem) }
+.rows h2 { font-size: clamp(2.35rem, 4vw, 3.8rem); max-width: 14ch }
+.rows h3 { font-size: 1.5rem; letter-spacing: -.035em; margin-bottom: .4rem }
+.rows p + h3, .rows .open, details + p, p + details { margin-top: 2rem }
+details { border-bottom: 1px solid #bbcae7; padding: 1rem 0 }
+summary { font-size: 1.15rem; font-weight: 650 }
+details p { margin-top: .6rem }
+footer { border-top: 1px solid #bbcae7; padding-block: 2rem; flex-wrap: wrap }
+footer strong { margin-right: auto }
+@media (max-width: 960px) {
+  .hero, .rows { grid-template-columns: 1fr; gap: 2.5rem; max-width: 680px }
+  .hero { padding-top: 2rem }
+  .intro { text-align: center }
+  .intro p { margin: 1.2rem auto }
+  h1 { font-size: clamp(3.2rem, 10vw, 4.5rem) }
+  .rows h2 { max-width: 19ch }
+}
+@media (max-width: 620px) {
+  .extra { display: none }
+  nav { font-size: .94rem }
+  .brand { font-size: 1.25rem }
+  .brand img { width: 34px; height: 34px }
+  .spread { grid-template-columns: 1fr; font-size: 1rem }
+  .book, .study { border-radius: .65em; box-shadow: none; padding: 1.15em }
+  .book img { max-height: 160px; object-fit: cover; object-position: top }
+  .study { border: 0; border-top: 2px dashed #b3c3e6 }
+  .switch button { min-height: 44px; font-size: 1rem }
+  #notes, #cards { margin: 1.5rem .5rem .5rem }
+  #notes svg { width: min(75%, 200px); margin: 1rem auto }
+  footer strong { width: 100% }
+}

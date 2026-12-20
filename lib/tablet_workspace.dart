@@ -28,7 +28,7 @@ extension _TabletWorkspace on _LibraryPageState {
   static const _areas = ['reader', 'flashcards', 'discover', 'notebooks', 'gemini'];
 
   void _saveWorkspace() {
-    if (_tablet != true || loading || _libraryLoadFailed) return;
+    if (_usesWorkspace != true || loading || _libraryLoadFailed) return;
     // Snapshot before queueing so rapid swaps cannot overwrite a newer layout.
     final snapshot = jsonEncode({
       'primary': _areas[tab],
@@ -86,7 +86,7 @@ extension _TabletWorkspace on _LibraryPageState {
   };
 
   Future<void> _choosePane() async {
-    if (_split || loading || tab == 2 || tab == 4) return;
+    if (!_canSplit || _split || loading || tab == 2 || tab == 4) return;
     final selected = await showDialog<int>(
       context: context,
       builder: (dialog) => SimpleDialog(
@@ -106,7 +106,7 @@ extension _TabletWorkspace on _LibraryPageState {
         ],
       ),
     );
-    if (!mounted || selected == null || selected == tab || _split) return;
+    if (!mounted || !_canSplit || selected == null || selected == tab || _split) return;
     _updateWorkspace(() {
       _secondTab = selected;
       _activePane = _primary;
@@ -241,7 +241,7 @@ extension _TabletWorkspace on _LibraryPageState {
             onPointerDown: (_) => _activePane = id,
             child: _PaneScope(
               home: (context) => _home(context, area),
-              splitReader: !_split && area == 0 ? _choosePane : null,
+              splitReader: _canSplit && !_split && area == 0 ? _choosePane : null,
               isActive: () => (!_split || _activePane == id) &&
                   (ModalRoute.of(context)?.isCurrent ?? true),
               child: HeroControllerScope.none(
