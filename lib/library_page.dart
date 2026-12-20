@@ -1319,14 +1319,16 @@ class _LibraryPageState extends State<LibraryPage> {
             ],
           ),
         const SizedBox(height: 12),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
           children: [
             Text(
               _appStrings(context).myLibrary,
               style: Theme.of(context).textTheme.titleLarge
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const Spacer(),
             Text(_appStrings(context).bookCount(visible.length)),
           ],
         ),

@@ -12,8 +12,10 @@ void main() {
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
 
   Future<void> start(WidgetTester tester, Size size, {Book? book}) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({
       if (book != null) 'books': [jsonEncode(book.toJson())],
     });
@@ -44,7 +46,7 @@ void main() {
     expect(tester.getTopLeft(notes).dx, 601);
     await tap(tester, find.byIcon(Icons.swap_horiz));
     expect(tester.getTopLeft(notes).dx, 0);
-    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    tester.view.physicalSize = const Size(800, 1200);
     await tester.pumpAndSettle();
     expect(tester.getSize(notes).width, 800);
     expect(tester.getSize(notes).height, lessThan(600));
