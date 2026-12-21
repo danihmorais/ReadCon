@@ -42,13 +42,17 @@ window.readconPhoto = async function () {
       const button = document.createElement('button')
       button.textContent = name
       button.style.cssText = 'font-size:16px;padding:12px;margin:8px'
+      if (name === 'Fotografar') {
+        button.disabled = true
+        video.onplaying = () => { button.disabled = false }
+      }
       button.onclick = () => dialog.close(name)
       dialog.append(button)
     }
     document.body.append(dialog)
     const closed = new Promise(resolve => dialog.onclose = resolve)
     dialog.showModal()
-    await video.play()
+    await Promise.race([video.play(), closed])
     await closed
     if (dialog.returnValue !== 'Fotografar') return ''
     const canvas = document.createElement('canvas')
@@ -67,6 +71,8 @@ window.readconCache = async function (clear) {
   const root = new URL('.', document.baseURI)
   for (const key of await caches.keys()) {
     if (!key.startsWith('readcon-pwa-')) continue
+    // Legacy names have no scope. Keep checking their entries individually.
+    if (key.includes(':') && !key.startsWith('readcon-pwa-' + encodeURIComponent(root.href) + ':')) continue
     const cache = await caches.open(key)
     for (const request of await cache.keys()) {
       if (!request.url.startsWith(root.href)) continue

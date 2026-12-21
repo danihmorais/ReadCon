@@ -795,7 +795,8 @@ extension ReaderToolDetails on ReaderTool {
     ReaderTool.highlighter => Icons.brush_outlined,
     ReaderTool.lassoSelect => Icons.gesture,
     ReaderTool.textSelect => Icons.short_text,
-    ReaderTool.eraser || ReaderTool.eraserSelect =>
+    ReaderTool.eraser => Icons.auto_fix_normal_outlined,
+    ReaderTool.eraserSelect =>
       const IconData(0xe001, fontFamily: 'ReadConTools'),
     ReaderTool.select => Icons.select_all,
     ReaderTool.pan => Icons.pan_tool_outlined,

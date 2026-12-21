@@ -156,7 +156,7 @@ test('worker isolates installations, keeps the shell and tolerates quota failure
   offline=false
   full=true
   assert.equal((await get('new.js','cors')).url,scope+'new.js')
-  assert.equal((await get('index.html')).url,scope+'index.html')
+  assert.equal((await get('index.html')).url,scope)
   const other='readcon-pwa-'+encodeURIComponent(scope+'other/')+':old'
   const old='readcon-pwa-'+encodeURIComponent(scope)+':old'
   await caches.open(other)

@@ -606,6 +606,13 @@ extension _ReaderMarkupTools on _ReaderPageState {
         local,
       );
     }
+    if (m.kind == 'polygon' && points.length == 2) {
+      // Legacy triangles store opposite bounds, not a diagonal stroke.
+      final triangle = _trianglePoints(first, points.last);
+      points
+        ..clear()
+        ..addAll(triangle);
+    }
     if (m.kind == 'pin') return _pathsAreNear(path, points, radius + 9);
     final bounds = m.bounds;
     if (!const {

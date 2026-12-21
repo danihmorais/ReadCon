@@ -531,6 +531,31 @@ void main() {
     },
   );
 
+  test('invalid fields do not discard valid appearance preferences', () {
+    final restored = AppPreferences.fromJson({
+      'languageCode': 'en',
+      'favoriteReaderTools': false,
+      'readerFontSize': 'invalid',
+      'readerMarkupWidth': double.nan,
+      'readerLineSpacing': 1.6,
+      'accentColor': {},
+    });
+    const defaults = AppPreferences();
+    expect(restored.languageCode, 'en');
+    expect(restored.readerLineSpacing, 1.6);
+    expect(restored.favoriteReaderTools, defaults.favoriteReaderTools);
+    expect(restored.readerFontSize, defaults.readerFontSize);
+    expect(restored.readerMarkupWidth, defaults.readerMarkupWidth);
+    expect(restored.accentColor, defaults.accentColor);
+  });
+
+  test('legacy eraser favorites migrate once in their original position', () {
+    final restored = AppPreferences.fromJson({
+      'favoriteReaderTools': ['ink', 'eraser', 'line', 'eraserSelect'],
+    });
+    expect(restored.favoriteReaderTools, ['ink', 'eraserSelect', 'line']);
+  });
+
   test('appearance preferences clamp invalid typography settings', () {
     final restored = AppPreferences.fromJson({
       'readerFontSize': 100,
@@ -1798,6 +1823,12 @@ void main() {
         ),
       ],
     );
+    // The apex is at the center of the reader, away from the diagonal.
+    book.markups.add(BookMarkup(
+      page: 0,
+      kind: 'polygon',
+      points: const [Offset(.25, .5), Offset(.75, .9)],
+    ));
     await tester.pumpWidget(
       MaterialApp(
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
@@ -1865,7 +1896,7 @@ void main() {
     await preview.cancel();
     await tester.pump();
     expect(find.text('texto'), findsOneWidget);
-    expect(book.markups, hasLength(1));
+    expect(book.markups, hasLength(2));
     await tester.dragFrom(start, end - start);
     await tester.pumpAndSettle();
 
@@ -1877,7 +1908,7 @@ void main() {
     await tester.tap(find.text(strings.undo));
     await tester.pumpAndSettle();
     expect(book.inkStrokes, hasLength(1));
-    expect(book.markups, hasLength(1));
+    expect(book.markups, hasLength(2));
     expect(book.textAnnotations, hasLength(1));
     expect(book.images, hasLength(1));
     expect(book.highlights, hasLength(1));
