@@ -32,6 +32,15 @@ void main() {
     expect(find.text('Padrão'), findsOneWidget);
     expect(find.text('Caixa de entrada'), findsOneWidget);
     expect(find.text('English'), findsOneWidget);
+    final inbox = tester.getCenter(find.byIcon(Icons.inbox_outlined));
+    final menus = find.descendant(
+      of: find.byType(ListTile),
+      matching: find.byIcon(Icons.more_vert),
+    );
+    expect(menus, findsNWidgets(2));
+    for (final menu in [menus.first, menus.last]) {
+      expect(tester.getCenter(menu).dx, closeTo(inbox.dx, 0.5));
+    }
     expect(decks.map((deck) => deck.name), ['Default', 'Inbox', 'English']);
   });
   test('imports a checkpointed Anki collection with WAL header', () async {

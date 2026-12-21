@@ -207,7 +207,7 @@ class NotebooksPage extends StatefulWidget {
     this.persist,
     this.writes,
     this.cloudActions = const [],
-    this.header,
+    this.frame,
     this.onExitPage,
   });
   final List<Book> books;
@@ -217,7 +217,7 @@ class NotebooksPage extends StatefulWidget {
   final Future<void> Function(Map<String, String?>)? persist;
   final SerialTasks? writes;
   final List<Widget> cloudActions;
-  final Widget? header;
+  final Widget Function(Widget body, Widget? menu)? frame;
   final Future<void> Function()? onExitPage;
   final AppPreferences preferences;
   @override
@@ -646,10 +646,11 @@ class _NotebooksPageState extends State<NotebooksPage>
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: _searchPadding,
           child: TextField(
             key: ObjectKey(page),
             decoration: InputDecoration(
+              isDense: true,
               prefixIcon: const Icon(Icons.search),
               hintText: t(
                 'Buscar por nome ou conteúdo',
@@ -664,6 +665,7 @@ class _NotebooksPageState extends State<NotebooksPage>
         Expanded(
           child: ListView.builder(
             key: ValueKey(page),
+            padding: const EdgeInsets.only(top: 8),
             itemCount: results.length + 1,
             itemBuilder: (context, i) {
               if (i == 0) {
@@ -861,6 +863,18 @@ class _NotebooksPageState extends State<NotebooksPage>
 
   @override
   Widget build(BuildContext context) {
+    final frame = widget.frame;
+    final body = content();
+    if (frame == null) return body;
+    return frame(
+      body,
+      path.isEmpty
+          ? null
+          : AbsorbPointer(absorbing: audioBusy, child: actionsMenu()),
+    );
+  }
+
+  Widget content() {
     final rawExport = TextButton(
       onPressed: () =>
           _saveDocument(context, 'ReadCon-original.json', original ?? ''),
@@ -887,7 +901,7 @@ class _NotebooksPageState extends State<NotebooksPage>
             : const CircularProgressIndicator(),
       );
     }
-    final compact = widget.header == null && MediaQuery.sizeOf(context).width < 460;
+    final compact = widget.frame == null && MediaQuery.sizeOf(context).width < 460;
     final tools = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -910,8 +924,10 @@ class _NotebooksPageState extends State<NotebooksPage>
             semanticLabel: t('Salvando no aparelho', 'Saving locally'),
           ),
         ...widget.cloudActions,
-        actionsMenu(),
-        if (widget.header == null) ..._infoActions(context),
+        if (widget.frame == null) ...[
+          ..._infoActions(context),
+          actionsMenu(),
+        ],
       ],
     );
     return PopScope(
@@ -922,7 +938,6 @@ class _NotebooksPageState extends State<NotebooksPage>
       child: SafeArea(
         child: Column(
           children: [
-            if (widget.header case final header?) SizedBox(height: kToolbarHeight, child: header),
             if (invalid > 0)
               Wrap(
                 children: [
@@ -938,29 +953,27 @@ class _NotebooksPageState extends State<NotebooksPage>
             AbsorbPointer(
               absorbing: audioBusy,
               child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: path.length > 1
                     ? BackButton(
                         onPressed: () =>
                             navigate(path.sublist(0, path.length - 1)),
                       )
-                    : const Icon(Icons.auto_stories),
+                    : null,
                 title: Text(
                   path.length == 1 ? labels.first : page.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: _pageTitleStyle(context),
                 ),
-                subtitle: Text(
-                  path.length <= 2
-                      ? t('Neste dispositivo', 'On this device')
-                      : path
-                            .skip(1)
-                            .take(path.length - 2)
-                            .map((n) => n.name)
-                            .join(' › '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                subtitle: path.length <= 2
+                    ? null
+                    : Text(
+                        path.skip(1).take(path.length - 2)
+                            .map((n) => n.name).join(' › '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                 trailing: compact ? null : tools,
               ),
             ),
@@ -969,7 +982,7 @@ class _NotebooksPageState extends State<NotebooksPage>
                 absorbing: audioBusy,
                 child: Align(alignment: Alignment.centerRight, child: tools),
               ),
-            const Divider(height: 1),
+            if (path.length == 4) const Divider(height: 1),
             if (path.length == 4)
               AbsorbPointer(absorbing: audioBusy, child: references()),
             Expanded(

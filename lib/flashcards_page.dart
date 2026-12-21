@@ -7,11 +7,11 @@ class FlashcardsPage extends StatefulWidget {
     required this.onSave,
     this.folder,
     this.warnings = const [],
-    this.header,
+    this.embedded = false,
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
-  final Widget? header;
+  final bool embedded;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
 
@@ -786,12 +786,15 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         });
     final compact = MediaQuery.sizeOf(context).width < 430;
     final decksOnly = selected.every((d) => !d.folder && !d.inbox);
-    final page = Scaffold(
+    return Scaffold(
       appBar: AppBar(
+        centerTitle: false,
+        titleSpacing: 16,
+        titleTextStyle: _pageTitleStyle(context),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(56),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: _searchPadding,
             child: Row(
               children: [
                 Expanded(
@@ -803,7 +806,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                     }),
                   ),
                 ),
-                if (widget.header == null && compact && selected.isEmpty) ...widget.warnings,
+                if (!widget.embedded && compact && selected.isEmpty) ...widget.warnings,
               ],
             ),
           ),
@@ -849,7 +852,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 color: decksOnly ? Theme.of(context).colorScheme.error : null,
               ),
             ),
-          ] else if (!compact && widget.header == null)
+          ] else if (!compact && !widget.embedded)
             ...widget.warnings,
           if (selected.isEmpty && folder == null) ...[
             IconButton(
@@ -903,7 +906,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ],
             ),
           ],
-          if (widget.header == null) ..._infoActions(context),
+          if (!widget.embedded) ..._infoActions(context),
         ],
       ),
       floatingActionButton: selected.isNotEmpty
@@ -915,7 +918,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               label: Text(strings.newDeck),
             ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+        padding: _pagePadding.copyWith(top: 8),
         children: [
           if (folder != null)
             Wrap(
@@ -1064,6 +1067,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               deck,
               Card(
                 child: ListTile(
+                  titleAlignment: ListTileTitleAlignment.center,
                   selected: selected.contains(deck),
                   onLongPress: deck.inbox ? null : () => selectDeck(deck),
                   leading: _handle(deck),
@@ -1104,82 +1108,86 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   ),
                   trailing: selected.isNotEmpty
                       ? null
-                      : deck.inbox
-                      ? const Icon(Icons.inbox_outlined)
-                      : PopupMenuButton<String>(
-                          onSelected: (action) {
-                            if (action == 'select') {
-                              selectDeck(deck);
-                            } else if (action == 'archive') {
-                              _toggleSetting([deck], 'archived');
-                            } else if (action == 'move') {
-                              moveDecks([deck]);
-                            } else if (action == 'pin') {
-                              _toggleSetting([deck], 'pinned');
-                            } else if (action == 'folder') {
-                              _createDeck(folder: true, parentId: deck.id);
-                            } else if (action == 'new') {
-                              _createDeck(parentId: deck.id);
-                            } else if (action == 'edit') {
-                              unawaited(_editDeck(deck));
-                            } else if (action == 'delete') {
-                              unawaited(_deleteDeck(deck));
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            _action(
-                              'select',
-                              Icons.check_box_outlined,
-                              strings.selectItem,
-                            ),
-                            if (deck.folder) ...[
-                              _action(
-                                'folder',
-                                Icons.create_new_folder_outlined,
-                                strings.newSubfolder,
-                              ),
-                              _action('new', Icons.add, strings.newDeck),
-                              const PopupMenuDivider(),
-                            ],
-                            _action(
-                              'move',
-                              Icons.drive_file_move_outline,
-                              strings.move,
-                            ),
-                            _action(
-                              'pin',
-                              Icons.push_pin_outlined,
-                              deck.settings['pinned'] == true
-                                  ? strings.unpinDeck
-                                  : strings.pinDeck,
-                            ),
-                            _action(
-                              'edit',
-                              Icons.edit_outlined,
-                              deck.folder
-                                  ? strings.renameFolder
-                                  : strings.editFlashcardDeck,
-                            ),
-                            if (!deck.folder)
-                              _action(
-                                'archive',
-                                deck.archived
-                                    ? Icons.unarchive
-                                    : Icons.archive_outlined,
-                                deck.archived
-                                    ? strings.restoreDeck
-                                    : strings.archiveDeck,
-                              ),
-                            const PopupMenuDivider(),
-                            _action(
-                              'delete',
-                              Icons.delete_outline,
-                              deck.folder
-                                  ? strings.deleteFolder
-                                  : strings.deleteFlashcardDeck,
-                              Theme.of(context).colorScheme.error,
-                            ),
-                          ],
+                      : SizedBox.square(
+                          dimension: 48,
+                          child: deck.inbox
+                              ? const Center(child: Icon(Icons.inbox_outlined))
+                              : PopupMenuButton<String>(
+                                  icon: const Icon(Icons.more_vert),
+                                  onSelected: (action) {
+                                    if (action == 'select') {
+                                      selectDeck(deck);
+                                    } else if (action == 'archive') {
+                                      _toggleSetting([deck], 'archived');
+                                    } else if (action == 'move') {
+                                      moveDecks([deck]);
+                                    } else if (action == 'pin') {
+                                      _toggleSetting([deck], 'pinned');
+                                    } else if (action == 'folder') {
+                                      _createDeck(folder: true, parentId: deck.id);
+                                    } else if (action == 'new') {
+                                      _createDeck(parentId: deck.id);
+                                    } else if (action == 'edit') {
+                                      unawaited(_editDeck(deck));
+                                    } else if (action == 'delete') {
+                                      unawaited(_deleteDeck(deck));
+                                    }
+                                  },
+                                  itemBuilder: (_) => [
+                                    _action(
+                                      'select',
+                                      Icons.check_box_outlined,
+                                      strings.selectItem,
+                                    ),
+                                    if (deck.folder) ...[
+                                      _action(
+                                        'folder',
+                                        Icons.create_new_folder_outlined,
+                                        strings.newSubfolder,
+                                      ),
+                                      _action('new', Icons.add, strings.newDeck),
+                                      const PopupMenuDivider(),
+                                    ],
+                                    _action(
+                                      'move',
+                                      Icons.drive_file_move_outline,
+                                      strings.move,
+                                    ),
+                                    _action(
+                                      'pin',
+                                      Icons.push_pin_outlined,
+                                      deck.settings['pinned'] == true
+                                          ? strings.unpinDeck
+                                          : strings.pinDeck,
+                                    ),
+                                    _action(
+                                      'edit',
+                                      Icons.edit_outlined,
+                                      deck.folder
+                                          ? strings.renameFolder
+                                          : strings.editFlashcardDeck,
+                                    ),
+                                    if (!deck.folder)
+                                      _action(
+                                        'archive',
+                                        deck.archived
+                                            ? Icons.unarchive
+                                            : Icons.archive_outlined,
+                                        deck.archived
+                                            ? strings.restoreDeck
+                                            : strings.archiveDeck,
+                                      ),
+                                    const PopupMenuDivider(),
+                                    _action(
+                                      'delete',
+                                      Icons.delete_outline,
+                                      deck.folder
+                                          ? strings.deleteFolder
+                                          : strings.deleteFlashcardDeck,
+                                      Theme.of(context).colorScheme.error,
+                                    ),
+                                  ],
+                                ),
                         ),
                   onTap: selected.isEmpty
                       ? () => _openDeck(deck)
@@ -1189,17 +1197,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 ),
               ),
             ),
-        ],
-      ),
-    );
-    final header = widget.header;
-    if (header == null) return page;
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        children: [
-          SizedBox(height: kToolbarHeight, child: header),
-          Expanded(child: page),
         ],
       ),
     );

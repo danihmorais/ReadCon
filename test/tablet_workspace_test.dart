@@ -59,28 +59,40 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('phone tabs end with About and include the bulletin board', (
-    tester,
-  ) async {
-    await start(tester, const Size(360, 760));
-    for (final icon in [
-      null,
-      Icons.style_outlined,
-      Icons.auto_stories_outlined,
-      Icons.explore_outlined,
-    ]) {
-      if (icon != null) await tap(tester, find.byIcon(icon).last);
-      final board = find.byTooltip('Quadro de avisos');
-      final about = find.byTooltip('Sobre');
-      expect(board, findsOneWidget);
-      expect(about, findsOneWidget);
-      expect(
-        tester.getCenter(about).dx,
-        greaterThan(tester.getCenter(board).dx),
-      );
-      expect(tester.takeException(), isNull);
-    }
-  });
+  for (final width in [320.0, 390.0]) {
+    testWidgets('shared mobile header and titles at $width', (tester) async {
+      await start(tester, Size(width, 760));
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      for (final (icon, title) in [
+        (null, strings.myLibrary),
+        (Icons.style_outlined, strings.flashcardLibraryTitle),
+        (Icons.auto_stories_outlined, 'Cadernos'),
+        (Icons.explore_outlined, strings.discover),
+      ]) {
+        if (icon != null) await tap(tester, find.byIcon(icon).last);
+        final board = tester.getCenter(find.byTooltip('Quadro de avisos'));
+        final about = tester.getCenter(find.byTooltip('Sobre'));
+        final brand = tester.getRect(find.text('ReadCon').first);
+        final cloud = tester.getCenter(find.byTooltip(strings.backupSyncUpdates));
+        expect(about.dx - brand.right, inInclusiveRange(0, 26));
+        expect(about.dy, closeTo(board.dy, 1));
+        expect(about.dx, lessThan(cloud.dx));
+        final heading = find.text(title).first;
+        expect(tester.getTopLeft(heading).dx, closeTo(16, 1));
+        if (title == 'Cadernos') {
+          expect(find.text('Neste dispositivo'), findsNothing);
+          final menu = tester.getCenter(find.byIcon(Icons.more_vert).first);
+          expect(menu.dx, greaterThan(board.dx));
+          expect(menu.dy, closeTo(board.dy, 1));
+          await tap(tester, find.byIcon(Icons.more_vert).first);
+          expect(find.text('Importar cadernos'), findsOneWidget);
+          await tester.tapAt(const Offset(12, 500));
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
 
   testWidgets(
     'A page can be deleted in its list and undone only in its pane for five seconds',
