@@ -4,7 +4,7 @@ const { chromium } = require('playwright')
 const { join } = require('node:path')
 
 const base = 'https://danihmorais.github.io/ReadCon/'
-const pages = ['', 'termos-de-servico.html', 'politica-de-privacidade.html']
+const pages = ['', 'termos-de-servico.html', 'politica-de-privacidade.html', 'relatar.html']
 
 test('Site publicado, navegação, acessibilidade e política de segurança', async t => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
@@ -18,6 +18,9 @@ test('Site publicado, navegação, acessibilidade e política de segurança', as
   await page.route('**/*', route => {
     const url = route.request().url()
     if (url.endsWith('/ratings')) return route.fulfill({ json: { count: 0, average: null }, headers: { 'Access-Control-Allow-Origin': '*' } })
+    if (url === 'https://readcon-feedback.daniel-assis-morais.workers.dev/feedback') {
+      return route.fulfill({ status: 201, json: { success: true }, headers: { 'Access-Control-Allow-Origin': '*' } })
+    }
     if (!url.startsWith(base)) return route.abort()
     const path = url.slice(base.length) || 'index.html'
     if (path === 'frame-test') return route.fulfill({ contentType: 'text/html', body: '<iframe src="./"></iframe>' })
@@ -31,7 +34,7 @@ test('Site publicado, navegação, acessibilidade e política de segurança', as
     assert.match(policy, /default-src 'none'/)
     assert.match(policy, /require-trusted-types-for 'script'/)
     assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/)
-    const controls = page.locator('a[href], summary, input[value="1"]')
+    const controls = page.locator('a[href], summary, input[value="1"], #report :is(select, textarea, input, button:not([hidden]))')
     for (const control of await controls.all()) {
       await page.keyboard.press('Tab')
       assert.ok(await control.evaluate(el => el === document.activeElement && el.matches(':focus-visible')), await control.textContent())
@@ -46,6 +49,16 @@ test('Site publicado, navegação, acessibilidade e política de segurança', as
     }
     assert.ok(await page.locator('.brand img').evaluate(img => img.naturalWidth > 0))
   }
+  await page.goto(base + 'relatar.html')
+  assert.equal(await page.locator('link[rel=stylesheet], script[src]').count(), 0)
+  assert.equal(await page.locator('.brand img').evaluate(img => img.naturalWidth), 96)
+  assert.equal(await page.locator('link[rel=icon]').getAttribute('href'), './assets/readcon-96.webp')
+  const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')
+  const endpoint = await page.locator('#report').getAttribute('action')
+  assert.equal(policy.match(/connect-src ([^;]+)/)[1], endpoint)
+  await page.fill('#description', 'Teste de envio com CSP')
+  await page.click('#report [type=submit]')
+  await page.getByText('Relato enviado.', { exact: false }).waitFor({ timeout: 3000 })
   await page.setViewportSize({ width: 412, height: 850 })
   await page.goto(base)
   const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())
