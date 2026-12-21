@@ -868,9 +868,13 @@ class _NotebooksPageState extends State<NotebooksPage>
     if (frame == null) return body;
     return frame(
       body,
-      path.isEmpty
-          ? null
-          : AbsorbPointer(absorbing: audioBusy, child: actionsMenu()),
+      ExcludeFocus(
+        excluding: path.isEmpty || audioBusy,
+        child: AbsorbPointer(
+          absorbing: path.isEmpty || audioBusy,
+          child: actionsMenu(),
+        ),
+      ),
     );
   }
 

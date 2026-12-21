@@ -70,8 +70,19 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tap(tester, find.byIcon(Icons.auto_stories_outlined).last);
-    await tap(tester, find.byIcon(Icons.more_horiz).first);
+    final board = find.byTooltip('Quadro de avisos');
+    final dots = find.byIcon(Icons.more_horiz).first;
+    final boardPosition = tester.getCenter(board);
+    final menuPosition = tester.getCenter(dots);
+    await tester.tap(find.byIcon(Icons.auto_stories_outlined).last);
+    await tester.pump();
+    expect(find.byType(NotebooksPage), findsOneWidget);
+    expect(tester.getCenter(board), boardPosition);
+    expect(tester.getCenter(dots), menuPosition);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(board), boardPosition);
+    expect(tester.getCenter(dots), menuPosition);
+    await tap(tester, dots);
     expect(find.text('Importar cadernos'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
