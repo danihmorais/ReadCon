@@ -223,17 +223,6 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
                 onPressed: () => setState(() => pause = 0),
                 child: const Text('Retomar ao salvar'),
               ),
-            const SizedBox(height: 12),
-            Text(
-              'O Firebase entrega as notificações. O ReadCon salva no servidor o identificador da instalação, horários e fuso.'
-              '${cards ? ' Inclui o horário da próxima revisão.' : ''}'
-              '${goal ? ' Inclui a data de conclusão da meta.' : ''}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (deviceValue('reminder').isNotEmpty)
-              const Text(
-                'Ao ativar, este plano substitui o lembrete local. Eventos já importados na agenda continuam lá.',
-              ),
             if (error != null)
               Text(
                 error,

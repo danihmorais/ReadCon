@@ -13,6 +13,33 @@ extension ReaderBackgroundStyle on ReaderBackground {
     ReaderBackground.night => const Color(0xff17191d),
   };
 
+  ColorFilter get pdfFilter {
+    final base = this == ReaderBackground.night ? foreground : Colors.black;
+    final target = color;
+    return ColorFilter.matrix([
+      target.r - base.r,
+      0,
+      0,
+      0,
+      base.r * 255,
+      0,
+      target.g - base.g,
+      0,
+      0,
+      base.g * 255,
+      0,
+      0,
+      target.b - base.b,
+      0,
+      base.b * 255,
+      0,
+      0,
+      0,
+      1,
+      0,
+    ]);
+  }
+
   Color get foreground => this == ReaderBackground.night
       ? const Color(0xffe7e9ed)
       : const Color(0xff202124);

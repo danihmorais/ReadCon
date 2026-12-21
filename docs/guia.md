@@ -19,7 +19,6 @@ Backups com `schema: 2` sem `schemaVersion` continuam aceitos. A migração pres
 - Em **Grade**, toque no cartão para editar. Use as caixas de seleção para mover, copiar, excluir ou alterar tags. No celular, use a seta de ordenação. **Mover** mantém histórico, agendamento e mídia. As cópias começam sem revisões. Use **Desfazer** para recuperar cartões e baralhos recém-excluídos com seu histórico.
 - O editor usa HTML com barra de formatação e prévia. Selecione texto para aplicar negrito, itálico, listas ou cor. Insira imagens, código e TeX. A PWA carrega KaTeX e highlight.js locais preparados por `npm install`. A captura de voz e foto exige HTTPS ou localhost e permissão do navegador. A gravação de voz usa Opus quando disponível.
 - Em **Novo cartão**, escolha **Cartão simples** ou **Cartão com campos**. O exemplo é opcional no modelo inicial. Em **Editar modelo**, escolha texto, imagem, áudio, cloze, lacuna ou múltipla escolha. Toque no nome de um campo abaixo da frente ou do verso para inserir a referência no cursor. Separe as alternativas com `|` e coloque a correta primeiro. A revisão embaralha as opções. Toque na imagem para marcar um ponto e digite a legenda. A edição de uma nota atualiza seus cartões vinculados. Em **Modelos de cartão**, configure tipo e aparência de cada lado.
-- **Armazenamento** mostra o espaço usado por cada baralho, incluindo mídia e revisões.
 
 ### Revisão espaçada e planos de estudo
 
@@ -52,17 +51,20 @@ Para validar, importe um APKG em um perfil de teste, mova o baralho para uma sub
 
 ### Recursos da PWA por navegador
 
-Em **Neste dispositivo → Quadro de avisos**, consulte dicas e novidades mesmo offline. Ative **Mostrar novos avisos ao abrir o app** para ver um alerta quando chegar uma novidade. O quadro continua disponível se você desativar os alertas. A opção **Receber avisos gerais do ReadCon** é independente dos lembretes de estudo.
+Na barra superior da Biblioteca, abra **Quadro de avisos** ao lado da nuvem para consultar novidades mesmo offline. Cada novidade gera um alerta interno uma única vez por dispositivo. Se o navegador permitir notificações, o ReadCon também recebe avisos gerais em segundo plano. A permissão é controlada pelo navegador. **Sobre o editor** reúne as licenças e o código-fonte do editor de cadernos.
+
+Em **Aparência de leitura**, o fundo escolhido também colore as páginas dos PDFs, inclusive imagens. O arquivo original fica intacto.
+
+Nos cadernos, escolha uma ferramenta para desenhar sobre a página. Toque em **Escrever** para voltar ao texto. Arraste a alça no canto inferior dos blocos, como tabelas e Kanban, para ajustar o tamanho. **Quadro livre** abre o espaço infinito e mantém os desenhos feitos nele nas versões anteriores.
 
 Em **Aparência de leitura → Neste dispositivo → Lembretes de estudo**, escolha um horário diário ou um intervalo de 15 minutos a 12 horas. Selecione os dias da semana, o início e o fim no mesmo dia. Por exemplo, de segunda a sexta, das 8h às 18h a cada duas horas, há até seis lembretes, incluindo o das 18h. É possível pausar por 1 hora, 24 horas ou 7 dias e retomar antes do prazo.
 
 Sem filtros, cada horário gera um lembrete de estudo. Com filtros, o ReadCon avisa se houver cartões para revisar ou se a meta diária de leitura ainda não tiver sido cumprida, conforme as opções marcadas. Cartões novos, suspensos e baralhos arquivados não entram na verificação. O servidor usa o último progresso comunicado por este aparelho. Abra o app com internet após estudar offline, trocar de fuso ou sincronizar outro dispositivo.
 
-Permita as notificações do navegador. No iPhone, abra pela Tela de Início. O envio pode ocorrer com o ReadCon fechado, mas depende de internet, do navegador e do sistema. Ativar o plano substitui o lembrete local. Eventos já importados continuam na agenda. Para evitar duplicidade, exclua esses eventos da agenda se preferir apenas os alertas remotos.
+Permita as notificações do navegador. No iPhone, abra pela Tela de Início. O envio pode ocorrer com o ReadCon fechado, mas depende de internet, do navegador e do sistema. Eventos já importados continuam na agenda. Para evitar duplicidade, exclua esses eventos da agenda se preferir apenas os alertas remotos.
 
 | Recurso | Chrome e Edge no desktop | Chrome no Android | Safari no iPhone e iPad | Firefox no desktop |
 | --- | --- | --- | --- | --- |
-| Lembrete com app aberto | Notificação com permissão ou aviso na tela | Notificação via service worker com permissão ou aviso na tela | Conte com o aviso na tela. Notificações dependem de instalação e permissão | Notificação com permissão ou aviso na tela |
 | Vibração ao avaliar | Depende do hardware e da API | Pulso de 25 ms se permitido | Sem vibração | Sem vibração quando a API estiver ausente |
 | Compartilhar CSV | Folha do sistema se aceitar CSV, senão download | Folha do sistema se aceitar CSV, senão download | Folha do sistema se aceitar CSV, senão download | Download quando o compartilhamento de arquivos não estiver disponível |
 | Abrir APKG ou CSV pelo sistema | PWA instalada com associação autorizada e suporte a file handlers | Importação manual | Importação manual | Importação manual |
@@ -71,7 +73,6 @@ Permita as notificações do navegador. No iPhone, abra pela Tela de Início. O 
 | Barras personalizadas | Editor e barra lateral a partir de 1024 px | Editor | Editor | Editor e barra lateral a partir de 1024 px |
 | Convite para avaliar | Sim | Sim | Sim | Sim |
 
-- **Lembrete local.** A PWA verifica o horário local a cada 15 segundos enquanto o navegador executa a página. Há tolerância de até 15 minutos ao retornar. O aviso ocorre no máximo uma vez nos dias escolhidos. Para receber avisos com o app fechado, use **Adicionar à agenda** e importe o evento recorrente. Ajuste ou exclua essa cópia na própria agenda. Ao tocar na notificação, o service worker tenta focar ou abrir o app. Sem autorização, o aviso aparece na página visível.
 - **Arquivos.** Abra um baralho e use **Compartilhar CSV** para enviar frente, verso e tags. Use APKG para mídias ou backup JSON para preservar o histórico. Abrir um CSV pelo sistema cria um baralho com o nome do arquivo. Selecione o destino, confira o caminho e toque em **Mover para aqui**. Nomes repetidos recebem um número. A associação depende da instalação e da escolha do usuário no sistema operacional.
 - **Links.** A abertura padrão continua pelo `url_launcher`. A opção de janela separada atende links HTTP e HTTPS em anotações e catálogos. Se bloqueada, volta ao comportamento padrão. Os logins continuam nas interfaces oficiais do Google e da Microsoft.
 - **Abas.** Com Web Locks, a primeira aba mantém o acesso exclusivo à biblioteca. A próxima aguarda a liberação e carrega os dados atualizados. Em navegadores sem Web Locks há apenas um aviso por BroadcastChannel ou evento de armazenamento. Neles, edite em uma única aba.
@@ -155,7 +156,6 @@ O **Modo Caneta** começa com **Realçar texto** em documentos de texto e PDFs. 
 ## Limitações conhecidas da plataforma Web
 
 - OCR é processado no navegador. A primeira utilização de cada idioma exige baixar seu modelo; depois, o cache local permite reutilizá-lo.
-- O lembrete local depende da PWA aberta. A suspensão da página pode atrasar ou impedir o aviso.
 - O seletor de arquivos continua disponível sem associação à PWA. A captura de URLs e catálogos depende das permissões CORS dos sites externos.
 - A síntese de voz utiliza as vozes disponibilizadas pelo navegador e pelo sistema operacional.
 - O botão lateral da S Pen depende dos eventos Pointer Events fornecidos pelo navegador. O ReadCon reconhece os estados padronizados de botões de caneta quando são expostos pelo navegador. Algumas versões de Chrome/Android WebView em dispositivos Samsung descartam esse estado antes de entregá-lo à PWA; nesses casos, o aplicativo não consegue recuperar a informação nem acessar o evento nativo do Android. O ReadCon também testa o sinal indireto de movimento com pressão zero e botão primário antes do contato. A detecção depende do aparelho e do navegador.

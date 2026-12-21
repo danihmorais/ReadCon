@@ -82,7 +82,7 @@ O código e os materiais originais seguem a [Licença de Uso Não Comercial do R
 
 ## Quadro de avisos e notificações
 
-O quadro funciona offline em **Neste dispositivo**. Para publicar uma novidade, insira um registro no início de `_bulletins` em `lib/device_settings.dart` com ID único e estável. A atualização do app distribui a lista. O alerta interno é opcional e considera o primeiro ID. Os [lembretes de estudo](docs/guia.md) são opcionais por dispositivo. A PWA pode receber alertas pelo FCM mesmo fechada, em horários escolhidos pelo usuário e com filtros de meta diária e revisão de cartões. Ao atualizar de uma instalação anterior, execute de novo **ReadCon Push — Publicar Worker** na main para criar a tabela e ativar o agendador.
+O quadro funciona offline na barra superior da Biblioteca. Para publicar uma novidade, insira um registro no início de `_bulletins` em `lib/device_settings.dart` com ID único e estável. A atualização do app distribui a lista. O alerta interno aparece uma vez por dispositivo para o primeiro ID. Os [lembretes de estudo](docs/guia.md) são opcionais por dispositivo. A PWA pode receber alertas pelo FCM mesmo fechada, em horários escolhidos pelo usuário e com filtros de meta diária e revisão de cartões. Ao atualizar de uma instalação anterior, execute de novo **ReadCon Push — Publicar Worker** na main para criar a tabela e ativar o agendador.
 
 ### Ativação do Firebase Cloud Messaging
 
@@ -103,7 +103,7 @@ Sem a variável pública `READCON_PUSH_CONFIG`, a compilação omite o SDK de me
 }
 ```
 
-4. Na main, execute **ReadCon Push — Publicar Worker**, configure o segredo do Firebase no Cloudflare e abra a PWA atualizada. Ative as notificações em **Neste dispositivo**. Em **ReadCon Push — Enviar aviso**, valide o envio antes de selecionar todos os inscritos. O push abre o app e não altera a lista do quadro.
+4. Na main, execute **ReadCon Push — Publicar Worker**, configure o segredo do Firebase no Cloudflare e abra a PWA atualizada. Abra **Quadro de avisos** e permita as notificações no navegador. Em **ReadCon Push — Enviar aviso**, valide o envio antes de selecionar todos os inscritos. O push abre o app e não altera a lista do quadro.
 
 ## Indexação do site
 

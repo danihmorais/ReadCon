@@ -92,6 +92,8 @@ void main() {
         await tap(tester, find.text(name));
         if (name == 'Nova página') {
           expect(find.text('Página 1'), findsOneWidget);
+        } else if (name == 'Nova seção') {
+          expect(find.text('Seção 01'), findsOneWidget);
         } else {
           await tester.enterText(find.byType(TextFormField), name);
         }
@@ -119,6 +121,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Item excluído'), findsNothing);
       expect(find.text('Página 1'), findsNothing);
+      for (final level in ['seção', 'caderno']) {
+        await tap(
+          tester,
+          find.descendant(of: notes, matching: find.byType(BackButton)),
+        );
+        await tap(tester, find.byTooltip('Excluir $level'));
+        await tap(tester, find.text('Cancelar'));
+        await tap(tester, find.byTooltip('Excluir $level'));
+        await tap(tester, find.text('Excluir'));
+        expect(find.byTooltip('Excluir $level'), findsNothing);
+      }
     },
   );
 

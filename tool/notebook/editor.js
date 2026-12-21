@@ -9,6 +9,7 @@ import * as Y from 'yjs';
 
 blocks();
 presets();
+import { paperTools } from './paper.js';
 import { installPen } from './pen.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -161,14 +162,15 @@ window.readconStart = async (config, notify) => {
     toolbar.append(control);
     return control;
   }
-  function menu(label, options, run) {
+  function menu(label, options, run, current) {
     const select = document.createElement('select');
     select.setAttribute('aria-label', label);
-    select.add(new Option(label, ''));
+    if (!current) select.add(new Option(label, ''));
     for (const [value, name] of Object.entries(options)) select.add(new Option(name, value));
+    if (current) select.value = current;
     select.onchange = () => {
       const key = select.value;
-      select.selectedIndex = 0;
+      if (!current) select.selectedIndex = 0;
       if (key) run(key);
     };
     toolbar.append(select);
@@ -358,7 +360,9 @@ window.readconStart = async (config, notify) => {
     else gfx.tool.setTool(key);
   }
   const pen = installPen(canvas, config.eraser);
+  const paperEditor = paperTools(doc, () => ({color:penColor,width:penWidth}), t);
   function render() {
+    paperEditor.mount();
     toolbar.replaceChildren();
     const board = editor.mode === 'edgeless';
     async function useMode(mode, fn) {
@@ -374,7 +378,7 @@ window.readconStart = async (config, notify) => {
       }
       if (editor.mode === mode) fn?.();
     }
-    if (board) action(t('Escrever', 'Write'), () => useMode('page'));
+    action(t('Escrever', 'Write'), () => board ? useMode('page') : paperEditor.select('text'));
     action('↶', () => doc.undo()).title = t('Desfazer', 'Undo');
     action('↷', () => doc.redo()).title = t('Refazer', 'Redo');
     {
@@ -397,10 +401,10 @@ window.readconStart = async (config, notify) => {
           'sticky-green': t('Nota verde', 'Green note'),
           'sticky-purple': t('Nota roxa', 'Purple note'),
         },
-        key => useMode("edgeless", () => boardAction(key)),
+        key => board ? boardAction(key) : paperEditor.select(key),
       );
     }
-    if (board) {
+    {
       const color = document.createElement('input');
       color.type = 'color';
       color.setAttribute('aria-label', t('Cor da caneta', 'Pen color'));
@@ -428,7 +432,10 @@ window.readconStart = async (config, notify) => {
           image: t('Imagem', 'Image'),
           file: t('Anexo', 'Attachment'),
         },
-        type => useMode("page", () => insert(type)),
+        type => useMode("page", () => {
+          paperEditor.select('text');
+          insert(type);
+        }),
       );
     }
     if (!board) {
@@ -455,9 +462,13 @@ window.readconStart = async (config, notify) => {
           root.dataset.paper = paper = value;
           save();
         },
+        paper,
       );
-      const mic = action(t('Gravar áudio', 'Record audio'), () => audio(mic));
+      const mic = action(t('Gravar áudio', 'Record audio'), () => {
+        if (recording || window.confirm(t('Iniciar gravação de áudio?', 'Start audio recording?'))) audio(mic);
+      });
       action(t('Imprimir / PDF', 'Print / PDF'), () => window.print());
+      action(t('Quadro livre', 'Free canvas'), () => useMode('edgeless'));
     }
 
   }

@@ -76,6 +76,42 @@
       background: var(--accent);
       color: var(--on-accent);
     }
+    select option {
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .paper-marks {
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 100%;
+      z-index: 8;
+      touch-action: none;
+      user-select: none;
+    }
+    .pan-only > :not(.paper-marks) { pointer-events: none; }
+    .affine-page-viewport :is(affine-database,affine-table,affine-image,affine-attachment):has(> .resize-block) {
+      display: block;
+      position: relative;
+      max-width: 100%;
+      overflow: auto;
+      padding-bottom: 34px;
+    }
+    .resize-block {
+      position: sticky;
+      bottom: 0;
+      left: 100%;
+      display: block;
+      width: 36px;
+      height: 34px;
+      border: 0;
+      border-radius: 10px;
+      color: var(--on-accent);
+      background: var(--accent);
+      font-size: 22px;
+      z-index: 5;
+      touch-action: none;
+      cursor: nwse-resize;
+    }
     main {
       min-height: 0;
       flex: 1;
@@ -156,6 +192,7 @@
     }
     @media print {
       nav,
+      .resize-block,
       #notice,
       #tip {
         display: none;

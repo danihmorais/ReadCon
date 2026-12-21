@@ -48,7 +48,7 @@ test('vibração é opcional e tolera API indisponível',()=>{
  const pulses=[]
  const {api,window}=browser({navigator:{vibrate:n=>pulses.push(n)}})
  api.vibrate()
- api.write('haptics','on')
+ api.write('haptics','off')
  api.vibrate()
  window.navigator.vibrate=()=>{throw Error()}
  api.vibrate()

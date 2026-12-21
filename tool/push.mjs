@@ -123,10 +123,11 @@ function configure(enabled) {
 
 function study(value) {
   const plan = value ? {...JSON.parse(value),version:randomKey(16)} : null
-  return configurePatch({plan})
+  return configurePatch(plan ? {plan,bulletin:true} : {plan})
 }
 
 function refresh() {
+  if (window.Notification?.permission === 'granted' && !subscribed()) return configure(true)
   if (!subscribed() && !read('studyPlan') && read('push') !== 'pending' && !read('studyPending')) return
   return enqueue(window.Notification?.permission === 'granted' ? {} : {plan:null,bulletin:false})
 }

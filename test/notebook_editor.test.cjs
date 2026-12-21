@@ -80,7 +80,7 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   const bold = () =>
     editor().evaluate((e) =>
       e.doc
-        .getBlocksByFlavour('affine:paragraph')[0]
+        .getBlocksByFlavour('affine:paragraph').find(b => b.model.text.toString().includes('Aula'))
         .model.text.yText.toDelta()
         .some((d) => d.attributes?.bold),
     );
@@ -98,7 +98,39 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   assert.match(await frame.locator('body').innerText(), /Em andamento/);
   await insert('kanban');
   await insert('todo');
-  await frame.getByLabel('Ferramentas', { exact: true }).selectOption('default');
+  assert.equal(await frame.getByLabel('Papel', {exact:true}).inputValue(),'grid');
+  const grip = frame.locator('affine-database .resize-block').last();
+  await grip.scrollIntoViewIfNeeded();
+  const box = await grip.boundingBox();
+  await p.mouse.move(box.x+10,box.y+10);
+  await p.mouse.down();
+  await p.mouse.move(box.x-35,box.y-50,{steps:6});
+  await p.mouse.up();
+  const resized = () => frame.locator('affine-database').last().evaluate(e => e.style.width);
+  const width = await resized();
+  assert.ok(width);
+  await frame.getByLabel('Ferramentas', { exact: true }).selectOption('brush');
+  await frame.locator('.affine-page-viewport').evaluate(e => e.scrollTop = 0);
+  await p.mouse.move(70,200);
+  await p.mouse.down();
+  await p.mouse.move(150,270,{steps:10});
+  await p.mouse.up();
+  await frame.locator('.paper-marks polyline').waitFor();
+  assert.equal(await frame.locator('affine-edgeless-root').count(),0);
+  frame = await mount();
+  await frame.locator('.paper-marks polyline').waitFor();
+  assert.equal(await resized(),width);
+  await frame.getByLabel('Ferramentas', { exact: true }).selectOption('eraser');
+  await p.mouse.click(110,235);
+  assert.equal(await frame.locator('.paper-marks polyline').count(),0);
+  await frame.getByTitle('Desfazer').first().click();
+  await frame.locator('.paper-marks polyline').waitFor();
+  await frame.getByText('Escrever',{exact:true}).click();
+  await frame.locator('.affine-page-viewport').dispatchEvent('click');
+  assert.equal(await editor().evaluate(() => document.activeElement.isContentEditable),false);
+  await frame.getByText('Gravar áudio',{exact:true}).click();
+  assert.equal(await frame.getByText('Gravar áudio',{exact:true}).count(),1);
+  await frame.getByText('Quadro livre',{exact:true}).click();
   await frame.locator('affine-edgeless-root').waitFor();
   const tool = async (key) => frame.getByLabel('Ferramentas', { exact: true }).selectOption(key);
   for (const k of ['map', 'sticky-yellow', 'rect', 'connector', 'lasso', 'brush']) await tool(k);
@@ -145,7 +177,7 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   assert.equal(await editor().evaluate((e) => e.doc.getBlocksByFlavour('affine:note').length), 2);
   assert.equal(await p.evaluate(() => window.saved.rich.paper), 'grid');
   assert.match(await p.evaluate(() => window.saved.text), /Aula de hoje: New Record/);
-  await frame.getByLabel('Ferramentas', { exact: true }).selectOption('default');
+  await frame.getByText('Quadro livre',{exact:true}).click();
   await frame.locator('affine-edgeless-root').waitFor();
   assert.ok((await elements()).includes('mindmap'));
   await frame.getByText('Escrever', {exact:true}).click();
@@ -166,7 +198,7 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   });
   frame = await mount();
   await p.waitForFunction(() => !!window.saved?.rich);
-  await frame.getByLabel('Ferramentas', { exact: true }).selectOption('default');
+  await frame.getByText('Quadro livre',{exact:true}).click();
   await frame.locator('affine-edgeless-root').waitFor();
   assert.ok((await elements()).includes('brush'));
   await p.evaluate(() => {

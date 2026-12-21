@@ -21,9 +21,11 @@ window.readconNotebook = (frame, config, notify) => {
 
 window.readconNotebookEnabled = (frame, enabled) => {
   if (!enabled) {
+    frame.contentWindow?.getSelection()?.removeAllRanges();
     frame.contentDocument?.activeElement?.blur();
     frame.blur();
   }
   frame.inert = !enabled;
-  frame.style.pointerEvents = enabled ? 'auto' : 'none';
+  frame.style.setProperty('pointer-events', enabled ? 'auto' : 'none', 'important');
+  frame.style.setProperty('visibility', enabled ? 'visible' : 'hidden', 'important');
 };

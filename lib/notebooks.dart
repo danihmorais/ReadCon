@@ -291,6 +291,18 @@ class _NotebooksPageState extends State<NotebooksPage>
   int revision = 0;
   int editorGeneration = 0;
   Object? editorFrame;
+  bool menuOpen = false;
+
+  void setMenuOpen(bool open) {
+    menuOpen = open;
+    if (editorFrame != null) {
+      enableNotebook(
+        editorFrame!,
+        !open && (ModalRoute.of(context)?.isCurrent ?? true),
+      );
+    }
+  }
+
   bool editorFailed = false;
   bool audioBusy = false;
   int _audioSession = 0;
@@ -488,11 +500,12 @@ class _NotebooksPageState extends State<NotebooksPage>
   Future<void> nameDialog({_NoteNode? node, List<String>? template}) async {
     final level = path.length - (node == null ? 0 : 1);
     var value = node?.name ?? '';
-    if (node == null && level == 3) {
+    if (node == null && (level == 2 || level == 3)) {
       var number = page.children.length + 1;
       final names = page.children.map((item) => item.name).toSet();
       do {
-        value = '${labels[level]} ${number++}';
+        value =
+            '${labels[level]} ${(number++).toString().padLeft(level == 2 ? 2 : 1, '0')}';
       } while (names.contains(value));
     }
     final result = await showDialog<String>(
@@ -594,7 +607,7 @@ class _NotebooksPageState extends State<NotebooksPage>
       ),
     );
     if (!mounted) return;
-    if (editorFrame != null) enableNotebook(editorFrame!, true);
+    if (!menuOpen && editorFrame != null) enableNotebook(editorFrame!, true);
     final index = parent.children.indexOf(removed);
     if (ok != true || index < 0) return;
     parent.children.removeAt(index);
@@ -700,12 +713,15 @@ class _NotebooksPageState extends State<NotebooksPage>
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (next.length == 4)
-                      IconButton(
-                        tooltip: t('Excluir página', 'Delete page'),
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => remove(next),
-                      ),
+                    IconButton(
+                      tooltip: switch (next.length) {
+                        2 => t('Excluir caderno', 'Delete notebook'),
+                        3 => t('Excluir seção', 'Delete section'),
+                        _ => t('Excluir página', 'Delete page'),
+                      },
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => remove(next),
+                    ),
                     IconButton(
                       tooltip: t('Favorito', 'Favorite'),
                       icon: Icon(
