@@ -242,7 +242,18 @@ class _StudyLibraryState extends State<_StudyLibrary> {
     final count = quick && limit <= 0
         ? 0
         : filter.select(widget.decks, DateTime.now()).length;
-    final tree = orderedDecks(widget.decks);
+    final hierarchy = _DeckIndex(widget.decks);
+    final children = <String?, List<FlashcardDeck>>{};
+    final descendants = <String, Set<String>>{};
+    for (final deck in orderedDecks(widget.decks)) {
+      if (deck.archived) continue;
+      final parent = hierarchy.folders[deck.parentId];
+      (children[parent?.id] ??= []).add(deck);
+      if (deck.folder) continue;
+      for (final folder in hierarchy.ancestorsOf(deck)) {
+        (descendants[folder.id] ??= <String>{}).add(deck.id);
+      }
+    }
     Widget branch(FlashcardDeck d) {
       if (!d.folder) {
         return CheckboxListTile(
@@ -260,7 +271,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
           }),
         );
       }
-      final ids = studyScope(widget.decks, d).map((e) => e.id).toSet();
+      final ids = descendants[d.id] ?? const <String>{};
       final marked = ids.intersection(selected).length;
       return ExpansionTile(
         key: PageStorageKey(d.id),
@@ -285,10 +296,8 @@ class _StudyLibraryState extends State<_StudyLibrary> {
         title: Text(d.name),
         subtitle: Text('$marked / ${ids.length}'),
         children: [
-          for (final child in tree.where(
-            (e) => !e.archived && e.parentId == d.id,
-          ))
-            branch(child),
+          for (final child in children[d.id] ?? const <FlashcardDeck>[])
+            Builder(builder: (_) => branch(child)),
         ],
       );
     }
@@ -324,9 +333,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
             }),
             child: Text(selected.isEmpty ? s.selectEvery : s.clearSelected),
           ),
-          for (final d in tree.where(
-            (e) => !e.archived && e.ancestors(widget.decks).isEmpty,
-          ))
+          for (final d in children[null] ?? const <FlashcardDeck>[])
             branch(d),
           const Divider(),
           TextField(

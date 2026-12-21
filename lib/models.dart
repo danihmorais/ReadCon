@@ -847,6 +847,7 @@ class Book {
     required this.storageId,
     this.pdfOutputStorageId,
     this.collection = '',
+    this.folderPath = '',
     this.progress = 0,
     this.currentPage,
     this.note = '',
@@ -874,7 +875,7 @@ class Book {
        textAnnotations = textAnnotations ?? [],
        audioNotes = audioNotes ?? [];
 
-  String name, ext, storageId, note, collection;
+  String name, ext, storageId, note, collection, folderPath;
   String? pdfOutputStorageId;
   double progress;
   int? currentPage;
@@ -909,6 +910,7 @@ class Book {
     'ext': ext,
     'storageId': storageId,
     if (collection.isNotEmpty) 'collection': collection,
+    if (folderPath.isNotEmpty) 'folderPath': folderPath,
     'pdfOutputStorageId': pdfOutputStorageId,
     'progress': progress,
     'currentPage': currentPage,
@@ -945,6 +947,7 @@ class Book {
     ext: j['ext'],
     storageId: j['storageId'],
     collection: j['collection']?.toString() ?? '',
+    folderPath: ReadingFolders.normalize(j['folderPath']),
     pdfOutputStorageId: j['pdfOutputStorageId'],
     images: (j['images'] as List?)
         ?.map((e) => BookImage.fromJson(Map<String, dynamic>.from(e)))

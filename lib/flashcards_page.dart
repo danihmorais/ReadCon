@@ -697,7 +697,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final folder = widget.folder;
-    final scope = studyScope(widget.decks, folder);
+    final hierarchy = _DeckIndex(widget.decks);
+    final scope = hierarchy.scope(folder);
     final today = DateTime.now();
     final searching = query.trim().isNotEmpty;
     final due = <FlashcardDeck, int>{},
@@ -713,7 +714,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   math.max(v, c.lastReviewedAt?.millisecondsSinceEpoch ?? 0),
             )
           : 0;
-      for (final parent in [d, ...d.ancestors(widget.decks)]) {
+      for (final parent in [d, ...hierarchy.ancestorsOf(d)]) {
         if (parent.folder) {
           counts.update(parent.id, (n) => n + 1, ifAbsent: () => 1);
         }
@@ -726,11 +727,10 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     final visibleDecks =
         orderedDecks(widget.decks).where((d) {
           if (d.archived != showArchived || !_matches(d)) return false;
-          final parents = d.ancestors(widget.decks);
           if (searching || showArchived) {
-            return folder == null || parents.contains(folder);
+            return folder == null || hierarchy.ancestorsOf(d).contains(folder);
           }
-          return parents.lastOrNull == folder;
+          return hierarchy.folders[d.parentId] == folder;
         }).toList()..sort((a, b) {
           if ((a.settings['pinned'] == true) !=
               (b.settings['pinned'] == true)) {
@@ -1037,8 +1037,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                         [
                           if ((searching || showArchived) &&
                               deck.parentId != null)
-                            deck
-                                .ancestors(widget.decks)
+                            hierarchy
+                                .ancestorsOf(deck)
                                 .map((d) => d.name)
                                 .join(' › '),
                           if (deck.inbox) strings.inboxHint,

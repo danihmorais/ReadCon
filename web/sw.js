@@ -36,11 +36,17 @@ self.addEventListener('install', (event) => {
     async function download() {
       while (next < queue.length) {
         const url = queue[next++];
-        const versioned = /\/(?:main\.dart|bridges)\.[a-f0-9]{8,}\.js$/.test(url.pathname);
-        const asset = await fetch(url, {
+        const path = url.href.slice(self.registration.scope.length);
+        const versioned = /^(?:main\.dart|bridges)\.[a-f0-9]{8,}\.js$/.test(path) ||
+          /^assets\/.+\.[a-f0-9]{8,}\.[a-z0-9]+$/.test(path);
+        let asset = await fetch(url, {
           cache: versioned ? 'force-cache' : 'no-cache',
           priority: 'low',
         });
+        // A cached 404 during deployment should not poison later installs.
+        if (versioned && !asset.ok) {
+          asset = await fetch(url, {cache: 'no-cache', priority: 'low'});
+        }
         if (!asset.ok) throw new Error('Missing ReadCon asset: ' + url.pathname);
         await cache.put(url, asset);
         completed++;

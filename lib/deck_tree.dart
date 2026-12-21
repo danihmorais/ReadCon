@@ -2,18 +2,8 @@ part of 'main.dart';
 
 extension DeckTree on FlashcardDeck {
   bool get folder => type == 'folder';
-  List<FlashcardDeck> ancestors(List<FlashcardDeck> decks) {
-    final chain = <FlashcardDeck>[];
-    final seen = {id};
-    var parent = parentId;
-    while (parent != null && seen.add(parent)) {
-      final item = decks.where((d) => d.folder && d.id == parent).firstOrNull;
-      if (item == null) break;
-      chain.insert(0, item);
-      parent = item.parentId;
-    }
-    return chain;
-  }
+  List<FlashcardDeck> ancestors(List<FlashcardDeck> decks) =>
+      parentId == null ? [] : _DeckIndex(decks).ancestorsOf(this);
 
   String pathIn(List<FlashcardDeck> decks) =>
       [...ancestors(decks), this].map((d) => d.name).join('::');
@@ -24,21 +14,30 @@ extension DeckTree on FlashcardDeck {
 List<FlashcardDeck> orderedDecks(List<FlashcardDeck> decks) {
   final result = <FlashcardDeck>[];
   final seen = <String>{};
-  void visit(FlashcardDeck deck) {
-    if (!seen.add(deck.id)) return;
-    result.add(deck);
-    if (deck.folder) {
-      for (final child in decks.where((d) => d.parentId == deck.id)) {
-        visit(child);
-      }
+  final folders = {for (final deck in decks) if (deck.folder) deck.id};
+  final children = <String, List<FlashcardDeck>>{};
+  final roots = <FlashcardDeck>[];
+  for (final deck in decks) {
+    final parent = deck.parentId;
+    if (parent == null || parent == deck.id || !folders.contains(parent)) {
+      roots.add(deck);
+    } else {
+      (children[parent] ??= []).add(deck);
     }
   }
-
-  for (final d in decks.where((d) => d.ancestors(decks).isEmpty)) {
-    visit(d);
-  }
-  for (final d in decks) {
-    visit(d);
+  // Iterative preorder also handles deeply nested imported collections.
+  // Visit disconnected components last, retaining the original sibling order.
+  final stack = <FlashcardDeck>[];
+  for (final root in roots.followedBy(decks)) {
+    if (seen.contains(root.id)) continue;
+    stack.add(root);
+    while (stack.isNotEmpty) {
+      final deck = stack.removeLast();
+      if (!seen.add(deck.id)) continue;
+      result.add(deck);
+      final nested = children[deck.id];
+      if (deck.folder && nested != null) stack.addAll(nested.reversed);
+    }
   }
   return result;
 }
@@ -431,7 +430,51 @@ Future<bool> _moveCards(
   return true;
 }
 
-List<FlashcardDeck> withInbox(List<FlashcardDeck> decks) {
+List<FlashcardDeck> withInbox(List<FlashcardDeck> input) {
+  // A repeated ID used to hide the later deck, including a second Inbox.
+  // Keep existing references pointing to the first occurrence.
+  final ids = <String>{};
+  final decks = <FlashcardDeck>[];
+  for (final deck in input) {
+    if (deck.id.isNotEmpty && ids.add(deck.id)) {
+      decks.add(deck);
+    } else {
+      final copy = FlashcardDeck(
+        name: deck.name,
+        type: deck.type,
+        settings: deck.settings,
+        parentId: deck.parentId,
+        description: deck.description,
+        frontTemplate: deck.frontTemplate,
+        backTemplate: deck.backTemplate,
+        cards: deck.cards,
+        createdAt: deck.createdAt,
+      );
+      ids.add(copy.id);
+      decks.add(copy);
+    }
+  }
+  // Break only cycles. Keep missing parent IDs for recoverable records.
+  final folders = {for (final deck in decks) if (deck.folder) deck.id: deck};
+  final checked = <String>{};
+  for (final deck in decks) {
+    if (deck.inbox) deck.parentId = null;
+    if (checked.contains(deck.id)) continue;
+    final path = <String>{};
+    var current = deck;
+    while (path.add(current.id)) {
+      final parent = folders[current.parentId];
+      if (parent == null) break;
+      if (path.contains(parent.id)) {
+        current.parentId = null;
+        break;
+      }
+      if (checked.contains(parent.id)) break;
+      current = parent;
+    }
+    checked.addAll(path);
+  }
+
   // Recover paths saved as a single name by older imports, keeping card IDs.
   final separator = RegExp(r'::|\x1f');
   final roots = decks.where((d) => !d.folder && !d.inbox && d.parentId == null);
@@ -451,17 +494,35 @@ List<FlashcardDeck> withInbox(List<FlashcardDeck> decks) {
   ];
 }
 
+// Rebuild once per view so drag, rename and undo never reuse stale parents.
+class _DeckIndex {
+  _DeckIndex(this.decks);
+  final List<FlashcardDeck> decks;
+  late final folders = {for (final d in decks) if (d.folder) d.id: d};
+
+  List<FlashcardDeck> ancestorsOf(FlashcardDeck deck) {
+    final chain = <FlashcardDeck>[];
+    final seen = {deck.id};
+    var parent = deck.parentId;
+    while (parent != null && seen.add(parent)) {
+      final item = folders[parent];
+      if (item == null) break;
+      chain.add(item);
+      parent = item.parentId;
+    }
+    return chain.reversed.toList();
+  }
+
+  List<FlashcardDeck> scope(FlashcardDeck? folder) => decks.where(
+    (d) => !d.folder && !d.archived &&
+        (folder == null || ancestorsOf(d).contains(folder)),
+  ).toList();
+}
+
 List<FlashcardDeck> studyScope(
   List<FlashcardDeck> decks,
   FlashcardDeck? folder,
-) => decks
-    .where(
-      (d) =>
-          !d.folder &&
-          !d.archived &&
-          (folder == null || d.ancestors(decks).contains(folder)),
-    )
-    .toList();
+) => _DeckIndex(decks).scope(folder);
 
 List<StudyTarget> scopeQueue(List<FlashcardDeck> decks, DateTime now) {
   final due = <StudyTarget>[], fresh = <StudyTarget>[];

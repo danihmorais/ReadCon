@@ -92,6 +92,7 @@ part 'appearance_preferences.dart';
 part 'appearance_settings.dart';
 part 'device_settings.dart';
 part 'library_page.dart';
+part 'reading_folders.dart';
 part 'tablet_workspace.dart';
 part 'notebooks.dart';
 part 'notebook_actions.dart';
