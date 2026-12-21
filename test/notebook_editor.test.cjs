@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const { chromium } = require('playwright');
 
-test('ReadCon editor embeds locally and round-trips text, assets, database, canvas and S Pen', async (t) => {
+test('ReadCon editor embeds locally and round-trips text, assets, database, paper drawings and S Pen', async (t) => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
     args: ['--no-sandbox'],
@@ -44,7 +44,8 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
         theme: 'light',
         name: 'Estudo',
         blocks: [{ kind: 'text', text: 'Aula' }],
-        ink: window.sampleInk,
+        board: true,
+        ink: [{points:[[0.1,0.2],[0.3,0.4]],width:3,color:0xff123456}],
         eraser: true,
         rich: window.saved?.rich,
       };
@@ -62,7 +63,10 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   let frame = await mount();
   const editor = () => frame.locator('affine-editor-container');
   assert.equal(await frame.locator('nav a').count(), 0);
-  assert.equal(await frame.getByText('Quadro', {exact:true}).count(),0);
+  assert.equal(await frame.getByText('Quadro livre', {exact:true}).count(),0);
+  assert.equal(await frame.locator('.paper-marks g').count(),0);
+  await frame.getByLabel('Cor da caneta').fill('#c62828');
+  await frame.getByLabel('Espessura da caneta').selectOption('5');
   assert.equal(await editor().evaluate(e => e.std.getService('affine:paragraph').placeholderGenerator({type:'text'})), 'Escreva aqui…');
   await frame.locator('affine-paragraph').first().click();
   assert.deepEqual(await p.evaluate(() => {
@@ -130,27 +134,11 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   assert.equal(await editor().evaluate(() => document.activeElement.isContentEditable),false);
   await frame.getByText('Gravar áudio',{exact:true}).click();
   assert.equal(await frame.getByText('Gravar áudio',{exact:true}).count(),1);
-  await frame.getByText('Quadro livre',{exact:true}).click();
-  await frame.locator('affine-edgeless-root').waitFor();
-  const tool = async (key) => frame.getByLabel('Ferramentas', { exact: true }).selectOption(key);
-  for (const k of ['map', 'sticky-yellow', 'rect', 'connector', 'lasso', 'brush']) await tool(k);
-  const elements = () =>
-    frame
-      .locator('affine-edgeless-root')
-      .evaluate((r) => Array.from(r.gfx.layer.canvasElements, (m) => m.type));
-  await frame.getByLabel('Cor da caneta').fill('#c62828');
-  await frame.getByLabel('Espessura da caneta').selectOption('5');
-  await p.mouse.move(40, 400);
-  await p.mouse.down();
-  await p.mouse.move(220, 400, { steps: 14 });
-  await p.mouse.up();
-  assert.ok((await elements()).includes('brush'));
-  assert.deepEqual(await frame.locator('affine-edgeless-root').evaluate((r) => {
-    const brush = Array.from(r.gfx.layer.canvasElements).find(m => m.type === 'brush');
-    return [brush.color, brush.lineWidth];
-  }), ['#c62828', 5]);
+  const ink = frame.locator('.paper-marks g').first();
+  assert.equal(await ink.getAttribute('stroke'),'#c62828');
+  assert.equal(await ink.getAttribute('stroke-width'),'5');
   await editor().evaluate((e) => {
-    for (const y of [360, 445])
+    for (const y of [170, 300])
       window.dispatchEvent(
         new PointerEvent('pointermove', {
           pointerType: 'pen',
@@ -163,7 +151,7 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
       );
     window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'pen' }));
   });
-  assert.ok(!(await elements()).includes('brush'));
+  assert.equal(await frame.locator('.paper-marks polyline').count(),0);
   frame = await mount();
   assert.ok(await bold());
   assert.equal(
@@ -174,37 +162,11 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
     await editor().evaluate((e) => e.doc.getBlocksByFlavour('affine:attachment').length),
     1,
   );
-  assert.equal(await editor().evaluate((e) => e.doc.getBlocksByFlavour('affine:note').length), 2);
+  assert.equal(await editor().evaluate((e) => e.doc.getBlocksByFlavour('affine:note').length), 1);
   assert.equal(await p.evaluate(() => window.saved.rich.paper), 'grid');
   assert.match(await p.evaluate(() => window.saved.text), /Aula de hoje: New Record/);
-  await frame.getByText('Quadro livre',{exact:true}).click();
-  await frame.locator('affine-edgeless-root').waitFor();
-  assert.ok((await elements()).includes('mindmap'));
-  await frame.getByText('Escrever', {exact:true}).click();
-  await frame.locator('.affine-page-viewport').waitFor();
-  assert.ok(await bold());
-  await p.evaluate(() => {
-    window.saved = null;
-    window.sampleInk = [
-      {
-        color: 0xff123456,
-        width: 3,
-        points: [
-          [0.1, 0.2],
-          [0.12, 0.22],
-        ],
-      },
-    ];
-  });
-  frame = await mount();
-  await p.waitForFunction(() => !!window.saved?.rich);
-  await frame.getByText('Quadro livre',{exact:true}).click();
-  await frame.locator('affine-edgeless-root').waitFor();
-  assert.ok((await elements()).includes('brush'));
-  await p.evaluate(() => {
-    window.saved = null;
-    window.sampleInk = null;
-  });
+  assert.equal(await frame.locator('affine-edgeless-root').count(),0);
+  await p.evaluate(() => { window.saved = null; });
   frame = await mount('en');
   await frame.getByLabel('Insert', { exact: true }).selectOption('table');
   await frame.getByText('New Record', { exact: true }).first().waitFor();

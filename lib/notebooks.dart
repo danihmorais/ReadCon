@@ -87,9 +87,9 @@ class _NoteNode {
     'name': name,
     'rich': rich,
     'text': indexText,
-    'board': board,
+    'board': false,
     'blocks': blocks.map((b) => b.toJson()).toList(),
-    'ink': ink.map((s) => s.toJson()).toList(),
+    'ink': archivedInk,
     'links': links.toList(),
     'book': book,
   };
@@ -99,11 +99,9 @@ class _NoteNode {
   }
 
   void restore(Map<String, dynamic> data) {
-    boardHistory.clear();
     name = data['name'];
     rich = data['rich'];
     indexText = data['text'] ?? '';
-    board = data['board'];
     book = data['book'];
     links
       ..clear()
@@ -111,18 +109,14 @@ class _NoteNode {
     blocks
       ..clear()
       ..addAll((data['blocks'] as List).map((v) => _NoteBlock.read(v)));
-    ink
-      ..clear()
-      ..addAll((data['ink'] as List).map((v) => InkStroke.fromJson(v)));
+    archivedInk = data['ink'] as List? ?? const [];
   }
 
   String name;
   final children = <_NoteNode>[];
   final unreadable = <dynamic>[];
   final blocks = <_NoteBlock>[];
-  final ink = <InkStroke>[];
-  final boardHistory = <VoidCallback>[];
-  bool board = false;
+  List<dynamic> archivedInk = const [];
 
   Map<String, dynamic> toJson() {
     // BlockSuite addresses blobs by content. Store identical files once
@@ -206,7 +200,6 @@ class NotebooksPage extends StatefulWidget {
   const NotebooksPage({
     super.key,
     this.preferences = const AppPreferences(),
-    this.observe = observePenHover,
     this.books = const [],
     this.decks = const [],
     this.onBook,
@@ -225,7 +218,6 @@ class NotebooksPage extends StatefulWidget {
   final List<Widget> cloudActions;
   final Future<void> Function()? onExitPage;
   final AppPreferences preferences;
-  final VoidCallback Function(PenHoverButton) observe;
   @override
   State<NotebooksPage> createState() => _NotebooksPageState();
 }
@@ -336,7 +328,6 @@ class _NotebooksPageState extends State<NotebooksPage>
 
   String query = '';
   final scroll = ScrollController();
-  final transform = TransformationController();
   _NoteNode get page => path.last;
   String t(String pt, String en) => _noteText(context, pt, en);
 
@@ -353,7 +344,6 @@ class _NotebooksPageState extends State<NotebooksPage>
     flush();
     if (path.length == 4 && !failed) unawaited(widget.onExitPage?.call());
     scroll.dispose();
-    transform.dispose();
     super.dispose();
   }
 
@@ -471,7 +461,6 @@ class _NotebooksPageState extends State<NotebooksPage>
   void navigate(List<_NoteNode> next) {
     final leaving = path.length == 4 && page != next.last;
     FocusScope.of(context).unfocus();
-    transform.value = Matrix4.identity();
     path
       ..clear()
       ..addAll(next);
@@ -751,43 +740,11 @@ class _NotebooksPageState extends State<NotebooksPage>
   };
 
   void add(_BlockKind kind) {
-    final index = page.blocks.length;
-    final start = page.board
-        ? transform.toScene(const Offset(24, 24))
-        : const Offset(24, 24);
-    const extent = _NotebookBoardState.extent;
-    var position = Offset(
-      start.dx.clamp(0.0, extent - 264),
-      start.dy.clamp(0.0, extent - 220),
-    );
-    for (var attempt = 0; attempt < index; attempt++) {
-      if (!page.blocks.any(
-        (b) =>
-            (b.position.dx - position.dx).abs() < 264 &&
-            (b.position.dy - position.dy).abs() < 128,
-      )) {
-        break;
-      }
-      position = position.dy + 152 <= extent - 220
-          ? position + const Offset(0, 152)
-          : Offset((position.dx + 284) % (extent - 264), 24);
-    }
-    page.blocks.add(_NoteBlock(kind, position));
-    if (page.board) {
-      final matrix = transform.value.clone();
-      matrix.setTranslationRaw(
-        24 - position.dx * matrix.entry(0, 0),
-        24 - position.dy * matrix.entry(1, 1),
-        0,
-      );
-      transform.value = matrix;
-    }
+    page.blocks.add(_NoteBlock(kind, const Offset(24, 24)));
     save();
-    if (!page.board) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
+    });
   }
 
   Widget block(_NoteBlock b) {
@@ -807,7 +764,7 @@ class _NotebooksPageState extends State<NotebooksPage>
           child: TextFormField(
             key: ObjectKey(b),
             initialValue: b.text,
-            maxLines: page.board ? 5 : null,
+            maxLines: null,
             minLines: 1,
             style: b.kind == _BlockKind.heading
                 ? Theme.of(context).textTheme.titleLarge
@@ -876,19 +833,6 @@ class _NotebooksPageState extends State<NotebooksPage>
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            TextButton.icon(
-              icon: Icon(
-                page.board ? Icons.article_outlined : Icons.dashboard_outlined,
-              ),
-              label: Text(
-                page.board ? t('Página', 'Page') : t('Quadro', 'Canvas'),
-              ),
-              onPressed: () {
-                FocusScope.of(context).unfocus();
-                page.board = !page.board;
-                save();
-              },
-            ),
             for (final kind in _BlockKind.values)
               IconButton(
                 tooltip: kindName(kind),
@@ -901,37 +845,14 @@ class _NotebooksPageState extends State<NotebooksPage>
         ),
       ),
       Expanded(
-        child: page.board
-            ? _NotebookBoard(
-                preferences: widget.preferences,
-                observe: widget.observe,
-                shortcut: readerToolFromName(
-                  widget.preferences.stylusButtonTool,
-                ),
-                page: page,
-                block: block,
-                transform: transform,
-                save: save,
-              )
-            : ListView(
-                controller: scroll,
-                padding: const EdgeInsets.all(16),
-                children: [
-                  for (final b in page.blocks)
-                    KeyedSubtree(key: ObjectKey(b), child: block(b)),
-                  if (page.ink.isNotEmpty)
-                    TextButton.icon(
-                      icon: const Icon(Icons.draw_outlined),
-                      label: Text(
-                        t('Ver desenhos no quadro', 'Show drawings on canvas'),
-                      ),
-                      onPressed: () {
-                        page.board = true;
-                        save();
-                      },
-                    ),
-                ],
-              ),
+        child: ListView(
+          controller: scroll,
+          padding: const EdgeInsets.all(16),
+          children: [
+            for (final b in page.blocks)
+              KeyedSubtree(key: ObjectKey(b), child: block(b)),
+          ],
+        ),
       ),
     ],
   );

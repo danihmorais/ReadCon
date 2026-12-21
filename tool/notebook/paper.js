@@ -316,5 +316,17 @@ export function paperTools(doc, style, t) {
       }
     };
   }
-  return { mount, select };
+  return {
+    mount,
+    select,
+    get layer() {
+      return layer;
+    },
+    marks,
+    eraseInk(ids) {
+      commit(() => {
+        for (const id of ids) marks.delete(id);
+      });
+    },
+  };
 }

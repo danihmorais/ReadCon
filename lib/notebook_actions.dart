@@ -55,9 +55,7 @@ extension _NotebookActions on _NotebooksPageState {
           jsonEncode({
             'id': node.id,
             'name': node.name,
-            'board': node.board,
             'blocks': node.blocks,
-            if (node.rich == null) 'ink': node.ink,
             'rich': node.rich,
             'lang': Localizations.localeOf(context).languageCode,
             'theme': colors.brightness.name,
@@ -91,18 +89,15 @@ extension _NotebookActions on _NotebooksPageState {
             final changed =
                 node.rich?['data'] != rich['data'] ||
                 node.rich?['paper'] != rich['paper'];
-            if (!changed && node.board == data['board']) return;
+            if (!changed) return;
             if (node.rich != null &&
-                changed &&
                 (lastVersion == null ||
                     now.difference(lastVersion!).inMinutes >= 5)) {
               node.checkpoint();
               lastVersion = now;
             }
-            if (node.rich == null && node.ink.isNotEmpty) node.checkpoint();
             node.rich = rich;
             node.indexText = data['text'];
-            node.board = data['board'];
             final title = (data['title'] as String).trim();
             if (title.isNotEmpty) node.name = title;
             scheduleSave();

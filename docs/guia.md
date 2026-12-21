@@ -55,7 +55,7 @@ Na barra superior da Biblioteca, abra **Quadro de avisos** ao lado da nuvem para
 
 Em **Aparência de leitura**, o fundo escolhido também colore as páginas dos PDFs, inclusive imagens. O arquivo original fica intacto.
 
-Nos cadernos, escolha uma ferramenta para desenhar sobre a página. Toque em **Escrever** para voltar ao texto. Arraste a alça no canto inferior dos blocos, como tabelas e Kanban, para ajustar o tamanho. **Quadro livre** abre o espaço infinito e mantém os desenhos feitos nele nas versões anteriores.
+Nos cadernos, escolha uma ferramenta para desenhar sobre a página. Toque em **Escrever** para voltar ao texto. Arraste a alça no canto inferior dos blocos, como tabelas e Kanban, para ajustar o tamanho.
 
 Em **Aparência de leitura → Neste dispositivo → Lembretes de estudo**, escolha um horário diário ou um intervalo de 15 minutos a 12 horas. Selecione os dias da semana, o início e o fim no mesmo dia. Por exemplo, de segunda a sexta, das 8h às 18h a cada duas horas, há até seis lembretes, incluindo o das 18h. É possível pausar por 1 hora, 24 horas ou 7 dias e retomar antes do prazo.
 
