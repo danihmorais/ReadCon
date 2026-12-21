@@ -98,7 +98,7 @@ abstract class AppLocalizations {
   /// No description provided for @appearanceSettings.
   ///
   /// In pt, this message translates to:
-  /// **'Personalizar aparência'**
+  /// **'Aparência de leitura'**
   String get appearanceSettings;
 
   /// No description provided for @appTheme.
@@ -152,7 +152,7 @@ abstract class AppLocalizations {
   /// No description provided for @readerAppearance.
   ///
   /// In pt, this message translates to:
-  /// **'Aparência da leitura'**
+  /// **'Aparência de leitura'**
   String get readerAppearance;
 
   /// No description provided for @readerPageFlow.
@@ -862,12 +862,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Escrever'**
   String get write;
-
-  /// No description provided for @finishWriting.
-  ///
-  /// In pt, this message translates to:
-  /// **'Concluir escrita'**
-  String get finishWriting;
 
   /// No description provided for @insertText.
   ///
@@ -2332,12 +2326,6 @@ abstract class AppLocalizations {
   /// In pt, this message translates to:
   /// **'Importar pacote Anki (.apkg)'**
   String get importAnkiPackage;
-
-  /// No description provided for @importAnkiAllFiles.
-  ///
-  /// In pt, this message translates to:
-  /// **'Importar Anki (todos os arquivos)'**
-  String get importAnkiAllFiles;
 
   /// No description provided for @exportAnkiPackage.
   ///

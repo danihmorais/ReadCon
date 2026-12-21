@@ -105,6 +105,14 @@ window.readconStart = async (config, notify) => {
   editor.mode = config.board || migrateInk ? 'edgeless' : 'page';
   $('main').replaceChildren(editor);
   await editor.updateComplete;
+  function localize() {
+    if (config.lang !== 'pt') return;
+    const paragraph = editor.std.getService('affine:paragraph');
+    if (paragraph) paragraph.placeholderGenerator = model =>
+      /^h[1-6]$/.test(model.type) ? 'Título ' + model.type.slice(1) :
+        model.type === 'text' ? 'Escreva aqui…' : '';
+  }
+  localize();
   root.dataset.theme = config.theme;
   if (migrateInk) {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -119,7 +127,7 @@ window.readconStart = async (config, notify) => {
         color: '#' + (stroke.color & 0xffffff).toString(16).padStart(6, '0'),
       });
     }
-    if (!config.board) editor.mode = 'page';
+    if (!config.board) { editor.mode = 'page'; await editor.updateComplete; localize(); }
     doc.resetHistory();
   }
   let paper = config.rich?.paper ?? 'plain';
@@ -211,8 +219,14 @@ window.readconStart = async (config, notify) => {
     const popup = $('#notice');
     popup.hidden = false;
     popup.textContent = text;
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => (popup.hidden = true), 2800);
+    clearInterval(noticeTimer);
+    let remaining = 5;
+    popup.textContent = text + ' · 5s';
+    noticeTimer = setInterval(() => {
+      remaining--;
+      if (remaining > 0) popup.textContent = text + ' · ' + remaining + 's';
+      else { popup.hidden = true; clearInterval(noticeTimer); }
+    }, 1000);
   }
   function format(key) {
     for (const rich of editor.querySelectorAll('rich-text')) {
@@ -347,25 +361,23 @@ window.readconStart = async (config, notify) => {
   function render() {
     toolbar.replaceChildren();
     const board = editor.mode === 'edgeless';
-    for (const [mode, label] of [
-      ['page', t('Página', 'Page')],
-      ['edgeless', t('Quadro', 'Canvas')],
-    ]) {
-      action(
-        label,
-        async () => {
-          if (recording) await stopAudio();
-          pen.cancel();
-          editor.mode = mode;
-          render();
-          save();
-        },
-        editor.mode === mode,
-      );
+    async function useMode(mode, fn) {
+      if (editor.mode !== mode) {
+        if (recording) await stopAudio();
+        pen.cancel();
+        editor.mode = mode;
+        await editor.updateComplete;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        localize();
+        render();
+        save();
+      }
+      if (editor.mode === mode) fn?.();
     }
+    if (board) action(t('Escrever', 'Write'), () => useMode('page'));
     action('↶', () => doc.undo()).title = t('Desfazer', 'Undo');
     action('↷', () => doc.redo()).title = t('Refazer', 'Redo');
-    if (board) {
+    {
       menu(
         t('Ferramentas', 'Tools'),
         {
@@ -385,8 +397,10 @@ window.readconStart = async (config, notify) => {
           'sticky-green': t('Nota verde', 'Green note'),
           'sticky-purple': t('Nota roxa', 'Purple note'),
         },
-        boardAction,
+        key => useMode("edgeless", () => boardAction(key)),
       );
+    }
+    if (board) {
       const color = document.createElement('input');
       color.type = 'color';
       color.setAttribute('aria-label', t('Cor da caneta', 'Pen color'));
@@ -396,10 +410,11 @@ window.readconStart = async (config, notify) => {
       const width = document.createElement('select');
       width.setAttribute('aria-label', t('Espessura da caneta', 'Pen width'));
       for (const n of new Set([1, 2, 3, 5, 8, penWidth]))
-        width.add(new Option(n + ' px', String(n), false, n === penWidth));
+        width.add(new Option(String(n), String(n), false, n === penWidth));
       width.onchange = () => { penWidth = Number(width.value); };
       toolbar.append(width);
-    } else {
+    }
+    {
       menu(
         t('Inserir', 'Insert'),
         {
@@ -413,7 +428,7 @@ window.readconStart = async (config, notify) => {
           image: t('Imagem', 'Image'),
           file: t('Anexo', 'Attachment'),
         },
-        insert,
+        type => useMode("page", () => insert(type)),
       );
     }
     if (!board) {
@@ -444,16 +459,7 @@ window.readconStart = async (config, notify) => {
       const mic = action(t('Gravar áudio', 'Record audio'), () => audio(mic));
       action(t('Imprimir / PDF', 'Print / PDF'), () => window.print());
     }
-    for (const [file, label] of [
-      ['notices.txt', t('Licenças', 'Licenses')],
-      ['sources.tar.gz', t('Fontes', 'Sources')],
-    ]) {
-      const a = document.createElement('a');
-      a.href = 'notebook-assets/' + file;
-      a.download = file;
-      a.textContent = label;
-      toolbar.append(a);
-    }
+
   }
   render();
   save();

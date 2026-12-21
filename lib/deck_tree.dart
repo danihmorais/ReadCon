@@ -240,7 +240,7 @@ void _offerUndo(
 ) {
   ScaffoldMessenger.of(context)
     ..removeCurrentSnackBar()
-    ..showSnackBar(
+    ..showTimedNotice(
       SnackBar(
         content: Text(message),
         action: SnackBarAction(
@@ -384,7 +384,7 @@ Future<bool> _moveCards(
   final ids = dest.cards.map((c) => c.id).toSet();
   if (positions.keys.any((c) => !ids.add(c.id))) {
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(s.duplicateId)));
+        .showTimedNotice(SnackBar(content: Text(s.duplicateId)));
     return false;
   }
   void apply() {
@@ -407,7 +407,7 @@ Future<bool> _moveCards(
       rollback();
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(s.flashcardSaveError(e))));
+            .showTimedNotice(SnackBar(content: Text(s.flashcardSaveError(e))));
       }
       return false;
     }

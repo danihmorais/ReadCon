@@ -44,19 +44,17 @@ bool isNativeTextSelectionTool(ReaderTool? tool) =>
 Uri externalSearchUri(ReaderTool tool, String selectedText) {
   final query = selectedText.trim();
   if (query.isEmpty) {
-    throw ArgumentError.value(selectedText, 'selectedText', 'Must not be empty.');
+    throw ArgumentError.value(
+      selectedText,
+      'selectedText',
+      'Must not be empty.',
+    );
   }
   return switch (tool) {
-    ReaderTool.searchGoogle => Uri.https(
-      'www.google.com',
-      '/search',
-      {'q': query},
-    ),
-    ReaderTool.searchChatGpt => Uri.https(
-      'chatgpt.com',
-      '/',
-      {'q': query},
-    ),
+    ReaderTool.searchGoogle => Uri.https('www.google.com', '/search', {
+      'q': query,
+    }),
+    ReaderTool.searchChatGpt => Uri.https('chatgpt.com', '/', {'q': query}),
     _ => throw ArgumentError.value(
       tool,
       'tool',
@@ -139,7 +137,9 @@ String readerHtmlText(String source) {
   for (final node in body.querySelectorAll('style,script')) {
     node.remove();
   }
-  for (final node in body.querySelectorAll('p,div,li,h1,h2,h3,h4,h5,h6,br,tr')) {
+  for (final node in body.querySelectorAll(
+    'p,div,li,h1,h2,h3,h4,h5,h6,br,tr',
+  )) {
     node.append(dom.Text(' '));
   }
   return body.text.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -152,12 +152,17 @@ String epubReadingText(Archive archive) {
     return utf8.decode(file.content, allowMalformed: true);
   }
 
-  Iterable<xml.XmlElement> elements(xml.XmlDocument doc, String name) =>
-      doc.descendants.whereType<xml.XmlElement>().where((e) => e.name.local == name);
+  Iterable<xml.XmlElement> elements(xml.XmlDocument doc, String name) => doc
+      .descendants
+      .whereType<xml.XmlElement>()
+      .where((e) => e.name.local == name);
   final chapters = <String>[];
   if (archive.findFile('META-INF/container.xml') != null) {
     final container = xml.XmlDocument.parse(read('META-INF/container.xml'));
-    final path = elements(container, 'rootfile').first.getAttribute('full-path')!;
+    final path = elements(
+      container,
+      'rootfile',
+    ).first.getAttribute('full-path')!;
     final package = xml.XmlDocument.parse(read(path));
     final base = Uri(path: path);
     final items = {
@@ -171,8 +176,40 @@ String epubReadingText(Archive archive) {
     }
   }
   if (chapters.isEmpty) {
-    chapters.addAll(archive.files.where((f) => f.isFile &&
-        RegExp(r'\.x?html?$', caseSensitive: false).hasMatch(f.name)).map((f) => f.name));
+    chapters.addAll(
+      archive.files
+          .where(
+            (f) =>
+                f.isFile &&
+                RegExp(r'\.x?html?$', caseSensitive: false).hasMatch(f.name),
+          )
+          .map((f) => f.name),
+    );
   }
   return chapters.map((p) => readerHtmlText(read(p))).join('\n');
+}
+
+Iterable<String> speechChunks(String text) sync* {
+  const limit = 140;
+  final separator = RegExp(r'[.!?;:\n]');
+  var offset = 0;
+  while (offset < text.length) {
+    var end = math.min(offset + limit, text.length);
+    if (end < text.length) {
+      final sample = text.substring(offset, end);
+      var split = sample.lastIndexOf(separator);
+      if (split < limit ~/ 3) split = sample.lastIndexOf(' ');
+      if (split > 0) end = offset + split + 1;
+      if (text.codeUnitAt(end - 1) >= 0xd800 &&
+          text.codeUnitAt(end - 1) <= 0xdbff) {
+        end--;
+      }
+    }
+    final part = text.substring(offset, end).trim();
+    if (part.isNotEmpty &&
+        RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(part)) {
+      yield part;
+    }
+    offset = end;
+  }
 }

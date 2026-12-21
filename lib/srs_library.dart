@@ -83,7 +83,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
       deck.settings = old;
       if (existing == null) widget.decks.remove(deck);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(_appStrings(context).flashcardSaveError(e))),
         );
       }
@@ -159,7 +159,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
   Future<void> studySection(String id, StudyCourse course, int index) async {
     final queue = course.sections[index].queue(widget.decks);
     if (queue.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(content: Text(_appStrings(context).sectionEmpty)),
       );
       return;

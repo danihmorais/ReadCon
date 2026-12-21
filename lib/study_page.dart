@@ -60,7 +60,7 @@ class _StudyPageState extends State<StudyPage> {
   int get _index => run.grades.fold(0, (a, b) => a + b);
   late final _speech = CardSpeech(() {
     if (!mounted || !_revealed || run.paused) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showTimedNotice(
       const SnackBar(
         content: Text(
           'Não foi possível falar. Confira a voz local em Configurar estudo.',
@@ -129,7 +129,7 @@ class _StudyPageState extends State<StudyPage> {
         if (mounted)
           ScaffoldMessenger.of(
             context,
-          ).showSnackBar(SnackBar(content: Text('Erro ao salvar sessão: $e')));
+          ).showTimedNotice(SnackBar(content: Text('Erro ao salvar sessão: $e')));
       }),
     );
   }
@@ -276,7 +276,7 @@ class _StudyPageState extends State<StudyPage> {
                   deck.cards[cardIndex] = after;
                   deck.settings = settings;
                   if (mounted)
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    ScaffoldMessenger.of(context).showTimedNotice(
                       SnackBar(
                         content: Text(
                           AppLocalizations.of(context)!.flashcardSaveError(e),
@@ -299,7 +299,7 @@ class _StudyPageState extends State<StudyPage> {
       if (mounted) {
         _timer.start();
         setState(() => _saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.flashcardSaveError(error),
@@ -321,7 +321,7 @@ class _StudyPageState extends State<StudyPage> {
       debugPrint('GitHub: $error');
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showTimedNotice(
       const SnackBar(content: Text('Não foi possível abrir o GitHub.')),
     );
   }
@@ -335,7 +335,7 @@ class _StudyPageState extends State<StudyPage> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.flashcardSaveError(error),

@@ -10,7 +10,7 @@ class AppLocalizationsPt extends AppLocalizations {
   AppLocalizationsPt([String locale = 'pt']) : super(locale);
 
   @override
-  String get appearanceSettings => 'Personalizar aparência';
+  String get appearanceSettings => 'Aparência de leitura';
 
   @override
   String get appTheme => 'Tema do aplicativo';
@@ -37,7 +37,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get english => 'Inglês';
 
   @override
-  String get readerAppearance => 'Aparência da leitura';
+  String get readerAppearance => 'Aparência de leitura';
 
   @override
   String get readerPageFlow => 'Modo de navegação';
@@ -419,9 +419,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get write => 'Escrever';
-
-  @override
-  String get finishWriting => 'Concluir escrita';
 
   @override
   String get insertText => 'Inserir texto';
@@ -1318,9 +1315,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get importAnkiPackage => 'Importar pacote Anki (.apkg)';
-
-  @override
-  String get importAnkiAllFiles => 'Importar Anki (todos os arquivos)';
 
   @override
   String get exportAnkiPackage => 'Exportar pacote Anki (.apkg)';

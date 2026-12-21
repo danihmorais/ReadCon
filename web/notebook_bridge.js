@@ -17,5 +17,10 @@ window.readconNotebook = (frame, config, notify) => {
 };
 
 window.readconNotebookEnabled = (frame, enabled) => {
+  if (!enabled) {
+    frame.contentDocument?.activeElement?.blur();
+    frame.blur();
+  }
+  frame.inert = !enabled;
   frame.style.pointerEvents = enabled ? 'auto' : 'none';
 };

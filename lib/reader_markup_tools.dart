@@ -288,7 +288,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (tool == ReaderTool.laserPointer) return;
     if ((tool == ReaderTool.calibration || isTransientMeasurementTool(tool)) &&
         widget.book.ext != 'pdf') {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(content: Text(AppLocalizations.of(context)!.pdfMeasureOnly)),
       );
       return;
@@ -340,7 +340,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       } else {
         measurementLabel = '${measurement.toStringAsFixed(1)} $unit';
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           action: SnackBarAction(
             label: _noteText(context, 'Manter na página', 'Keep on page'),
@@ -369,7 +369,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     }
     if (tool == ReaderTool.redaction) {
       if (widget.book.ext != 'pdf') {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.redactionPdfOnly),
           ),
@@ -385,7 +385,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         rawBounds.bottom.clamp(0.0, 1.0).toDouble(),
       );
       if (normalizedBounds.width < .002 || normalizedBounds.height < .002) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.redactionRegionTooSmall,
@@ -486,7 +486,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       applyCalibration: false,
     );
     if (!distance.isFinite || distance <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(AppLocalizations.of(context)!.drawLineToCalibrate),
         ),
@@ -535,7 +535,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ..clear()
         ..addAll(units);
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.calibrationSaveError(error),
@@ -890,7 +890,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         if (uri != null &&
             {'https', 'http'}.contains(uri.scheme) &&
             uri.host.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context).showTimedNotice(
             SnackBar(
               content: Text(
                 AppLocalizations.of(context)!.hyperlinkPrefix(match.text),
@@ -913,7 +913,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     try {
       final opened = await openLibraryLink(uri);
       if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.openHyperlinkError),
           ),
@@ -921,7 +921,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.openHyperlinkErrorDetails(error),
@@ -947,7 +947,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       operations.removeAnnotation(markup.id);
       if (mounted) {
         _setReaderState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.saveMarkupError(error)),
           ),
@@ -1199,7 +1199,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       widget.book.markups[index] = previous;
       if (mounted) {
         _setReaderState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.saveMarkupPropertiesError(error),
@@ -1250,7 +1250,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
       if (!mounted) return;
       if (saved == null && !kIsWeb) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.redactionExportCanceled,
@@ -1264,7 +1264,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
           result.report.imagesModified +
           result.report.imagesRemoved +
           result.report.pathsPruned;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
             AppLocalizations.of(context)!.redactedCopySaved(removed),
@@ -1273,7 +1273,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.applySecureRedactionError(error),
@@ -1330,8 +1330,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
           page: box.page,
           kind: tool.name,
           points: [quad.points.first, quad.points[2]],
-          color: widget.preferences.readerMarkupColor,
-          width: widget.preferences.readerMarkupWidth,
+          color: _preferences.readerMarkupColor,
+          width: _preferences.readerMarkupWidth,
           text: pageText[box.page] ?? selectedQuote,
           quads: [quad],
         ),
@@ -1352,7 +1352,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       widget.book.markups.removeWhere(added.contains);
       if (mounted) {
         _setReaderState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.applyMarkupError(error),
@@ -1383,7 +1383,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final strings = _appStrings(context);
     if (targets.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.noTextMarkupsThisPage)));
+          .showTimedNotice(SnackBar(content: Text(strings.noTextMarkupsThisPage)));
       return;
     }
     if (await _confirmRemoval(
@@ -1438,7 +1438,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final strings = _appStrings(context);
     if (!_canHighlightSelection) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.selectTextToHighlight)));
+          .showTimedNotice(SnackBar(content: Text(strings.selectTextToHighlight)));
       return;
     }
 
@@ -1453,7 +1453,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
                 end > text.length ||
                 start >= end))) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.selectTextToHighlight)));
+          .showTimedNotice(SnackBar(content: Text(strings.selectTextToHighlight)));
       return;
     }
     final pdfBoxes = List<PdfHighlightBox>.of(selectedPdfBoxes);
@@ -1474,7 +1474,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         if (request == _pdfSelectionRequestId && start == selectionStart && end == selectionEnd) {
           _setReaderState(_clearTextSelection);
         }
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(strings.highlight),
             action: SnackBarAction(
@@ -1495,7 +1495,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
                 } catch (e) {
                   highlight.note = old;
                   if (mounted)
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    ScaffoldMessenger.of(context).showTimedNotice(
                       SnackBar(content: Text(strings.saveHighlightError(e))),
                     );
                 }
@@ -1508,7 +1508,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       widget.book.highlights.remove(highlight);
       if (mounted) {
         _setReaderState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(strings.saveHighlightError(error))),
         );
       }

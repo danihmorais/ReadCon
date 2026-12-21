@@ -23,7 +23,11 @@ Future<void> _saveDocument(
   try {
     final saved = await FilePicker.saveFile(
       fileName: name,
-      mimeType: name.endsWith('.md') ? 'text/markdown' : 'application/json',
+      mimeType: name.endsWith('.ics')
+          ? 'text/calendar'
+          : name.endsWith('.md')
+          ? 'text/markdown'
+          : 'application/json',
       bytes: Uint8List.fromList(utf8.encode(data)),
     );
     if (!context.mounted) return;
@@ -36,7 +40,8 @@ Future<void> _saveDocument(
     if (!context.mounted) return;
     result = "${_noteText(context, 'Falha ao exportar', 'Export failed')} · $e";
   }
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
+  ScaffoldMessenger.of(context)
+      .showTimedNotice(SnackBar(content: Text(result)));
 }
 
 enum _BlockKind { text, heading, task }
@@ -208,6 +213,8 @@ class NotebooksPage extends StatefulWidget {
     this.onCard,
     this.persist,
     this.writes,
+    this.cloudActions = const [],
+    this.onExitPage,
   });
   final List<Book> books;
   final List<FlashcardDeck> decks;
@@ -215,6 +222,8 @@ class NotebooksPage extends StatefulWidget {
   final Future<void> Function(String, BookFlashcard)? onCard;
   final Future<void> Function(Map<String, String?>)? persist;
   final SerialTasks? writes;
+  final List<Widget> cloudActions;
+  final Future<void> Function()? onExitPage;
   final AppPreferences preferences;
   final VoidCallback Function(PenHoverButton) observe;
   @override
@@ -301,9 +310,15 @@ class _NotebooksPageState extends State<NotebooksPage>
 
   bool canLeaveEditor() {
     if (!audioBusy) return true;
-    message(t('Salve o áudio e aguarde a conclusão.', 'Save the audio and wait for it to finish.'));
+    message(
+      t(
+        'Salve o áudio e aguarde a conclusão.',
+        'Save the audio and wait for it to finish.',
+      ),
+    );
     return false;
   }
+
   DateTime? lastVersion;
   bool get richMode => kIsWeb;
 
@@ -324,6 +339,7 @@ class _NotebooksPageState extends State<NotebooksPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     flush();
+    if (path.length == 4 && !failed) unawaited(widget.onExitPage?.call());
     scroll.dispose();
     transform.dispose();
     super.dispose();
@@ -345,7 +361,8 @@ class _NotebooksPageState extends State<NotebooksPage>
       if (invalid == 0) {
         original = null;
         for (final p in walk([root])) {
-          if (p.length == 4 && store.getString('$pagePrefix${p.last.id}') != null) {
+          if (p.length == 4 &&
+              store.getString('$pagePrefix${p.last.id}') != null) {
             known.add(p.last);
           }
         }
@@ -440,6 +457,7 @@ class _NotebooksPageState extends State<NotebooksPage>
   }
 
   void navigate(List<_NoteNode> next) {
+    final leaving = path.length == 4 && page != next.last;
     FocusScope.of(context).unfocus();
     transform.value = Matrix4.identity();
     path
@@ -450,7 +468,14 @@ class _NotebooksPageState extends State<NotebooksPage>
     editorFrame = null;
     editorFailed = false;
     lastVersion = null;
-    save();
+    final saved = save();
+    if (leaving) {
+      unawaited(
+        saved.then((_) async {
+          if (!failed) await widget.onExitPage?.call();
+        }),
+      );
+    }
   }
 
   List<String> get labels => [
@@ -463,13 +488,20 @@ class _NotebooksPageState extends State<NotebooksPage>
   Future<void> nameDialog({_NoteNode? node, List<String>? template}) async {
     final level = path.length - (node == null ? 0 : 1);
     var value = node?.name ?? '';
+    if (node == null && level == 3) {
+      var number = page.children.length + 1;
+      final names = page.children.map((item) => item.name).toSet();
+      do {
+        value = '${labels[level]} ${number++}';
+      } while (names.contains(value));
+    }
     final result = await showDialog<String>(
       barrierDismissible: false,
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(labels[level]),
         content: TextFormField(
-          autofocus: true,
+          autofocus: value.isEmpty,
           initialValue: value,
           maxLength: 100,
           decoration: InputDecoration(labelText: t('Nome', 'Name')),
@@ -494,9 +526,11 @@ class _NotebooksPageState extends State<NotebooksPage>
     );
     if (result == null || !mounted) return;
     if (node != null) {
-      if (node.rich?['bodyIndex'] != true && node.indexText.startsWith('${node.name}\n')) {
+      if (node.rich?['bodyIndex'] != true &&
+          node.indexText.startsWith('${node.name}\n')) {
         node.indexText = node.indexText.substring(node.name.length + 1);
-      } else if (node.rich?['bodyIndex'] != true && node.indexText == node.name) {
+      } else if (node.rich?['bodyIndex'] != true &&
+          node.indexText == node.name) {
         node.indexText = '';
       }
       node.name = result;
@@ -528,11 +562,19 @@ class _NotebooksPageState extends State<NotebooksPage>
     navigate([...path, child]);
   }
 
-  Future<void> remove() async {
+  Future<void> remove([List<_NoteNode>? target]) async {
+    if (!canLeaveEditor()) return;
+    final selected = target ?? List.of(path);
+    final removed = selected.last;
+    final parent = selected[selected.length - 2];
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (editorFrame != null) enableNotebook(editorFrame!, false);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(t('Excluir “${page.name}”?', 'Delete “${page.name}”?')),
+        title: Text(
+          t('Excluir “${removed.name}”?', 'Delete “${removed.name}”?'),
+        ),
         content: Text(
           t(
             'Todo o conteúdo será excluído deste dispositivo.',
@@ -551,13 +593,17 @@ class _NotebooksPageState extends State<NotebooksPage>
         ],
       ),
     );
-    if (!mounted || ok != true) return;
-    final removed = path.removeLast();
-    final parent = page;
+    if (!mounted) return;
+    if (editorFrame != null) enableNotebook(editorFrame!, true);
     final index = parent.children.indexOf(removed);
-    parent.children.remove(removed);
-    navigate([...path]);
-    ScaffoldMessenger.of(context).showSnackBar(
+    if (ok != true || index < 0) return;
+    parent.children.removeAt(index);
+    if (target == null) {
+      navigate(path.sublist(0, path.length - 1));
+    } else {
+      save();
+    }
+    ScaffoldMessenger.of(context).showTimedNotice(
       SnackBar(
         content: Text(t('Item excluído', 'Item deleted')),
         action: SnackBarAction(
@@ -651,16 +697,27 @@ class _NotebooksPageState extends State<NotebooksPage>
                             .join(' › '),
                       )
                     : null,
-                trailing: IconButton(
-                  tooltip: t('Favorito', 'Favorite'),
-                  icon: Icon(
-                    next.last.favorite ? Icons.star : Icons.star_border,
-                  ),
-                  onPressed: () {
-                    next.last.favorite = !next.last.favorite;
-                    dirty.add(next.last);
-                    save();
-                  },
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (next.length == 4)
+                      IconButton(
+                        tooltip: t('Excluir página', 'Delete page'),
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => remove(next),
+                      ),
+                    IconButton(
+                      tooltip: t('Favorito', 'Favorite'),
+                      icon: Icon(
+                        next.last.favorite ? Icons.star : Icons.star_border,
+                      ),
+                      onPressed: () {
+                        next.last.favorite = !next.last.favorite;
+                        dirty.add(next.last);
+                        save();
+                      },
+                    ),
+                  ],
                 ),
                 onTap: () => navigate(next),
               );
@@ -758,7 +815,7 @@ class _NotebooksPageState extends State<NotebooksPage>
             if (action == 0) {
               final p = page;
               p.blocks.remove(b);
-              ScaffoldMessenger.of(context).showSnackBar(
+              ScaffoldMessenger.of(context).showTimedNotice(
                 SnackBar(
                   content: Text(t('Bloco excluído', 'Block deleted')),
                   action: SnackBarAction(
@@ -911,56 +968,65 @@ class _NotebooksPageState extends State<NotebooksPage>
                   rawExport,
                 ],
               ),
-            AbsorbPointer(absorbing: audioBusy, child: ListTile(
-              leading: path.length > 1
-                  ? BackButton(
-                      onPressed: () => navigate(path.sublist(0, path.length - 1)),
-                    )
-                  : const Icon(Icons.auto_stories),
-              title: Text(
-                path.length == 1 ? labels.first : page.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              subtitle: Text(
-                path.length <= 2
-                    ? t('Neste dispositivo', 'On this device')
-                    : path
-                          .skip(1)
-                          .take(path.length - 2)
-                          .map((n) => n.name)
-                          .join(' › '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (failed)
-                    IconButton(
-                      tooltip: t(
-                        'Falha ao salvar. Tentar novamente',
-                        'Save failed. Retry',
+            AbsorbPointer(
+              absorbing: audioBusy,
+              child: ListTile(
+                leading: path.length > 1
+                    ? BackButton(
+                        onPressed: () =>
+                            navigate(path.sublist(0, path.length - 1)),
+                      )
+                    : const Icon(Icons.auto_stories),
+                title: Text(
+                  path.length == 1 ? labels.first : page.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                subtitle: Text(
+                  path.length <= 2
+                      ? t('Neste dispositivo', 'On this device')
+                      : path
+                            .skip(1)
+                            .take(path.length - 2)
+                            .map((n) => n.name)
+                            .join(' › '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (failed)
+                      IconButton(
+                        tooltip: t(
+                          'Falha ao salvar. Tentar novamente',
+                          'Save failed. Retry',
+                        ),
+                        icon: Icon(
+                          Icons.sync_problem,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                        onPressed: save,
                       ),
-                      icon: Icon(
-                        Icons.sync_problem,
-                        color: Theme.of(context).colorScheme.error,
+                    if (saving && !failed)
+                      Icon(
+                        Icons.sync,
+                        size: 18,
+                        semanticLabel: t(
+                          'Salvando no aparelho',
+                          'Saving locally',
+                        ),
                       ),
-                      onPressed: save,
-                    )
-                  else
-                    Icon(
-                      saving ? Icons.sync : Icons.check_circle_outline,
-                      semanticLabel: t('Armazenamento local', 'Local storage'),
-                      size: 18,
-                    ),
-                  actionsMenu(),
-                ],
+                    ...widget.cloudActions,
+                    actionsMenu(),
+                  ],
+                ),
               ),
-            )),
+            ),
             const Divider(height: 1),
-            if (path.length == 4) AbsorbPointer(absorbing: audioBusy, child: references()),
+            if (path.length == 4)
+              AbsorbPointer(absorbing: audioBusy, child: references()),
             Expanded(
               child: path.length == 4
                   ? (richMode ? webEditor() : editor())

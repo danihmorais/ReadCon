@@ -14,7 +14,7 @@ extension _NotebookActions on _NotebooksPageState {
   void message(String value) {
     if (mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(value)));
+          .showTimedNotice(SnackBar(content: Text(value)));
     }
   }
 
@@ -311,8 +311,12 @@ extension _NotebookActions on _NotebooksPageState {
     await save();
     if (!mounted || revision != expected) return;
     if (failed) {
-      message(t('Falha ao salvar a importação. Tente novamente.',
-          'Import could not be saved. Retry.'));
+      message(
+        t(
+          'Falha ao salvar a importação. Tente novamente.',
+          'Import could not be saved. Retry.',
+        ),
+      );
       return;
     }
     message(
@@ -349,6 +353,10 @@ extension _NotebookActions on _NotebooksPageState {
       if (path.length > 1) 'delete': t('Excluir', 'Delete'),
     };
     return PopupMenuButton<String>(
+      onOpened: () {
+        FocusManager.instance.primaryFocus?.unfocus();
+        if (editorFrame != null) enableNotebook(editorFrame!, false);
+      },
       itemBuilder: (_) => [
         for (final a in actions.entries) ...[
           if ({'delete', 'move', 'snapshot'}.contains(a.key))
@@ -564,7 +572,6 @@ extension _NotebookActions on _NotebooksPageState {
     );
   }
 }
-
 
 Iterable<String> notebookPdfHighlights(Iterable<BookMarkup> marks) sync* {
   final seen = <(int, String)>{};

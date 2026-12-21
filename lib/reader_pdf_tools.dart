@@ -160,7 +160,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     final scale = annotationRasterScale(width, height);
     if (scale < 2 && !_reportedLargePage && mounted) {
       _reportedLargePage = true;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
             _noteText(
@@ -181,7 +181,7 @@ extension _ReaderPdfTools on _ReaderPageState {
         ?.findRenderObject();
     if (renderObject is! RenderRepaintBoundary) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.snapshotPageNotReady)));
+          .showTimedNotice(SnackBar(content: Text(strings.snapshotPageNotReady)));
       return;
     }
     ui.Image? image;
@@ -209,13 +209,13 @@ extension _ReaderPdfTools on _ReaderPageState {
       );
       if (result != null && mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(strings.snapshotSaved)));
+            .showTimedNotice(SnackBar(content: Text(strings.snapshotSaved)));
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(strings.snapshotError(error))));
+        ).showTimedNotice(SnackBar(content: Text(strings.snapshotError(error))));
       }
     } finally {
       image?.dispose();
@@ -634,7 +634,7 @@ extension _ReaderPdfTools on _ReaderPageState {
       codec.dispose();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.openImageError(error)),
           ),
@@ -678,7 +678,7 @@ extension _ReaderPdfTools on _ReaderPageState {
       widget.book.images.remove(image);
       selectedImageIndex = null;
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.insertImageError(e)),
           ),

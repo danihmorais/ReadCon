@@ -5,4 +5,9 @@ void mountNotebook(
 ) {}
 void enableNotebook(Object frame, bool enabled) {}
 
-void mountGemini(Object frame, String config, Future<bool> Function(String) link) {}
+void mountGemini(
+  Object frame,
+  String config,
+  Future<bool> Function(String) link,
+  Future<String> Function() materials,
+) {}

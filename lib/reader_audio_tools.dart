@@ -195,7 +195,7 @@ extension _ReaderAudioTools on _ReaderPageState {
                                           if (mounted) {
                                             ScaffoldMessenger.of(
                                               context,
-                                            ).showSnackBar(
+                                            ).showTimedNotice(
                                               SnackBar(
                                                 content: Text(
                                                   _appStrings(
@@ -322,7 +322,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       final recorder = _audioRecorder ??= AudioRecorder();
       if (!await recorder.hasPermission()) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context).showTimedNotice(
             SnackBar(
               content: Text(
                 AppLocalizations.of(context)!.microphonePermissionDenied,
@@ -377,7 +377,7 @@ extension _ReaderAudioTools on _ReaderPageState {
     } catch (error) {
       await _discardAudioRecording();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.startAudioRecordingError(error),
@@ -481,11 +481,11 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(strings.audioNoteSaved)));
+            .showTimedNotice(SnackBar(content: Text(strings.audioNoteSaved)));
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(strings.saveAudioRecordingError(error))),
         );
       }
@@ -574,7 +574,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       _playingNote = null;
       _refreshAudioSheet();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.playAudioError(error)),
           ),
@@ -600,7 +600,7 @@ extension _ReaderAudioTools on _ReaderPageState {
     } catch (error) {
       widget.book.audioNotes.insert(index, note);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.deleteAudioNoteError(error),

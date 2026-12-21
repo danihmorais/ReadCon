@@ -20,7 +20,6 @@ class FlashcardsPage extends StatefulWidget {
 enum _CollectionAction {
   importPackage,
   exportPackage,
-  unfilteredAnki,
   restoreJson,
   saveJson,
 }
@@ -177,6 +176,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             ? FlashcardsPage(
                 decks: widget.decks,
                 onSave: widget.onSave,
+                warnings: widget.warnings,
                 folder: deck,
               )
             : FlashcardDeckPage(
@@ -507,11 +507,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     }
   }
 
-  Future<void> _importAnkiPackage({bool filtered = true}) async {
+  Future<void> _importAnkiPackage() async {
     try {
       final Uint8List bytes;
       if (kIsWeb) {
-        final selected = await pickAnkiBytes(filtered);
+        final selected = await pickAnkiBytes();
         if (selected == null || !mounted) return;
         bytes = selected;
       } else {
@@ -536,7 +536,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       if (mounted) {
         setState(() {});
         final count = added.fold(0, (total, deck) => total + deck.cards.length);
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.importedFlashcards(count),
@@ -563,7 +563,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   }
 
   void _showError(Object error) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showTimedNotice(
       SnackBar(
         content: Text(AppLocalizations.of(context)!.flashcardSaveError(error)),
       ),
@@ -801,8 +801,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 color: decksOnly ? Theme.of(context).colorScheme.error : null,
               ),
             ),
-          ] else if (folder == null) ...[
-            ...widget.warnings,
+          ] else ...widget.warnings,
+          if (selected.isEmpty && folder == null) ...[
             PopupMenuButton<String>(
               icon: const Icon(Icons.layers_outlined),
               tooltip: strings.studyHub,
@@ -831,8 +831,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                     unawaited(_importAnkiPackage());
                   case _CollectionAction.exportPackage:
                     unawaited(_exportAnkiPackage());
-                  case _CollectionAction.unfilteredAnki:
-                    unawaited(_importAnkiPackage(filtered: false));
                   case _CollectionAction.restoreJson:
                     unawaited(_importDeckCollection());
                   case _CollectionAction.saveJson:
@@ -849,20 +847,15 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   value: _CollectionAction.exportPackage,
                   child: Text(strings.exportAnkiPackage),
                 ),
-                if (kIsWeb)
-                  PopupMenuItem(
-                    value: _CollectionAction.unfilteredAnki,
-                    child: Text(strings.importAnkiAllFiles),
-                  ),
                 const PopupMenuDivider(),
                 PopupMenuItem(enabled: false, child: Text(strings.backupHint)),
                 PopupMenuItem(
                   value: _CollectionAction.restoreJson,
-                  child: Text('${strings.importFlashcards} (.json)'),
+                  child: Text(strings.importFlashcards),
                 ),
                 PopupMenuItem(
                   value: _CollectionAction.saveJson,
-                  child: Text('${strings.exportFlashcards} (.json)'),
+                  child: Text(strings.exportFlashcards),
                 ),
               ],
             ),
@@ -904,6 +897,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                             builder: (_) => FlashcardsPage(
                               decks: widget.decks,
                               onSave: widget.onSave,
+                              warnings: widget.warnings,
                               folder: ancestor,
                             ),
                           ),
@@ -1706,7 +1700,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       }
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.importedFlashcards(imported.length),
@@ -1748,7 +1742,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   }
 
   void _showError(Object error) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showTimedNotice(
       SnackBar(
         content: Text(AppLocalizations.of(context)!.flashcardSaveError(error)),
       ),

@@ -10,7 +10,7 @@ if not source_path.is_file():
 
 output_dir.mkdir(parents=True, exist_ok=True)
 source = Image.open(source_path).convert("RGBA")
-background = Image.new("RGBA", source.size, (23, 59, 104, 255))
+background = Image.new("RGBA", source.size, (255, 255, 255, 255))
 background.alpha_composite(source)
 
 for size in (84, 180, 192, 512, 1024):

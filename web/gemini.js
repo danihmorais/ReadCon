@@ -61,6 +61,18 @@ window.startGemini = ({language, account, dark}, service) => {
     if (service.email()) url.searchParams.set('authuser', service.email());
     return node('a', t('Abrir no Google ↗', 'Open in Google ↗'), {href: url.href, target: '_blank', rel: 'noopener noreferrer'});
   };
+  const localSources = new Map();
+  function studyButton(source) {
+    const label = source ? t('Estudar esta fonte','Study this source') : t('Estudar no ReadCon','Study in ReadCon');
+    return button(label, async () => {
+      clearTimeout(poll);
+      const materials = await service.materials?.() || [];
+      for (const item of [...items].reverse()) {
+        if (localSources.has(item.name)) materials.unshift(localSources.get(item.name));
+      }
+      window.readconStudy({root, node, t, language, materials, initial: localSources.get(source?.name), back: render});
+    }, !source);
+  }
   const title = item => item.displayName || item.originalUrl || t('Sem título', 'Untitled');
   const date = item => item.createTime ? new Date(item.createTime).toLocaleDateString(language) : '';
   const path = () => notebook ? notebook.name + '/sources' : 'notebooks';
@@ -159,7 +171,10 @@ window.startGemini = ({language, account, dark}, service) => {
         saved = await service.api(path(), 'POST', data);
       }
       search = '';
-      items.unshift(saved.source ?? saved);
+      const item = saved.source ?? saved;
+      if (data.textContent) localSources.set(item.name, {name:title(item), text:data.textContent.content});
+      if (type.value === 'file') localSources.set(item.name, {name:title(item), file:field.files[0]});
+      items.unshift(item);
       render();
     });
   }
@@ -174,6 +189,7 @@ window.startGemini = ({language, account, dark}, service) => {
     if (account) controls.append(
       button(t('Trocar conta', 'Switch account'), async () => {
         await service.login(true);
+        localSources.clear();
         if (service.email()) { render(); await load(null); }
       }),
       button(t('Desvincular', 'Unlink'), service.unlink),
@@ -182,7 +198,10 @@ window.startGemini = ({language, account, dark}, service) => {
       notebook = null;
       items = [];
       root.append(node('section', [
-        node('h1', 'Gemini Notebook'),
+        node('h1', 'Notebook'),
+        node('p', t('Resolva questões, explore mapas mentais, ouça áudios e leia quadrinhos com seus materiais.', 'Practice questions, explore mind maps, listen and read comics using your materials.')),
+        studyButton(),
+        node('h2', 'Gemini Notebook'),
         node('p', t('Use uma conta Google pessoal. Ela pode ser diferente da conta que sincroniza o ReadCon.', 'Use a personal Google account. It may differ from your ReadCon sync account.')),
         node('p', t('O ReadCon sincroniza o identificador da conta. Autorize o acesso em cada aparelho.', 'ReadCon syncs the account ID. Authorize access on each device.')),
         login, controls, open(),
@@ -211,7 +230,7 @@ window.startGemini = ({language, account, dark}, service) => {
       });
       main.append(select);
     }
-    nav.append(button(t('Atualizar', 'Refresh'), () => load()), notebook
+    nav.append(studyButton(), button(t('Atualizar', 'Refresh'), () => load()), notebook
       ? button(t('Adicionar fonte', 'Add source'), sourceForm, true)
       : button(t('Novo notebook', 'New notebook'), () => edit(), true));
     const grid = node('div', [], {className:'grid'});
@@ -225,6 +244,7 @@ window.startGemini = ({language, account, dark}, service) => {
         const card = node('article');
         if (notebook) {
           card.append(node('strong', title(item)), node('small', [status[item.state],item.mimeType,date(item)].filter(Boolean).join(' · ')));
+          if (localSources.has(item.name)) card.append(studyButton(item));
           if (item.error?.message) card.append(node('p', item.error.message));
           if (/^https:\/\//i.test(item.originalUrl)) card.append(node('a', t('Ver original ↗','View original ↗'), {href:item.originalUrl, target:'_blank', rel:'noopener noreferrer'}));
         } else {

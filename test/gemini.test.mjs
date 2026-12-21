@@ -176,3 +176,47 @@ test('Pending sources take turns and a failed refresh does not stop polling', as
   await page.getByText('Pronta').waitFor();
   assert.deepEqual(await page.evaluate(() => window.checked), ['A','B']);
 });
+
+test('Notebook studies local notes, grades answers and opens audio and comics without login', async t => {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:360,height:700}});
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.protocol === 'blob:') return route.continue();
+    assert.equal(url.origin, 'https://test.invalid');
+    return route.fulfill({path:'web' + url.pathname});
+  });
+  await page.goto('https://test.invalid/gemini.html');
+  await page.evaluate(() => window.startGemini({language:'pt',account:''},{
+    email:() => null,
+    materials:async () => [{name:'Direito',text:'A administração respeita a legalidade. A publicidade garante acesso aos atos.'}],
+  }));
+  const click = name => page.getByRole('button', {name,exact:true}).click();
+  await click('Estudar no ReadCon');
+  await page.getByLabel('Meu material').selectOption('0');
+  await click('Resolver questões');
+  await click('administração');
+  await page.getByText('Resposta correta!', {exact:true}).waitFor();
+  await click('Próxima');
+  await click('publicidade');
+  await click('Ver resultado');
+  await page.getByText('Acertos · 2/2').waitFor();
+  await click('Mapa mental');
+  assert.equal(await page.locator('details').count(),2);
+  await click('Quadrinhos');
+  assert.equal(await page.locator('figure').count(),2);
+  const picker = page.locator('input[type=file]');
+  await picker.setInputFiles({name:'revisao.mp3',mimeType:'audio/mpeg',buffer:Buffer.from('abc')});
+  assert.match(await page.locator('audio').getAttribute('src'),/^blob:/);
+  await picker.setInputFiles(['10','2'].map(n => ({name:n+'.png',mimeType:'image/png',buffer:Buffer.from('abc')})));
+  assert.equal(await page.locator('img').getAttribute('alt'),'2.png');
+  await click('Próxima');
+  assert.equal(await page.locator('img').getAttribute('alt'),'10.png');
+  await click('Voltar ao Notebook');
+  await page.getByText('Conectar conta Google').waitFor();
+  assert.deepEqual(errors,[]);
+});

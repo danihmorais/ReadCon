@@ -25,7 +25,13 @@ class _PaneScope extends InheritedWidget {
 
 extension _TabletWorkspace on _LibraryPageState {
   static const _layoutKey = 'readcon_tablet_workspace_v1';
-  static const _areas = ['reader', 'flashcards', 'discover', 'notebooks', 'gemini'];
+  static const _areas = [
+    'reader',
+    'flashcards',
+    'discover',
+    'notebooks',
+    'gemini',
+  ];
 
   void _saveWorkspace() {
     if (_usesWorkspace != true || loading || _libraryLoadFailed) return;
@@ -36,12 +42,16 @@ extension _TabletWorkspace on _LibraryPageState {
       'reversed': _reversePanes,
       if (_openBookId != null) 'book': _openBookId,
     });
-    unawaited(_workspaceWrites.run(() async {
-      final prefs = await PreferencesStore.getInstance();
-      await prefs.setString(_layoutKey, snapshot);
-    }).catchError((Object error) {
-      debugPrint('Could not save tablet workspace: $error');
-    }));
+    unawaited(
+      _workspaceWrites
+          .run(() async {
+            final prefs = await PreferencesStore.getInstance();
+            await prefs.setString(_layoutKey, snapshot);
+          })
+          .catchError((Object error) {
+            debugPrint('Could not save tablet workspace: $error');
+          }),
+    );
   }
 
   void _restoreWorkspace(PreferencesStore prefs) {
@@ -56,7 +66,12 @@ extension _TabletWorkspace on _LibraryPageState {
       if (primary == 4 && !widget.preferences.showGemini) return;
       if (primary < 0 || (other == null && reversed)) return;
       if (other != null &&
-          (other < 0 || other == primary || primary == 2 || other == 2 || primary == 4 || other == 4)) {
+          (other < 0 ||
+              other == primary ||
+              primary == 2 ||
+              other == 2 ||
+              primary == 4 ||
+              other == 4)) {
         return;
       }
       tab = primary;
@@ -106,7 +121,13 @@ extension _TabletWorkspace on _LibraryPageState {
         ],
       ),
     );
-    if (!mounted || !_canSplit || selected == null || selected == tab || _split) return;
+    if (!mounted ||
+        !_canSplit ||
+        selected == null ||
+        selected == tab ||
+        _split) {
+      return;
+    }
     _updateWorkspace(() {
       _secondTab = selected;
       _activePane = _primary;
@@ -115,13 +136,29 @@ extension _TabletWorkspace on _LibraryPageState {
   }
 
   void _returnFirst() {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(_noteText(
-        context,
-        'Volte à tela inicial do painel que deseja fechar.',
-        'Go back to the start of the pane you want to close.',
-      )),
-    ));
+    _messages.showTimedNotice(
+      SnackBar(
+        content: Text(
+          _noteText(
+            context,
+            'Volte à tela inicial do painel que deseja fechar.',
+            'Go back to the start of the pane you want to close.',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _closePane(int id) async {
+    final area = _area(id);
+    final navigator = _paneKeys[id].currentState;
+    if (navigator != null && navigator.canPop()) {
+      await navigator.maybePop();
+      if (!mounted || !_split || _area(id) != area || navigator.canPop()) {
+        return;
+      }
+    }
+    _expandPane(1 - id);
   }
 
   void _expandPane(int keep) {
@@ -165,8 +202,9 @@ extension _TabletWorkspace on _LibraryPageState {
       onPopInvokedWithResult: (popped, _) {
         if (!popped && _split) _backInWorkspace();
       },
-      child: Material(
-        child: Column(
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: Column(
           children: [
             if (_split)
               SafeArea(
@@ -175,9 +213,15 @@ extension _TabletWorkspace on _LibraryPageState {
                   children: [
                     _expandButton(first),
                     IconButton(
-                      tooltip: _noteText(context, 'Trocar posições', 'Swap panes'),
+                      tooltip: _noteText(
+                        context,
+                        'Trocar posições',
+                        'Swap panes',
+                      ),
                       icon: Icon(wide ? Icons.swap_horiz : Icons.swap_vert),
-                      onPressed: () => _updateWorkspace(() => _reversePanes = !_reversePanes),
+                      onPressed: () => _updateWorkspace(
+                        () => _reversePanes = !_reversePanes,
+                      ),
                     ),
                     _expandButton(second),
                   ],
@@ -204,14 +248,14 @@ extension _TabletWorkspace on _LibraryPageState {
     final name = _paneName(_area(id));
     return Expanded(
       child: TextButton.icon(
-        key: ValueKey('expand-${_area(id)}'),
-        icon: const Icon(Icons.open_in_full, size: 18),
+        key: ValueKey('close-${_area(id)}'),
+        icon: const Icon(Icons.close, size: 18),
         label: Text(
-          _noteText(context, 'Ampliar $name', 'Expand $name'),
+          _noteText(context, 'Fechar $name', 'Close $name'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        onPressed: () => _expandPane(id),
+        onPressed: () => _closePane(id),
       ),
     );
   }
@@ -219,7 +263,9 @@ extension _TabletWorkspace on _LibraryPageState {
   Widget _pane(int id, Size size, double below) {
     final area = _area(id);
     final media = MediaQuery.of(context);
-    final inset = (media.viewInsets.bottom - below).clamp(0.0, size.height).toDouble();
+    final inset = (media.viewInsets.bottom - below)
+        .clamp(0.0, size.height)
+        .toDouble();
     final bottom = math.max(0.0, media.viewPadding.bottom - below);
     return SizedBox.fromSize(
       key: ValueKey('pane-$id'),
@@ -232,7 +278,10 @@ extension _TabletWorkspace on _LibraryPageState {
               ? media.viewPadding.copyWith(top: 0, bottom: bottom)
               : media.viewPadding,
           padding: _split
-              ? media.padding.copyWith(top: 0, bottom: math.max(0.0, bottom - inset))
+              ? media.padding.copyWith(
+                  top: 0,
+                  bottom: math.max(0.0, bottom - inset),
+                )
               : media.padding,
         ),
         child: ClipRect(
@@ -241,20 +290,27 @@ extension _TabletWorkspace on _LibraryPageState {
             onPointerDown: (_) => _activePane = id,
             child: _PaneScope(
               home: (context) => _home(context, area),
-              splitReader: _canSplit && !_split && area == 0 ? _choosePane : null,
-              isActive: () => (!_split || _activePane == id) &&
+              splitReader: _canSplit && !_split && area == 0
+                  ? _choosePane
+                  : null,
+              isActive: () =>
+                  (!_split || _activePane == id) &&
                   (ModalRoute.of(context)?.isCurrent ?? true),
-              child: HeroControllerScope.none(
-                child: NavigatorPopHandler<Object?>(
-                  enabled: !_split,
-                  onPopWithResult: (_) {
-                    if (!_split) _paneKeys[id].currentState?.maybePop();
-                  },
-                  child: Navigator(
-                    key: _paneKeys[id],
-                    onGenerateRoute: (settings) => MaterialPageRoute<void>(
-                      settings: settings,
-                      builder: (context) => _PaneScope.maybeOf(context)!.home(context),
+              child: ScaffoldMessenger(
+                key: _paneMessages[id],
+                child: HeroControllerScope.none(
+                  child: NavigatorPopHandler<Object?>(
+                    enabled: !_split,
+                    onPopWithResult: (_) {
+                      if (!_split) _paneKeys[id].currentState?.maybePop();
+                    },
+                    child: Navigator(
+                      key: _paneKeys[id],
+                      onGenerateRoute: (settings) => MaterialPageRoute<void>(
+                        settings: settings,
+                        builder: (context) =>
+                            _PaneScope.maybeOf(context)!.home(context),
+                      ),
                     ),
                   ),
                 ),
@@ -301,8 +357,12 @@ class _ResizablePanesState extends State<_ResizablePanes> {
     try {
       final prefs = await PreferencesStore.getInstance();
       final saved = double.tryParse(prefs.getString(_shareKey) ?? '');
-      if (!mounted || _adjusted || saved == null || !saved.isFinite ||
-          saved <= 0 || saved >= 1) {
+      if (!mounted ||
+          _adjusted ||
+          saved == null ||
+          !saved.isFinite ||
+          saved <= 0 ||
+          saved >= 1) {
         return;
       }
       setState(() => _share = saved);
@@ -314,12 +374,16 @@ class _ResizablePanesState extends State<_ResizablePanes> {
   // Save the chosen ratio, never the size imposed by a smaller viewport.
   void _saveShare() {
     final value = _share.toString();
-    unawaited(_writes.run(() async {
-      final prefs = await PreferencesStore.getInstance();
-      await prefs.setString(_shareKey, value);
-    }).catchError((Object error) {
-      debugPrint('Could not save tablet split: $error');
-    }));
+    unawaited(
+      _writes
+          .run(() async {
+            final prefs = await PreferencesStore.getInstance();
+            await prefs.setString(_shareKey, value);
+          })
+          .catchError((Object error) {
+            debugPrint('Could not save tablet split: $error');
+          }),
+    );
   }
 
   @override
@@ -430,4 +494,58 @@ class _ResizablePanesState extends State<_ResizablePanes> {
       ),
     );
   }
+}
+
+extension _TimedNotices on ScaffoldMessengerState {
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showTimedNotice(
+    SnackBar message,
+  ) {
+    clearSnackBars();
+    return showSnackBar(
+      SnackBar(
+        persist: false,
+        duration: const Duration(seconds: 5),
+        action: message.action,
+        content: Row(
+          children: [
+            Expanded(child: message.content),
+            const SizedBox(width: 8),
+            const _NoticeCountdown(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoticeCountdown extends StatefulWidget {
+  const _NoticeCountdown();
+  @override
+  State<_NoticeCountdown> createState() => _NoticeCountdownState();
+}
+
+class _NoticeCountdownState extends State<_NoticeCountdown> {
+  int remaining = 5;
+  late final Timer timer;
+
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(seconds: 1), (tick) {
+      if (tick.tick >= 5) {
+        tick.cancel();
+        return;
+      }
+      setState(() => remaining = 5 - tick.tick);
+    });
+  }
+
+  @override
+  void dispose() {
+    timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text('${remaining}s');
 }

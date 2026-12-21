@@ -61,6 +61,9 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   };
   let frame = await mount();
   const editor = () => frame.locator('affine-editor-container');
+  assert.equal(await frame.locator('nav a').count(), 0);
+  assert.equal(await frame.getByText('Quadro', {exact:true}).count(),0);
+  assert.equal(await editor().evaluate(e => e.std.getService('affine:paragraph').placeholderGenerator({type:'text'})), 'Escreva aqui…');
   await frame.locator('affine-paragraph').first().click();
   await p.keyboard.press('End');
   await p.keyboard.type(' de hoje');
@@ -84,7 +87,7 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   await insert('table');
   await insert('kanban');
   await insert('todo');
-  await frame.getByText('Quadro', { exact: true }).click();
+  await frame.getByLabel('Ferramentas', { exact: true }).selectOption('default');
   await frame.locator('affine-edgeless-root').waitFor();
   const tool = async (key) => frame.getByLabel('Ferramentas', { exact: true }).selectOption(key);
   for (const k of ['map', 'sticky-yellow', 'rect', 'connector', 'lasso', 'brush']) await tool(k);
@@ -131,8 +134,12 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   assert.equal(await editor().evaluate((e) => e.doc.getBlocksByFlavour('affine:note').length), 2);
   assert.equal(await p.evaluate(() => window.saved.rich.paper), 'grid');
   assert.match(await p.evaluate(() => window.saved.text), /Aula de hoje/);
-  await frame.getByText('Quadro', { exact: true }).click();
+  await frame.getByLabel('Ferramentas', { exact: true }).selectOption('default');
+  await frame.locator('affine-edgeless-root').waitFor();
   assert.ok((await elements()).includes('mindmap'));
+  await frame.getByText('Escrever', {exact:true}).click();
+  await frame.locator('.affine-page-viewport').waitFor();
+  assert.ok(await bold());
   await p.evaluate(() => {
     window.saved = null;
     window.sampleInk = [
@@ -148,7 +155,8 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   });
   frame = await mount();
   await p.waitForFunction(() => !!window.saved?.rich);
-  await frame.getByText('Quadro', { exact: true }).click();
+  await frame.getByLabel('Ferramentas', { exact: true }).selectOption('default');
+  await frame.locator('affine-edgeless-root').waitFor();
   assert.ok((await elements()).includes('brush'));
   assert.deepEqual(errors, []);
 });

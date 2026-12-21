@@ -1,5 +1,16 @@
 # Gemini Notebook no ReadCon
 
+## Estudar no ReadCon
+
+Escolha **Estudar no ReadCon** mesmo sem conectar uma conta. Use realces da biblioteca, páginas de Cadernos, texto colado ou arquivos do aparelho. Ao enviar uma fonte de texto pelo ReadCon, use **Estudar esta fonte** durante a mesma sessão.
+
+- **Resolver questões** cria exercícios de completar trechos e corrige as respostas com base no texto original.
+- **Mapa mental** organiza os trechos por palavras recorrentes. Toque em cada ramo para expandir.
+- **Ouvir áudio** lê o texto com a voz do navegador ou reproduz um arquivo de áudio.
+- **Quadrinhos** mostra o texto em balões ou abre uma sequência de imagens na ordem dos nomes dos arquivos.
+
+Essas atividades usam o material escolhido no aparelho. A [API do Gemini Notebook](https://developers.google.com/notebook/docs/roadmap) ainda não fornece o conteúdo de notebooks remotos nem os materiais do Estúdio. Abra o notebook no Google para usar esses recursos. Nenhum material local é adicionado automaticamente a uma conta Google.
+
 ## Configuração antes de publicar
 
 1. No projeto Google Cloud do cliente web usado em `GOOGLE_OAUTH_WEB_CLIENT_ID`, [ative a Gemini Notebook API](https://console.cloud.google.com/apis/library/notebook.googleapis.com).
