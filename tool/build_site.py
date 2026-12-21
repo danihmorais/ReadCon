@@ -27,7 +27,7 @@ def digest(content):
     return f"'sha256-{value}'"
 
 
-def protect(html, css, script):
+def protect(html, css, script, endpoint):
     guard = "if (window.self !== window.top) document.documentElement.hidden = document.documentElement.inert = true"
     scripts = [digest(guard)]
     if script:
@@ -37,8 +37,8 @@ def protect(html, css, script):
         f"img-src 'self'; style-src {digest(css)}; script-src {' '.join(scripts)}; "
         "require-trusted-types-for 'script'; trusted-types 'none'"
     )
-    if script:
-        policy += "; connect-src https://readcon-drive.daniel-assis-morais.workers.dev/ratings"
+    if endpoint:
+        policy += f"; connect-src {endpoint}"
     charset = '<meta charset="utf-8">'
     return replace_once(
         html,
@@ -60,8 +60,13 @@ def build():
     candidates = ", ".join(f"{variant(w)} {w}w" for w in widths)
     modern = ", ".join(f"{variant(w, 'avif')} {w}w" for w in widths)
     css = (source / "site.css").read_text(encoding="utf-8")
-    js = (source / "site.js").read_text(encoding="utf-8")
-    for name in ("index.html", "politica-de-privacidade.html", "termos-de-servico.html"):
+    pages = {
+        "index.html": ("site.js", "https://readcon-drive.daniel-assis-morais.workers.dev/ratings"),
+        "relatar.html": ("relatar.js", "https://readcon-feedback.daniel-assis-morais.workers.dev/feedback"),
+        "politica-de-privacidade.html": (None, None),
+        "termos-de-servico.html": (None, None),
+    }
+    for name, (script, endpoint) in pages.items():
         html = (source / name).read_text(encoding="utf-8")
         html = replace_once(html, f'href="{logo}"', f'href="{variant(96)}"')
         html = replace_once(html, f'src="{logo}" width="44"', f'src="{variant(96)}" width="44"')
@@ -85,9 +90,12 @@ def build():
                 f'<link rel="preload" as="image" type="image/avif" imagesrcset="{modern}" '
                 f'imagesizes="{sizes}" fetchpriority="high">\n  <meta name="theme-color" content="#081832">',
             )
-            html = replace_once(html, '<script defer src="./site.js"></script>', "")
+        js = None
+        if script:
+            js = (source / script).read_text(encoding="utf-8")
+            html = replace_once(html, f'<script defer src="./{script}"></script>', "")
             html = replace_once(html, "</body>", f"<script>{js}</script>\n</body>")
-        html = protect(html, css, js if name == "index.html" else None)
+        html = protect(html, css, js, endpoint)
         (output / name).write_text(html, encoding="utf-8")
 
 
