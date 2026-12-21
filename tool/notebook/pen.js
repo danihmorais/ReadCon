@@ -50,7 +50,7 @@ export function installPen(paper, enabled) {
       finish(e.type === 'pointercancel' || e.type === 'pointerout');
       return;
     }
-    const held = e.buttons === 2 || e.buttons === 1;
+    const held = (e.buttons & 3) !== 0;
     if (e.pressure > 0) contact = true;
     if (!e.buttons) contact = false;
     const shortcut = mouse
@@ -64,13 +64,19 @@ export function installPen(paper, enabled) {
     }
     const point = pointOnPaper(layer, e);
     if (!point) {
-      finish(true);
+      // Pause at the edge. A return must not draw a chord across the page.
+      tip.hidden = true;
+      previous = null;
       return;
     }
     e.stopImmediatePropagation();
     if (e.cancelable) e.preventDefault();
     if (!active || (e.button === 2 && !mouse)) pressedUntil = Date.now() + 2000;
-    if (!active) owner = e.pointerId;
+    if (!active) {
+      owner = e.pointerId;
+      // The layer will still receive pointerup after the shortcut finishes.
+      paper.cancelGesture?.(owner);
+    }
     active = true;
     tip.hidden = false;
     tip.style.left = e.clientX + 'px';

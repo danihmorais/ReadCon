@@ -2,6 +2,8 @@ const CACHE_PREFIX = 'readcon-pwa-' + encodeURIComponent(self.registration?.scop
 const CACHE_NAME = CACHE_PREFIX + '__READCON_BUILD_VERSION__';
 const SHELL = ['./', './index.html', './manifest.json', './flutter_bootstrap.js'];
 
+// Tabs may open after the initial client snapshot, while assets are downloading.
+const progressClients = new Map();
 let completed = 0;
 let total = 0;
 const progress = () => ({type: 'READCON_PROGRESS', completed, total});
@@ -29,7 +31,8 @@ self.addEventListener('install', (event) => {
     const queue = urls.filter(url => !shellUrls.has(url.href));
     total = queue.length;
     const clients = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
-    const notify = () => clients.forEach(client => client.postMessage(progress()));
+    for (const client of clients) progressClients.set(client.id, client);
+    const notify = () => progressClients.forEach(client => client.postMessage(progress()));
     notify();
     // Keep connections available for Flutter and user-initiated requests.
     let next = 0;
@@ -53,12 +56,19 @@ self.addEventListener('install', (event) => {
         notify();
       }
     }
-    await Promise.all(Array.from({length: Math.min(6, total)}, download));
+    try {
+      await Promise.all(Array.from({length: Math.min(6, total)}, download));
+    } finally {
+      progressClients.clear();
+    }
   })());
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data?.type === 'READCON_STATUS') event.source?.postMessage(progress());
+  if (event.data?.type === 'READCON_STATUS' && event.source) {
+    if (event.source.id && completed < total) progressClients.set(event.source.id, event.source);
+    event.source.postMessage(progress());
+  }
   if (event.data?.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting());
 });
 

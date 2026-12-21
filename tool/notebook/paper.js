@@ -166,11 +166,26 @@ export function paperTools(doc, style, t, expandPage) {
   function draw() {
     if (!layer?.isConnected) return;
     layer.replaceChildren();
+    // The document can shrink independently of the ink (rotation, width
+    // change, or deleting text). Keep the full drawing reachable by scroll.
+    let right = 0, bottom = 0;
+    const selection = new Set(selected);
     for (const [id, mark] of marks) {
       const g = shape(mark);
       g.dataset.mark = id;
+      if (selection.has(id)) g.style.opacity = '.6';
       layer.append(g);
+      const map = mark.kind === 'map';
+      const sticky = mark.kind.startsWith('sticky-');
+      const radius = (mark.width || 1) / 2;
+      for (const [x, y] of mark.points) {
+        right = Math.max(right, x + (map ? 203 : sticky ? 58 : radius));
+        bottom = Math.max(bottom, y + (map ? 78 : sticky ? 22 : radius));
+        if (map || sticky) break;
+      }
     }
+    layer.style.minWidth = right ? Math.ceil(right) + 'px' : '';
+    layer.style.minHeight = bottom ? Math.ceil(bottom) + 'px' : '';
   }
   marks.observe(draw);
   function fit(block) {
@@ -452,6 +467,7 @@ export function paperTools(doc, style, t, expandPage) {
       preview?.remove();
       const [a, b] = point(e),
         [x, y] = mark.points[0];
+      if (tool === 'ellipse' && (x === a || y === b)) return;
       mark.points.push([a, b]);
       if (mark.points.length === 2 && x === a && y === b) mark.points[1] = [x + 0.1, y];
       if (tool !== 'brush' && tool !== 'lasso') mark.points = [mark.points[0], mark.points.at(-1)];
@@ -463,7 +479,13 @@ export function paperTools(doc, style, t, expandPage) {
         for (const g of layer.children)
           if (selected.includes(g.dataset.mark)) g.style.opacity = '.6';
       } else if (tool === 'default') {
+        if (!selected.length) return;
         const [dx,dy] = shift(a-x,b-y);
+        if (!dx && !dy) {
+          // Clear any preview transform without generating an undo entry.
+          draw();
+          return;
+        }
         commit(() => {
           for (const id of selected) {
             const m = marks.get(id);
@@ -492,6 +514,13 @@ export function paperTools(doc, style, t, expandPage) {
   return {
     mount,
     select,
+    cancelGesture(pointerId) {
+      if (pan?.id === pointerId) pan = null;
+      if (!active || active.pointer !== pointerId) return;
+      active = null;
+      preview = null;
+      draw();
+    },
     get layer() {
       return layer;
     },

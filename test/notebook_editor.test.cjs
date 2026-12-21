@@ -341,3 +341,31 @@ test('Undo restores the paragraph, redo restores the board, keyboard resize and 
   assert.deepEqual(await widths(), original);
   assert.deepEqual(errors, []);
 });
+
+test('Ink drawn on a wide page can still be reached and erased at automatic width', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const choose = async (label, key) => {
+    await frame.getByRole('button', { name: label, exact: true }).click();
+    await frame.getByRole('dialog', { name: label }).locator('button[value="'+key+'"]').click();
+  };
+  const viewport = frame.locator('.affine-page-viewport');
+  await choose('Largura da página', '1200');
+  await choose('Ferramentas', 'brush');
+  await viewport.evaluate(v => v.scrollLeft = 600);
+  await p.mouse.move(100, 220);
+  await p.mouse.down();
+  await p.mouse.move(240, 260);
+  await p.mouse.up();
+  const ink = frame.locator('.paper-marks polyline').first();
+  await ink.waitFor();
+  await choose('Largura da página', 'auto');
+  await choose('Ferramentas', 'eraser');
+  await viewport.evaluate(v => v.scrollLeft = v.scrollWidth);
+  const box = await ink.boundingBox();
+  const x = box.x + box.width / 2;
+  assert.ok(x > 0 && x < 390);
+  await p.mouse.click(x, box.y + box.height / 2);
+  await ink.waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+});

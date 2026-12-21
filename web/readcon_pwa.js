@@ -58,15 +58,19 @@
     if (worker?.state === 'redundant') return 'error'
     return 'current'
   }
-  async function checkUpdate() {
+  async function checkUpdate(expired) {
     if (!sw) return 'unavailable'
     try {
-      registration = await sw.getRegistration('./') || await sw.ready
-      if (registration.waiting && sw.controller) return 'available'
-      if (!registration.installing) await registration.update()
-      if (registration.waiting && sw.controller) return 'available'
-      if (registration.installing) {
-        watch(registration.installing)
+      // Promise.race cannot cancel a pending registration lookup or update.
+      const reg = await sw.getRegistration('./') || await sw.ready
+      if (expired()) return 'error'
+      registration = reg
+      if (reg.waiting && sw.controller) return 'available'
+      if (!reg.installing) await reg.update()
+      if (expired()) return 'error'
+      if (reg.waiting && sw.controller) return 'available'
+      if (reg.installing) {
+        watch(reg.installing)
         return 'downloading'
       }
       return 'current'
@@ -76,11 +80,14 @@
   }
   window.readConCheckForUpdates = () => {
     if (!check) {
-      let timer
+      let timer, expired = false
       const timeout = new Promise(resolve => {
-        timer = setTimeout(() => resolve('error'), 25000)
+        timer = setTimeout(() => {
+          expired = true
+          resolve('error')
+        }, 25000)
       })
-      check = Promise.race([checkUpdate(), timeout]).finally(() => {
+      check = Promise.race([checkUpdate(() => expired), timeout]).finally(() => {
         clearTimeout(timer)
         check = null
       })
