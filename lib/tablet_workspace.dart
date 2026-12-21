@@ -63,7 +63,7 @@ extension _TabletWorkspace on _LibraryPageState {
       final secondary = data['secondary'] as String?;
       final other = secondary == null ? null : _areas.indexOf(secondary);
       final reversed = data['reversed'] as bool;
-      if (primary == 4 && !widget.preferences.showGemini) return;
+      if (primary == 4 && !widget.preferences.geminiVisible) return;
       if (primary < 0 || (other == null && reversed)) return;
       if (other != null &&
           (other < 0 ||

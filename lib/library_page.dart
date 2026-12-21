@@ -170,12 +170,12 @@ class _LibraryPageState extends State<LibraryPage> {
   Timer? dailyMinutesResetTimer;
   bool pwaUpdateCheckInProgress = false;
   int tab = 0;
-  List<int> get _tabs => [0, 1, if (widget.preferences.showGemini) 4, 2, 3];
+  List<int> get _tabs => [0, 1, if (widget.preferences.geminiVisible) 4, 2, 3];
 
   @override
   void didUpdateWidget(covariant LibraryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (tab == 4 && !widget.preferences.showGemini) {
+    if (tab == 4 && !widget.preferences.geminiVisible) {
       tab = 0;
       _saveWorkspace();
     }
@@ -1077,7 +1077,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 label: _appStrings(context).flashcardLibraryTitle,
                 tooltip: _appStrings(context).flashcardLibraryTitle,
               ),
-              if (widget.preferences.showGemini)
+              if (widget.preferences.geminiVisible)
                 const NavigationDestination(
                   icon: Icon(Icons.auto_awesome_outlined),
                   selectedIcon: Icon(Icons.auto_awesome),
@@ -1155,7 +1155,7 @@ class _LibraryPageState extends State<LibraryPage> {
           onSave: _save,
           warnings: _cloudActions(context),
         )
-      : tab == 4
+      : tab == 4 && widget.preferences.geminiVisible
       ? _gemini(context)
       : tab == 3
       ? NotebooksPage(
@@ -1257,7 +1257,7 @@ class _LibraryPageState extends State<LibraryPage> {
           for (final (i, entry) in [
             (Icons.menu_book_outlined, strings.library),
             (Icons.style_outlined, strings.flashcardLibraryTitle),
-            if (widget.preferences.showGemini)
+            if (widget.preferences.geminiVisible)
               (Icons.auto_awesome_outlined, 'Notebook'),
             (Icons.explore_outlined, strings.discover),
             (

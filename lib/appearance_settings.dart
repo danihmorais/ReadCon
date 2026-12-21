@@ -355,22 +355,23 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                                 }
                               },
                       ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          _noteText(
-                            context,
-                            'Mostrar Notebook no menu',
-                            'Show Notebook in navigation',
+                      if (AppPreferences.geminiAvailable)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            _noteText(
+                              context,
+                              'Mostrar Notebook no menu',
+                              'Show Notebook in navigation',
+                            ),
                           ),
+                          subtitle: const Text('Gemini Notebook'),
+                          value: preferences.showGemini,
+                          onChanged: saving
+                              ? null
+                              : (v) =>
+                                    _update(preferences.copyWith(showGemini: v)),
                         ),
-                        subtitle: const Text('Gemini Notebook'),
-                        value: preferences.showGemini,
-                        onChanged: saving
-                            ? null
-                            : (v) =>
-                                  _update(preferences.copyWith(showGemini: v)),
-                      ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(strings.pureBlack),

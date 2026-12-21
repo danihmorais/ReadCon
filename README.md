@@ -9,8 +9,13 @@ O ReadCon reúne **biblioteca, leitor, cadernos e flashcards em um só aplicativ
 - **Biblioteca e leitor** — organize coleções, destaque trechos e ouça o texto em voz alta.
 - **Cadernos** — digite ou escreva à mão enquanto consulta a apostila.
 - **Flashcards** — revise com repetição espaçada e acompanhe seu progresso.
-- **Notebook** — use **Estudar no ReadCon** para resolver questões de lacunas, explorar mapas mentais, ouvir áudios e ler quadrinhos. Para usar a IA, selecione suas fontes no ReadCon e use **Abrir no Google** para criar questões inéditas no chat do Gemini Notebook com base no seu material. A [integração](docs/gemini-notebook.md) requer uma conta Google pessoal.
 - **Sincronização** — use Google Drive ou OneDrive para continuar em outro dispositivo ou mantenha a biblioteca local sem conta.
+
+## Notebooks — em breve
+
+A integração com o Gemini Notebook está temporariamente oculta no menu e nas configurações. A API do Google já permite organizar notebooks e adicionar fontes, mas ainda é preciso abrir o site do Google para usar o chat e gerar questões inéditas com base nas apostilas. O Google também bloqueia a exibição do site dentro da PWA.
+
+Mantivemos o código e a [documentação da integração](docs/gemini-notebook.md) para retomar o desenvolvimento quando a API permitir esse fluxo dentro do ReadCon. Os **Cadernos** continuam disponíveis para anotações.
 
 ## Leia e anote lado a lado
 
@@ -19,7 +24,7 @@ O ReadCon reúne **biblioteca, leitor, cadernos e flashcards em um só aplicativ
 3. No computador ou tablet, escolha **Dividir tela** no menu lateral ou **Dividir** na barra inferior. Com o livro aberto, use o botão de divisão do leitor.
 4. Escolha **Cadernos** para escrever enquanto lê ou **Flashcards** para revisar. Arraste a divisória para ajustar o espaço. Dois cliques ou toques na divisória devolvem metade da tela a cada painel.
 
-Também é possível combinar Cadernos e Flashcards. Use **Trocar posições** para inverter os painéis ou **Fechar** para encerrar o painel indicado. Se a opção de dividir estiver oculta no computador, aumente a janela. A divisão fica indisponível em Descobrir e no Gemini Notebook.
+Também é possível combinar Cadernos e Flashcards. Use **Trocar posições** para inverter os painéis ou **Fechar** para encerrar o painel indicado. Se a opção de dividir estiver oculta no computador, aumente a janela. A divisão fica indisponível em Descobrir.
 
 ## O que você pode trazer para a biblioteca
 
@@ -34,7 +39,7 @@ Também é possível combinar Cadernos e Flashcards. Use **Trocar posições** p
 
 Abra o [aplicativo](https://danihmorais.github.io/ReadCon/app/) no navegador. No computador e no Android, procure a opção de instalar no Chrome ou Edge. No iPhone ou iPad, abra no Safari e escolha **Compartilhar → Adicionar à Tela de Início**. A distribuição é exclusivamente pela web.
 
-Depois do primeiro carregamento completo, você pode ler arquivos locais offline. A sincronização, o Gemini Notebook e o primeiro download de modelos de OCR precisam de conexão.
+Depois do primeiro carregamento completo, você pode ler arquivos locais offline. A sincronização e o primeiro download de modelos de OCR precisam de conexão.
 
 **Exporte uma cópia antes de limpar os dados do site ou trocar de navegador.** A biblioteca funciona sem conta e fica no armazenamento local do navegador. No menu da nuvem, você pode restaurar uma cópia ou ativar a sincronização opcional com Google Drive ou OneDrive.
 

@@ -1,5 +1,7 @@
 # Gemini Notebook no ReadCon
 
+> **Em breve.** Esta documentação descreve a integração em desenvolvimento. A opção está oculta na versão atual do ReadCon.
+
 ## Estudar no ReadCon
 
 Escolha **Estudar no ReadCon** mesmo sem conectar uma conta. Use realces da biblioteca, páginas de Cadernos, texto colado ou arquivos do aparelho. Ao enviar uma fonte de texto pelo ReadCon, use **Estudar esta fonte** durante a mesma sessão.

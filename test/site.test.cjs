@@ -61,6 +61,7 @@ test('Site publicado, navegação, acessibilidade e política de segurança', as
   await page.getByText('Relato enviado.', { exact: false }).waitFor({ timeout: 3000 })
   await page.setViewportSize({ width: 412, height: 850 })
   await page.goto(base)
+  assert.equal(await page.getByText('Notebooks — em breve', { exact: true }).isVisible(), true)
   const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())
   assert.equal(data['@type'], 'WebApplication')
   assert.equal(data.url, base + 'app/')
