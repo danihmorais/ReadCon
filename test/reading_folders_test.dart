@@ -46,7 +46,15 @@ void main() {
     }
     await tester.pumpWidget(const ReadConApp());
     await tester.pumpAndSettle();
-    await tap(find.text('Nova pasta'));
+    final sort = find.byIcon(Icons.sort);
+    final folder = find.text('Nova pasta');
+    final sortMenu = find.ancestor(
+      of: sort,
+      matching: find.byType(PopupMenuButton<int>),
+    );
+    expect(tester.getSize(sortMenu), const Size.square(48));
+    expect(tester.getRect(sort).right, closeTo(tester.getRect(folder).right, 1));
+    await tap(folder);
     await tester.enterText(find.byType(TextFormField).last, 'Direito');
     await tester.pumpAndSettle();
     await tap(find.text('Salvar'));

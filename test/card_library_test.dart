@@ -33,6 +33,8 @@ void main() {
     expect(find.text('Caixa de entrada'), findsOneWidget);
     expect(find.text('English'), findsOneWidget);
     final inbox = tester.getCenter(find.byIcon(Icons.inbox_outlined));
+    final inboxTile = find.widgetWithText(ListTile, 'Caixa de entrada');
+    expect(tester.getRect(inboxTile).right - inbox.dx, closeTo(32, 0.5));
     final menus = find.descendant(
       of: find.byType(ListTile),
       matching: find.byIcon(Icons.more_vert),
