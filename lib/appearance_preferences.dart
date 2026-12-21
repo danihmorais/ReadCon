@@ -70,6 +70,9 @@ class AppPreferences {
   });
 
   final ThemeMode themeMode;
+  static bool get geminiAvailable => false;
+  bool get geminiVisible => geminiAvailable && showGemini;
+
   final bool showGemini;
   final String geminiAccount;
   final bool pureBlack;
