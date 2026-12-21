@@ -369,11 +369,13 @@ class _NotebooksPageState extends State<NotebooksPage>
   }
 
   Future<void> load() async {
+    Map<String, dynamic>? recovery;
     try {
       await writes.checkpoint();
       final store = await PreferencesStore.getInstance();
       original = store.getString(storageKey);
       final data = await expanded(store);
+      recovery = data;
       invalid = 0;
       if (!mounted) return;
       final root = data == null
@@ -400,6 +402,7 @@ class _NotebooksPageState extends State<NotebooksPage>
       }
       setState(() => failed = false);
     } catch (error) {
+      if (recovery != null) original = jsonEncode(recovery);
       path.clear();
       if (mounted) setState(() => failed = true);
     }

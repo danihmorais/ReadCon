@@ -28,6 +28,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   Timer? _searchTimer;
 
   void _invalidateStats() {
+    if (!mounted) return;
     for (final deck in widget.decks) {
       _stats[deck] = null;
     }

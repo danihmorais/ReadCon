@@ -15,6 +15,10 @@ class PreferencesStore {
     final database = await databaseFactoryWeb.openDatabase(
       'readcon-library-v1',
     );
+    return fromDatabase(database);
+  }
+
+  static Future<PreferencesStore> fromDatabase(Database database) async {
     final store = StoreRef<String, Object?>.main();
     // Notebook bodies are needed only by the editor, export and search.
     final records = await store.find(
@@ -45,7 +49,12 @@ class PreferencesStore {
     final missing = keys.where((key) => !_values.containsKey(key)).toList();
     if (missing.isEmpty) return;
     final root = _values['readcon_notebooks_v1'];
-    final rows = await _store.records(missing).get(_database);
+    final rows = await _database.transaction((txn) async {
+      if (await _store.record('readcon_notebooks_v1').get(txn) != root) {
+        throw StateError('Cadernos alterados em outra aba. Reabra antes de ler.');
+      }
+      return _store.records(missing).get(txn);
+    });
     if (root != _values['readcon_notebooks_v1']) {
       throw StateError('Cadernos alterados durante a leitura.');
     }
@@ -54,7 +63,9 @@ class PreferencesStore {
     }
   }
 
-  Future<void> writeBook(int index, String value, Map<String, Object?> meta) async {
+  Future<void> writeBook(
+    int index, String value, Map<String, Object?> meta,
+  ) async {
     final books = _values['books'] as List;
     await writeBatch({...meta, _row('books', index): value});
     books[index] = value;
@@ -96,13 +107,14 @@ class PreferencesStore {
       final before = _values[key];
       final after = batch[key];
       if (before is! List) continue;
-      if (after is List && before.length == after.length) {
+      if (after is List && before.length == after.length &&
+          !batch.containsKey('readcon_document_storage_version')) {
         changes.remove(key);
         for (var i = 0; i < after.length; i++) {
           if (before[i] != after[i]) changes[_row(key, i)] = after[i];
         }
       } else {
-        // Compact on structural changes in the same transaction.
+        // Compact on structural changes and full library replacement.
         for (var i = 0; i < before.length; i++) {
           final row = _row(key, i);
           if (_values.containsKey(row)) changes[row] = null;
