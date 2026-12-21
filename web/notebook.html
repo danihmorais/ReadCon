@@ -148,6 +148,14 @@
       margin: auto 0 0 auto;
       align-self: flex-end;
     }
+    /* Keep the two card actions out of the editable title's hit area. */
+    mobile-kanban-card .mobile-card-header-title {
+      padding-right: 60px;
+      min-width: 0;
+    }
+    mobile-kanban-card .mobile-card-header-title mobile-kanban-cell {
+      min-height: 40px;
+    }
     .move-card { order: 2; display: flex; justify-content: space-between; }
     .move-card button {
       width: 44px;

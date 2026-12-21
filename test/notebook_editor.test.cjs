@@ -238,7 +238,10 @@ test('Mobile Kanban edits, cursor insertion, menu position and page width surviv
     groups.map(g => g.querySelectorAll('mobile-kanban-card').length));
   assert.deepEqual(await counts(), [2, 1, 1, 1]);
   const title = frame.locator("mobile-kanban-group").first().locator(".mobile-card-header-title").last();
-  await title.tap();
+  const cell = title.locator('mobile-kanban-cell');
+  await cell.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await cell.tap({ position: { x: 24, y: 18 } });
+  await cell.locator('[contenteditable="true"]').waitFor();
   await waitForCaret(title);
   await p.keyboard.type("Teste");
   await title.getByText('Teste', { exact: true }).first().waitFor();
@@ -301,5 +304,40 @@ test('Consecutive inserts stay at the split, mouse pan scrolls and maps fit near
   const map = await frame.locator('.paper-marks g').boundingBox();
   const paper = await frame.locator('.paper-marks').boundingBox();
   assert.ok(map.y >= paper.y && map.x + map.width <= paper.x + paper.width);
+  assert.deepEqual(errors, []);
+});
+
+test('Undo restores the paragraph, redo restores the board, keyboard resize and width are reversible', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const rows = () => frame.locator('affine-note').first().evaluate(note =>
+    note.model.children.map(m => m.text?.toString() ?? [m.flavour, m.children.length, m.views.length]));
+  const undo = () => frame.getByTitle('Desfazer').first().click();
+  const redo = () => frame.getByTitle('Refazer').first().click();
+  const widths = () => frame.locator('.affine-page-viewport').evaluate(v =>
+    [v.scrollWidth, v.querySelector('affine-database').offsetWidth]);
+  await frame.locator('affine-paragraph').first().click();
+  await p.keyboard.press('Home');
+  await p.keyboard.press('ArrowRight');
+  await frame.getByRole('button', { name: 'Inserir' }).click();
+  await frame.locator('dialog[open] [value=kanban]').click();
+  await frame.locator('affine-data-view-kanban').waitFor();
+  const inserted = ['A', ['affine:database', 4, 1], 'ula'];
+  assert.deepEqual(await rows(), inserted);
+  await undo();
+  assert.deepEqual(await rows(), ['Aula']);
+  await redo();
+  await frame.locator('affine-data-view-kanban').waitFor();
+  assert.deepEqual(await rows(), inserted);
+  const original = await widths();
+  await frame.locator('.resize-block').press('ArrowRight');
+  assert.deepEqual(await widths(), [1200, original[1] + 16]);
+  await undo();
+  assert.deepEqual(await widths(), original);
+  await frame.getByRole('button', { name: 'Largura da página' }).click();
+  await frame.locator('dialog[open] [value="1600"]').click();
+  assert.equal((await widths())[0], 1600);
+  await undo();
+  assert.deepEqual(await widths(), original);
   assert.deepEqual(errors, []);
 });

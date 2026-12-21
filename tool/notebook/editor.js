@@ -225,8 +225,12 @@ window.readconStart = async (config, notify) => {
       if (!cell.isEditing) cell.selectCurrentCell(true);
       cell.updateComplete.then(() => {
         const rich = cell.querySelector('rich-text');
-        if (rich && !rich.contains(window.getSelection()?.anchorNode))
+        if (!rich || !cell.isEditing) return;
+        rich.updateComplete.then(() => {
+          if (!rich.isConnected || rich.contains(window.getSelection()?.anchorNode)) return;
+          rich.querySelector('[contenteditable="true"]')?.focus({ preventScroll: true });
           rich.inlineEditor?.focusEnd();
+        });
       });
     });
   }, true);
@@ -499,7 +503,11 @@ window.readconStart = async (config, notify) => {
       ...Object.fromEntries(pageWidths.map(w => [w, w + ' px'])),
     };
     const widthMenu = menu(t('Largura da página', 'Page width'), widths,
-      value => layout.set('width', value), layout.get('width') ?? 'auto');
+      value => {
+        doc.captureSync();
+        doc.transact(() => layout.set('width', value));
+        doc.captureSync();
+      }, layout.get('width') ?? 'auto');
     function applyWidth() {
       const value = layout.get('width') ?? 'auto';
       $('main').toggleAttribute('data-wide', value !== 'auto');

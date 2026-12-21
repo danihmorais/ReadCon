@@ -218,6 +218,8 @@ export function paperTools(doc, style, t, expandPage) {
       fit(block);
       const grip = document.createElement('button');
       grip.className = 'resize-block';
+      grip.contentEditable = 'false';
+      grip.tabIndex = 0;
       grip.setAttribute('aria-label', t('Redimensionar bloco', 'Resize block'));
       grip.textContent = '⤡';
       const apply = (w, h) => [
