@@ -70,7 +70,11 @@ export function installPen(paper, enabled) {
     e.stopImmediatePropagation();
     if (e.cancelable) e.preventDefault();
     if (!active || (e.button === 2 && !mouse)) pressedUntil = Date.now() + 2000;
-    if (!active) owner = e.pointerId;
+    if (!active) {
+      owner = e.pointerId;
+      // The layer will still receive pointerup after the shortcut finishes.
+      paper.cancelGesture?.(owner);
+    }
     active = true;
     tip.hidden = false;
     tip.style.left = e.clientX + 'px';

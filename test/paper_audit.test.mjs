@@ -166,3 +166,64 @@ test('pen includes the release segment, ignores other pens and clips scrolled pa
   send('pointerup',90,70)
   assert.deepEqual(erased,['id'])
 })
+
+test('a selection tap or a drag back to the start leaves undo untouched',()=>{
+  const {api,marks,drag}=paper()
+  drag('brush',[[30,40],[70,80]])
+  const original=[...marks.values()][0]
+  drag('default',[[30,40],[30,40]])
+  assert.equal([...marks.values()][0],original)
+  drag('default',[[30,40],[90,80],[30,40]])
+  assert.equal([...marks.values()][0],original)
+  assert.equal(api.layer.children[0].style.opacity,'.6')
+})
+
+test('selection stays visible after moving and cancelling a second drag',()=>{
+  const {api,send,drag}=paper()
+  drag('brush',[[30,40],[70,80]])
+  drag('default',[[30,40],[40,50]])
+  assert.equal(api.layer.children[0].style.opacity,'.6')
+  send('pointerdown',40,50)
+  send('pointermove',80,100)
+  send('pointercancel',80,100)
+  assert.equal(api.layer.children[0].style.opacity,'.6')
+})
+
+test('existing ink remains scrollable when the viewport shrinks and releases space on erase',()=>{
+  const {api,drag}=paper()
+  drag('brush',[[100,120],[380,350],[200,90]])
+  assert.equal(api.layer.style.minWidth,'381px')
+  assert.equal(api.layer.style.minHeight,'351px')
+  drag('eraser',[[100,120],[105,125]])
+  assert.equal(api.layer.style.minWidth,'')
+  assert.equal(api.layer.style.minHeight,'')
+})
+
+test('tapping without dragging does not store an invisible ellipse',()=>{
+  const {marks,drag}=paper()
+  drag('ellipse',[[50,30],[50,30]])
+  drag('ellipse',[[50,30],[80,30]])
+  assert.equal(marks.size,0)
+  drag('brush',[[50,30],[50,30]])
+  assert.equal(marks.size,1)
+})
+
+test('pressing the pen button mid-stroke does not draw a line to the release point',()=>{
+  const {api,marks,send,drag}=paper()
+  const handlers={}
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(api,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},api,
+  })
+  drag('brush',[[100,20],[100,80]])
+  send('pointerdown',20,50)
+  send('pointermove',30,50)
+  for (const type of ['pointermove','pointerup']) {
+    const up=type==='pointerup'
+    handlers[type]({type,pointerId:1,pointerType:'pen',buttons:up?0:3,button:up?0:2,
+      clientX:up?140:60,clientY:50,pressure:up?0:.5,stopImmediatePropagation(){}})
+  }
+  send('pointerup',140,50)
+  assert.equal(marks.size,0)
+  drag('brush',[[70,80],[100,80]])
+  assert.equal(marks.size,1)
+})
