@@ -113,6 +113,10 @@ class _DriveAuthorizationExpired implements Exception {}
 
 class _LibraryPageState extends State<LibraryPage> {
   final List<Book> books = [];
+  final Set<String> _readingFolders = {};
+  String _readingPath = '';
+  bool _editingFolders = false;
+  void _refreshFolders(VoidCallback change) => setState(change);
   int _lastBackup = 0, _backedUpCount = 0;
   int get _annotationCount => books.fold(
     0,
@@ -315,6 +319,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final loadedBooks = <Book>[];
     var loadedFlashcardDecks = <FlashcardDeck>[];
     final loadedCatalogs = <String>[];
+    final loadedFolders = <String>[];
     final loadedReadingDays = <String>{};
     final loadedMinutesByDay = <String, int>{};
     final unreadableBooks = <String>[];
@@ -350,6 +355,7 @@ class _LibraryPageState extends State<LibraryPage> {
       loadedFlashcardDecks = _study.load(prefs, unreadableDecks);
       hasUnreadableRecords =
           unreadableBooks.isNotEmpty || unreadableDecks.isNotEmpty;
+      loadedFolders.addAll(prefs.getStringList('readingFolders') ?? []);
       loadedCatalogs.addAll(prefs.getStringList('catalogs') ?? []);
       loadedReadingDays.addAll(prefs.getStringList('readingDays') ?? []);
       loadedMinutes = prefs.getInt('minutes') ?? 0;
@@ -376,6 +382,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!mounted) return;
     setState(() {
       books.addAll(loadedBooks);
+      _readingFolders.addAll(ReadingFolders.restore(loadedFolders, books));
       _unreadableBookEntries.addAll(unreadableBooks);
       flashcardDecks.addAll(withInbox(loadedFlashcardDecks));
       catalogs.addAll(loadedCatalogs);
@@ -450,6 +457,7 @@ class _LibraryPageState extends State<LibraryPage> {
       ],
       'schemaVersion': StudySchema.version,
       'readcon_document_storage_version': 2,
+      'readingFolders': _readingFolders.toList(),
       'catalogs': catalogs.toList(),
       'readingDays': readingDays.toList(),
       'readingMinutesByDay': jsonEncode(readingMinutesByDay),
@@ -628,7 +636,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (!mounted) return;
         setState(() {
           books.add(
-            Book(name: outputName, ext: outputExt, storageId: storageId),
+            Book(name: outputName, ext: outputExt, storageId: storageId, folderPath: _readingPath),
           );
         });
       } catch (error) {
@@ -1207,7 +1215,14 @@ class _LibraryPageState extends State<LibraryPage> {
     final strings = _appStrings(context);
     final collections = books.map((b) => b.collection).toSet().toList()..sort();
     final current = collections.contains(_collection) ? _collection : null;
+    final recursive = searchQuery.isNotEmpty || _bookStatus != 0 || current != null;
+    final children = _readingFolders.where((path) =>
+        ReadingFolders.parent(path) == _readingPath).toList()..sort();
     final visible = books.where((b) {
+      if (b.folderPath != _readingPath &&
+          !(recursive && ReadingFolders.inside(b.folderPath, _readingPath))) {
+        return false;
+      }
       final status = b.progress >= 1
           ? 3
           : b.progress > 0
@@ -1424,12 +1439,12 @@ class _LibraryPageState extends State<LibraryPage> {
           ],
         ),
         const SizedBox(height: 14),
-        if (books.isEmpty)
+        ..._folderControls(context, children),
+        if (books.isEmpty && children.isEmpty)
           _empty()
-        else if (visible.isEmpty)
-          Text(strings.emptyBookSearch)
-        else
-          ...visible.map(
+        else if (visible.isEmpty && (children.isEmpty || recursive))
+          Text(recursive ? strings.emptyBookSearch : _noteText(context, 'Pasta vazia', 'Empty folder')),
+        ...visible.map(
             (b) => Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: ListTile(
@@ -1462,6 +1477,8 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                     const SizedBox(height: 5),
                     LinearProgressIndicator(value: b.progress, minHeight: 3),
+                    if (b.folderPath != _readingPath)
+                      Text(b.folderPath, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ],
                 ),
                 isThreeLine: true,
@@ -1659,6 +1676,7 @@ class _LibraryPageState extends State<LibraryPage> {
           Book(
             name: title.isEmpty ? uri.host : title,
             ext: 'html',
+            folderPath: _readingPath,
             storageId: storageId,
           ),
         ),
@@ -1890,7 +1908,7 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       setState(() {
         books.add(
-          Book(name: '$title.$extension', ext: extension, storageId: storageId),
+          Book(name: '$title.$extension', ext: extension, storageId: storageId, folderPath: _readingPath),
         );
       });
       await _save();
@@ -1948,6 +1966,7 @@ class _LibraryPageState extends State<LibraryPage> {
       'goal': dailyGoal,
       'readingDays': readingDays.toList(),
       'readingMinutesByDay': readingMinutesByDay,
+      'readingFolders': _readingFolders.toList(),
       'catalogs': catalogs,
       'unreadableDeckEntries': _unreadableDeckEntries,
     };
@@ -3213,6 +3232,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final restoredMinutes = (data['minutes'] as num?)?.toInt() ?? 0;
     final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
     final days = List<String>.from(data['readingDays'] as List? ?? []);
+    final folderNames = (data['readingFolders'] as List? ?? []).whereType<String>();
     final restoredCatalogs = (data['catalogs'] as List? ?? [])
         .map((value) => value.toString()).toList();
     final preferences = data['preferences'] is Map
@@ -3224,6 +3244,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final incoming = withInbox(restoredDecks);
     final prefs = await PreferencesStore.getInstance();
     final restored = await _restoreBooksFromPayload(bookPayloads);
+    final restoredFolders = ReadingFolders.restore(folderNames, restored);
     try {
       for (final b in restored) {
         for (final note in b.audioNotes) {
@@ -3241,6 +3262,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ],
           'schemaVersion': StudySchema.version,
           'readcon_document_storage_version': 2,
+          'readingFolders': restoredFolders.toList(),
           'catalogs': restoredCatalogs,
           'readingDays': days,
           'readingMinutesByDay': jsonEncode(restoredDailyMinutes),
@@ -3266,6 +3288,10 @@ class _LibraryPageState extends State<LibraryPage> {
     setState(() {
       if (notebookData != null) _notebookKey = GlobalKey();
       _unreadableBookEntries.clear();
+      _readingPath = '';
+      _readingFolders
+        ..clear()
+        ..addAll(restoredFolders);
       books
         ..clear()
         ..addAll(restored);
@@ -3383,6 +3409,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 flashcardDecks.any(
                   (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||
+                _readingFolders.isNotEmpty ||
                 catalogs.isNotEmpty ||
                 minutes > 0 ||
                 readingDays.isNotEmpty ||
@@ -3758,6 +3785,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 flashcardDecks.any(
                   (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
                 ) ||
+                _readingFolders.isNotEmpty ||
                 catalogs.isNotEmpty ||
                 minutes > 0 ||
                 readingDays.isNotEmpty ||
@@ -3961,10 +3989,21 @@ class _LibraryPageState extends State<LibraryPage> {
   void _bookMenu(Book b) => showModalBottomSheet(
     context: context,
     builder: (c) => SafeArea(
-      child: Wrap(
+      child: ListView(
+        shrinkWrap: true,
         children: [
           ListTile(
-            leading: const Icon(Icons.folder_outlined),
+            enabled: !_libraryLoadFailed && !_editingFolders,
+            leading: const Icon(Icons.drive_file_move_outline),
+            title: Text(_noteText(context, 'Mover para pasta', 'Move to folder')),
+            subtitle: Text(b.folderPath.isEmpty ? _appStrings(context).rootFolder : b.folderPath),
+            onTap: () {
+              Navigator.pop(c);
+              _moveReadingBook(b);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.collections_bookmark_outlined),
             title: Text(_appStrings(context).bookCollection),
             subtitle: Text(
               b.collection.isEmpty

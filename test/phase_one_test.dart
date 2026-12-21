@@ -14,6 +14,43 @@ void main() {
     expect(orderedDecks(all), [a, b, c]);
     expect(c.pathIn(all), 'A::B::C');
   });
+  test('duplicate deck IDs and Inbox entries retain every card on reload', () {
+    final decks = withInbox([
+      for (final id in ['readcon-inbox', 'course'])
+        for (final name in ['A', 'B'])
+          FlashcardDeck(
+            id: id,
+            name: name,
+            cards: [BookFlashcard(front: '$id-$name', back: 'answer')],
+          ),
+    ]);
+    expect(decks.where((deck) => deck.inbox), hasLength(1));
+    expect(orderedDecks(decks), hasLength(4));
+    expect(decks.expand((deck) => deck.cards).map((card) => card.front),
+        unorderedEquals(['readcon-inbox-A', 'readcon-inbox-B', 'course-A', 'course-B']));
+    expect(withInbox(decks).map((deck) => deck.id), decks.map((deck) => deck.id));
+  });
+
+  test('cyclic folders regain a root without detaching their decks', () {
+    final a = FlashcardDeck(name: 'A', type: 'folder', id: 'a', parentId: 'b');
+    final b = FlashcardDeck(name: 'B', type: 'folder', id: 'b', parentId: 'a');
+    final child = FlashcardDeck(name: 'C', parentId: 'a');
+    final decks = withInbox([child, a, b]);
+    expect(decks.where((d) => d.folder && d.parentId == null), hasLength(1));
+    expect(child.parentId, 'a');
+    expect(orderedDecks(decks), [decks.first, b, a, child]);
+  });
+
+  test('deep deck trees keep their preorder without recursive traversal', () {
+    final decks = List.generate(10000, (i) => FlashcardDeck(
+      id: 'd$i',
+      name: 'Folder $i',
+      type: 'folder',
+      parentId: i == 0 ? null : 'd${i - 1}',
+    ));
+    expect(orderedDecks(decks.reversed.toList()), decks);
+  });
+
   test('filtered sessions prioritize due cards and respect limits', () {
     final deck = FlashcardDeck(
       name: 'A',

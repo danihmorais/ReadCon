@@ -117,3 +117,37 @@ test('study notification focuses the reader, skipping sign-in callbacks and nest
   await click()
   assert.deepEqual(opened, ['index.html?x=1', scope])
 })
+
+test('offline install reuses hashed Flutter assets and retries a cached HTTP error', async () => {
+  const scope = 'https://test.invalid/app/'
+  const handlers = {}
+  const self = {
+    registration: {scope}, location: {origin: new URL(scope).origin},
+    clients: {matchAll: async () => []},
+    addEventListener: (name, fn) => handlers[name] = fn,
+  }
+  const entries = ['assets/fonts/app.123456ab.ttf', 'assets/engine.abcdef12.wasm',
+    'main.dart.87654321.js', 'canvaskit/canvaskit.wasm', 'assets/unversioned.js']
+  const saved = []
+  const requests = new Map()
+  const caches = {open: async () => ({
+    addAll: async () => {}, put: async url => saved.push(url.href.slice(scope.length)),
+  })}
+  const fetch = async (url, options) => {
+    if (url === './precache_manifest.json') {
+      return {ok: true, json: async () => entries.map(url => ({url}))}
+    }
+    const path = url.href.slice(scope.length)
+    requests.set(path, [...(requests.get(path) || []), options.cache])
+    return {ok: path !== entries[2] || options.cache !== 'force-cache'}
+  }
+  runInNewContext(await readFile(new URL('../web/sw.js', import.meta.url), 'utf8'),
+    {self, caches, fetch, URL, Request})
+  let result
+  handlers.install({waitUntil: promise => result = promise})
+  await result
+  assert.deepEqual(saved.sort(), [...entries].sort())
+  assert.deepEqual(entries.map(path => requests.get(path)), [
+    ['force-cache'], ['force-cache'], ['force-cache', 'no-cache'], ['no-cache'], ['no-cache'],
+  ])
+})
