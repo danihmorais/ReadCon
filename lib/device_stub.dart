@@ -19,3 +19,6 @@ bool get hasTouchScreen => false;
 
 Future<void> narrateText(String text, String language) async {}
 void controlVoice(String action, [double value = 0]) {}
+
+bool bulletinPushAvailable() => false;
+Future<String> setBulletinPush(bool enabled) async => 'unsupported';

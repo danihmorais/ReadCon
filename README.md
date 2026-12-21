@@ -79,3 +79,32 @@ O [site](docs/index.html) é estático. Use `python3 -m http.server 8000 --direc
 ## Licença
 
 O código e os materiais originais seguem a [Licença de Uso Não Comercial do ReadCon](LICENSE).
+
+## Quadro de avisos e notificações
+
+O quadro funciona offline em **Neste dispositivo**. Para publicar uma novidade, insira um registro no início de `_bulletins` em `lib/device_settings.dart` com ID único e estável. A atualização do app distribui a lista. O alerta interno é opcional e considera o primeiro ID. O lembrete de estudo é independente.
+
+### Ativação do Firebase Cloud Messaging
+
+Sem a variável pública `READCON_PUSH_CONFIG`, a compilação omite o SDK de mensagens e a opção remota fica indisponível. Nenhuma credencial de servidor deve ir para o cliente.
+
+1. Cadastre o app Web no Firebase e gere a chave pública Web Push em Cloud Messaging. Consulte o [guia de configuração do FCM](https://firebase.google.com/docs/cloud-messaging/web/get-started).
+2. Configure o [Worker de inscrições e envio](cloudflare/push-worker/README.md). Crie o banco D1 `readcon-push` e salve o UUID na variável `READCON_PUSH_D1_ID`. Use o endereço abaixo na configuração pública.
+3. Em Settings → Secrets and variables → Actions → Variables, defina `READCON_PUSH_CONFIG` com os valores públicos do app e do serviço.
+
+```json
+{
+  "apiKey": "chave-web",
+  "appId": "id-do-app",
+  "projectId": "id-do-projeto",
+  "messagingSenderId": "id-do-remetente",
+  "vapidKey": "chave-publica-web-push",
+  "endpoint": "https://readcon-push.daniel-assis-morais.workers.dev/inscricoes"
+}
+```
+
+4. Na main, execute **ReadCon Push — Publicar Worker**, configure o segredo do Firebase no Cloudflare e abra a PWA atualizada. Ative as notificações em **Neste dispositivo**. Em **ReadCon Push — Enviar aviso**, valide o envio antes de selecionar todos os inscritos. O push abre o app e não altera a lista do quadro.
+
+## Indexação do site
+
+Após publicar, envie [sitemap.xml](https://danihmorais.github.io/ReadCon/sitemap.xml) ao Search Console e ao Bing Webmaster Tools. O controle de rastreadores por robots.txt é feito na raiz de danihmorais.github.io, fora deste projeto.

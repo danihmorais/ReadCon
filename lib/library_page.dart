@@ -287,7 +287,9 @@ class _LibraryPageState extends State<LibraryPage> {
     _scheduleDailyMinutesReset();
     if (kIsWeb) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_refreshPwaUpdateAvailability());
+        if (!mounted) return;
+        _announceBulletin(context);
+        unawaited(_refreshPwaUpdateAvailability());
       });
       pwaUpdatePollingTimer = Timer.periodic(
         const Duration(seconds: 15),

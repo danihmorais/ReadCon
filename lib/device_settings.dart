@@ -1,5 +1,67 @@
 part of 'main.dart';
 
+const _bulletins = [
+  (
+    id: 'study-reminders',
+    title: 'Escolha seus dias de revisão',
+    body: 'Em Neste dispositivo, ative Lembrete de estudo e escolha o horário e os dias da semana. Para receber lembretes com o app fechado, importe o evento na agenda.',
+  ),
+  (
+    id: 'split-screen',
+    title: 'Apostila e caderno lado a lado',
+    body: 'No tablet ou computador, use a tela dividida para escrever um resumo enquanto consulta o PDF.',
+  ),
+];
+
+void _openBulletins(BuildContext context) {
+  saveDeviceValue('lastBulletin', _bulletins.first.id);
+  showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Quadro de avisos'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final item in _bulletins) ...[
+            Text(item.title, style: Theme.of(dialog).textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(item.body),
+            const SizedBox(height: 16),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Fechar'),
+        ),
+      ],
+    ),
+  );
+}
+
+void _announceBulletin(BuildContext context) {
+  final item = _bulletins.first;
+  if (deviceValue('bulletins') != 'on' ||
+      deviceValue('lastBulletin') == item.id) {
+    return;
+  }
+  ScaffoldMessenger.of(context).showTimedNotice(
+    SnackBar(
+      content: Text(item.title),
+      action: SnackBarAction(
+        label: 'Ver avisos',
+        onPressed: () {
+          if (context.mounted) _openBulletins(context);
+        },
+      ),
+    ),
+  );
+  saveDeviceValue('lastBulletin', item.id);
+}
+
 class _DeviceSettings extends StatefulWidget {
   const _DeviceSettings();
   @override
@@ -16,6 +78,25 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
           .toSet();
   String status = notificationStatus();
   bool busy = false;
+  String pushMessage = '';
+
+  Future<void> configurePush(bool enabled) async {
+    setState(() => busy = true);
+    final result = await setBulletinPush(enabled);
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      status = notificationStatus();
+      pushMessage = switch (result) {
+        'ok' => '',
+        'denied' => 'Permita notificações nas configurações do navegador.',
+        'unsupported' => 'Indisponível neste navegador. No iPhone, abra pela Tela de Início.',
+        'pending' => 'Avisos pausados. O cancelamento será repetido ao abrir o app com internet.',
+        _ => 'Não foi possível concluir. Verifique sua conexão e tente novamente.',
+      };
+    });
+  }
+
   Future<void> configure(bool enabled) async {
     String value = '';
     if (enabled) {
@@ -57,9 +138,37 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
   Widget build(BuildContext context) => ExpansionTile(
     tilePadding: EdgeInsets.zero,
     leading: const Icon(Icons.devices),
-    subtitle: const Text('Lembretes, vibração e atalhos'),
+    subtitle: const Text('Avisos, lembretes, vibração e atalhos'),
     title: const Text('Neste dispositivo'),
     children: [
+      ListTile(
+        leading: const Icon(Icons.campaign_outlined),
+        title: const Text('Quadro de avisos'),
+        subtitle: const Text('Consulte as novidades e dicas do ReadCon.'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _openBulletins(context),
+      ),
+      SwitchListTile(
+        title: const Text('Mostrar novos avisos ao abrir o app'),
+        subtitle: const Text('Um alerta por novidade neste dispositivo.'),
+        value: deviceValue('bulletins') == 'on',
+        onChanged: (value) {
+          toggle('bulletins', value);
+          if (value) _announceBulletin(context);
+        },
+      ),
+      SwitchListTile(
+        title: const Text('Receber notificações do ReadCon'),
+        subtitle: Text(
+          pushMessage.isNotEmpty
+              ? pushMessage
+              : !bulletinPushAvailable()
+              ? 'Em breve. Por enquanto, consulte o quadro de avisos.'
+              : 'Mesmo com o app fechado. Usa o Firebase do Google e um identificador desta instalação.',
+        ),
+        value: deviceValue('push') == 'on',
+        onChanged: busy || !bulletinPushAvailable() ? null : configurePush,
+      ),
       ExpansionTile(
         title: const Text('Sobre o editor'),
         children: [

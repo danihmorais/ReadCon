@@ -52,6 +52,8 @@ Para validar, importe um APKG em um perfil de teste, mova o baralho para uma sub
 
 ### Recursos da PWA por navegador
 
+Em **Neste dispositivo → Quadro de avisos**, consulte dicas e novidades mesmo offline. Ative **Mostrar novos avisos ao abrir o app** para ver um alerta quando chegar uma novidade. O quadro continua disponível se você desativar os alertas. Quando as notificações remotas estiverem disponíveis, você poderá autorizá-las separadamente neste mesmo menu.
+
 Em **Aparência de leitura → Neste dispositivo**, escolha os dias e a hora do lembrete, a vibração ao classificar uma resposta e a abertura de links. Personalize o editor de cartões e, em telas maiores, os atalhos da barra lateral. Essas escolhas ficam no aparelho.
 
 | Recurso | Chrome e Edge no desktop | Chrome no Android | Safari no iPhone e iPad | Firefox no desktop |

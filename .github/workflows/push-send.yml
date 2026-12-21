@@ -1,0 +1,43 @@
+name: ReadCon Push — Enviar aviso
+on:
+  workflow_dispatch:
+    inputs:
+      mensagem:
+        description: Aviso público de até 240 caracteres
+        required: true
+        type: string
+      modo:
+        description: Destino
+        type: choice
+        options:
+          - Validar sem enviar
+          - Todos os inscritos
+        default: Validar sem enviar
+      confirmar:
+        type: string
+        required: false
+        description: Para notificar todos, digite ENVIAR
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: readcon-push-send
+  cancel-in-progress: false
+
+jobs:
+  send:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Processar aviso
+        env:
+          MESSAGE: ${{ inputs.mensagem }}
+          MODE: ${{ inputs.modo }}
+          CONFIRMATION: ${{ inputs.confirmar }}
+        run: node cloudflare/push-worker/send.mjs
