@@ -35,6 +35,28 @@ self.addEventListener('install', (event) => {
     const notify = () => progressClients.forEach(client => client.postMessage(progress()));
     notify();
     // Keep connections available for Flutter and user-initiated requests.
+    // Only immutable, content-addressed URLs are safe across releases.
+    // Never search other installations, consent storage or unrelated apps.
+    const previous = [];
+    try {
+      for (const name of (await caches.keys()).reverse()) {
+        if (name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME) {
+          previous.push(await caches.open(name));
+        }
+      }
+    } catch (_) { /* cache enumeration is optional */ }
+
+    async function reusable(url) {
+      for (const old of previous) {
+        try {
+          const hit = await old.match(url);
+          if (hit?.status === 200 && hit.type === 'basic' && !hit.redirected &&
+              hit.url === url.href) return hit;
+        } catch (_) { /* evicted during install */ }
+      }
+      return null;
+    }
+
     let next = 0;
     async function download() {
       while (next < queue.length) {
@@ -42,7 +64,8 @@ self.addEventListener('install', (event) => {
         const path = url.href.slice(self.registration.scope.length);
         const versioned = /^(?:main\.dart|bridges)\.[a-f0-9]{8,}\.js$/.test(path) ||
           /^assets\/.+\.[a-f0-9]{8,}\.[a-z0-9]+$/.test(path);
-        let asset = await fetch(url, {
+        const reused = versioned ? await reusable(url) : null;
+        let asset = reused ?? await fetch(url, {
           cache: versioned ? 'force-cache' : 'no-cache',
           priority: 'low',
         });

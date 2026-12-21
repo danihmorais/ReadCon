@@ -10,6 +10,14 @@ class PreferencesStore {
     return PreferencesStore._(preferences);
   }
 
+  Future<void> loadPages(List<String> keys) async {}
+
+  Future<void> writeBook(int index, String value, Map<String, Object?> meta) async {
+    final books = List.of(getStringList('books')!);
+    books[index] = value;
+    await writeBatch({'books': books, ...meta});
+  }
+
   String? getString(String key) => _preferences.getString(key);
   int? getInt(String key) => _preferences.getInt(key);
   bool? getBool(String key) => _preferences.getBool(key);

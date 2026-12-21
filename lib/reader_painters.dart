@@ -130,21 +130,20 @@ class _DrawingLayers extends StatelessWidget {
 class _InkPainter extends CustomPainter {
   _InkPainter({
     this.signal,
-    required List<InkStroke> strokes,
+    required this.strokes,
     required this.page,
     this.active,
-  }) : strokes = List.of(strokes),
-       super(repaint: signal);
+  }) : super(repaint: signal);
   final Listenable? signal;
   final List<InkStroke> strokes;
   final int page;
   final InkStroke? active;
   @override
   void paint(Canvas canvas, Size size) {
-    final visible = [...strokes.where((s) => s.page == page), ?active];
-    for (final stroke in visible) {
+    for (final stroke in strokes) {
       _paintInk(canvas, stroke, size, inkScale(size.width));
     }
+    if (active != null) _paintInk(canvas, active!, size, inkScale(size.width));
   }
 
   @override
@@ -596,13 +595,12 @@ class _VirtualPageMarkupPainter extends CustomPainter {
 class _VirtualPageInkPainter extends CustomPainter {
   _VirtualPageInkPainter({
     this.signal,
-    required List<InkStroke> strokes,
+    required this.strokes,
     required this.firstPage,
     required this.pageHeight,
     required this.pageOffset,
     this.active,
-  }) : strokes = List.of(strokes),
-       super(repaint: signal);
+  }) : super(repaint: signal);
   final Listenable? signal;
 
   final List<InkStroke> strokes;
