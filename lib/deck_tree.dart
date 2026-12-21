@@ -2,6 +2,16 @@ part of 'main.dart';
 
 extension DeckTree on FlashcardDeck {
   bool get folder => type == 'folder';
+  String _displayName(BuildContext context) {
+    if (inbox && name == 'Inbox') {
+      return _noteText(context, 'Caixa de entrada', name);
+    }
+    if (!folder && parentId == null && name == 'Default') {
+      return _noteText(context, 'Padrão', name);
+    }
+    return name;
+  }
+
   List<FlashcardDeck> ancestors(List<FlashcardDeck> decks) =>
       parentId == null ? [] : _DeckIndex(decks).ancestorsOf(this);
 
@@ -14,7 +24,10 @@ extension DeckTree on FlashcardDeck {
 List<FlashcardDeck> orderedDecks(List<FlashcardDeck> decks) {
   final result = <FlashcardDeck>[];
   final seen = <String>{};
-  final folders = {for (final deck in decks) if (deck.folder) deck.id};
+  final folders = {
+    for (final deck in decks)
+      if (deck.folder) deck.id,
+  };
   final children = <String, List<FlashcardDeck>>{};
   final roots = <FlashcardDeck>[];
   for (final deck in decks) {
@@ -59,8 +72,11 @@ String _availableName(
   return name;
 }
 
-String _trail(FlashcardDeck d, List<FlashcardDeck> decks) =>
-    [...d.ancestors(decks), d].map((e) => e.name).join(' › ');
+String _trail(
+  BuildContext context,
+  FlashcardDeck d,
+  List<FlashcardDeck> decks,
+) => [...d.ancestors(decks), d].map((e) => e._displayName(context)).join(' › ');
 
 Future<String?> _chooseDestination(
   BuildContext context,
@@ -86,7 +102,7 @@ Future<String?> _chooseDestination(
             ? s.rootFolder
             : decks
                       .where((d) => d.id == destination)
-                      .map((d) => _trail(d, decks))
+                      .map((d) => _trail(context, d, decks))
                       .firstOrNull ??
                   '';
         final candidates = orderedDecks(decks).where(
@@ -123,8 +139,8 @@ Future<String?> _chooseDestination(
               d == null
                   ? s.rootFolder
                   : query.isEmpty
-                  ? d.name
-                  : _trail(d, decks),
+                  ? d._displayName(context)
+                  : _trail(context, d, decks),
             ),
             subtitle: current
                 ? Row(
@@ -187,7 +203,11 @@ Future<String?> _chooseDestination(
                       if (source == null) row(null),
                       for (final d in candidates)
                         if (query.isNotEmpty
-                            ? _trail(d, decks).toLowerCase().contains(query)
+                            ? _trail(
+                                context,
+                                d,
+                                decks,
+                              ).toLowerCase().contains(query)
                             : d
                                   .ancestors(decks)
                                   .every((p) => expanded.contains(p.id)))
@@ -304,7 +324,7 @@ extension _FolderActions on _FlashcardsPageState {
     final names = {for (final d in old.keys) d: d.name};
     _offerUndo(
       context,
-      s.movedTo(parent == null ? s.rootFolder : _trail(parent, decks)),
+      s.movedTo(parent == null ? s.rootFolder : _trail(context, parent, decks)),
       () async {
         if (!mounted ||
             names.keys.any(
@@ -416,7 +436,7 @@ Future<bool> _moveCards(
   apply();
   if (!await commit(revert) || !context.mounted) return false;
   refresh();
-  _offerUndo(context, s.movedTo(_trail(dest, decks)), () async {
+  _offerUndo(context, s.movedTo(_trail(context, dest, decks)), () async {
     if (!context.mounted ||
         !decks.contains(source) ||
         !decks.contains(dest) ||
@@ -455,7 +475,10 @@ List<FlashcardDeck> withInbox(List<FlashcardDeck> input) {
     }
   }
   // Break only cycles. Keep missing parent IDs for recoverable records.
-  final folders = {for (final deck in decks) if (deck.folder) deck.id: deck};
+  final folders = {
+    for (final deck in decks)
+      if (deck.folder) deck.id: deck,
+  };
   final checked = <String>{};
   for (final deck in decks) {
     if (deck.inbox) deck.parentId = null;
@@ -498,7 +521,10 @@ List<FlashcardDeck> withInbox(List<FlashcardDeck> input) {
 class _DeckIndex {
   _DeckIndex(this.decks);
   final List<FlashcardDeck> decks;
-  late final folders = {for (final d in decks) if (d.folder) d.id: d};
+  late final folders = {
+    for (final d in decks)
+      if (d.folder) d.id: d,
+  };
 
   List<FlashcardDeck> ancestorsOf(FlashcardDeck deck) {
     final chain = <FlashcardDeck>[];
@@ -513,10 +539,14 @@ class _DeckIndex {
     return chain.reversed.toList();
   }
 
-  List<FlashcardDeck> scope(FlashcardDeck? folder) => decks.where(
-    (d) => !d.folder && !d.archived &&
-        (folder == null || ancestorsOf(d).contains(folder)),
-  ).toList();
+  List<FlashcardDeck> scope(FlashcardDeck? folder) => decks
+      .where(
+        (d) =>
+            !d.folder &&
+            !d.archived &&
+            (folder == null || ancestorsOf(d).contains(folder)),
+      )
+      .toList();
 }
 
 List<FlashcardDeck> studyScope(

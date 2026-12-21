@@ -2030,25 +2030,25 @@ abstract class AppLocalizations {
   /// No description provided for @decksTitle.
   ///
   /// In pt, this message translates to:
-  /// **'Decks'**
+  /// **'Baralhos'**
   String get decksTitle;
 
   /// No description provided for @createFlashcardDeck.
   ///
   /// In pt, this message translates to:
-  /// **'Criar deck'**
+  /// **'Criar baralho'**
   String get createFlashcardDeck;
 
   /// No description provided for @editFlashcardDeck.
   ///
   /// In pt, this message translates to:
-  /// **'Editar deck'**
+  /// **'Editar baralho'**
   String get editFlashcardDeck;
 
   /// No description provided for @deleteFlashcardDeck.
   ///
   /// In pt, this message translates to:
-  /// **'Excluir deck'**
+  /// **'Excluir baralho'**
   String get deleteFlashcardDeck;
 
   /// No description provided for @deleteFlashcardDeckConfirmation.
@@ -2060,7 +2060,7 @@ abstract class AppLocalizations {
   /// No description provided for @deckName.
   ///
   /// In pt, this message translates to:
-  /// **'Nome do deck'**
+  /// **'Nome do baralho'**
   String get deckName;
 
   /// No description provided for @deckDescription.
@@ -2108,13 +2108,13 @@ abstract class AppLocalizations {
   /// No description provided for @searchFlashcards.
   ///
   /// In pt, this message translates to:
-  /// **'Buscar cartões, decks ou etiquetas'**
+  /// **'Buscar cartões, baralhos ou etiquetas'**
   String get searchFlashcards;
 
   /// No description provided for @deckCount.
   ///
   /// In pt, this message translates to:
-  /// **'{count} decks'**
+  /// **'{count} baralhos'**
   String deckCount(Object count);
 
   /// No description provided for @deckCardCount.
@@ -2126,19 +2126,19 @@ abstract class AppLocalizations {
   /// No description provided for @noFlashcardDecks.
   ///
   /// In pt, this message translates to:
-  /// **'Nenhum deck ainda. Crie um deck para começar.'**
+  /// **'Nenhum baralho ainda. Crie um baralho para começar.'**
   String get noFlashcardDecks;
 
   /// No description provided for @noMatchingFlashcards.
   ///
   /// In pt, this message translates to:
-  /// **'Nenhum cartão ou deck corresponde à busca.'**
+  /// **'Nenhum cartão ou baralho corresponde à busca.'**
   String get noMatchingFlashcards;
 
   /// No description provided for @noFlashcardsInDeck.
   ///
   /// In pt, this message translates to:
-  /// **'Este deck ainda não tem cartões.'**
+  /// **'Este baralho ainda não tem cartões.'**
   String get noFlashcardsInDeck;
 
   /// No description provided for @reviewQueueCounts.
@@ -4028,7 +4028,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchDecks.
   ///
   /// In pt, this message translates to:
-  /// **'Buscar deck'**
+  /// **'Buscar baralho'**
   String get searchDecks;
 
   /// No description provided for @moveHere.
@@ -4040,7 +4040,7 @@ abstract class AppLocalizations {
   /// No description provided for @deckRemoved.
   ///
   /// In pt, this message translates to:
-  /// **'Deck excluído'**
+  /// **'Baralho excluído'**
   String get deckRemoved;
 
   /// No description provided for @cardsRemoved.
@@ -4076,7 +4076,7 @@ abstract class AppLocalizations {
   /// No description provided for @onlyDecks.
   ///
   /// In pt, this message translates to:
-  /// **'Disponível apenas para decks'**
+  /// **'Disponível apenas para baralhos'**
   String get onlyDecks;
 
   /// No description provided for @simpleCard.
@@ -4508,13 +4508,13 @@ abstract class AppLocalizations {
   /// No description provided for @missingDeck.
   ///
   /// In pt, this message translates to:
-  /// **'Deck ausente'**
+  /// **'Baralho ausente'**
   String get missingDeck;
 
   /// No description provided for @sectionEmpty.
   ///
   /// In pt, this message translates to:
-  /// **'Seção sem cartões disponíveis. Verifique o deck e a tag.'**
+  /// **'Seção sem cartões disponíveis. Verifique o baralho e a etiqueta.'**
   String get sectionEmpty;
 
   /// No description provided for @catalogRemoved.

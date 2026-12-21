@@ -176,6 +176,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   List<PdfHighlightBox> selectedPdfBoxes = [];
   double speechRate = 1;
   int _speechSession = 0;
+  Completer<void>? _waitingForVoice;
+
+  void _releaseVoice() {
+    _waitingForVoice?.complete();
+    _waitingForVoice = null;
+  }
+
   Timer? sleepTimer;
   final _inkRepaint = ValueNotifier<int>(0);
   List<double> _inkWidths = [];
@@ -383,14 +390,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant ReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.preferences != widget.preferences)
-      _preferences = widget.preferences;
-    if (oldWidget.preferences.readerFontSize != _preferences.readerFontSize) {
+    if (oldWidget.preferences == widget.preferences) return;
+    final previous = _preferences;
+    _preferences = widget.preferences;
+    if (previous.readerFontSize != _preferences.readerFontSize) {
       _readerFontSize = _preferences.readerFontSize;
     }
-    if (oldWidget.preferences.readerPageFlow == _preferences.readerPageFlow) {
-      return;
+    if (previous.readerPageFlow != _preferences.readerPageFlow) {
+      _resetPageFlow();
     }
+  }
+
+  void _resetPageFlow() {
     _textPageRestorationScheduled = false;
     _pageMetricsInitialized = false;
     _isRestoringTextPage = _usesHorizontalTextFlow;
@@ -435,6 +446,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     pdfTextSearcher.removeListener(_onPdfSearchChanged);
     pdfTextSearcher.dispose();
     _speechSession++;
+    _releaseVoice();
     if (isSpeaking) unawaited(tts.stop());
     scroll.dispose();
     comicController.dispose();
@@ -559,7 +571,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _updateReaderPreferences(AppPreferences value) async {
     final previousFontSize = _readerFontSize;
     final previous = _preferences;
-    setState(() => _preferences = value);
     if (_hasDrawing &&
         (value.readerFontSize != _readerFontSize ||
             value.readerLineSpacing != _lineSpacing ||
@@ -577,17 +588,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
       );
     }
-    if (value.readerFontSize != _readerFontSize && mounted) {
-      setState(() => _readerFontSize = value.readerFontSize);
-    }
+    setState(() {
+      _preferences = value;
+      if (value.readerFontSize != _readerFontSize) {
+        _readerFontSize = value.readerFontSize;
+      }
+      if (value.readerPageFlow != previous.readerPageFlow) _resetPageFlow();
+    });
     try {
       await widget.onPreferencesChanged(value);
     } catch (error) {
       if (mounted) {
-        if (identical(_preferences, value))
-          setState(() => _preferences = previous);
-        if (value.readerFontSize != previousFontSize) {
-          setState(() => _readerFontSize = previousFontSize);
+        if (identical(_preferences, value)) {
+          setState(() {
+            _preferences = previous;
+            _readerFontSize = previousFontSize;
+            if (value.readerPageFlow != previous.readerPageFlow) {
+              _resetPageFlow();
+            }
+          });
         }
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
@@ -5937,6 +5956,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _stopSpeaking() async {
     _speechSession++;
+    _releaseVoice();
     sleepTimer?.cancel();
     sleepTimer = null;
     currentSpeechChunk = null;
@@ -5956,7 +5976,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (isSpeaking) {
       if (isSpeechPaused) {
         final chunk = currentSpeechChunk;
-        if (chunk == null) return;
+        if (chunk == null) {
+          setState(() => isSpeechPaused = false);
+          _releaseVoice();
+          return;
+        }
         try {
           await tts.resume(chunk);
           if (mounted) setState(() => isSpeechPaused = false);
@@ -5976,7 +6000,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       } else {
         if (mounted) setState(() => isSpeechPaused = true);
         try {
-          await tts.pause();
+          if (currentSpeechChunk != null) await tts.pause();
         } catch (error) {
           if (mounted) {
             setState(() => isSpeechPaused = false);
@@ -6014,9 +6038,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       await for (final content in _speechContent(start, session)) {
         for (final chunk in speechChunks(content)) {
           if (!mounted || session != _speechSession) return;
+          if (isSpeechPaused) {
+            _waitingForVoice = Completer<void>();
+            await _waitingForVoice!.future;
+            if (!mounted || session != _speechSession) return;
+          }
           currentSpeechChunk = chunk;
           spoken = true;
           await tts.speak(chunk, waitForCompletion: true, language: language);
+          if (session == _speechSession) currentSpeechChunk = null;
         }
         if (!mounted || session != _speechSession) return;
       }

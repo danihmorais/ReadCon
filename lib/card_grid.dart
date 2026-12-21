@@ -218,7 +218,7 @@ class _GridState extends State<_Grid> {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              '${s.cardsCopied} · ${selected.length} · ${widget.deck.name}',
+              '${s.cardsCopied} · ${selected.length} · ${widget.deck._displayName(context)}',
             ),
           ),
         );

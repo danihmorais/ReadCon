@@ -195,7 +195,7 @@ extension _NotebookActions on _NotebooksPageState {
     final deck = await choose(
       t('Escolher baralho', 'Choose deck'),
       widget.decks,
-      (d) => d.name,
+      (d) => d._displayName(context),
     );
     if (!mounted || deck == null) return;
     var front = page.name;
@@ -255,7 +255,12 @@ extension _NotebookActions on _NotebooksPageState {
       ),
     );
     if (mounted) {
-      message(t('Cartão criado em ${deck.name}', 'Card added to ${deck.name}'));
+      message(
+        t(
+          'Cartão criado em ${deck._displayName(context)}',
+          'Card added to ${deck.name}',
+        ),
+      );
     }
   }
 

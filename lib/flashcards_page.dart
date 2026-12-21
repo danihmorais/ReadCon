@@ -17,12 +17,7 @@ class FlashcardsPage extends StatefulWidget {
   State<FlashcardsPage> createState() => _FlashcardsPageState();
 }
 
-enum _CollectionAction {
-  importPackage,
-  exportPackage,
-  restoreJson,
-  saveJson,
-}
+enum _CollectionAction { importPackage, exportPackage, restoreJson, saveJson }
 
 class _FlashcardsPageState extends State<FlashcardsPage> {
   bool showArchived = false;
@@ -195,7 +190,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   }
 
   Future<void> _editDeck(FlashcardDeck deck) async {
-    final name = TextEditingController(text: deck.name);
+    final displayed = deck._displayName(context);
+    final name = TextEditingController(text: displayed);
     final description = TextEditingController(text: deck.description);
     try {
       final accepted = await _editorDialog<bool>(
@@ -245,7 +241,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         ..name = _availableName(
           widget.decks,
           deck.parentId,
-          name.text.trim(),
+          name.text.trim() == displayed ? oldName : name.text.trim(),
           deck,
         )
         ..description = description.text.trim();
@@ -282,7 +278,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             [
               s.deleteBatch(items.length),
               for (final d in items.keys)
-                '${_trail(d, widget.decks)} · ${s.deckCardCount(d.cards.length)}',
+                '${_trail(context, d, widget.decks)} · ${s.deckCardCount(d.cards.length)}',
             ].join('\n'),
           ),
         ),
@@ -337,7 +333,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     final parent = deck.ancestors(widget.decks).lastOrNull;
     final path = parent == null
         ? strings.rootFolder
-        : _trail(parent, widget.decks);
+        : _trail(context, parent, widget.decks);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -350,7 +346,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           deck.folder
               ? strings.folderImpact(children.length - folders, folders, path)
               : AppLocalizations.of(context)!.deleteFlashcardDeckConfirmation(
-                  deck.name,
+                  deck._displayName(context),
                   deck.cards.length,
                 ),
         ),
@@ -573,7 +569,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   bool _matches(FlashcardDeck deck) {
     final value = query.trim().toLowerCase();
     if (value.isEmpty) return true;
-    return deck.name.toLowerCase().contains(value) ||
+    return deck._displayName(context).toLowerCase().contains(value) ||
+        deck.name.toLowerCase().contains(value) ||
         deck.description.toLowerCase().contains(value) ||
         deck.cards.any(
           (card) =>
@@ -633,7 +630,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       borderRadius: BorderRadius.circular(14),
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Text(items.length == 1 ? d.name : s.selectedItems(items.length)),
+        child: Text(
+          items.length == 1
+              ? d._displayName(context)
+              : s.selectedItems(items.length),
+        ),
       ),
     );
     return Builder(
@@ -801,7 +802,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 color: decksOnly ? Theme.of(context).colorScheme.error : null,
               ),
             ),
-          ] else ...widget.warnings,
+          ] else
+            ...widget.warnings,
           if (selected.isEmpty && folder == null) ...[
             PopupMenuButton<String>(
               icon: const Icon(Icons.layers_outlined),
@@ -1023,7 +1025,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   selected: selected.contains(deck),
                   onLongPress: deck.inbox ? null : () => selectDeck(deck),
                   leading: _handle(deck),
-                  title: Text(deck.name),
+                  title: Text(deck._displayName(context)),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1194,8 +1196,10 @@ class _RequiredTextButton extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: controller,
     builder: (ctx, v, _) => FilledButton(
-      onPressed: v.text.trim().isEmpty || (cloze && _ankiClozeOrdinals(v.text).isEmpty)
-          ? null : () => Navigator.pop(ctx, true),
+      onPressed:
+          v.text.trim().isEmpty || (cloze && _ankiClozeOrdinals(v.text).isEmpty)
+          ? null
+          : () => Navigator.pop(ctx, true),
       child: Text(label),
     ),
   );
@@ -1573,7 +1577,11 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                 onPressed: () => Navigator.pop(dialogContext, false),
                 child: Text(AppLocalizations.of(context)!.cancel),
               ),
-              _RequiredTextButton(front, _appStrings(context).saveButton, cloze: type == 'cloze'),
+              _RequiredTextButton(
+                front,
+                _appStrings(context).saveButton,
+                cloze: type == 'cloze',
+              ),
             ],
           ),
         ),
@@ -1804,7 +1812,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             ),
           ),
         ),
-        title: Text(widget.deck.name),
+        title: Text(widget.deck._displayName(context)),
         actions: [
           IconButton(
             icon: const Icon(Icons.insights),
@@ -1812,8 +1820,9 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) =>
-                    StudyDashboard([widget.deck], title: widget.deck.name),
+                builder: (_) => StudyDashboard([
+                  widget.deck,
+                ], title: widget.deck._displayName(context)),
               ),
             ),
           ),

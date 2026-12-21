@@ -438,7 +438,7 @@ class _StudyPageState extends State<StudyPage> {
       canPop: !_saving,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_deck.name),
+          title: Text(_deck._displayName(context)),
           actions: [
             IconButton(
               tooltip: strings.undo,

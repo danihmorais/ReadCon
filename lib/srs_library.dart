@@ -258,7 +258,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
       if (!d.folder) {
         return CheckboxListTile(
           value: selected.contains(d.id),
-          title: Text(d.name),
+          title: Text(d._displayName(context)),
           subtitle: Text(
             s.reviewQueueCounts(d.dueCount(DateTime.now()), d.newCount),
           ),
@@ -293,7 +293,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
                   }
                 }),
         ),
-        title: Text(d.name),
+        title: Text(d._displayName(context)),
         subtitle: Text('$marked / ${ids.length}'),
         children: [
           for (final child in children[d.id] ?? const <FlashcardDeck>[])
