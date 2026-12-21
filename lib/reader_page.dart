@@ -25,7 +25,7 @@ int? speechWordStart(String source, int index) {
 int? pdfSpeechOffset(String source, List<PdfRect> rects, Offset point) {
   for (var i = 0; i < math.min(source.length, rects.length); i++) {
     final box = rects[i];
-    if (!box.isEmpty && point.dx >= box.left && point.dx <= box.right &&
+    if (box.isNotEmpty && point.dx >= box.left && point.dx <= box.right &&
         point.dy >= box.bottom && point.dy <= box.top) {
       final offset = speechWordStart(source, i);
       if (offset != null) return offset;

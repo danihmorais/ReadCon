@@ -59,7 +59,7 @@ void main() {
   });
   for (final hasRanges in [false, true]) {
     testWidgets(
-      'Clear protects locks and restores multi-page notes (range text: $hasRanges)',
+      'Eraser protects locks and restores multi-page notes (range text: $hasRanges)',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final strings = lookupAppLocalizations(const Locale('pt'));
@@ -68,10 +68,10 @@ void main() {
           rangeText: hasRanges ? (page == 0 ? 'Te' : 'xto') : null,
           pageWidth: 200,
           pageHeight: 500,
-          left: 12,
-          bottom: 20,
-          right: 52,
-          top: 40,
+          left: 90,
+          bottom: 230,
+          right: 110,
+          top: 270,
         );
         final shared = BookHighlight(
           start: 0,
@@ -89,7 +89,7 @@ void main() {
         final locked = BookMarkup(
           page: 0,
           kind: 'textHighlight',
-          points: const [Offset(.1, .2), Offset(.2, .3)],
+          points: const [Offset(.45, .45), Offset(.55, .55)],
           flags: PdfMarkupOperations.flagLocked,
         );
         final book = Book(
@@ -100,7 +100,6 @@ void main() {
           highlights: [
             shared,
             other,
-            BookHighlight(start: 0, end: 5, quote: 'Texto'),
           ],
         );
         await tester.pumpWidget(
@@ -115,22 +114,11 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip(strings.annotationTools));
         await tester.pumpAndSettle();
-        final clear = find.text(strings.toolClearTextMarkups);
-        await tester.scrollUntilVisible(
-          clear,
-          250,
-          scrollable: find.byType(Scrollable).last,
-        );
+        expect(find.text(strings.toolClearTextMarkups), findsNothing);
+        await tester.tap(find.text(strings.toolEraser));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(clear);
-        await tester.tap(clear);
-        await tester.pumpAndSettle();
-        expect(
-          find.text('${strings.toolClearTextMarkups} (2)?'),
-          findsOneWidget,
-        );
-        expect(book.highlights, hasLength(3));
-        await tester.tap(find.text(strings.deleteButton));
+        final area = tester.getRect(find.byType(ListView).first);
+        await tester.dragFrom(area.center - const Offset(0, 30), const Offset(0, 60));
         await tester.pumpAndSettle();
         expect(book.markups.single, locked);
         expect(book.highlights, [shared, other]);
@@ -142,10 +130,45 @@ void main() {
         expect(shared.pdfBoxes, hasLength(2));
         expect(shared.quote, 'Texto');
         expect(shared.note, 'Nota');
-        expect(book.highlights, hasLength(3));
+        expect(book.highlights, hasLength(2));
       },
     );
   }
+
+  testWidgets('eraser hits the text under the tip and undo restores the note', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final book = Book(
+      name: 'Teste.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Texto de teste')),
+      highlights: [BookHighlight(start: 0, end: 5, quote: 'Texto', note: 'Nota')],
+    );
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('pt'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+    ));
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.info_outline), findsNothing);
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.toolEraser));
+    await tester.pumpAndSettle();
+    final editable = tester.state<EditableTextState>(find.byType(EditableText).first).renderEditable;
+    final box = editable.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 5),
+    ).first.toRect();
+    final start = editable.localToGlobal(box.center);
+    await tester.dragFrom(start, const Offset(40, 0));
+    await tester.pumpAndSettle();
+    expect(book.highlights, isEmpty);
+    await tester.tap(find.text(strings.undo));
+    await tester.pumpAndSettle();
+    expect(book.highlights.single.note, 'Nota');
+  });
 
   test('successive PDF edits always start from the original bytes', () async {
     final book = Book(
@@ -768,7 +791,7 @@ void main() {
     expect(ReaderTool.eraserSelect.localizedLabel(strings), strings.toolEraser);
     expect(find.byIcon(ReaderTool.eraserSelect.icon), findsWidgets);
     expect(
-      find.text(ReaderTool.textCleaner.localizedLabel(strings)),
+      find.text(strings.toolClearTextMarkups),
       findsNothing,
     );
     expect(
