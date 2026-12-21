@@ -429,6 +429,18 @@ void main() {
     await tester.pumpAndSettle();
     final reader = find.byType(ReaderPage);
     final state = tester.state(reader);
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final cloud = find.descendant(
+      of: reader,
+      matching: find.byTooltip(strings.backupSyncUpdates),
+    );
+    expect(cloud, findsOneWidget);
+    await tap(tester, cloud);
+    expect(find.text(strings.syncGoogleDrive), findsOneWidget);
+    expect(find.text(strings.oneDriveSync), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.state(reader), same(state));
     await tap(tester, find.byIcon(Icons.vertical_split_outlined));
     await tap(
       tester,
@@ -439,6 +451,7 @@ void main() {
     );
     expect(tester.state(reader), same(state));
     expect(tester.getSize(reader).width, 628);
+    expect(cloud, findsOneWidget);
     expect(find.byType(FlashcardsPage), findsOneWidget);
     await tester.drag(
       find.byKey(const ValueKey('pane-divider')),

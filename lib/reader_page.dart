@@ -12,6 +12,7 @@ class ReaderPage extends StatefulWidget {
     this.flashcardDecks = const [],
     this.onAddFlashcard,
     required this.onMinute,
+    this.cloudMenuBuilder,
   });
   final Book book;
   final Future<void> Function() onSave;
@@ -21,6 +22,7 @@ class ReaderPage extends StatefulWidget {
   final Future<void> Function(String deckId, BookFlashcard card)?
   onAddFlashcard;
   final VoidCallback onMinute;
+  final WidgetBuilder? cloudMenuBuilder;
   @override
   State<ReaderPage> createState() => _ReaderPageState();
 }
@@ -2252,6 +2254,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
+            if (widget.cloudMenuBuilder case final menu?) menu(context),
             if (_PaneScope.maybeOf(context)?.splitReader case final split?)
               IconButton(
                 tooltip: _noteText(context, 'Dividir tela', 'Split screen'),

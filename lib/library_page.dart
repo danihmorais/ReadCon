@@ -158,8 +158,15 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _installHidden = false;
   final _driveSchedule = DriveSchedule();
   _DriveStatus _driveStatus = _DriveStatus.idle;
-  OverlayEntry? _driveOverlay;
-  Timer? _driveFade;
+  final _cloudChanges = ValueNotifier<int>(0);
+  String? _cloudDescription;
+
+  void _refreshCloud([String? description]) {
+    if (!mounted) return;
+    _cloudDescription = description;
+    _cloudChanges.value++;
+  }
+
   bool _driveQueued = false;
   bool _driveFollowUp = false;
   final _oneSchedule = DriveSchedule();
@@ -288,6 +295,7 @@ class _LibraryPageState extends State<LibraryPage> {
             'readingMinutesByDay': jsonEncode(readingMinutesByDay),
             ..._nextRevision(prefs),
           });
+          _refreshCloud();
         })
         .catchError((Object error) {
           debugPrint('Failed to save reading time: $error');
@@ -298,6 +306,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (_libraryLoadFailed) return;
     final prefs = await PreferencesStore.getInstance();
     await prefs.writeBatch(_nextRevision(prefs));
+    _refreshCloud();
     if (_backupBlocked) return;
     _scheduleGoogleDriveSync(prefs);
     _scheduleOneDriveSync(prefs);
@@ -324,9 +333,7 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void dispose() {
     _driveSchedule.cancel();
-    _driveFade?.cancel();
-    _driveOverlay?.remove();
-    _driveOverlay?.dispose();
+    _cloudChanges.dispose();
     _oneSchedule.cancel();
     pwaUpdatePollingTimer?.cancel();
     dailyMinutesResetTimer?.cancel();
@@ -503,6 +510,7 @@ class _LibraryPageState extends State<LibraryPage> {
       'goal': dailyGoal > 0 ? dailyGoal : 20,
       ..._nextRevision(p),
     });
+    _refreshCloud();
     _refreshStudyProgress();
     if (scheduleSync && !_backupBlocked) {
       _scheduleGoogleDriveSync(p);
@@ -747,6 +755,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final route = MaterialPageRoute<void>(
       builder: (_) => ReaderPage(
         book: b,
+        cloudMenuBuilder: _cloudMenu,
         onSave: () async {
           if (_libraryLoadFailed || !books.contains(b)) {
             throw StateError('O livro não está disponível para gravação.');
@@ -847,7 +856,14 @@ class _LibraryPageState extends State<LibraryPage> {
   PreferencesStore? _cloudPrefs;
 
   Widget _cloudMenu(BuildContext context) => PopupMenuButton<String>(
-    icon: _cloudIcon(),
+    icon: ListenableBuilder(
+      listenable: _cloudChanges,
+      builder: (_, _) => Semantics(
+        liveRegion: true,
+        label: _cloudDescription,
+        child: _cloudIcon(),
+      ),
+    ),
     tooltip: _appStrings(context).backupSyncUpdates,
     onSelected: (v) {
       if (v == 'install') {
@@ -2752,10 +2768,6 @@ class _LibraryPageState extends State<LibraryPage> {
     bool oneDrive = false,
   }) {
     if (!mounted) return;
-    _driveFade?.cancel();
-    _driveOverlay?.remove();
-    _driveOverlay?.dispose();
-    _driveOverlay = null;
     setState(() {
       if (oneDrive) {
         _oneStatus = status;
@@ -2777,60 +2789,14 @@ class _LibraryPageState extends State<LibraryPage> {
             }),
       );
     }
-    if (!done && status != _DriveStatus.syncing) return;
-    final description =
-        label ??
-        (oneDrive
-            ? _appStrings(context).oneDriveWorking
-            : _appStrings(context).driveWorking);
-    final entry = OverlayEntry(
-      builder: (context) => Positioned(
-        right: 16,
-        bottom: 104,
-        child: Tooltip(
-          message: description,
-          child: SafeArea(
-            child: Semantics(
-              liveRegion: true,
-              label: description,
-              child: Material(
-                shape: const CircleBorder(),
-                elevation: 3,
-                color: Theme.of(context).colorScheme.surface,
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => _chooseDriveInterval(oneDrive: oneDrive),
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: Center(
-                      child: done
-                          ? const Icon(
-                              Icons.check_rounded,
-                              color: Color(0xff16834a),
-                            )
-                          : const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                              ),
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    _refreshCloud(
+      label ??
+          (status == _DriveStatus.syncing
+              ? (oneDrive
+                    ? _appStrings(context).oneDriveWorking
+                    : _appStrings(context).driveWorking)
+              : null),
     );
-    _driveOverlay = entry;
-    Overlay.of(context, rootOverlay: true).insert(entry);
-    if (done) {
-      _driveFade = Timer(
-        const Duration(milliseconds: 1600),
-        () => _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive),
-      );
-    }
   }
 
   void _scheduleOneDriveSync(PreferencesStore prefs, {bool startup = false}) {
