@@ -83,4 +83,6 @@ jobs:
           cp -R node_modules/tesseract.js-core/. web/tesseract/
 
       - name: Compilar o PWA
-        run: flutter build web --release --base-href /ReadCon/app/ --web-content-hash
+        run: flutter build web --release --base-href /ReadCon/app/ --web-content-hash --source-maps --no-web-resources-cdn
+
+      - run: python3 tool/prepare_app.py

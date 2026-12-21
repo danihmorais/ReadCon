@@ -11,6 +11,7 @@
 
   window.ReadConOcr = {
     async recognize(bytes, language) {
+      if (!window.Tesseract) await window.readConAssets.ocr();
       if (!window.Tesseract) {
         throw new Error('O mecanismo OCR ainda não foi carregado.');
       }

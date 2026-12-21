@@ -13,7 +13,7 @@ source = Image.open(source_path).convert("RGBA")
 background = Image.new("RGBA", source.size, (23, 59, 104, 255))
 background.alpha_composite(source)
 
-for size in (180, 192, 512, 1024):
+for size in (84, 180, 192, 512, 1024):
     image = background.resize((size, size), Image.Resampling.LANCZOS)
     palette_image = image.convert("RGB").quantize(
         colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE

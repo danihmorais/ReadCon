@@ -4,6 +4,7 @@
 
   async function authorize(hint) {
     const client = document.querySelector('meta[name="google-signin-client_id"]')?.content;
+    if (!window.google?.accounts?.oauth2 && window.readConAssets) await window.readConAssets.google();
     const oauth = window.google?.accounts?.oauth2;
     if (!oauth || !client || client.startsWith('%')) throw Error('config');
     let timer;
@@ -31,6 +32,7 @@
 
   window.readconGemini = (frame, config, link) => {
     const options = JSON.parse(config);
+    if (!window.google?.accounts?.oauth2) window.readConAssets?.google().catch(() => {});
     frame.title = 'Gemini Notebook';
     frame.style.cssText = 'display:block;border:0;width:100%;height:100%';
     if (session?.sub !== options.account) session = null;

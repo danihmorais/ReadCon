@@ -50,7 +50,20 @@ class _ReadConAppState extends State<ReadConApp> {
     if (mounted) setState(() => preferences = value);
   }
 
-  ThemeData _theme(Brightness brightness) => ThemeData(
+  // Only the accent and pure-black setting affect these two themes.
+  final _themes = <Brightness, ThemeData>{};
+  (int, bool)? _themeKey;
+
+  ThemeData _theme(Brightness brightness) {
+    final key = (preferences.accentColor, preferences.pureBlack);
+    if (_themeKey != key) {
+      _themes.clear();
+      _themeKey = key;
+    }
+    return _themes.putIfAbsent(brightness, () => _buildTheme(brightness));
+  }
+
+  ThemeData _buildTheme(Brightness brightness) => ThemeData(
     colorScheme: ColorScheme.fromSeed(
       seedColor: Color(preferences.accentColor),
       brightness: brightness,
@@ -317,7 +330,13 @@ class _LibraryPageState extends State<LibraryPage> {
       _backedUpCount = prefs.getInt('backedUpCount') ?? 0;
       _installHidden = prefs.getBool('install.reminder.hidden') ?? false;
       final savedBooks = prefs.getStringList('books') ?? [];
+      final slice = Stopwatch()..start();
       for (final item in savedBooks) {
+        if (kIsWeb && slice.elapsedMilliseconds >= 12) {
+          await Future<void>.delayed(Duration.zero);
+          if (!mounted) return;
+          slice.reset();
+        }
         try {
           final decoded = jsonDecode(item);
           if (decoded is! Map) {

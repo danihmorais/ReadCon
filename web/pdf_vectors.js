@@ -1,4 +1,5 @@
 globalThis.readconPdfVectors = async (source, payload) => {
+  if (!globalThis.PDFLib) await globalThis.readConAssets.pdf()
   const { PDFDocument, StandardFonts, rgb, LineCapStyle } = globalThis.PDFLib
   const pdf = await PDFDocument.load(source, { updateMetadata: false })
   const { ink, shapes, texts } = JSON.parse(payload)

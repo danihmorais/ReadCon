@@ -96,7 +96,7 @@ jobs:
           READCON_FEEDBACK_ENDPOINT: ${{ vars.READCON_FEEDBACK_ENDPOINT }}
           MICROSOFT_OAUTH_WEB_CLIENT_ID: ${{ vars.MICROSOFT_OAUTH_WEB_CLIENT_ID }}
         run: |
-          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID"
+          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --source-maps --no-web-resources-cdn --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID"
           python3 - <<'PY'
           import os
           from pathlib import Path
@@ -111,6 +111,8 @@ jobs:
             exit 1
           fi
 
+      - run: python3 tool/prepare_app.py
+
       - name: Gerar manifesto de cache offline
         run: |
           python3 - <<'PY'
@@ -121,7 +123,7 @@ jobs:
           entries = [
               {"url": path.relative_to(root).as_posix()}
               for path in sorted(root.rglob("*"))
-              if path.is_file() and path.name not in excluded
+              if path.is_file() and path.name not in excluded and path.suffix != ".map"
           ]
           (root / "precache_manifest.json").write_text(
               json.dumps({"entries": entries}, separators=(",", ":"))
@@ -144,6 +146,13 @@ jobs:
           export CHROMIUM_PATH="$(command -v google-chrome)"
           test -x "$CHROMIUM_PATH"
           node --test test/site.test.cjs
+          mkdir -p build/preview/ReadCon
+          ln -s "$PWD/build/site/app" build/preview/ReadCon/app
+          python3 -m http.server 8089 --bind 127.0.0.1 --directory build/preview > "$RUNNER_TEMP/app-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8089/ReadCon/app/ > /dev/null
+          node --test test/app_release.test.cjs
 
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'

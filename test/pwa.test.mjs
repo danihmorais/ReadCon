@@ -45,9 +45,15 @@ test('worker progress counts saved files, defers activation until requested', as
     addEventListener:(name,fn)=>handlers[name]=fn,
     skipWaiting:async()=>{activated=true}
   }
-  const caches = {open:async()=>({addAll:async()=>{},put:async()=>{writes++}})}
-  const fetch = async()=>({ok:true,json:async()=>({entries:[{url:'a'},{url:'b'}]})})
-  runInNewContext(await readFile(new URL('../web/sw.js',import.meta.url),'utf8'),{self,caches,fetch,URL})
+  const caches = {open:async()=>({
+    addAll:async requests=>{
+      assert.ok(requests.some(req=>req.url.endsWith('/flutter_bootstrap.js')))
+      assert.ok(requests.every(req=>req.cache === 'no-cache'))
+    },
+    put:async()=>{writes++}
+  })}
+  const fetch = async()=>({ok:true,json:async()=>({entries:[{url:'a'},{url:'b'},{url:'flutter_bootstrap.js'}]})})
+  runInNewContext(await readFile(new URL('../web/sw.js',import.meta.url),'utf8'),{self,caches,fetch,URL,Request})
   let work
   handlers.install({waitUntil:p=>work=p})
   await work

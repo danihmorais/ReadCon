@@ -9,7 +9,10 @@ const progress = () => ({type: 'READCON_PROGRESS', completed, total});
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(SHELL);
+    // Revalidate the unversioned shell even inside the HTTP cache lifetime.
+    await cache.addAll(SHELL.map(path =>
+      new Request(new URL(path, self.registration.scope), {cache: 'no-cache'})
+    ));
 
     const manifestResponse = await fetch('./precache_manifest.json', {
       cache: 'no-store',
@@ -22,17 +25,29 @@ self.addEventListener('install', (event) => {
     const urls = entries.filter(entry => entry.url)
       .map(entry => new URL(entry.url, self.registration.scope))
       .filter(url => url.origin === self.location.origin);
-    total = urls.length;
+    const shellUrls = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
+    const queue = urls.filter(url => !shellUrls.has(url.href));
+    total = queue.length;
     const clients = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
     const notify = () => clients.forEach(client => client.postMessage(progress()));
     notify();
-    await Promise.all(urls.map(async url => {
-      const asset = await fetch(url, { cache: 'no-store' });
-      if (!asset.ok) throw new Error('Missing ReadCon asset: ' + url.pathname);
-      await cache.put(url, asset);
-      completed++;
-      notify();
-    }));
+    // Keep connections available for Flutter and user-initiated requests.
+    let next = 0;
+    async function download() {
+      while (next < queue.length) {
+        const url = queue[next++];
+        const versioned = /\/(?:main\.dart|bridges)\.[a-f0-9]{8,}\.js$/.test(url.pathname);
+        const asset = await fetch(url, {
+          cache: versioned ? 'force-cache' : 'no-cache',
+          priority: 'low',
+        });
+        if (!asset.ok) throw new Error('Missing ReadCon asset: ' + url.pathname);
+        await cache.put(url, asset);
+        completed++;
+        notify();
+      }
+    }
+    await Promise.all(Array.from({length: Math.min(6, total)}, download));
   })());
 });
 

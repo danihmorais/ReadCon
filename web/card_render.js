@@ -1,7 +1,19 @@
-window.readconRender = function (host, source, math, size) {
+const cardRenders = new WeakMap()
+window.readconRender = async function (host, source, math, size) {
   host.style.cssText = 'overflow:auto;box-sizing:border-box;padding:10px;border-radius:8px;background:#0d1117;color:#eee'
   host.style.fontSize = size + 'px'
   host.textContent = source
+  const render = {}
+  cardRenders.set(host, render)
+  if (window.readConAssets) {
+    try {
+      await (math ? window.readConAssets.math() : window.readConAssets.code())
+    } catch (error) {
+      // The original text remains readable even if an asset is unavailable.
+      console.warn(error)
+    }
+    if (cardRenders.get(host) !== render) return
+  }
   if (math && window.katex) {
     katex.render(source, host, {displayMode:true, throwOnError:false, trust:false, maxSize:20, maxExpand:500})
   } else if (!math && window.hljs) {
