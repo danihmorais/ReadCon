@@ -155,8 +155,17 @@ window.readconStart = async (config, notify) => {
     panel.className = 'choices';
     panel.setAttribute('aria-label', label);
     document.body.append(panel);
+    function position() {
+      const rect = trigger.getBoundingClientRect();
+      panel.style.top = rect.bottom + 4 + 'px';
+      panel.style.maxHeight = Math.max(0, innerHeight - rect.bottom - 12) + 'px';
+      panel.style.left = Math.max(4, Math.min(rect.left, innerWidth - panel.offsetWidth - 4)) + 'px';
+    }
     const trigger = action(current ? options[current] : label, () => {
       panel.showModal();
+      position();
+      window.addEventListener('resize', position);
+      panel.onclose = () => window.removeEventListener('resize', position);
       panel.querySelector('[aria-pressed="true"]')?.focus();
     });
     trigger.className = 'choice';
@@ -172,14 +181,16 @@ window.readconStart = async (config, notify) => {
       if (current) item.setAttribute('aria-pressed', String(key === String(current)));
       item.onclick = () => {
         panel.close();
-        if (current) {
-          trigger.textContent = name;
-          for (const other of panel.children)
-            other.setAttribute('aria-pressed', String(other === item));
-        }
+        if (current) setValue(key);
         run(key);
       };
       panel.append(item);
+    }
+    return setValue;
+    function setValue(value) {
+      trigger.textContent = options[value];
+      for (const item of panel.children)
+        item.setAttribute('aria-pressed', String(item.value === value));
     }
   }
   function note() {
@@ -189,12 +200,55 @@ window.readconStart = async (config, notify) => {
       doc.addBlock('affine:note', {}, doc.root.id)
     );
   }
+  // A modal or native file picker clears the browser selection.
+  let cursor;
+  function rememberCursor() {
+    const node = window.getSelection()?.focusNode;
+    const rich = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('rich-text');
+    const block = rich?.closest('affine-paragraph,affine-list');
+    const range = rich?.inlineEditor?.getInlineRange();
+    if (block && range && !block.closest('affine-database')) {
+      cursor = { id: block.model.id, offset: range.index + range.length };
+    }
+  }
+  document.addEventListener('selectionchange', rememberCursor);
+  toolbar.addEventListener('pointerdown', rememberCursor, true);
+  editor.addEventListener('pointerdown', () => { cursor = undefined; }, true);
+
+  function place(flavour, props, at, setup) {
+    let id;
+    doc.captureSync();
+    doc.transact(() => {
+      const model = at && doc.getBlock(at.id)?.model;
+      const parent = model && doc.getParent(model);
+      let index;
+      if (parent) {
+        index = parent.children.indexOf(model);
+        const offset = Math.min(at.offset, model.text.length);
+        if (offset || !model.text.length) index++;
+        if (offset && offset < model.text.length) {
+          const text = model.text.split(offset);
+          doc.addBlock(model.flavour, { type: model.type, text }, parent.id, index);
+        }
+      }
+      id = doc.addBlock(flavour, props, parent?.id ?? note(), index);
+    });
+    setup?.(id);
+    doc.captureSync();
+    cursor = undefined;
+    requestAnimationFrame(() => {
+      const block = editor.querySelector('[data-block-id="' + CSS.escape(id) + '"]');
+      block?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (block?.matches('affine-paragraph,affine-list'))
+        block.querySelector('rich-text')?.inlineEditor?.focusEnd();
+    });
+  }
   function insert(type) {
-    const parent = note();
+    const at = cursor;
     if (type === 'table' || type === 'kanban') {
       const svc = editor.std.getService('affine:database');
-      const id = doc.addBlock('affine:database', {}, parent);
-      svc.initDatabaseBlock(doc, doc.root, id, svc.viewPresets[type + 'ViewMeta'].type, false);
+      place('affine:database', {}, at, (id) =>
+        svc.initDatabaseBlock(doc, doc.root, id, svc.viewPresets[type + 'ViewMeta'].type, false));
     } else if (type === 'file' || type === 'image') {
       const input = $('#upload');
       input.accept = type === 'image' ? 'image/*' : '';
@@ -203,25 +257,13 @@ window.readconStart = async (config, notify) => {
         const file = input.files[0];
         if (!file) return;
         const sourceId = await doc.blobSync.set(file);
-        doc.addBlock(
-          type === 'image' ? 'affine:image' : 'affine:attachment',
-          { sourceId, name: file.name, size: file.size, type: file.type },
-          parent,
-        );
-        reveal();
+        place(type === 'image' ? 'affine:image' : 'affine:attachment',
+          { sourceId, name: file.name, size: file.size, type: file.type }, at);
       };
       input.click();
-      return;
-    } else if (type === 'todo' || type === 'bulleted')
-      doc.addBlock('affine:list', { type }, parent);
-    else doc.addBlock('affine:paragraph', { type }, parent);
-    reveal();
-  }
-  function reveal() {
-    requestAnimationFrame(() => {
-      const v = $('.affine-page-viewport');
-      if (v) v.scrollTop = v.scrollHeight;
-    });
+    } else {
+      place(type === 'todo' || type === 'bulleted' ? 'affine:list' : 'affine:paragraph', { type }, at);
+    }
   }
   let noticeTimer;
   function notice(text) {
@@ -270,7 +312,7 @@ window.readconStart = async (config, notify) => {
     }
     return finishing;
   }
-  async function audio(button) {
+  async function audio(button, at) {
     if (recording) {
       return stopAudio();
     }
@@ -296,12 +338,11 @@ window.readconStart = async (config, notify) => {
           if (!blob.size) throw new Error('Empty recording');
           const name = 'ReadCon-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : '.webm');
           const sourceId = await doc.blobSync.set(blob);
-          doc.addBlock(
+          place(
             'affine:attachment',
             { sourceId, name, size: blob.size, type: blob.type },
-            note(),
+            at,
           );
-          reveal();
           save();
         } catch (error) {
           console.error(error);
@@ -329,7 +370,14 @@ window.readconStart = async (config, notify) => {
   }
   let penColor = config.penColor ?? '#185d9b';
   let penWidth = config.penWidth ?? 3;
-  const paperEditor = paperTools(doc, () => ({ color: penColor, width: penWidth }), t);
+  const layout = doc.spaceDoc.getMap('paper-layout');
+  doc.history.addToScope([layout]);
+  const pageWidths = [1200, 1600, 2400, 3200, 4800];
+  function expandPage(minimum) {
+    const width = pageWidths.find(w => w >= minimum) ?? pageWidths.at(-1);
+    if (width > (Number(layout.get('width')) || 0)) layout.set('width', String(width));
+  }
+  const paperEditor = paperTools(doc, () => ({ color: penColor, width: penWidth }), t, expandPage);
   paperEditor.mount();
   installPen(paperEditor, config.eraser);
   action(t('Escrever', 'Write'), () => paperEditor.select('text'));
@@ -420,9 +468,24 @@ window.readconStart = async (config, notify) => {
       },
       paper,
     );
+    const widths = {
+      auto: t('Automática', 'Automatic'),
+      full: t('Tela inteira', 'Full width'),
+      ...Object.fromEntries(pageWidths.map(w => [w, w + ' px'])),
+    };
+    const widthMenu = menu(t('Largura da página', 'Page width'), widths,
+      value => layout.set('width', value), layout.get('width') ?? 'auto');
+    function applyWidth() {
+      const value = layout.get('width') ?? 'auto';
+      $('main').toggleAttribute('data-wide', value !== 'auto');
+      $('main').style.setProperty('--page-width', (Number(value) || 0) + 'px');
+      widthMenu(value);
+    }
+    layout.observe(applyWidth);
+    applyWidth();
     const mic = action(t('Gravar áudio', 'Record audio'), () => {
       if (recording || window.confirm(t('Iniciar gravação de áudio?', 'Start audio recording?')))
-        audio(mic);
+        audio(mic, cursor);
     });
     action(t('Imprimir / PDF', 'Print / PDF'), () => window.print());
   }

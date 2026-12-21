@@ -1,4 +1,4 @@
-export function paperTools(doc, style, t) {
+export function paperTools(doc, style, t, expandPage) {
   const marks = doc.spaceDoc.getMap('paper-marks');
   const sizes = doc.spaceDoc.getMap('paper-sizes');
   doc.history.addToScope([marks, sizes]);
@@ -177,7 +177,39 @@ export function paperTools(doc, style, t) {
     block.style.width = size ? size[0] + 'px' : '';
     block.style.height = size ? size[1] + 'px' : '';
   }
+  // Mobile BlockSuite has no drag controller for moving cards between groups.
+  function cardControls(card) {
+    if (!card.view || card.view.readonly$.value || card.querySelector('.move-card')) return;
+    const controls = document.createElement('div');
+    controls.className = 'move-card';
+    const groups = card.view.groupTrait.groupsDataList$.value;
+    const index = groups?.findIndex(group => group.key === card.groupKey);
+    if (!(index >= 0)) return;
+    for (const step of [-1, 1]) {
+      const button = document.createElement('button');
+      button.textContent = step < 0 ? '←' : '→';
+      button.setAttribute('aria-label', step < 0
+        ? t('Mover para a coluna anterior', 'Move to previous column')
+        : t('Mover para a próxima coluna', 'Move to next column'));
+      button.onclick = event => {
+        event.stopPropagation();
+        const manager = card.view.groupTrait;
+        const list = manager.groupsDataList$.value;
+        const current = list.findIndex(group => group.key === card.groupKey);
+        const target = list[current + step];
+        if (current < 0 || !target || card.view.readonly$.value) return;
+        commit(() => manager.moveCardTo(card.cardId, card.groupKey, target.key, 'end'));
+        requestAnimationFrame(() => {
+          const selector = 'mobile-kanban-card[data-card-id="' + CSS.escape(card.cardId) + '"]';
+          viewport.querySelector(selector)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        });
+      };
+      controls.append(button);
+    }
+    card.append(controls);
+  }
   function handles() {
+    viewport.querySelectorAll('mobile-kanban-card').forEach(cardControls);
     for (const block of viewport.querySelectorAll(
       'affine-database,affine-table,affine-image,affine-attachment',
     )) {
@@ -188,25 +220,38 @@ export function paperTools(doc, style, t) {
       grip.setAttribute('aria-label', t('Redimensionar bloco', 'Resize block'));
       grip.textContent = '⤡';
       const apply = (w, h) => [
-        Math.max(130, Math.min(w, block.parentElement.clientWidth)),
+        Math.max(130, Math.min(w, 4000)),
         Math.max(90, Math.min(h, 4000)),
       ];
+      function persist(size) {
+        commit(() => {
+          if (size[0] > block.parentElement.clientWidth)
+            expandPage(size[0] + layer.clientWidth - block.parentElement.clientWidth);
+          sizes.set(block.model.id, size);
+        });
+      }
       grip.onpointerdown = (e) => {
         e.preventDefault();
         e.stopPropagation();
         grip.setPointerCapture(e.pointerId);
         const { width, height } = block.getBoundingClientRect();
+        let size;
         grip.onpointermove = (move) => {
+          if (move.pointerId !== e.pointerId) return;
           const [w, h] = apply(width + move.clientX - e.clientX, height + move.clientY - e.clientY);
+          size = [Math.round(w), Math.round(h)];
+          block.style.maxWidth = 'none';
           block.style.width = w + 'px';
           block.style.height = h + 'px';
         };
         grip.onpointerup = () => {
           grip.onpointermove = null;
-          commit(() => sizes.set(block.model.id, [block.offsetWidth, block.offsetHeight]));
+          block.style.maxWidth = '';
+          if (size) persist(size);
         };
         grip.onpointercancel = () => {
           grip.onpointermove = null;
+          block.style.maxWidth = '';
           fit(block);
         };
       };
@@ -217,15 +262,10 @@ export function paperTools(doc, style, t) {
         e.stopPropagation();
         const step = ['ArrowDown', 'ArrowRight'].includes(e.key) ? 16 : -16;
         const horizontal = ['ArrowLeft', 'ArrowRight'].includes(e.key);
-        commit(() =>
-          sizes.set(
-            block.model.id,
-            apply(
-              block.offsetWidth + (horizontal ? step : 0),
-              block.offsetHeight + (horizontal ? 0 : step),
-            ),
-          ),
-        );
+        persist(apply(
+          block.offsetWidth + (horizontal ? step : 0),
+          block.offsetHeight + (horizontal ? 0 : step),
+        ));
       };
       block.append(grip);
     }

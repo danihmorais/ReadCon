@@ -50,6 +50,11 @@ export const editorLabels = {
       contents = contents.replace(/>(Untitled|New Record|New Group|New|Group|Ungroups)</g,
         (_, text) => '>' + template(text) + '<');
       if (path.endsWith('/database-block/data-source.js')) {
+        // BlockSuite 0.19 disables editing on every mobile database.
+        // Respect the document permission on touch devices too.
+        const permission = /this\._model\.doc\.readonly \|\|\s*(?:\/\/[^\n]*\s*)?IS_MOBILE/;
+        if (!permission.test(contents)) throw Error('Review BlockSuite database permissions');
+        contents = contents.replace(permission, 'this._model.doc.readonly');
         contents = contents.replace("create('Status',", 'create(' + choice('Status', 'Situação') + ',')
           .replace('Task ${i + 1}', template('Task', 'Tarefa') + ' ${i + 1}');
         for (const [key, text] of Object.entries({ TODO: 'A fazer', 'In Progress': 'Em andamento', Done: 'Concluída' }))
