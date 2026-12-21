@@ -3,6 +3,7 @@
   "private": true,
   "description": "Build-time assets for the ReadCon PWA.",
   "devDependencies": {
+    "esbuild": "0.25.12",
     "tesseract.js": "^7.0.0"
   },
   "dependencies": {

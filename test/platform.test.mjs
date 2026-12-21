@@ -152,3 +152,45 @@ test('Anki abre documentos por padrão e permite cancelar, repetir e remover o f
   assert.deepEqual([...await api.pickAnkiBytes(false)], [80, 75])
   assert.equal(current, null)
 })
+
+test('a tolerância cruza a meia-noite sem consumir o lembrete da noite seguinte', async () => {
+  const {api, at, messages} = browser()
+  at(2026, 11, 31, 23, 50)
+  await api.reminder('23:55')
+  at(2027, 0, 1, 0, 9)
+  await api.tick()
+  await api.tick()
+  assert.equal(messages.length, 1)
+  at(2027, 0, 1, 23, 55)
+  await api.tick()
+  assert.equal(messages.length, 2)
+  at(2027, 0, 2, 0, 1)
+  await api.tick()
+  assert.equal(messages.length, 2)
+  at(2027, 0, 3, 0, 10)
+  await api.tick()
+  assert.equal(messages.length, 2)
+})
+
+test('falha de notificação em segundo plano preserva o aviso para a aba visível', async () => {
+  const {api, window, notices} = browser()
+  window.navigator.serviceWorker.getRegistration = async () => {
+    throw new Error('service worker unavailable')
+  }
+  window.document.hidden = true
+  await api.reminder('09:59')
+  await api.tick()
+  assert.equal(notices.length, 0)
+  window.document.hidden = false
+  await api.tick()
+  await api.tick()
+  assert.equal(notices.length, 1)
+})
+
+test('um novo lembrete perto da meia-noite não dispara retroativamente', async () => {
+  const {api, at, messages} = browser()
+  at(2027, 0, 1, 0, 2)
+  await api.reminder('23:55')
+  await api.tick()
+  assert.equal(messages.length, 0)
+})

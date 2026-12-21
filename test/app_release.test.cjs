@@ -14,6 +14,18 @@ test('release starts, installs and serves lazy features offline', {timeout: 1500
   const url = 'http://127.0.0.1:8089/ReadCon/app/'
   async function start() {
     await page.goto(url)
+    const missing = await page.evaluate(() => [
+      'readconRender', 'readconCache', 'readconPhoto', 'readconPdfVectors',
+      'readconNotebook', 'readconNotebookEnabled', 'readconGemini',
+      'readConDriveToken', 'readConOneDriveAcquireToken', 'readConReturningDrive',
+      'readConCheckForUpdates', 'readConInstall', 'readConActivatePwaUpdate',
+    ].filter(name => typeof window[name] !== 'function'))
+    assert.deepEqual(missing, [])
+    assert.ok(await page.evaluate(() =>
+      typeof window.ReadConOcr?.recognize === 'function' &&
+      typeof window.readconDevice?.tick === 'function' &&
+      typeof window.readConAssets?.google === 'function'
+    ))
     await page.waitForFunction(() => document.querySelector('#loading')?.hidden, null, {timeout: 45000})
     assert.equal(await page.evaluate(() =>
       Boolean(window.katex || window.hljs || window.PDFLib || window.Tesseract || window.msal)

@@ -56,7 +56,9 @@
   const permission = () => window.Notification?.permission || 'unsupported'
   async function reminder(time) {
     if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return 'error'
+    const changed = read('reminder') !== time
     if (!write('reminder', time)) return 'error'
+    if (changed) write('reminderSetDay', new Date().toDateString())
     if (time && permission() === 'default') {
       try { await Notification.requestPermission() } catch {}
     }
@@ -68,8 +70,15 @@
     if (!time || (document.hidden && permission() !== 'granted')) return
     const [hour, minute] = time.split(':').map(Number)
     const delay = now.getHours() * 60 + now.getMinutes() - hour * 60 - minute
+    if (!Number.isFinite(delay) || (delay + 1440) % 1440 >= 15) return
+    if (delay < 0) {
+      // Credit a late delivery to the scheduled day, including at New Year.
+      if (read('reminderSetDay') === now.toDateString()) return
+      now.setDate(now.getDate() - 1)
+    }
     const day = now.toDateString()
-    if (delay < 0 || delay >= 15 || read('lastReminder') === day) return
+    const previous = read('lastReminder')
+    if (previous === day) return
     if (!write('lastReminder', day)) return
     const body = 'Hora de revisar seus cartões.'
     if (permission() === 'granted') {
@@ -82,7 +91,12 @@
           new Notification('ReadCon', options)
         }
         return
-      } catch {}
+      } catch {
+        if (document.hidden) {
+          if (read('lastReminder') === day) write('lastReminder', previous)
+          return
+        }
+      }
     }
     notice('readcon-study', body)
   }
