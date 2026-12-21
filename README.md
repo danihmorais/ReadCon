@@ -2,7 +2,7 @@
 
 O ReadCon reúne **biblioteca, leitor, cadernos e flashcards em um só aplicativo para concursos**. Organize as apostilas por disciplina, leia e anote em tela dividida e programe suas revisões sem precisar alternar entre aplicativos. O “Con” do nome vem de concursos.
 
-[**Abrir o ReadCon**](https://danihmorais.github.io/ReadCon/app/) · [Conhecer o aplicativo](https://danihmorais.github.io/ReadCon/) · [Relatar um problema](https://github.com/danihmorais/ReadCon/issues)
+[**Abrir o ReadCon**](https://danihmorais.github.io/ReadCon/app/) · [Conhecer o aplicativo](https://danihmorais.github.io/ReadCon/) · [Relatar um problema](https://danihmorais.github.io/ReadCon/relatar.html)
 
 ## Recursos para estudar
 

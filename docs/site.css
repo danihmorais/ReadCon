@@ -139,3 +139,23 @@ th { background: var(--mist) }
   .stars label.selected { color: Highlight; border-bottom: 3px solid Highlight }
   .stars label:focus-within, .rating button:focus-visible { outline-color: CanvasText }
 }
+
+#report label { display: block; margin-top: 1.4rem; font-weight: 650 }
+#report span { color: var(--muted); font-size: .95rem }
+#report :is(select, textarea, input) {
+  display: block;
+  width: 100%;
+  margin-top: .4rem;
+  padding: .75rem;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid var(--muted);
+  border-radius: .6rem;
+}
+#report textarea { resize: vertical }
+#report button { font: inherit; font-weight: 650; border: 0; cursor: pointer }
+#report button:disabled { opacity: .65; cursor: default }
+#clear-image { background: transparent; color: var(--blue); text-decoration: underline; min-height: 44px }
+#report :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+#report [role=status] { font-weight: 600; color: var(--blue) }
