@@ -352,17 +352,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
       drawPath(points);
     case 'arrow':
       drawPath([first, last]);
-      final angle = math.atan2(last.dy - first.dy, last.dx - first.dx);
-      const arrowLength = 14.0;
-      final left = Offset(
-        last.dx - arrowLength * math.cos(angle - math.pi / 6),
-        last.dy - arrowLength * math.sin(angle - math.pi / 6),
-      );
-      final right = Offset(
-        last.dx - arrowLength * math.cos(angle + math.pi / 6),
-        last.dy - arrowLength * math.sin(angle + math.pi / 6),
-      );
-      drawPath([left, last, right]);
+      drawPath(readerArrowHead(first, last));
     case 'rectangle':
     case 'rectangleArea':
     case 'volume':

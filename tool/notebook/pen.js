@@ -19,7 +19,7 @@ export function installPen(paper, enabled) {
     });
   }
   const tip = document.querySelector('#tip');
-  let active,
+  let active, owner,
     previous,
     contact = false;
   const hits = new Map();
@@ -28,6 +28,7 @@ export function installPen(paper, enabled) {
     tip.hidden = true;
     if (!active) return;
     active = false;
+    owner = undefined;
     for (const [el, opacity] of hits) el.style.opacity = opacity;
     if (!cancel && hits.size) paper.eraseInk(Array.from(hits.keys(), (el) => el.dataset.mark));
     hits.clear();
@@ -38,9 +39,14 @@ export function installPen(paper, enabled) {
     if (mouse ? !active : e.pointerType !== 'pen') return;
     const layer = paper.layer;
     if (!layer?.isConnected) return;
+    if (!mouse && active && e.pointerId !== owner) return;
     if (e.type === 'pointerout' && e.relatedTarget) return;
     if (['pointercancel', 'pointerout', 'pointerup', 'mouseup'].includes(e.type)) {
       contact = false;
+      if (active && e.type === 'pointerup') {
+        const end = pointOnPaper(layer, e);
+        if (end) sample(layer, end);
+      }
       finish(e.type === 'pointercancel' || e.type === 'pointerout');
       return;
     }
@@ -56,21 +62,33 @@ export function installPen(paper, enabled) {
       finish(false);
       return;
     }
-    const rect = layer.getBoundingClientRect();
-    const x = e.clientX - rect.left,
-      y = e.clientY - rect.top;
-    if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
+    const point = pointOnPaper(layer, e);
+    if (!point) {
       finish(true);
       return;
     }
     e.stopImmediatePropagation();
     if (e.cancelable) e.preventDefault();
     if (!active || (e.button === 2 && !mouse)) pressedUntil = Date.now() + 2000;
+    if (!active) owner = e.pointerId;
     active = true;
     tip.hidden = false;
     tip.style.left = e.clientX + 'px';
     tip.style.top = e.clientY + 'px';
-    const point = [x, y];
+    sample(layer, point);
+  }
+  function pointOnPaper(layer, e) {
+    const rect = layer.getBoundingClientRect();
+    const clip = layer.parentElement?.getBoundingClientRect() ?? rect;
+    const x = e.clientX, y = e.clientY;
+    // Scrolled paper extends behind the toolbar and outside the visible page.
+    for (const r of [rect, clip]) {
+      if (x < r.left || y < r.top || x > r.left + r.width || y > r.top + r.height)
+        return null;
+    }
+    return [x - rect.left, y - rect.top];
+  }
+  function sample(layer, point) {
     for (const el of layer.children) {
       const mark = paper.marks.get(el.dataset.mark);
       if (mark?.kind !== 'brush' || hits.has(el)) continue;

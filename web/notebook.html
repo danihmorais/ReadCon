@@ -85,7 +85,10 @@
       border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
       border-radius: 16px;
       width: min(280px, 82vw);
-      max-height: 72dvh;
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      box-sizing: border-box;
       overflow-y: auto;
       padding: 6px;
       overscroll-behavior: contain;
@@ -108,6 +111,14 @@
       background: var(--accent);
       color: var(--on-accent);
     }
+    @media screen {
+      main .affine-page-viewport { overflow-x: auto; }
+      main .affine-page-viewport > .page-editor,
+      main .affine-page-viewport > .paper-marks {
+        width: max(100%, var(--page-width, 0px));
+      }
+      main[data-wide] .affine-page-root-block-container { max-width: none; }
+    }
     .paper-marks {
       position: absolute;
       inset: 0 auto auto 0;
@@ -116,14 +127,46 @@
       touch-action: none;
       user-select: none;
     }
+    .pan-only { cursor: grab; }
+    .pan-only:active { cursor: grabbing; }
     .pan-only > :not(.paper-marks) { pointer-events: none; }
     .affine-page-viewport :is(affine-database,affine-table,affine-image,affine-attachment):has(> .resize-block) {
       display: block;
       position: relative;
       max-width: 100%;
       overflow: auto;
-      padding-bottom: 34px;
+      box-sizing: border-box;
+      border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
     }
+    .affine-page-viewport affine-database:has(> .resize-block) {
+      display: flex;
+      flex-direction: column;
+    }
+    affine-database > * { flex-shrink: 0; }
+    affine-database > .resize-block {
+      order: 1;
+      margin: auto 0 0 auto;
+      align-self: flex-end;
+    }
+    /* Keep the two card actions out of the editable title's hit area. */
+    mobile-kanban-card .mobile-card-header-title {
+      padding-right: 60px;
+      min-width: 0;
+    }
+    mobile-kanban-card .mobile-card-header-title mobile-kanban-cell {
+      min-height: 40px;
+    }
+    .move-card { order: 2; display: flex; justify-content: space-between; }
+    .move-card button {
+      width: 44px;
+      height: 40px;
+      font-size: 20px;
+      color: inherit;
+      border: none;
+      background: transparent;
+    }
+    mobile-kanban-group:first-of-type .move-card button:first-child,
+    mobile-kanban-group:last-of-type .move-card button:last-child { visibility: hidden; }
     .resize-block {
       position: sticky;
       bottom: 0;

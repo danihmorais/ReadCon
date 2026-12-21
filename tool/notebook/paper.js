@@ -1,4 +1,4 @@
-export function paperTools(doc, style, t) {
+export function paperTools(doc, style, t, expandPage) {
   const marks = doc.spaceDoc.getMap('paper-marks');
   const sizes = doc.spaceDoc.getMap('paper-sizes');
   doc.history.addToScope([marks, sizes]);
@@ -12,7 +12,8 @@ export function paperTools(doc, style, t) {
     viewport,
     tool = 'text',
     observer,
-    resize;
+    resize,
+    active, preview, pan;
   const svg = (name, attrs) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', name);
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
@@ -177,7 +178,39 @@ export function paperTools(doc, style, t) {
     block.style.width = size ? size[0] + 'px' : '';
     block.style.height = size ? size[1] + 'px' : '';
   }
+  // Mobile BlockSuite has no drag controller for moving cards between groups.
+  function cardControls(card) {
+    if (!card.view || card.view.readonly$.value || card.querySelector('.move-card')) return;
+    const controls = document.createElement('div');
+    controls.className = 'move-card';
+    const groups = card.view.groupTrait.groupsDataList$.value;
+    const index = groups?.findIndex(group => group.key === card.groupKey);
+    if (!(index >= 0)) return;
+    for (const step of [-1, 1]) {
+      const button = document.createElement('button');
+      button.textContent = step < 0 ? '←' : '→';
+      button.setAttribute('aria-label', step < 0
+        ? t('Mover para a coluna anterior', 'Move to previous column')
+        : t('Mover para a próxima coluna', 'Move to next column'));
+      button.onclick = event => {
+        event.stopPropagation();
+        const manager = card.view.groupTrait;
+        const list = manager.groupsDataList$.value;
+        const current = list.findIndex(group => group.key === card.groupKey);
+        const target = list[current + step];
+        if (current < 0 || !target || card.view.readonly$.value) return;
+        commit(() => manager.moveCardTo(card.cardId, card.groupKey, target.key, 'end'));
+        requestAnimationFrame(() => {
+          const selector = 'mobile-kanban-card[data-card-id="' + CSS.escape(card.cardId) + '"]';
+          viewport.querySelector(selector)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        });
+      };
+      controls.append(button);
+    }
+    card.append(controls);
+  }
   function handles() {
+    viewport.querySelectorAll('mobile-kanban-card').forEach(cardControls);
     for (const block of viewport.querySelectorAll(
       'affine-database,affine-table,affine-image,affine-attachment',
     )) {
@@ -185,28 +218,52 @@ export function paperTools(doc, style, t) {
       fit(block);
       const grip = document.createElement('button');
       grip.className = 'resize-block';
+      grip.contentEditable = 'false';
+      grip.tabIndex = 0;
       grip.setAttribute('aria-label', t('Redimensionar bloco', 'Resize block'));
       grip.textContent = '⤡';
       const apply = (w, h) => [
-        Math.max(130, Math.min(w, block.parentElement.clientWidth)),
+        Math.max(130, Math.min(w, 4000)),
         Math.max(90, Math.min(h, 4000)),
       ];
+      function persist(size) {
+        commit(() => {
+          if (size[0] > block.parentElement.clientWidth)
+            expandPage(size[0] + layer.clientWidth - block.parentElement.clientWidth);
+          sizes.set(block.model.id, size);
+        });
+      }
+      let resizing;
       grip.onpointerdown = (e) => {
+        if (resizing !== undefined || e.button !== 0) return;
+        resizing = e.pointerId;
         e.preventDefault();
         e.stopPropagation();
         grip.setPointerCapture(e.pointerId);
         const { width, height } = block.getBoundingClientRect();
+        let size;
         grip.onpointermove = (move) => {
+          if (move.pointerId !== e.pointerId) return;
           const [w, h] = apply(width + move.clientX - e.clientX, height + move.clientY - e.clientY);
+          size = [Math.round(w), Math.round(h)];
+          block.style.maxWidth = 'none';
           block.style.width = w + 'px';
           block.style.height = h + 'px';
         };
-        grip.onpointerup = () => {
+        grip.onpointerup = (up) => {
+          if (up.pointerId !== resizing) return;
+          if (size || up.clientX !== e.clientX || up.clientY !== e.clientY)
+            grip.onpointermove(up);
+          resizing = undefined;
           grip.onpointermove = null;
-          commit(() => sizes.set(block.model.id, [block.offsetWidth, block.offsetHeight]));
+          block.style.maxWidth = '';
+          if (size) persist(size);
         };
-        grip.onpointercancel = () => {
+        grip.onpointercancel = grip.onlostpointercapture = (cancel) => {
+          if (cancel.pointerId !== resizing) return;
+          resizing = undefined;
           grip.onpointermove = null;
+          block.style.maxWidth = '';
           fit(block);
         };
       };
@@ -217,15 +274,10 @@ export function paperTools(doc, style, t) {
         e.stopPropagation();
         const step = ['ArrowDown', 'ArrowRight'].includes(e.key) ? 16 : -16;
         const horizontal = ['ArrowLeft', 'ArrowRight'].includes(e.key);
-        commit(() =>
-          sizes.set(
-            block.model.id,
-            apply(
-              block.offsetWidth + (horizontal ? step : 0),
-              block.offsetHeight + (horizontal ? 0 : step),
-            ),
-          ),
-        );
+        persist(apply(
+          block.offsetWidth + (horizontal ? step : 0),
+          block.offsetHeight + (horizontal ? 0 : step),
+        ));
       };
       block.append(grip);
     }
@@ -234,6 +286,12 @@ export function paperTools(doc, style, t) {
     viewport?.querySelectorAll('.resize-block').forEach((g) => fit(g.parentElement)),
   );
   function select(key) {
+    if (active && key !== tool) {
+      active = null;
+      preview = null;
+      draw();
+    }
+    pan = null;
     if (key !== 'default') selected = [];
     for (const g of layer?.children || []) g.style.opacity = selected.includes(g.dataset.mark) ? '.6' : '';
     tool = key;
@@ -306,14 +364,29 @@ export function paperTools(doc, style, t) {
     handles();
     draw();
     select('text');
-    let active, preview;
+    // Touch already scrolls natively. Mouse and pen need drag-to-pan.
+    viewport.addEventListener('pointerdown', e => {
+      if (tool !== 'pan' || pan || e.pointerType === 'touch' || e.button !== 0) return;
+      e.preventDefault();
+      viewport.setPointerCapture(e.pointerId);
+      pan = { id: e.pointerId, x: viewport.scrollLeft + e.clientX, y: viewport.scrollTop + e.clientY };
+    }, true);
+    viewport.addEventListener('pointermove', e => {
+      if (pan?.id !== e.pointerId) return;
+      viewport.scrollLeft = pan.x - e.clientX;
+      viewport.scrollTop = pan.y - e.clientY;
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      viewport.addEventListener(type, e => {
+        if (pan?.id === e.pointerId) pan = null;
+      });
     const point = (e) => {
       const box = layer.getBoundingClientRect();
       return [e.clientX - box.left, e.clientY - box.top];
     };
     const hit = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-mark]');
     layer.onpointerdown = (e) => {
-      if (active || !e.isPrimary) return;
+      if (active || !e.isPrimary || e.button > 0) return;
       e.preventDefault();
       e.stopPropagation();
       layer.setPointerCapture(e.pointerId);
@@ -402,7 +475,13 @@ export function paperTools(doc, style, t) {
         commit(() => mark.erased?.forEach((id) => marks.delete(id)));
       } else {
         if (tool === 'map' || tool.startsWith('sticky-')) {
-          mark.points = [mark.points[0]];
+          const box = layer.getBoundingClientRect();
+          const right = tool === 'map' ? 203 : 58;
+          const halfHeight = tool === 'map' ? 78 : 22;
+          mark.points = [[
+            Math.max(58, Math.min(x, box.width - right)),
+            Math.max(halfHeight, Math.min(y, box.height - halfHeight)),
+          ]];
           mark.label = window.prompt(t('Texto', 'Text'), t('Ideia', 'Idea'));
           if (!mark.label) return;
         }

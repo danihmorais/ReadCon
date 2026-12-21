@@ -93,6 +93,15 @@ List<Offset> _simplifyMarkupPoints(List<Offset> points, Size size) {
   ];
 }
 
+List<Offset> readerArrowHead(Offset start, Offset tip) {
+  final angle = (tip - start).direction;
+  return [
+    tip - Offset.fromDirection(angle - math.pi / 6, 14),
+    tip,
+    tip - Offset.fromDirection(angle + math.pi / 6, 14),
+  ];
+}
+
 List<Offset> _trianglePoints(Offset first, Offset last) {
   final bounds = Rect.fromPoints(first, last);
   return [
@@ -614,6 +623,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
         local,
       );
     }
+    if (m.kind == 'arrow') {
+      final tolerance = radius + m.width * inkScale(size.width) / 2;
+      return _pathsAreNear(path, [first, points.last], tolerance) ||
+          _pathsAreNear(path, readerArrowHead(first, points.last), tolerance);
+    }
     if (m.kind == 'polygon' && points.length == 2) {
       // Legacy triangles store opposite bounds, not a diagonal stroke.
       final triangle = _trianglePoints(first, points.last);
@@ -642,7 +656,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
           'ink',
           'highlighter',
           'signature',
-          'arrow',
           'length',
           'polyLength',
           'tape',

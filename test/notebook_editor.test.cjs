@@ -3,13 +3,23 @@ const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const { chromium } = require('playwright');
 
-test('ReadCon editor embeds locally and round-trips text, assets, database, paper drawings and S Pen', async (t) => {
+async function waitForCaret(locator) {
+  await locator.evaluate(async element => {
+    for (let i = 0; i < 120; i++) {
+      await new Promise(requestAnimationFrame);
+      if (element.contains(getSelection()?.anchorNode)) return;
+    }
+    throw Error('Caret did not enter the requested text block');
+  });
+}
+
+async function notebook(t, options = {}) {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
     args: ['--no-sandbox'],
   });
   t.after(() => browser.close());
-  const p = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 650 } });
+  const p = await browser.newPage({ hasTouch: true, ...options, viewport: { width: 390, height: 650 } });
   p.setDefaultTimeout(10000);
   const errors = [];
   p.on('pageerror', (error) => errors.push(error.message));
@@ -19,7 +29,7 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
     if (url.pathname === '/app/')
       return route.fulfill({
         contentType: 'text/html',
-        body: '<style>body{margin:0;height:100vh}</style><script src="notebook_bridge.js"></script>',
+        body: '<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;height:100vh}</style><script src="notebook_bridge.js"></script>',
       });
     const name = url.pathname.slice(5);
     if (!/^notebook[\w./-]+$/.test(name)) return route.abort();
@@ -64,6 +74,11 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
     await frame.locator('affine-paragraph').first().waitFor();
     return frame;
   };
+  return { p, mount, errors };
+}
+
+test('ReadCon editor embeds locally and round-trips text, assets, database, paper drawings and S Pen', async (t) => {
+  const { p, mount, errors } = await notebook(t);
   let frame = await mount();
   const choose = async (label, value) => {
     await frame.getByRole('button', { name: label, exact: true }).click();
@@ -180,6 +195,7 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   frame = await mount('en');
   await p.touchscreen.tap(140, 460);
   await frame.locator('affine-paragraph').nth(2).waitFor();
+  await waitForCaret(frame.locator('affine-paragraph').last());
   await p.keyboard.type('Lower line');
   const lower = frame.locator('affine-paragraph').filter({hasText:'Lower line'});
   const position = await lower.boundingBox();
@@ -189,5 +205,139 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   await choose('Insert', 'table');
   await frame.getByText('New Record', { exact: true }).first().waitFor();
   assert.match(await frame.locator('body').innerText(), /In Progress/);
+  assert.deepEqual(errors, []);
+});
+
+test('Mobile Kanban edits, cursor insertion, menu position and page width survive reopening', async t => {
+  const { p, mount, errors } = await notebook(t, {
+    isMobile: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36',
+  });
+  let frame = await mount();
+  async function choose(label, key) {
+    const button = frame.getByRole('button', { name: label, exact: true });
+    await button.tap();
+    const panel = frame.getByRole('dialog', { name: label });
+    const trigger = await button.boundingBox();
+    const menu = await panel.boundingBox();
+    assert.ok(Math.abs(menu.y - trigger.y - trigger.height - 4) <= 1);
+    assert.ok(menu.x >= 0 && menu.x + menu.width <= 390);
+    await panel.locator('button[value="' + key + '"]').tap();
+  }
+  await frame.locator('affine-paragraph').first().click();
+  await p.keyboard.press('Home');
+  await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('ArrowRight');
+  await choose('Inserir', 'kanban');
+  const board = () => frame.locator('affine-database');
+  const rows = () => board().evaluate(b => b.doc.getParent(b.model).children.map(
+    child => child.text?.toString() ?? child.flavour));
+  await frame.locator('.mobile-add-card').first().tap();
+  assert.deepEqual(await rows(), ['Au', 'affine:database', 'la']);
+  const counts = () => frame.locator('mobile-kanban-group').evaluateAll(groups =>
+    groups.map(g => g.querySelectorAll('mobile-kanban-card').length));
+  assert.deepEqual(await counts(), [2, 1, 1, 1]);
+  const title = frame.locator("mobile-kanban-group").first().locator(".mobile-card-header-title").last();
+  const cell = title.locator('mobile-kanban-cell');
+  await cell.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await cell.tap({ position: { x: 24, y: 18 } });
+  await cell.locator('[contenteditable="true"]').waitFor();
+  await waitForCaret(title);
+  await p.keyboard.type("Teste");
+  await title.getByText('Teste', { exact: true }).first().waitFor();
+  await frame.locator('.move-card button').nth(1).tap();
+  assert.deepEqual(await counts(), [1, 2, 1, 1]);
+  await choose('Largura da página', '1600');
+  const viewport = () => frame.locator('.affine-page-viewport');
+  assert.equal(await viewport().evaluate(v => v.scrollWidth), 1600);
+  const grip = board().locator('.resize-block');
+  await grip.scrollIntoViewIfNeeded();
+  const rect = await grip.boundingBox();
+  const original = await board().boundingBox();
+  await p.mouse.move(rect.x + 12, rect.y + 12);
+  await p.mouse.down();
+  await p.mouse.move(rect.x - 68, rect.y - 48, { steps: 5 });
+  await p.mouse.up();
+  const size = await board().boundingBox();
+  assert.ok(Math.abs(original.width - size.width - 80) < 2);
+  assert.ok(Math.abs(original.height - size.height - 60) < 2);
+  frame = await mount();
+  await frame.locator('mobile-kanban-card').first().waitFor();
+  assert.match(await board().innerText(), /Teste/);
+  assert.deepEqual(await counts(), [1, 2, 1, 1]);
+  assert.equal(await viewport().evaluate(v => v.scrollWidth), 1600);
+  assert.equal((await board().boundingBox()).width, size.width);
+  assert.deepEqual(errors, []);
+});
+
+test('Consecutive inserts stay at the split, mouse pan scrolls and maps fit near edges', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const choose = async (label, key) => {
+    await frame.getByRole('button', { name: label, exact: true }).click();
+    await frame.getByRole('dialog', { name: label }).locator('button[value="'+key+'"]').click();
+  };
+  await frame.locator('affine-paragraph').first().click();
+  await p.keyboard.press('Home');
+  await p.keyboard.press('ArrowRight');
+  await choose('Inserir', 'kanban');
+  await frame.locator('affine-data-view-kanban').waitFor();
+  await choose('Inserir', 'todo');
+  const list = frame.locator('affine-list').first();
+  await list.waitFor();
+  assert.deepEqual(await list.evaluate(b => b.doc.getParent(b.model).children.map(
+    m => m.flavour === 'affine:paragraph' ? m.text.toString() : m.flavour)),
+    ['A','affine:database','affine:list','ula']);
+  await choose('Largura da página', '1200');
+  await choose('Ferramentas', 'pan');
+  const viewport = frame.locator('.affine-page-viewport');
+  await viewport.evaluate(v => v.scrollTo(0,0));
+  await p.mouse.move(300,200);
+  await p.mouse.down();
+  await p.mouse.move(100,200,{steps:5});
+  await p.mouse.up();
+  assert.equal(await viewport.evaluate(v => v.scrollLeft), 200);
+  await choose('Largura da página', 'auto');
+  await choose('Ferramentas', 'map');
+  p.once('dialog', d => d.accept('Minha ideia'));
+  await p.mouse.click(375,65);
+  const map = await frame.locator('.paper-marks g').boundingBox();
+  const paper = await frame.locator('.paper-marks').boundingBox();
+  assert.ok(map.y >= paper.y && map.x + map.width <= paper.x + paper.width);
+  assert.deepEqual(errors, []);
+});
+
+test('Undo restores the paragraph, redo restores the board, keyboard resize and width are reversible', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const rows = () => frame.locator('affine-note').first().evaluate(note =>
+    note.model.children.map(m => m.text?.toString() ?? [m.flavour, m.children.length, m.views.length]));
+  const undo = () => frame.getByTitle('Desfazer').first().click();
+  const redo = () => frame.getByTitle('Refazer').first().click();
+  const widths = () => frame.locator('.affine-page-viewport').evaluate(v =>
+    [v.scrollWidth, v.querySelector('affine-database').offsetWidth]);
+  await frame.locator('affine-paragraph').first().click();
+  await p.keyboard.press('Home');
+  await p.keyboard.press('ArrowRight');
+  await frame.getByRole('button', { name: 'Inserir' }).click();
+  await frame.locator('dialog[open] [value=kanban]').click();
+  await frame.locator('affine-data-view-kanban').waitFor();
+  const inserted = ['A', ['affine:database', 4, 1], 'ula'];
+  assert.deepEqual(await rows(), inserted);
+  await undo();
+  assert.deepEqual(await rows(), ['Aula']);
+  await redo();
+  await frame.locator('affine-data-view-kanban').waitFor();
+  assert.deepEqual(await rows(), inserted);
+  const original = await widths();
+  await frame.locator('.resize-block').press('ArrowRight');
+  assert.deepEqual(await widths(), [1200, original[1] + 16]);
+  await undo();
+  assert.deepEqual(await widths(), original);
+  await frame.getByRole('button', { name: 'Largura da página' }).click();
+  await frame.locator('dialog[open] [value="1600"]').click();
+  assert.equal((await widths())[0], 1600);
+  await undo();
+  assert.deepEqual(await widths(), original);
   assert.deepEqual(errors, []);
 });

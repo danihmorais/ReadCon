@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show Offset, PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
     show PointerMoveEvent, kPrimaryStylusButton, kSecondaryStylusButton;
@@ -8,6 +8,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
 void main() {
+  test('arrow hit path and drawing share both wings in screen coordinates', () {
+    const tip = Offset(100, 50);
+    final head = readerArrowHead(const Offset(0, 50), tip);
+    expect(head[1], tip);
+    expect(head.first.dy, closeTo(57, .001));
+    expect(head.last.dy, closeTo(43, .001));
+    expect((head.first - tip).distance, closeTo(14, .001));
+    expect(head.first.dx, lessThan(tip.dx));
+  });
+
   test('Speech chunks preserve text, skip punctuation and avoid splitting surrogate pairs', () {
     final text = '${'a' * 139}📕 conteúdo. ' * 5;
     final chunks = speechChunks(text).toList();
