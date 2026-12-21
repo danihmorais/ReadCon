@@ -91,3 +91,29 @@ test('a new deployment or HTTP failure cannot replace the installed shell', asyn
     }
   }
 })
+
+test('study notification focuses the reader, skipping sign-in callbacks and nested apps', async () => {
+  const scope = 'https://test.invalid/app/'
+  const handlers = {}
+  const opened = []
+  const tabs = ['drive-callback.html?code=a', 'onedrive-callback.html', 'preview/', 'index.html?x=1']
+    .map(path => ({url: scope + path, focus: () => opened.push(path)}))
+  const self = {
+    registration: {scope}, location: {origin: new URL(scope).origin},
+    addEventListener: (name, fn) => handlers[name] = fn,
+    clients: {matchAll: async () => tabs, openWindow: url => opened.push(url)},
+  }
+  runInNewContext(await readFile(new URL('../web/sw.js', import.meta.url), 'utf8'), {self, URL})
+  async function click() {
+    let result
+    handlers.notificationclick({
+      notification: {tag: 'readcon-study', close() {}},
+      waitUntil: promise => result = promise,
+    })
+    await result
+  }
+  await click()
+  tabs.pop()
+  await click()
+  assert.deepEqual(opened, ['index.html?x=1', scope])
+})

@@ -555,6 +555,11 @@ int _ankiReviewInterval(int intervalSeconds) {
 int _flashcardReviewIntervalSeconds(int ankiInterval) =>
     ankiInterval < 0 ? -ankiInterval : ankiInterval * Duration.secondsPerDay;
 
+final _ankiMediaReference = RegExp(
+  r'''(?:src|href)\s*=\s*['"]([^'"]+)['"]|\[sound:([^\]]+)\]''',
+  caseSensitive: false,
+);
+
 String _addMediaMarkup(
   String source,
   List<FlashcardMedia> attachments,
@@ -562,7 +567,12 @@ String _addMediaMarkup(
   Map<String, String> mediaNames, {
   required String side,
 }) {
-  var result = source;
+  if (attachments.isEmpty) return source;
+  final references = <String, String>{};
+  final extra = StringBuffer();
+  final referenced = _ankiMediaReference.allMatches(source)
+      .map((match) => (match.group(1) ?? match.group(2)!).trim())
+      .toSet();
   for (final attachment in attachments) {
     final original = attachment.name;
     final bytes = base64Decode(attachment.data);
@@ -583,17 +593,27 @@ String _addMediaMarkup(
       mediaNames[original] = name;
       mediaFiles[name] = bytes;
     }
-    if (result.contains(original)) {
-      result = result.replaceAll(original, name);
-    } else if ((attachment.side == 'both' || attachment.side == side) &&
-        attachment.mimeType.startsWith('image/')) {
-      result = '$result<br><img src="$name">';
-    } else if ((attachment.side == 'both' || attachment.side == side) &&
-        attachment.mimeType.startsWith('audio/')) {
-      result = '$result<br>[sound:$name]';
+    if (referenced.contains(original)) {
+      references[original] = name;
+    } else if (attachment.side == 'both' || attachment.side == side) {
+      if (attachment.mimeType.startsWith('image/')) {
+        extra.write('<br><img src="$name">');
+      } else if (attachment.mimeType.startsWith('audio/')) {
+        extra.write('<br>[sound:$name]');
+      }
     }
   }
-  return result;
+  // Rewrite only actual references, once. A generated suffix may itself
+  // be the original filename of a different attachment.
+  final field = source.replaceAllMapped(_ankiMediaReference, (match) {
+    final original = match.group(1) ?? match.group(2)!;
+    final name = references[original.trim()];
+    final token = match.group(0)!;
+    if (name == null) return token;
+    final start = token.length - original.length - 1;
+    return token.replaceRange(start, token.length - 1, name);
+  });
+  return '$field$extra';
 }
 
 String _safeAnkiMediaName(String name) {
@@ -926,11 +946,7 @@ List<FlashcardMedia> _findCardMedia(
   required String side,
 }) {
   final referenced = <String>{};
-  final regex = RegExp(
-    r'''(?:src|href)\s*=\s*['"]([^'"]+)['"]|\[sound:([^\]]+)\]''',
-    caseSensitive: false,
-  );
-  for (final match in regex.allMatches(content)) {
+  for (final match in _ankiMediaReference.allMatches(content)) {
     final name = (match.group(1) ?? match.group(2) ?? '').trim();
     if (name.isNotEmpty) referenced.add(name);
   }

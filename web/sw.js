@@ -110,7 +110,12 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {
     const tabs = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
-    const app = tabs.find(tab => tab.url.startsWith(self.registration.scope));
+    const scope = new URL(self.registration.scope);
+    const app = tabs.find(tab => {
+      const url = new URL(tab.url);
+      return url.origin === scope.origin &&
+        (url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html');
+    });
     return app ? app.focus() : self.clients.openWindow(self.registration.scope);
   })());
 });

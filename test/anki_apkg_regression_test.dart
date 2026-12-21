@@ -4,6 +4,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
 void main() {
+  test('APKG preserves filename mentions and distinct renamed attachments', () async {
+    FlashcardMedia image(String name, int byte) => FlashcardMedia(
+      name: name,
+      mimeType: 'image/png',
+      data: base64Encode([byte]),
+      side: 'front',
+    );
+    final package = await buildAnkiApkg([
+      FlashcardDeck(name: 'Imagens', cards: [
+        BookFlashcard(
+          front: 'Arquivo mapa.png',
+          back: 'Um',
+          media: [image('mapa.png', 1)],
+        ),
+        BookFlashcard(
+          front: 'mapa.png <img src="mapa.png"><img src="mapa-2.png">',
+          back: 'Dois',
+          media: [image('mapa.png', 2), image('mapa-2.png', 3)],
+        ),
+      ]),
+    ]);
+    final cards = (await parseAnkiApkg(package)).single.cards;
+    final first = cards.singleWhere((card) => card.back == 'Um');
+    expect(first.media.single.data, base64Encode([1]));
+    final second = cards.singleWhere((card) => card.back == 'Dois');
+    expect(second.front, startsWith('mapa.png '));
+    expect(second.media.map((item) => item.data),
+        unorderedEquals([base64Encode([2]), base64Encode([3])]));
+  });
+
   test('Hard ratings increase short review intervals', () {
     for (final interval in [1, 2]) {
       final card = BookFlashcard(
