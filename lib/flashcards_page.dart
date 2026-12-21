@@ -1064,6 +1064,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 textAlign: TextAlign.center,
               ),
             ),
+          if (visibleDecks.isNotEmpty) const SizedBox(height: 12),
           for (final deck in visibleDecks)
             _dropTarget(
               deck,
