@@ -131,17 +131,21 @@ self.addEventListener('push', event => {
   event.waitUntil((async () => {
     const scope = self.registration.scope;
     const storage = await caches.open('readcon-consent-' + scope);
-    if (!await storage.match(new URL('push-consent', scope).href)) return;
     let data;
     try {
       data = event.data?.json()?.data;
     } catch {
       return;
     }
-    if (data?.type !== 'bulletin' || typeof data.body !== 'string' || !data.body.trim()) return;
+    if (typeof data?.body !== 'string' || !data.body.trim()) return;
+    if (data.type === 'study') {
+      const consent = await storage.match(new URL('study-consent', scope).href);
+      if (!consent || !data.version || await consent.text() !== data.version ||
+          !(Number(data.expiry) > Date.now() / 1000)) return;
+    } else if (data.type !== 'bulletin' || !await storage.match(new URL('push-consent', scope).href)) return;
     await self.registration.showNotification('ReadCon', {
       body: data.body.trim().slice(0, 240),
-      tag: 'readcon-bulletin',
+      tag: data.type === 'study' ? 'readcon-study' : 'readcon-bulletin',
       icon: new URL('icons/readcon-192.png', scope).href
     });
   })());

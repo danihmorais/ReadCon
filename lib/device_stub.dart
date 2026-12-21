@@ -22,3 +22,6 @@ void controlVoice(String action, [double value = 0]) {}
 
 bool bulletinPushAvailable() => false;
 Future<String> setBulletinPush(bool enabled) async => 'unsupported';
+
+Future<String> setStudyPush(String value) async => 'unsupported';
+void studyProgress(String completed, int review) {}

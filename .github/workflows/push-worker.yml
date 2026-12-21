@@ -27,7 +27,7 @@ jobs:
         run: |
           node configure.mjs
           npm ci --ignore-scripts --no-audit --no-fund
-          node --test worker.test.mjs
+          node --test worker.test.mjs study.test.mjs
           npm install --prefix "$RUNNER_TEMP/push" --no-audit --no-fund wrangler@4.176.0
       - name: Inicializar D1 e publicar Worker
         env:

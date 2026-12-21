@@ -82,7 +82,7 @@ O código e os materiais originais seguem a [Licença de Uso Não Comercial do R
 
 ## Quadro de avisos e notificações
 
-O quadro funciona offline em **Neste dispositivo**. Para publicar uma novidade, insira um registro no início de `_bulletins` em `lib/device_settings.dart` com ID único e estável. A atualização do app distribui a lista. O alerta interno é opcional e considera o primeiro ID. O lembrete de estudo é independente.
+O quadro funciona offline em **Neste dispositivo**. Para publicar uma novidade, insira um registro no início de `_bulletins` em `lib/device_settings.dart` com ID único e estável. A atualização do app distribui a lista. O alerta interno é opcional e considera o primeiro ID. Os [lembretes de estudo](docs/guia.md) são opcionais por dispositivo. A PWA pode receber alertas pelo FCM mesmo fechada, em horários escolhidos pelo usuário e com filtros de meta diária e revisão de cartões. Ao atualizar de uma instalação anterior, execute de novo **ReadCon Push — Publicar Worker** na main para criar a tabela e ativar o agendador.
 
 ### Ativação do Firebase Cloud Messaging
 

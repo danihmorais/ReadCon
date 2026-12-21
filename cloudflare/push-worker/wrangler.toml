@@ -18,4 +18,4 @@ namespace_id = "73422"
 simple = { limit = 30, period = 60 }
 
 [triggers]
-crons = ["43 4 * * *"]
+crons = ["* * * * *"]

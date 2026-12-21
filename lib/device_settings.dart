@@ -2,14 +2,16 @@ part of 'main.dart';
 
 const _bulletins = [
   (
-    id: 'study-reminders',
-    title: 'Escolha seus dias de revisão',
-    body: 'Em Neste dispositivo, ative Lembrete de estudo e escolha o horário e os dias da semana. Para receber lembretes com o app fechado, importe o evento na agenda.',
+    id: 'study-push-v1',
+    title: 'Lembretes mesmo com o app fechado',
+    body:
+        'Em Neste dispositivo, abra Lembretes de estudo. Escolha os dias, o intervalo e se quer receber avisos só quando houver revisões ou a meta estiver pendente.',
   ),
   (
     id: 'split-screen',
     title: 'Apostila e caderno lado a lado',
-    body: 'No tablet ou computador, use a tela dividida para escrever um resumo enquanto consulta o PDF.',
+    body:
+        'No tablet ou computador, use a tela dividida para escrever um resumo enquanto consulta o PDF.',
   ),
 ];
 
@@ -79,6 +81,36 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
   String status = notificationStatus();
   bool busy = false;
   String pushMessage = '';
+  String studyMessage = '';
+  Map<String, dynamic>? plan = _studyPlan();
+
+  Future<void> editStudy() async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => _StudyScheduleDialog(plan),
+    );
+    if (mounted && result != null) await saveStudy(result);
+  }
+
+  Future<void> saveStudy(Map<String, dynamic>? next) async {
+    setState(() => busy = true);
+    final result = await setStudyPush(next == null ? '' : jsonEncode(next));
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      plan = _studyPlan();
+      time = deviceValue('reminder');
+      status = notificationStatus();
+      studyMessage = switch (result) {
+        'ok' => '',
+        'denied' => 'Permita notificações nas configurações do navegador.',
+        'unsupported' => 'No iPhone, abra o app pela Tela de Início.',
+        'pending' =>
+          'Desativado aqui. O cancelamento será repetido ao reconectar.',
+        _ => 'Não foi possível salvar. Confira sua conexão e tente de novo.',
+      };
+    });
+  }
 
   Future<void> configurePush(bool enabled) async {
     setState(() => busy = true);
@@ -90,9 +122,12 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
       pushMessage = switch (result) {
         'ok' => '',
         'denied' => 'Permita notificações nas configurações do navegador.',
-        'unsupported' => 'Indisponível neste navegador. No iPhone, abra pela Tela de Início.',
-        'pending' => 'Avisos pausados. O cancelamento será repetido ao abrir o app com internet.',
-        _ => 'Não foi possível concluir. Verifique sua conexão e tente novamente.',
+        'unsupported' =>
+          'Indisponível neste navegador. No iPhone, abra pela Tela de Início.',
+        'pending' =>
+          'Avisos pausados. O cancelamento será repetido ao abrir o app com internet.',
+        _ =>
+          'Não foi possível concluir. Verifique sua conexão e tente novamente.',
       };
     });
   }
@@ -141,6 +176,57 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
     subtitle: const Text('Avisos, lembretes, vibração e atalhos'),
     title: const Text('Neste dispositivo'),
     children: [
+      if (bulletinPushAvailable()) ...[
+        SwitchListTile(
+          title: const Text('Lembretes de estudo'),
+          subtitle: Text(
+            plan == null
+                ? 'Escolha a frequência e os dias, mesmo com o app fechado.'
+                : _studySummary(plan!),
+          ),
+          value: plan != null,
+          onChanged: busy ? null : (v) => v ? editStudy() : saveStudy(null),
+        ),
+        if (studyMessage.isNotEmpty)
+          Padding(padding: const EdgeInsets.all(12), child: Text(studyMessage)),
+        if (plan != null)
+          Wrap(
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.schedule),
+                label: const Text('Editar horários'),
+                onPressed: busy ? null : editStudy,
+              ),
+              if ((plan!['pause'] as int) >
+                  DateTime.now().millisecondsSinceEpoch ~/ 1000)
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => saveStudy({...plan!, 'pause': 0}),
+                  child: const Text('Retomar'),
+                )
+              else
+                PopupMenuButton<int>(
+                  enabled: !busy,
+                  onSelected: (hours) => saveStudy({
+                    ...plan!,
+                    'pause':
+                        DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+                        hours * 3600,
+                  }),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 1, child: Text('Por 1 hora')),
+                    PopupMenuItem(value: 24, child: Text('Por 24 horas')),
+                    PopupMenuItem(value: 168, child: Text('Por 7 dias')),
+                  ],
+                  child: const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text('Pausar'),
+                  ),
+                ),
+            ],
+          ),
+      ],
       ListTile(
         leading: const Icon(Icons.campaign_outlined),
         title: const Text('Quadro de avisos'),
@@ -158,7 +244,7 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
         },
       ),
       SwitchListTile(
-        title: const Text('Receber notificações do ReadCon'),
+        title: const Text('Receber avisos gerais do ReadCon'),
         subtitle: Text(
           pushMessage.isNotEmpty
               ? pushMessage
@@ -213,21 +299,22 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
         value: deviceValue('haptics') == 'on',
         onChanged: (v) => toggle('haptics', v),
       ),
-      SwitchListTile(
-        title: const Text('Lembrete de estudo'),
-        subtitle: Text(
-          status == 'error'
-              ? 'Não foi possível salvar neste navegador.'
-              : time.isEmpty
-              ? 'Escolha o horário e os dias da semana.'
-              : status == 'granted'
-              ? 'O navegador pode avisar enquanto o ReadCon estiver em uso ou em segundo plano.'
-              : 'Para receber notificações, permita os avisos no navegador.',
+      if (plan == null)
+        SwitchListTile(
+          title: const Text('Lembrete local com o app aberto'),
+          subtitle: Text(
+            status == 'error'
+                ? 'Não foi possível salvar neste navegador.'
+                : time.isEmpty
+                ? 'Escolha o horário e os dias da semana.'
+                : status == 'granted'
+                ? 'O navegador pode avisar enquanto o ReadCon estiver em uso ou em segundo plano.'
+                : 'Para receber notificações, permita os avisos no navegador.',
+          ),
+          value: time.isNotEmpty,
+          onChanged: busy ? null : configure,
         ),
-        value: time.isNotEmpty,
-        onChanged: busy ? null : configure,
-      ),
-      if (time.isNotEmpty) ...[
+      if (plan == null && time.isNotEmpty) ...[
         ListTile(
           leading: const Icon(Icons.schedule),
           title: Text('Horário local · $time'),

@@ -167,3 +167,54 @@ test('ação de envio exige confirmação, renova o cursor e oculta tokens', asy
   await import('./send.mjs?validate')
   assert.deepEqual(calls,[[0,false],[22,false],[0,true]])
 })
+
+const plan = {start:540,end:1080,interval:45,days:'12345',zone:'America/Sao_Paulo',
+  pause:0,goal:false,cards:false,completed:'',review:-1,version:'b'.repeat(32)}
+const studyInput = {fid,secret,enabled:true,study:plan,bulletin:false}
+const preference = input => request(input,'/preferencias')
+
+test('lembrete independente do boletim, bloqueio por instalação e cancelamento', async t => {
+  const {env,db,send,count} = fixture(t)
+  const put = data => worker.fetch(preference(data),env)
+  assert.equal((await put(studyInput)).status,204)
+  const row = () => db.prepare('SELECT * FROM study_schedules').get()
+  assert.equal(row().bulletin,0)
+  assert.equal((await put({...studyInput,secret:'c'.repeat(64),bulletin:true})).status,409)
+  assert.equal(row().bulletin,0)
+  assert.equal((await (await send(message)).json()).accepted,0)
+  assert.equal((await put({...studyInput,bulletin:true})).status,204)
+  assert.equal(row().bulletin,1)
+  assert.equal((await put({...studyInput,bulletin:true,study:null})).status,204)
+  assert.equal(row(),undefined)
+  assert.equal(count(),1)
+  await put(studyInput)
+  await worker.fetch(request({fid,secret,enabled:false}),env)
+  assert.equal(count(),0)
+  assert.equal(row(),undefined)
+})
+
+test('cron concorrente entrega uma vez e avança para o próximo horário', async t => {
+  const {env,db} = fixture(t)
+  const at = Date.parse('2026-12-21T12:00:00Z')
+  t.mock.method(Date,'now',() => at)
+  const api = createWorker(async () => '123',async () => 'fake')
+  const input = {...studyInput,study:{...plan,goal:true,cards:true,review:at/1000,completed:'2026-12-21'}}
+  await api.fetch(preference(input),env)
+  db.exec('UPDATE study_schedules SET next_due='+at/1000)
+  const calls = t.mock.method(globalThis,'fetch',async () => Response.json({name:'ok'}))
+  const tick = () => api.scheduled({cron:'* * * * *',scheduledTime:at},env)
+  await Promise.all([tick(),tick()])
+  assert.equal(calls.mock.callCount(),1)
+  const sent = JSON.parse(calls.mock.calls[0].arguments[1].body).message
+  assert.equal(sent.fid,fid)
+  assert.equal(sent.data.type,'study')
+  assert.equal(sent.data.version,plan.version)
+  assert.equal(sent.webpush.headers.TTL,'600')
+  assert.match(sent.data.body,/flashcards/)
+  assert.doesNotMatch(sent.data.body,/meta/)
+  assert.equal(db.prepare('SELECT next_due FROM study_schedules').get().next_due,at/1000+2700)
+  await api.fetch(preference({...input,study:{...input.study,review:-1}}),env)
+  db.exec('UPDATE study_schedules SET next_due='+at/1000)
+  await tick()
+  assert.equal(calls.mock.callCount(),1)
+})

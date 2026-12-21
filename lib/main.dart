@@ -102,6 +102,7 @@ part 'flashcard_repository.dart';
 part 'appearance_preferences.dart';
 part 'appearance_settings.dart';
 part 'device_settings.dart';
+part 'study_notifications.dart';
 part 'library_page.dart';
 part 'reading_folders.dart';
 part 'tablet_workspace.dart';
