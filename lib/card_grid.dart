@@ -283,7 +283,7 @@ class _GridState extends State<_Grid> {
                     onPressed: busy ? null : () => setState(selected.clear),
                   ),
             actions: selected.isEmpty
-                ? null
+                ? _infoActions(context)
                 : [
                     for (final (key, icon, label) in [
                       if (widget.decks.any(
@@ -317,6 +317,7 @@ class _GridState extends State<_Grid> {
                           _action('copy', Icons.copy, s.copyCards),
                         ],
                       ),
+                    ..._infoActions(context),
                   ],
             title: Text(
               selected.isEmpty

@@ -310,7 +310,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
 
     final saved = records('savedReviews');
     return Scaffold(
-      appBar: AppBar(title: Text(s.studyHub)),
+      appBar: AppBar(actions: _infoActions(context), title: Text(s.studyHub)),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -333,8 +333,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
             }),
             child: Text(selected.isEmpty ? s.selectEvery : s.clearSelected),
           ),
-          for (final d in children[null] ?? const <FlashcardDeck>[])
-            branch(d),
+          for (final d in children[null] ?? const <FlashcardDeck>[]) branch(d),
           const Divider(),
           TextField(
             controller: tags,

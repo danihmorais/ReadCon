@@ -154,6 +154,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.close),
                 ),
+                ..._infoActions(context),
               ],
             ),
             Expanded(

@@ -59,6 +59,29 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('phone tabs end with About and include the bulletin board', (
+    tester,
+  ) async {
+    await start(tester, const Size(360, 760));
+    for (final icon in [
+      null,
+      Icons.style_outlined,
+      Icons.auto_stories_outlined,
+      Icons.explore_outlined,
+    ]) {
+      if (icon != null) await tap(tester, find.byIcon(icon).last);
+      final board = find.byTooltip('Quadro de avisos');
+      final about = find.byTooltip('Sobre');
+      expect(board, findsOneWidget);
+      expect(about, findsOneWidget);
+      expect(
+        tester.getCenter(about).dx,
+        greaterThan(tester.getCenter(board).dx),
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets(
     'A page can be deleted in its list and undone only in its pane for five seconds',
     (tester) async {

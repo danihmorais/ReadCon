@@ -468,6 +468,7 @@ class _StudyPageState extends State<StudyPage> {
                 ),
               ),
             ),
+            ..._infoActions(context),
           ],
         ),
         body: run.paused
