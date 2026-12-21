@@ -59,6 +59,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Cadernos uses horizontal dots on iOS', (tester) async {
+    await start(tester, const Size(390, 760));
+    await tap(tester, find.byIcon(Icons.auto_stories_outlined).last);
+    await tap(tester, find.byIcon(Icons.more_horiz).first);
+    expect(find.text('Importar cadernos'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   for (final width in [320.0, 390.0]) {
     testWidgets('shared mobile header and titles at $width', (tester) async {
       await start(tester, Size(width, 760));
