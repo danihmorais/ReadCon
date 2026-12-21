@@ -355,7 +355,6 @@ extension _NotebookActions on _NotebooksPageState {
       if (path.length > 1) 'delete': t('Excluir', 'Delete'),
     };
     return PopupMenuButton<String>(
-      icon: const Icon(Icons.more_vert),
       onOpened: () {
         FocusManager.instance.primaryFocus?.unfocus();
         setMenuOpen(true);

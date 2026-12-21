@@ -59,6 +59,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Tab menus use horizontal dots on iOS', (tester) async {
+    await start(tester, const Size(390, 760));
+    await tap(tester, find.byIcon(Icons.style_outlined).last);
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    expect(
+      find.descendant(
+        of: find.byTooltip(strings.transfer),
+        matching: find.byIcon(Icons.more_horiz),
+      ),
+      findsOneWidget,
+    );
+    await tap(tester, find.byIcon(Icons.auto_stories_outlined).last);
+    await tap(tester, find.byIcon(Icons.more_horiz).first);
+    expect(find.text('Importar cadernos'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   for (final width in [320.0, 390.0]) {
     testWidgets('shared mobile header and titles at $width', (tester) async {
       await start(tester, Size(width, 760));
@@ -79,6 +95,21 @@ void main() {
         expect(about.dx, lessThan(cloud.dx));
         final heading = find.text(title).first;
         expect(tester.getTopLeft(heading).dx, closeTo(16, 1));
+        if (icon == Icons.style_outlined) {
+          final transfer = find.byTooltip(strings.transfer);
+          expect(transfer, findsOneWidget);
+          expect(find.byIcon(Icons.import_export), findsNothing);
+          final menu = tester.getCenter(transfer);
+          expect(menu.dx, greaterThan(board.dx));
+          expect(menu.dy, closeTo(board.dy, 1));
+          await tap(tester, transfer);
+          expect(find.text(strings.importAnkiPackage), findsOneWidget);
+          expect(find.text(strings.exportAnkiPackage), findsOneWidget);
+          expect(find.text(strings.importFlashcards), findsOneWidget);
+          expect(find.text(strings.exportFlashcards), findsOneWidget);
+          await tester.tapAt(const Offset(12, 500));
+          await tester.pumpAndSettle();
+        }
         if (title == 'Cadernos') {
           expect(find.text('Neste dispositivo'), findsNothing);
           final menu = tester.getCenter(find.byIcon(Icons.more_vert).first);

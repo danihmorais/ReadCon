@@ -69,7 +69,12 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    await t.tap(find.byIcon(Icons.more_vert).last);
+    final menu = find.descendant(
+      of: find.widgetWithText(ListTile, d.name),
+      matching: find.byType(PopupMenuButton<String>),
+    );
+    await t.ensureVisible(menu);
+    await t.tap(menu);
     await t.pumpAndSettle();
     await t.tap(find.text(s.deleteFlashcardDeck));
     await t.pumpAndSettle();
