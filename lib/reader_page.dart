@@ -2,6 +2,54 @@
 
 part of 'main.dart';
 
+// Keep UTF-16 offsets. Looking up the selected string would restart at
+// the first occurrence of a repeated word on a PDF page.
+int? speechWordStart(String source, int index) {
+  if (index < 0 || index >= source.length) return null;
+  final space = RegExp(r'\s');
+  if (space.hasMatch(source[index])) return null;
+  var start = index, end = index + 1;
+  while (start > 0 && !space.hasMatch(source[start - 1])) {
+    start--;
+  }
+  while (end < source.length && !space.hasMatch(source[end])) {
+    end++;
+  }
+  final words = RegExp(r"[\p{L}\p{N}\p{M}]+(?:[-’'][\p{L}\p{N}\p{M}]+)*", unicode: true);
+  for (final word in words.allMatches(source.substring(start, end))) {
+    if (index < start + word.end) return start + word.start;
+  }
+  return null;
+}
+
+int? pdfSpeechOffset(String source, List<PdfRect> rects, Offset point) {
+  for (var i = 0; i < math.min(source.length, rects.length); i++) {
+    final box = rects[i];
+    if (!box.isEmpty && point.dx >= box.left && point.dx <= box.right &&
+        point.dy >= box.bottom && point.dy <= box.top) {
+      final offset = speechWordStart(source, i);
+      if (offset != null) return offset;
+    }
+  }
+  return null;
+}
+
+int? speechTapOffset(RenderEditable editable, String source, Offset global) {
+  final point = editable.globalToLocal(global);
+  final index = editable.getPositionForPoint(global).offset;
+  // A tap on the right half of a glyph places the caret after it.
+  for (final i in [index, index - 1]) {
+    if (i < 0 || i >= source.length) continue;
+    final boxes = editable.getBoxesForSelection(
+      TextSelection(baseOffset: i, extentOffset: i + 1),
+    );
+    if (boxes.any((box) => box.toRect().contains(point))) {
+      return speechWordStart(source, i);
+    }
+  }
+  return null;
+}
+
 class ReaderPage extends StatefulWidget {
   const ReaderPage({
     super.key,
@@ -64,6 +112,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ModalRoute.of(context)?.isCurrent == true;
   bool insertTextMode = false;
   bool isSpeaking = false;
+  bool _choosingWord = false;
+  int _pickRequest = 0;
   bool isSpeechPaused = false;
   String? currentSpeechChunk;
   late double _preferredFontSize;
@@ -82,7 +132,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   double get _lineSpacing =>
       (_layout?['spacing'] as num?)?.toDouble() ??
       _preferences.readerLineSpacing;
-  RenderEditable? get _editable {
+  RenderEditable? get _editable => _findEditable(_textBodyKey.currentContext);
+  RenderEditable? _findEditable(BuildContext? scope) {
     RenderEditable? found;
     void scan(RenderObject node) {
       if (node is RenderEditable) {
@@ -92,7 +143,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
     }
 
-    final root = _textBodyKey.currentContext?.findRenderObject();
+    final root = scope?.findRenderObject();
     if (root != null) scan(root);
     return found;
   }
@@ -797,6 +848,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _handleReaderPointerDown(PointerDownEvent event) {
+    if (_choosingWord) return;
     if (isTextMarkupTool(activeTool)) _selectionPointers.add(event.pointer);
     if (selectedImageIndex == null) return;
     final renderObject = _selectedPdfImageKey.currentContext
@@ -1633,6 +1685,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _activateTool(ReaderTool tool) async {
+    if (_choosingWord) _cancelPick();
     penHover.reset();
     if (activeTool != tool) {
       _pendingTextMarkup = null;
@@ -1782,11 +1835,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (tool == ReaderTool.text) {
       return _activateTool(ReaderTool.callout);
     }
-    if (tool == ReaderTool.textCleaner) {
-      _deactivateMarkupTool();
-      await _clearCurrentTextMarkups();
-      return;
-    }
     setState(() {
       activeTool = tool;
       insertTextMode = false;
@@ -1823,10 +1871,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ReaderTool.lassoSelect => t(
         'Arraste um retângulo para selecionar um item',
         'Drag a rectangle to select one item',
-      ),
-      ReaderTool.textCleaner => t(
-        'Inclui grifos e suas notas',
-        'Includes highlights and their notes',
       ),
       ReaderTool.textHighlight => t(
         'Realce o trecho sem adicionar nota',
@@ -2084,7 +2128,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ReaderTool.textUnderline,
                       ReaderTool.textSquiggly,
                       ReaderTool.textStrike,
-                      ReaderTool.textCleaner,
                       ReaderTool.note,
                       ReaderTool.pin,
                       ReaderTool.markupLibrary,
@@ -2442,7 +2485,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 }
               },
             ),
-            ..._infoActions(context),
+            _bulletinButton(context),
           ],
         ),
         body: _documentLoading
@@ -2562,7 +2605,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       final pageHasText = pageText.isNotEmpty;
                       final pageHasImages = pageImages.isNotEmpty;
                       final acceptsPointerInput = _capturesMarkupPointers;
-                      if (!acceptsPointerInput &&
+                      if (!_choosingWord && !acceptsPointerInput &&
                           !stylusMode &&
                           !pageHasMarkups &&
                           !pageHasInk &&
@@ -2711,6 +2754,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                         ),
                                       ),
                                     ),
+                                if (_choosingWord)
+                                  Positioned.fill(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTapUp: (tap) => _pickPdfWord(
+                                        page.pageNumber,
+                                        Offset(
+                                          tap.localPosition.dx / area.width * page.width,
+                                          (1 - tap.localPosition.dy / area.height) * page.height,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
@@ -2718,7 +2774,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ];
                     },
                     textSelectionParams: PdfTextSelectionParams(
-                      enabled: activeTool != ReaderTool.pan,
+                      enabled: !_choosingWord && activeTool != ReaderTool.pan,
                       onTextSelectionChange: (selection) async {
                         final requestId = ++_pdfSelectionRequestId;
                         _pendingTextMarkup = null;
@@ -3063,6 +3119,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   child: _selectableTextRange(range),
                                 ),
                               );
+                              if (_choosingWord) return pageReader;
                               final acceptsPointerInput =
                                   _capturesMarkupPointers;
                               return Stack(
@@ -3223,7 +3280,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               KeyedSubtree(
                                 key: _textBodyKey,
                                 child: IgnorePointer(
-                                  ignoring: activeTool == ReaderTool.pan,
+                                  ignoring: !_choosingWord && activeTool == ReaderTool.pan,
                                   child: _selectableTextRange(
                                     TextRange(start: 0, end: text.length),
                                   ),
@@ -3286,6 +3343,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
+                                if (_choosingWord)
+                                  reader
+                                else ...[
                                 if (!_usesHorizontalTextFlow &&
                                     _capturesMarkupPointers)
                                   IgnorePointer(child: reader)
@@ -3483,6 +3543,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       },
                                     ),
                                   ),
+                                ],
                               ],
                             ),
                           ),
@@ -3522,6 +3583,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_choosingWord)
+                    Row(
+                      children: [
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(_pickPrompt)),
+                        TextButton(onPressed: _cancelPick, child: Text(strings.cancel)),
+                      ],
+                    ),
                   _pageNavigationBar(strings),
                   if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
                   Padding(
@@ -3597,7 +3666,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 tool != ReaderTool.text &&
                                 tool != ReaderTool.eraser &&
                                 tool != ReaderTool.signature &&
-                                tool != ReaderTool.textCleaner &&
                                 _preferences.favoriteReaderTools.contains(
                                   tool.name,
                                 ))
@@ -3720,7 +3788,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _selectableTextRange(TextRange range) => SelectableText.rich(
+  Widget _selectableTextRange(TextRange range) {
+    final body = _selectableBody(range);
+    if (!_choosingWord) return body;
+    return _wordTarget(body, range.textInside(text), (offset) {
+      _beginAt(range.start + offset);
+    });
+  }
+
+  Widget _selectableBody(TextRange range) => SelectableText.rich(
     key: ValueKey(
       'reader-selectable-${range.start}-${range.end}-$_textSelectionRevision',
     ),
@@ -5912,9 +5988,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ListTile(
                 leading: const Icon(Icons.my_location),
                 title: Text(
-                  _noteText(context, 'Da posição atual', 'From here'),
+                  _noteText(context, 'Escolher posição', 'Choose position'),
                 ),
-                onTap: () => Navigator.pop(sheet, 'current'),
+                onTap: () => Navigator.pop(sheet, 'word'),
               ),
               if (widget.book.ext != 'cbz')
                 ListTile(
@@ -5943,18 +6019,92 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  Stream<String> _speechContent(String start, int session) async* {
+  String get _pickPrompt => _noteText(
+    context, 'Toque na palavra para começar a leitura', 'Tap a word to start reading',
+  );
+
+  void _cancelPick() {
+    _pickRequest++;
+    setState(() => _choosingWord = false);
+  }
+
+  void _missedWord() {
+    ScaffoldMessenger.of(context).showTimedNotice(
+      SnackBar(content: Text(_noteText(
+        context, 'Toque diretamente em uma palavra do texto.', 'Tap directly on a word.',
+      ))),
+    );
+  }
+
+  Widget _wordTarget(Widget body, String source, ValueChanged<int> pick) =>
+      Builder(builder: (scope) => Stack(
+        children: [
+          IgnorePointer(child: body),
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (tap) {
+                final editable = _findEditable(scope);
+                if (editable == null) return;
+                final offset = speechTapOffset(editable, source, tap.globalPosition);
+                if (offset != null) {
+                  pick(offset);
+                  return;
+                }
+                _missedWord();
+              },
+            ),
+          ),
+        ],
+      ));
+
+  Future<void> _pickPdfWord(int page, Offset point) async {
+    final request = ++_pickRequest;
+    try {
+      final data = await pdfController.pages[page - 1].loadStructuredText()
+          .timeout(const Duration(seconds: 12));
+      if (!mounted || !_choosingWord || request != _pickRequest) return;
+      final offset = pdfSpeechOffset(data.fullText, data.charRects, point);
+      if (offset == null) {
+        if (data.fullText.trim().isEmpty) {
+          ScaffoldMessenger.of(context).showTimedNotice(
+            SnackBar(content: Text(_appStrings(context).noReadableTextFound)),
+          );
+        } else {
+          _missedWord();
+        }
+        return;
+      }
+      _beginAt(offset, page: page);
+    } catch (error) {
+      if (mounted && _choosingWord && request == _pickRequest) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(content: Text(_appStrings(context).pdfTextSelectionError(error))),
+        );
+      }
+    }
+  }
+
+  void _beginAt(int offset, {int? page}) {
+    if (!_choosingWord || isSpeaking) return;
+    _cancelPick();
+    unawaited(_startSpeech('word', wordOffset: offset, wordPage: page));
+  }
+
+  Stream<String> _speechContent(
+    String start, int session, int wordOffset, int? wordPage,
+  ) async* {
     if (start == 'selection') {
       yield selectedText.trim();
     } else if (widget.book.ext == 'cbz') {
-      yield recognizedComicText.trim();
+      yield recognizedComicText.substring(wordOffset).trim();
     } else if (widget.book.ext == 'pdf') {
       final quote = selectedText.trim();
-      final first = start == 'start'
+      final first = wordPage ?? (start == 'start'
           ? 1
           : start == 'fromSelection'
           ? selectedPdfBoxes.firstOrNull?.page ?? _readingPageIndex + 1
-          : _readingPageIndex + 1;
+          : _readingPageIndex + 1);
       final count = pdfController.pageCount;
       for (
         var p = first;
@@ -5972,6 +6122,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           continue;
         }
         if (!mounted || session != _speechSession) return;
+        if (p == first && start == 'word') content = content.substring(wordOffset);
         if (p == first && start == 'fromSelection') {
           final prefix = selectedPdfBoxes.firstOrNull?.rangeText ?? quote;
           final index = content.indexOf(prefix);
@@ -5982,7 +6133,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         yield content;
       }
     } else {
-      final offset = start == 'start'
+      final offset = start == 'word'
+          ? wordOffset
+          : start == 'start'
           ? 0
           : start == 'fromSelection'
           ? selectionStart ?? 0
@@ -6050,8 +6203,43 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
 
+    if (_choosingWord) {
+      _cancelPick();
+      return;
+    }
     final start = await _chooseSpeechStart();
     if (!mounted || start == null || isSpeaking) return;
+    if (start == 'word') {
+      if (widget.book.ext == 'cbz') {
+        final source = recognizedComicText;
+        if (source.isEmpty) {
+          ScaffoldMessenger.of(context).showTimedNotice(
+            SnackBar(content: Text(strings.ocrForReadAloudHint)),
+          );
+          return;
+        }
+        final offset = await showDialog<int>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(_pickPrompt),
+            content: SingleChildScrollView(
+              child: _wordTarget(SelectableText(source), source,
+                  (i) => Navigator.pop(dialog, i)),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(strings.cancel))],
+          ),
+        );
+        if (mounted && offset != null) await _startSpeech(start, wordOffset: offset);
+        return;
+      }
+      _deactivateMarkupTool();
+      setState(() {
+        insertTextMode = false;
+        _pendingTextMarkup = null;
+        _choosingWord = true;
+      });
+      return;
+    }
     if (start == 'page') {
       if (!await _showPageJumpDialog(
         strings,
@@ -6061,6 +6249,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         return;
     }
     if (!mounted) return;
+    await _startSpeech(start);
+  }
+
+  Future<void> _startSpeech(String start, {int wordOffset = 0, int? wordPage}) async {
+    if (!mounted || isSpeaking) return;
+    final strings = _appStrings(context);
     final session = ++_speechSession;
     final language = Localizations.localeOf(context).languageCode == 'pt'
         ? 'pt-BR'
@@ -6072,7 +6266,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     var spoken = false;
     try {
       await tts.setSpeechRate(speechRate);
-      await for (final content in _speechContent(start, session)) {
+      await for (final content in _speechContent(start, session, wordOffset, wordPage)) {
         for (final chunk in speechChunks(content)) {
           if (!mounted || session != _speechSession) return;
           if (isSpeechPaused) {

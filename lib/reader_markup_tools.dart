@@ -1363,38 +1363,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
     }
   }
 
-  Future<void> _clearCurrentTextMarkups() async {
-    final currentPage = widget.book.ext == 'pdf'
-        ? pdfController.pageNumber ?? 1
-        : _currentInkPage;
-    final targets = <Object>{
-      for (final m in widget.book.markups)
-        if (!m.protected &&
-            !m.hidden &&
-            m.page == currentPage &&
-            m.kind.startsWith('text'))
-          m,
-      for (final h in widget.book.highlights)
-        if (h.pdfBoxes.isEmpty
-            ? widget.book.ext != 'pdf' && _pageForOffset(h.start) == currentPage
-            : h.pdfBoxes.any((box) => box.page == currentPage))
-          h,
-    };
-    final strings = _appStrings(context);
-    if (targets.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showTimedNotice(SnackBar(content: Text(strings.noTextMarkupsThisPage)));
-      return;
-    }
-    if (await _confirmRemoval(
-          context,
-          '${strings.toolClearTextMarkups} (${targets.length})?',
-        ) &&
-        mounted) {
-      await _eraseItems(targets, onlyPage: currentPage);
-    }
-  }
-
   Future<void> _chooseHighlightColor() async {
     final strings = _appStrings(context);
     final color = await showDialog<int>(

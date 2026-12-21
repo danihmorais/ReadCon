@@ -321,7 +321,6 @@ Map<String, String> sideLabels(BuildContext context) {
   final strings = _appStrings(context);
   return {
     'search': strings.searchAnnotations,
-    'updates': strings.checkForUpdates,
     'stats': strings.statistics,
     'goal': strings.dailyGoal,
   };

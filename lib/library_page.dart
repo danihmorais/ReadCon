@@ -755,7 +755,10 @@ class _LibraryPageState extends State<LibraryPage> {
     final route = MaterialPageRoute<void>(
       builder: (_) => ReaderPage(
         book: b,
-        cloudMenuBuilder: _cloudMenu,
+        cloudMenuBuilder: (ctx) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: _cloudActions(ctx),
+        ),
         onSave: () async {
           if (_libraryLoadFailed || !books.contains(b)) {
             throw StateError('O livro não está disponível para gravação.');
@@ -956,9 +959,8 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Widget _home(BuildContext context, int tab) => Scaffold(
-    appBar: (tab == 1 || tab == 3) && !loading
-        ? null
-        : AppBar(
+    appBar: AppBar(
+            titleSpacing: 10,
             title: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -971,31 +973,30 @@ class _LibraryPageState extends State<LibraryPage> {
                     fit: BoxFit.cover,
                   ),
                 ),
-                if (MediaQuery.sizeOf(context).width >= 370) ...[
-                  const SizedBox(width: 10),
-                  Flexible(
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Text(
                       'ReadCon',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: MediaQuery.sizeOf(context).width < 600
-                            ? 20
-                            : 25,
+                        fontSize: MediaQuery.sizeOf(context).width < 600 ? 20 : 25,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -1,
                       ),
                     ),
                   ),
-                ],
+                ),
                 if (MediaQuery.sizeOf(context).width >= 600)
                   _aboutButton(context),
               ],
             ),
             actions: [
-              ..._syncWarnings(),
-              _cloudMenu(context),
+              ..._cloudActions(context),
               _bulletinButton(context),
+              if (tab == 1 || tab == 3) ...[
+                if (MediaQuery.sizeOf(context).width < 600) _aboutButton(context),
+              ] else ...[
               if (MediaQuery.sizeOf(context).width < 600)
                 PopupMenuButton<String>(
                   tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
@@ -1005,8 +1006,6 @@ class _LibraryPageState extends State<LibraryPage> {
                         _searchAnnotations();
                       case 'install':
                         _showInstall();
-                      case 'updates':
-                        _checkForUpdates();
                       case 'stats':
                         _stats();
                       case 'feedback':
@@ -1027,10 +1026,6 @@ class _LibraryPageState extends State<LibraryPage> {
                         value: 'install',
                         child: Text(_appStrings(menuContext).pwaInstall),
                       ),
-                    PopupMenuItem(
-                      value: 'updates',
-                      child: Text(_appStrings(menuContext).checkForUpdates),
-                    ),
                     PopupMenuItem(
                       value: 'stats',
                       child: Text(_appStrings(menuContext).statistics),
@@ -1063,11 +1058,6 @@ class _LibraryPageState extends State<LibraryPage> {
               if (MediaQuery.sizeOf(context).width >= 600) ...[
                 if (_split || !desktopBars(context)) ...[
                   IconButton(
-                    tooltip: _appStrings(context).checkForUpdates,
-                    onPressed: _checkForUpdates,
-                    icon: const Icon(Icons.system_update_alt),
-                  ),
-                  IconButton(
                     tooltip: _appStrings(context).statistics,
                     onPressed: _stats,
                     icon: const Icon(Icons.insights_outlined),
@@ -1087,10 +1077,13 @@ class _LibraryPageState extends State<LibraryPage> {
                   ),
               ] else
                 _aboutButton(context),
+              ],
             ],
           ),
     body: Column(
       children: [
+        if (_syncWarnings() case final warnings when warnings.isNotEmpty)
+          Wrap(children: warnings),
         if (_loadingRequests > 0) const LinearProgressIndicator(),
         Expanded(
           child: Row(
@@ -1209,13 +1202,14 @@ class _LibraryPageState extends State<LibraryPage> {
           decks: flashcardDecks,
           onSave: _save,
           warnings: _cloudActions(context),
+          embedded: true,
         )
       : tab == 4 && widget.preferences.geminiVisible
       ? _gemini(context)
       : tab == 3
       ? NotebooksPage(
           key: _notebookKey,
-          cloudActions: _cloudActions(context),
+          embedded: true,
           onExitPage: _syncOnExit,
           writes: _notebookWrites,
           preferences: widget.preferences,
@@ -1347,7 +1341,6 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           for (final (id, icon, action) in <(String, IconData, VoidCallback)>[
             ('search', Icons.manage_search, _searchAnnotations),
-            ('updates', Icons.system_update_alt, _checkForUpdates),
             ('stats', Icons.insights_outlined, _stats),
             ('goal', Icons.track_changes, _goal),
           ])

@@ -7,9 +7,11 @@ class FlashcardsPage extends StatefulWidget {
     required this.onSave,
     this.folder,
     this.warnings = const [],
+    this.embedded = false,
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
+  final bool embedded;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
 
@@ -764,7 +766,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                     }),
                   ),
                 ),
-                if (compact && selected.isEmpty) ...widget.warnings,
+                if (!widget.embedded && compact && selected.isEmpty) ...widget.warnings,
               ],
             ),
           ),
@@ -810,7 +812,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 color: decksOnly ? Theme.of(context).colorScheme.error : null,
               ),
             ),
-          ] else if (!compact)
+          ] else if (!compact && !widget.embedded)
             ...widget.warnings,
           if (selected.isEmpty && folder == null) ...[
             IconButton(
@@ -864,7 +866,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ],
             ),
           ],
-          ..._infoActions(context),
+          if (!widget.embedded) ..._infoActions(context),
         ],
       ),
       floatingActionButton: selected.isNotEmpty

@@ -209,7 +209,7 @@ test('voz retoma na palavra atual a 150%, ignora eventos antigos e recupera uma 
   let watchdog
   const {api}=browser({
     SpeechSynthesisUtterance:class { constructor(text) {this.text=text} },
-    speechSynthesis:{speak: voice=>spoken.push(voice),cancel(){}},
+    speechSynthesis:{speak: voice=>spoken.push(voice),cancel(){},pause(){throw Error()},resume(){}},
     setTimeout: fn => {watchdog=fn},clearTimeout(){},
   })
   const task=api.narrate('Um novo trecho','pt-BR')
@@ -254,4 +254,47 @@ test('voz sem eventos de palavra mantém a fala original e muda a taxa no próxi
   api.controlVoice('stop')
   await next
   assert.deepEqual(actions.slice(-3), ['pause', 'cancel', 'resume'])
+})
+
+test('Android sem eventos de posição continua na palavra seguinte mesmo após duas pausas', async () => {
+  const spoken = []
+  const {api} = browser({
+    navigator: {userAgent: 'Android'},
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text } },
+    speechSynthesis: {speak: u => spoken.push(u), cancel(){}, pause(){}, resume(){}},
+    setTimeout, clearTimeout,
+  })
+  const done = api.narrate('um dois três quatro', 'pt-BR')
+  spoken[0].onend()
+  api.controlVoice('pause')
+  spoken[1].onend()
+  assert.equal(spoken.length, 2)
+  api.controlVoice('resume')
+  spoken[0].onend()
+  api.controlVoice('pause')
+  api.controlVoice('resume')
+  spoken[2].onend()
+  spoken[3].onend()
+  await done
+  assert.deepEqual(spoken.map(x => x.text.trim()), ['um', 'dois', 'três', 'quatro'])
+})
+
+test('pausa nativa mantém a mesma fala mesmo quando há eventos de palavra', async () => {
+  const spoken = [], actions = []
+  const {api} = browser({
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text } },
+    speechSynthesis: {
+      speak: u => spoken.push(u), cancel: () => actions.push('cancel'),
+      pause: () => actions.push('pause'), resume: () => actions.push('resume'),
+    },
+    setTimeout, clearTimeout,
+  })
+  const done = api.narrate('um dois três', 'pt-BR')
+  spoken[0].onboundary({charIndex: 3})
+  api.controlVoice('pause')
+  api.controlVoice('resume')
+  assert.deepEqual(actions, ['pause', 'resume'])
+  assert.equal(spoken.length, 1)
+  spoken[0].onend()
+  await done
 })
