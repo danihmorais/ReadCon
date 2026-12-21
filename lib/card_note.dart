@@ -105,7 +105,7 @@ class CardNote {
         if (f.kind == 'choice' &&
             (f.choices.length < 2 ||
                 f.choices.any((v) => v.isEmpty) ||
-                f.choices.toSet().length != f.choices.length)) {
+                f.choices.map((v) => v.toLowerCase()).toSet().length != f.choices.length)) {
           throw const FormatException('Separe opções diferentes por |');
         }
         answers.add(f.correct);

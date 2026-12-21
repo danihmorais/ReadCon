@@ -713,7 +713,8 @@ class _StudyPageState extends State<StudyPage> {
                                                 for (final m
                                                     in card.media.where(
                                                       (m) =>
-                                                          m.name == field.value,
+                                                          m.name == field.value &&
+                                                          (_revealed || m.side != 'back'),
                                                     ))
                                                   _MarkedImage(
                                                     m,

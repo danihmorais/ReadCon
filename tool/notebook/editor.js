@@ -72,6 +72,9 @@ function indexText(doc) {
     for (const child of block.children) visit(child);
   }
   for (const child of doc.root.children) visit(child);
+  for (const mark of doc.spaceDoc.getMap('paper-marks').values()) {
+    if (mark.label) result.push(mark.label);
+  }
   return result.join('\n');
 }
 
@@ -238,14 +241,18 @@ window.readconStart = async (config, notify) => {
     }, 1000);
   }
   function format(key) {
+    const ranges = [];
     for (const rich of editor.querySelectorAll('rich-text')) {
       const inline = rich.inlineEditor;
       const range = inline?.getInlineRange();
       if (!range?.length) continue;
-      const selected = inline.getFormat(range);
-      inline.formatText(range, {
-        [key]: selected[key] ? null : key === 'background' ? '#ffe28a' : true,
-      });
+      ranges.push({ inline, range });
+    }
+    if (ranges.length) {
+      const remove = ranges.every(({ inline, range }) => inline.getFormat(range)[key]);
+      for (const { inline, range } of ranges) {
+        inline.formatText(range, { [key]: remove ? null : key === 'background' ? '#ffe28a' : true });
+      }
       return;
     }
     notice(t('Selecione uma palavra ou trecho.', 'Select text first.'));
@@ -286,6 +293,7 @@ window.readconStart = async (config, notify) => {
           button.disabled = true;
           button.textContent = t('Salvando áudio…', 'Saving audio…');
           const blob = new Blob(chunks, { type: recorder.mimeType });
+          if (!blob.size) throw new Error('Empty recording');
           const name = 'ReadCon-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : '.webm');
           const sourceId = await doc.blobSync.set(blob);
           doc.addBlock(

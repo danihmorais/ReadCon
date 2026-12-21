@@ -158,6 +158,23 @@ class _StudyLibraryState extends State<_StudyLibrary> {
 
   Future<void> studySection(String id, StudyCourse course, int index) async {
     final queue = course.sections[index].queue(widget.decks);
+    if (queue.isEmpty && index == course.position) {
+      final skip = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(_appStrings(ctx).sectionEmpty),
+          content: const Text('A seção está indisponível. Deseja pulá-la e avançar no curso?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_appStrings(ctx).cancel)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Pular seção')),
+          ],
+        ),
+      );
+      if (skip == true && mounted) {
+        await write('courses', records('courses')..[id] = course.advance(index).toJson());
+      }
+      return;
+    }
     if (queue.isEmpty) {
       ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(content: Text(_appStrings(context).sectionEmpty)),

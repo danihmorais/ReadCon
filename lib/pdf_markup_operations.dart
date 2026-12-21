@@ -179,6 +179,7 @@ class BookMarkup {
     this.text = '',
     this.author = '',
     this.flags = 0,
+    this.selectionId,
     this.layer = 'Default',
     List<PdfMarkupReply>? replies,
     List<PdfMarkupQuad>? quads,
@@ -216,6 +217,7 @@ class BookMarkup {
       0;
   bool get hasTextBox =>
       const {'note', 'callout', 'stamp', 'hyperlink'}.contains(kind);
+  final String? selectionId;
   final String layer;
   final List<PdfMarkupReply> replies;
   final List<PdfMarkupQuad> quads;
@@ -279,6 +281,7 @@ class BookMarkup {
     text: text ?? this.text,
     author: author ?? this.author,
     flags: flags ?? this.flags,
+    selectionId: id == null ? selectionId : null,
     layer: layer ?? this.layer,
     replies: replies ?? this.replies,
     quads: quads ?? this.quads,
@@ -299,6 +302,7 @@ class BookMarkup {
     'text': text,
     'author': author,
     'flags': flags,
+    if (selectionId != null) 'selectionId': selectionId,
     'layer': layer,
     'replies': replies.map((reply) => reply.toJson()).toList(),
   };
@@ -327,6 +331,7 @@ class BookMarkup {
     text: (json['text'] ?? '').toString(),
     author: (json['author'] ?? '').toString(),
     flags: (json['flags'] as num?)?.toInt() ?? 0,
+    selectionId: json['selectionId'] as String?,
     layer: (json['layer'] ?? 'Default').toString(),
     replies: (json['replies'] as List? ?? const [])
         .map(

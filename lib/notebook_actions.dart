@@ -189,13 +189,15 @@ extension _NotebookActions on _NotebooksPageState {
   Future<void> makeCard() async {
     final deck = await choose(
       t('Escolher baralho', 'Choose deck'),
-      widget.decks,
-      (d) => d._displayName(context),
+      widget.decks.where((d) => !d.folder && !d.archived).toList(),
+      (d) => d.pathIn(widget.decks),
     );
     if (!mounted || deck == null) return;
     var front = page.name;
     var back = page.content;
-    if (back.startsWith(front)) back = back.substring(front.length).trim();
+    if (page.rich != null && page.rich?['bodyIndex'] != true && back.startsWith('$front\n')) {
+      back = back.substring(front.length + 1).trim();
+    }
     final ok = await showDialog<bool>(
       barrierDismissible: false,
       context: context,
@@ -241,19 +243,19 @@ extension _NotebookActions on _NotebooksPageState {
     if (ok != true || !mounted) return;
     String escape(String s) =>
         const HtmlEscape().convert(s).replaceAll('\n', '<br>');
-    await widget.onCard!(
-      deck.id,
-      BookFlashcard(
+    final card = BookFlashcard(
         front: escape(front),
         back: escape(back),
         tags: [path[1].name.trim().replaceAll(RegExp(r'\s+'), '_')],
-      ),
-    );
+      );
+    await widget.onCard!(deck.id, card);
     if (mounted) {
+      final destination = widget.decks.where((d) => d.cards.contains(card)).firstOrNull ?? deck;
+      final name = destination.pathIn(widget.decks);
       message(
         t(
-          'Cartão criado em ${deck._displayName(context)}',
-          'Card added to ${deck.name}',
+          'Cartão criado em $name',
+          'Card added to $name',
         ),
       );
     }

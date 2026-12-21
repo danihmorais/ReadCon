@@ -12,7 +12,7 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
     placeholder:t('Cole aqui o conteúdo que quer estudar…','Paste your study material here…'),
   });
   const upload = node('input', null, {type:'file', multiple:true, accept:'.txt,.md,.csv,audio/*,image/*'});
-  let files = [], urls = [], generation = 0, speaking = false;
+  let files = [], urls = [], generation = 0, sourceVersion = 0, speaking = false;
   function stop() {
     if (speaking) window.speechSynthesis?.cancel();
     speaking = false;
@@ -88,7 +88,7 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
       }
       const {sentence, answer, choices} = quiz[index];
       card.append(node('small', t('Complete o trecho','Complete the sentence') + ' · ' + (index + 1) + '/' + quiz.length),
-        node('h2', sentence.replaceAll(answer, '_____')));
+        node('h2', sentence.replace(/[\p{L}]+|\d+(?:[,.]\d+)?%?/gu, word => key(word) === key(answer) ? '_____' : word)));
       function check(value) {
         const correct = key(value.trim()) === key(answer);
         if (correct) score++;
@@ -228,29 +228,33 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
   }
   async function load(item) {
     clear();
-    const token = generation;
+    const token = ++sourceVersion;
     files = item ? item.file ? [item.file] : [] : [...upload.files];
     text.value = item?.text || '';
     const file = files[0];
     if (!file) return;
     if (file.type.startsWith('audio/')) return listen();
     if (file.type.startsWith('image/')) return comics();
-    if (!/\.(txt|md|csv)$/i.test(file.name) || file.size > 1000000) {
+    if (files.some(f => !/\.(txt|md|csv)$/i.test(f.name)) || files.reduce((sum,f) => sum + f.size, 0) > 1000000) {
       status.textContent = t('Use um texto de até 1 MB, áudio ou imagens. Para PDFs, escolha os realces do leitor.','Use up to 1 MB of text, audio or images. For PDFs choose reader highlights.');
       return;
     }
     try {
-      const value = await file.text();
-      if (token === generation) text.value = value;
+      const value = (await Promise.all(files.map(f => f.text()))).join('\n');
+      if (token === sourceVersion) {
+        clear();
+        text.value = value;
+      }
     } catch {
-      if (token === generation) status.textContent = t('Falha ao abrir o arquivo.','Could not open file.');
+      if (token === sourceVersion) status.textContent = t('Falha ao abrir o arquivo.','Could not open file.');
     }
   }
   source.onchange = () => { upload.value = ''; load(materials[source.value]); };
   upload.onchange = () => { source.value = ''; load(); };
-  text.oninput = () => { clear(); files = []; upload.value = ''; };
+  text.oninput = () => { sourceVersion++; source.value = ''; clear(); files = []; upload.value = ''; };
   main.append(node('header', [node('h1',t('Estudar no ReadCon','Study in ReadCon')),
     button(t('Voltar ao Notebook','Back to Notebook'), () => {
+      sourceVersion++;
       clear();
       window.removeEventListener('pagehide', stop);
       document.removeEventListener('visibilitychange', onVisibility);

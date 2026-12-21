@@ -415,6 +415,14 @@ extension _ReaderMarkupTools on _ReaderPageState {
       await _applySecureRedactionCopy(page, normalizedBounds);
       return;
     }
+    if (_freeStroke(tool) && points.any((p) => p.dy < 0 || p.dy > 1)) {
+      final pieces = splitInkPages(InkStroke(page: page, points: points));
+      await _saveMarkups([
+        for (final piece in pieces)
+          BookMarkup(page: piece.page, kind: kind, points: piece.points, color: color, width: _markupWidthFor(tool)),
+      ]);
+      return;
+    }
     await _saveMarkup(
       BookMarkup(
         page: page,
@@ -614,6 +622,19 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ..addAll(triangle);
     }
     if (m.kind == 'pin') return _pathsAreNear(path, points, radius + 9);
+    if (const {'ellipse', 'rectangle', 'rectangleArea', 'volume'}.contains(m.kind)) {
+      final rect = Rect.fromPoints(first, points.last);
+      final tolerance = radius + m.width * inkScale(size.width) / 2;
+      if (m.kind != 'ellipse') {
+        return _pathsAreNear(path, [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft, rect.topLeft], tolerance);
+      }
+      final n = math.max(48, (math.sqrt(rect.longestSide) * 8).ceil());
+      return _pathsAreNear(path, [
+        for (var i = 0; i <= n; i++)
+          rect.center + Offset(math.cos(i * 2 * math.pi / n) * rect.width / 2,
+              math.sin(i * 2 * math.pi / n) * rect.height / 2),
+      ], tolerance);
+    }
     final bounds = m.bounds;
     if (!const {
           'line',
@@ -703,14 +724,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
 
     for (var index = widget.book.inkStrokes.length - 1; index >= 0; index--) {
       final stroke = widget.book.inkStrokes[index];
-      if (stroke.page == page &&
-          _pathsAreNear(
-            selectionPoints,
-            stroke.points.map(pixel).toList(),
-            tolerance + stroke.width * inkScale(pageArea.width) / 2,
-          )) {
-        _eraserHits.add(stroke);
-      }
+      if (stroke.page != page) continue;
+      if (inkTouches(stroke, pageArea, selectionPoints, tolerance)) _eraserHits.add(stroke);
     }
     for (var index = widget.book.markups.length - 1; index >= 0; index--) {
       final markup = widget.book.markups[index];
@@ -983,14 +998,18 @@ extension _ReaderMarkupTools on _ReaderPageState {
     await _eraseItems({widget.book.markups[index]});
   }
 
-  Future<void> _saveMarkup(BookMarkup markup) async {
+  Future<void> _saveMarkup(BookMarkup markup) => _saveMarkups([markup]);
+
+  Future<void> _saveMarkups(List<BookMarkup> items) async {
     final operations = PdfMarkupOperations(widget.book.markups);
-    operations.addAnnotation(markup);
+    for (final item in items) {
+      operations.addAnnotation(item);
+    }
     try {
       await _persistReaderChanges();
       if (mounted) _setReaderState(() {});
     } catch (error) {
-      operations.removeAnnotation(markup.id);
+      widget.book.markups.removeWhere(items.contains);
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -1021,7 +1040,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         (item) => item.id == markup.id,
       );
       if (index < 0) return;
-      widget.book.markups[index] = widget.book.markups[index].copyWith(
+      _markupPreview = markup.copyWith(
         text: contents,
         author: author,
         color: strokeColor,
@@ -1205,6 +1224,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ),
       ),
     );
+    _markupPreview = null;
+    if (mounted) _setReaderState(() {});
     contents = contents.trim();
     author = author.trim();
     reply = reply.trim();
@@ -1214,8 +1235,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
     );
     if (index < 0) return;
     if (accepted != true) {
-      widget.book.markups[index] = markup;
-      _setReaderState(() {});
       if (deleting) await _removeMarkup(index);
       return;
     }
@@ -1356,13 +1375,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       return;
     }
     final added = <BookMarkup>[];
-    final pageText = <int, String>{};
-    for (final box in selectedBoxes) {
-      final part = box.rangeText;
-      if (part != null) {
-        pageText.update(box.page, (v) => '$v\n$part', ifAbsent: () => part);
-      }
-    }
+    final selectionId = DocumentStorage.createId();
     for (final box in unmarkedPdfBoxes(
       widget.book.markups,
       selectedBoxes,
@@ -1378,7 +1391,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
           points: [quad.points.first, quad.points[2]],
           color: _preferences.readerMarkupColor,
           width: _preferences.readerMarkupWidth,
-          text: pageText[box.page] ?? selectedQuote,
+          selectionId: selectionId,
+          text: box.rangeText ?? selectedQuote,
           quads: [quad],
         ),
       );
@@ -1528,4 +1542,18 @@ extension _ReaderMarkupTools on _ReaderPageState {
       }
     }
   }
+}
+
+bool inkTouches(InkStroke stroke, Size size, List<Offset> path, double radius) {
+  final points = stroke.points.map((p) => Offset(p.dx * size.width, p.dy * size.height)).toList();
+  final half = stroke.width * inkScale(size.width) / 2;
+  final factors = stroke.widthFactors;
+  if (points.isEmpty) return false;
+  if (factors.length != points.length) return _pathsAreNear(path, points, radius + half);
+  if (points.length == 1) return _pathsAreNear(path, points, radius + half * factors.first);
+  for (var i = 1; i < points.length; i++) {
+    final local = half * (factors[i - 1] + factors[i]) / 2;
+    if (_pathsAreNear(path, [points[i - 1], points[i]], radius + local)) return true;
+  }
+  return false;
 }

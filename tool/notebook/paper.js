@@ -18,6 +18,84 @@ export function paperTools(doc, style, t) {
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
     return el;
   };
+  function outline(kind, points) {
+      const [x,y] = points[0], [a,b] = points.at(-1);
+      const cx = (x+a)/2, cy = (y+b)/2;
+      const path =
+        {
+          rect: [
+            [x, y],
+            [a, y],
+            [a, b],
+            [x, b],
+            [x, y],
+          ],
+          triangle: [
+            [cx, y],
+            [a, b],
+            [x, b],
+            [cx, y],
+          ],
+          diamond: [
+            [cx, y],
+            [a, cy],
+            [cx, b],
+            [x, cy],
+            [cx, y],
+          ],
+          connector: [
+            [x, y],
+            [a, b],
+          ],
+        }[kind] ?? points;
+      return path;
+  }
+  function geometry({kind, points}) {
+    const [x,y] = points[0], [a,b] = points.at(-1);
+    if (kind === 'ellipse') {
+      const n = Math.max(48, Math.ceil(Math.sqrt(Math.max(Math.abs(a-x),Math.abs(b-y))) * 8));
+      return [Array.from({length:n+1}, (_,i) => {
+        const angle = 2*Math.PI*i/n;
+        return [(x+a+Math.abs(a-x)*Math.cos(angle))/2,(y+b+Math.abs(b-y)*Math.sin(angle))/2];
+      })];
+    }
+    if (kind === 'map' || kind.startsWith('sticky-')) {
+      const box = (u,v) => outline('rect', [[u-58,v-22],[u+58,v+22]]);
+      const paths = [box(x,y)];
+      if (kind === 'map') for (const i of [-1,0,1])
+        paths.push([[x,y],[x+145,y+i*56]],box(x+145,y+i*56));
+      return paths;
+    }
+    return [outline(kind,points)];
+  }
+  function intersects(mark, route, closed = false) {
+    const side = ([x,y],[a,b],[u,v]) => (a-x)*(v-y)-(b-y)*(u-x);
+    function near([x,y],[a,b],[c,d]) {
+      const dx=c-a, dy=d-b;
+      const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy || 1)));
+      return Math.hypot(x-a-t*dx,y-b-t*dy) <= (mark.width || 1)/2;
+    }
+    const inside = ([x,y],polygon) => {
+      let hit = false;
+      for (let i=0,j=polygon.length-1;i<polygon.length;j=i++) {
+        const [a,b]=polygon[i], [c,d]=polygon[j];
+        if ((b>y)!==(d>y) && x<(c-a)*(y-b)/(d-b)+a) hit=!hit;
+      }
+      return hit;
+    };
+    return geometry(mark).some(path => {
+      if (closed && inside(path[0],route)) return true;
+      if ((mark.kind==='map' || mark.kind.startsWith('sticky-')) && path.length>2 && inside(route[0],path)) return true;
+      return path.some((b,i) => {
+        const a=path[i-1] || b;
+        return route.some((d,j) => {
+          const c=route[j-1] || (closed ? route.at(-1) : d);
+          return near(a,c,d) || near(b,c,d) || near(c,a,b) || near(d,a,b) ||
+            (side(a,b,c)*side(a,b,d)<0 && side(c,d,a)*side(c,d,b)<0);
+        });
+      });
+    });
+  }
   function shape({ kind, points, color, width, label }) {
     const [x, y] = points[0],
       [a, b] = points.at(-1);
@@ -69,33 +147,7 @@ export function paperTools(doc, style, t) {
           '#ffeb99',
       );
     } else {
-      const path =
-        {
-          rect: [
-            [x, y],
-            [a, y],
-            [a, b],
-            [x, b],
-            [x, y],
-          ],
-          triangle: [
-            [cx, y],
-            [a, b],
-            [x, b],
-            [cx, y],
-          ],
-          diamond: [
-            [cx, y],
-            [a, cy],
-            [cx, b],
-            [x, cy],
-            [cx, y],
-          ],
-          connector: [
-            [x, y],
-            [a, b],
-          ],
-        }[kind] ?? points;
+      const path = outline(kind, points);
       group.append(
         svg('polyline', {
           points:
@@ -183,6 +235,7 @@ export function paperTools(doc, style, t) {
   );
   function select(key) {
     if (key !== 'default') selected = [];
+    for (const g of layer?.children || []) g.style.opacity = selected.includes(g.dataset.mark) ? '.6' : '';
     tool = key;
     if (!layer) return;
     document.activeElement?.blur();
@@ -266,15 +319,35 @@ export function paperTools(doc, style, t) {
       layer.setPointerCapture(e.pointerId);
       const id = hit(e)?.dataset.mark;
       if (tool === 'default' && !selected.includes(id)) selected = id ? [id] : [];
+      if (tool === 'default' || tool === 'lasso') select(tool);
       active = { pointer: e.pointerId, kind: tool, points: [point(e)], ...style() };
       if (tool === 'eraser') erase(e);
     };
     function erase(e) {
-      const el = hit(e);
-      if (el) {
-        (active.erased ??= []).push(el.dataset.mark);
-        el.style.display = 'none';
+      const end = point(e);
+      const route = [active.points.at(-1), end];
+      active.points.push(end);
+      for (const el of layer.children) {
+        const id = el.dataset.mark;
+        const mark = marks.get(id);
+        if (mark && !el.style.display && intersects(mark,route)) {
+          (active.erased ??= []).push(id);
+          el.style.display = 'none';
+        }
       }
+    }
+    function shift(dx,dy) {
+      const box = layer.getBoundingClientRect();
+      let left=Infinity, top=Infinity, right=-Infinity, bottom=-Infinity;
+      for (const id of selected) {
+        const mark=marks.get(id);
+        if (!mark) continue;
+        for (const path of geometry(mark)) for (const [x,y] of path) {
+          left=Math.min(left,x); right=Math.max(right,x);
+          top=Math.min(top,y); bottom=Math.max(bottom,y);
+        }
+      }
+      return [Math.max(-left,Math.min(dx,box.width-right)),Math.max(-top,Math.min(dy,box.height-bottom))];
     }
     layer.onpointermove = (e) => {
       if (active?.pointer !== e.pointerId) return;
@@ -283,24 +356,24 @@ export function paperTools(doc, style, t) {
       if (tool === 'eraser') return erase(e);
       active.points.push([a, b]);
       if (tool === 'default') {
+        const [dx,dy] = shift(a-x,b-y);
         for (const g of layer.children)
           if (selected.includes(g.dataset.mark))
-            g.setAttribute('transform', 'translate(' + (a - x) + ' ' + (b - y) + ')');
+            g.setAttribute('transform', 'translate(' + dx + ' ' + dy + ')');
         return;
       }
       preview?.remove();
       preview = shape(active);
       layer.append(preview);
     };
-    layer.onpointercancel = () => {
+    layer.onpointercancel = layer.onlostpointercapture = (e) => {
+      if (active?.pointer !== e.pointerId) return;
       active = null;
       draw();
     };
-    layer.onlostpointercapture = () => {
-      if (active) layer.onpointercancel();
-    };
     layer.onpointerup = (e) => {
       if (active?.pointer !== e.pointerId) return;
+      if (tool === 'eraser') erase(e);
       const mark = active;
       active = null;
       preview?.remove();
@@ -310,26 +383,26 @@ export function paperTools(doc, style, t) {
       if (mark.points.length === 2 && x === a && y === b) mark.points[1] = [x + 0.1, y];
       if (tool !== 'brush' && tool !== 'lasso') mark.points = [mark.points[0], mark.points.at(-1)];
       if (tool === 'lasso') {
-        const area = new Path2D('M' + mark.points.join(' L') + ' Z');
-        const ctx = document.createElement('canvas').getContext('2d');
         selected = [];
         for (const [id, m] of marks)
-          if (m.points.some((p) => ctx.isPointInPath(area, ...p))) selected.push(id);
+          if (intersects(m,mark.points,true)) selected.push(id);
         select('default');
         for (const g of layer.children)
           if (selected.includes(g.dataset.mark)) g.style.opacity = '.6';
       } else if (tool === 'default') {
+        const [dx,dy] = shift(a-x,b-y);
         commit(() => {
           for (const id of selected) {
             const m = marks.get(id);
             if (m)
-              marks.set(id, { ...m, points: m.points.map(([u, v]) => [u + a - x, v + b - y]) });
+              marks.set(id, { ...m, points: m.points.map(([u, v]) => [u + dx, v + dy]) });
           }
         });
       } else if (tool === 'eraser') {
         commit(() => mark.erased?.forEach((id) => marks.delete(id)));
       } else {
         if (tool === 'map' || tool.startsWith('sticky-')) {
+          mark.points = [mark.points[0]];
           mark.label = window.prompt(t('Texto', 'Text'), t('Ideia', 'Idea'));
           if (!mark.label) return;
         }

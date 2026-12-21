@@ -578,7 +578,7 @@ int _flashcardReviewIntervalSeconds(int ankiInterval) =>
     ankiInterval < 0 ? -ankiInterval : ankiInterval * Duration.secondsPerDay;
 
 final _ankiMediaReference = RegExp(
-  r'''(?:src|href)\s*=\s*['"]([^'"]+)['"]|\[sound:([^\]]+)\]''',
+  r'''(?:src|href)\s*=\s*['"]([^'"]+)['"]|\[sound:([^\]]+)\]|(?:src|href)\s*=\s*([^\s"'=<>\x60]+)''',
   caseSensitive: false,
 );
 
@@ -593,7 +593,7 @@ String _addMediaMarkup(
   final references = <String, String>{};
   final extra = StringBuffer();
   final referenced = _ankiMediaReference.allMatches(source)
-      .map((match) => (match.group(1) ?? match.group(2)!).trim())
+      .map((match) => (match.group(1) ?? match.group(3) ?? match.group(2)!).trim())
       .toSet();
   for (final attachment in attachments) {
     final original = attachment.name;
@@ -628,12 +628,12 @@ String _addMediaMarkup(
   // Rewrite only actual references, once. A generated suffix may itself
   // be the original filename of a different attachment.
   final field = source.replaceAllMapped(_ankiMediaReference, (match) {
-    final original = match.group(1) ?? match.group(2)!;
+    final original = match.group(1) ?? match.group(3) ?? match.group(2)!;
     final name = references[original.trim()];
     final token = match.group(0)!;
     if (name == null) return token;
-    final start = token.length - original.length - 1;
-    return token.replaceRange(start, token.length - 1, name);
+    final end = token.length - (match.group(3) == null ? 1 : 0);
+    return token.replaceRange(end - original.length, end, name);
   });
   return '$field$extra';
 }
@@ -932,6 +932,10 @@ String _renderAnkiTemplate(
       continue;
     }
     final pieces = token.split(':');
+    if (!revealCloze && pieces.take(pieces.length - 1).any((f) => f.trim().toLowerCase() == 'type')) {
+      result.write('_____');
+      continue;
+    }
     final name = pieces.last.trim();
     var value = _ankiTemplateValue(name, fields, tags);
     if (pieces.first.toLowerCase() == 'cloze' && clozeOrdinal != null) {
@@ -973,7 +977,7 @@ List<FlashcardMedia> _findCardMedia(
 }) {
   final referenced = <String>{};
   for (final match in _ankiMediaReference.allMatches(content)) {
-    final name = (match.group(1) ?? match.group(2) ?? '').trim();
+    final name = (match.group(1) ?? match.group(3) ?? match.group(2) ?? '').trim();
     if (name.isNotEmpty) referenced.add(name);
   }
   return [

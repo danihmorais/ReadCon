@@ -229,3 +229,12 @@ test('Uma leitura lenta não sobrescreve a nota enviada e a média muda nas outr
   assert.equal(await other.locator('input:checked').inputValue(), '5')
   assert.equal(await page.locator('#average').textContent(), '5,0 de 5 · 1 avaliação')
 })
+
+test('Os dois sitemaps contêm exatamente as páginas canônicas do site', () => {
+  const read = file => require('node:fs').readFileSync(join('build/site', file), 'utf8')
+  const expected = pages.map(path => base + path).sort()
+  const xml = read('sitemap.xml')
+  assert.match(xml, /<urlset xmlns="http:\/\/www.sitemaps.org\/schemas\/sitemap\/0.9">/)
+  assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]).sort(), expected)
+  assert.deepEqual(read('sitemap.txt').trim().split('\n').sort(), expected)
+})

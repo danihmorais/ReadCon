@@ -205,6 +205,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   String activeSearchQuery = '';
   List<int> textSearchMatches = [];
   int textSearchIndex = -1;
+  int _ocrGeneration = 0;
+  final _comicIndex = <int, String>{};
   String recognizedComicText = '';
   bool selectedTextIsOcr = false;
   Timer? readingTimer;
@@ -221,9 +223,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   VoidCallback? _pendingTextMarkup;
   final _eraserHits = Set<Object>.identity();
 
-  List<T> _visibleItems<T>(List<T> items) => _eraserHits.isEmpty
-      ? items
-      : items.where((item) => !_eraserHits.contains(item)).toList();
+  List<T> _visibleItems<T>(List<T> items) {
+    final preview = _markupPreview;
+    if (preview == null && _eraserHits.isEmpty) return items;
+    return [
+      for (final item in items)
+        if (!_eraserHits.contains(item))
+          if (preview != null && item is BookMarkup && item.id == preview.id)
+            preview as T
+          else
+            item,
+    ];
+  }
   double? _pageNavigationPreview;
   String selectedText = '';
   List<PdfHighlightBox> selectedPdfBoxes = [];
@@ -248,7 +259,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int? activeMarkupPage;
   int? _activeMarkupPointerId;
   ReaderTool? _activeMarkupPointerTool;
+  BookMarkup? _markupPreview;
   int? _selectedIndex;
+  void _clearObjectSelection() {
+    _selectedIndex = null;
+    _selectedType = null;
+  }
   String? _selectedType;
   void _selectObject(String type, int? index) {
     if (index == null && _selectedType != type) return;
@@ -278,6 +294,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   double _calloutTransformLastScale = 1;
   double _calloutTransformLastRotation = 0;
   AudioRecorder? _audioRecorder;
+  int _audioRequest = 0;
+  final _playCommands = SerialTasks();
   AudioPlayer? _audioPlayer;
   bool _audioBusy = false;
   BookAudioNote? _playingNote;
@@ -354,7 +372,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final loadedPdfFileSize = isPdf
           ? await DocumentStorage.length(widget.book.storageId)
           : 0;
-      var loadedText = isPdf
+      var loadedText = isPdf || widget.book.ext == 'cbz' || widget.book.ext == 'epub'
           ? ''
           : utf8.decode(loadedBytes, allowMalformed: true);
       var loadedComicPages = <ArchiveFile>[];
@@ -494,6 +512,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _audioTicker?.cancel();
     _audioPosition?.cancel();
     _audioComplete?.cancel();
+    _audioRequest++;
     final player = _audioPlayer;
     if (player != null) unawaited(player.dispose());
     pdfTextSearcher.removeListener(_onPdfSearchChanged);
@@ -558,6 +577,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _handlePdfPageChanged(int? pageNumber) {
     if (pageNumber == null || _restoringPdfPage) return;
+    if (widget.book.currentPage != pageNumber) _clearObjectSelection();
     widget.book.currentPage = pageNumber;
     if (pdfController.pageCount > 0) {
       widget.book.progress = (pageNumber / pdfController.pageCount).clamp(
@@ -806,6 +826,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final lastPage = _readingPageCount - 1;
     if (lastPage < 0) return;
     final page = index.clamp(0, lastPage).toInt();
+    if (page != _readingPageIndex) _clearObjectSelection();
     setState(() => _pageNavigationPreview = null);
     if (widget.book.ext == 'pdf') {
       await pdfController.goToPage(pageNumber: page + 1);
@@ -1043,6 +1064,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _handleTextPageChanged(int page, int pageCount) {
     if (_isRestoringTextPage || pageCount == 0) return;
+    _clearObjectSelection();
     comicPageIndex = page;
     widget.book.currentPage = page + 1;
     widget.book.progress = (page + 1) / pageCount;
@@ -1224,8 +1246,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           _activeMarkupPointerId != null ||
           event.radiusMajor >= 30);
 
+  bool _freeStroke(ReaderTool tool) =>
+      tool == ReaderTool.ink || tool == ReaderTool.highlighter || tool == ReaderTool.signature;
+
+  Offset _strokePoint(Offset position, Size area, int page) {
+    final point = _normalizedMarkupPoint(position, area, page);
+    if (_usesHorizontalTextFlow || widget.book.ext == 'pdf' || widget.book.ext == 'cbz' || area.height <= 0) return point;
+    return Offset(point.dx, math.max(0.0, ((_readerScrollPosition?.pixels ?? 0) + position.dy) / area.height) - page);
+  }
+
   void _sampleInk(PointerEvent event, Size area) {
-    final point = _normalizedMarkupPoint(event.localPosition, area, inkPage);
+    final point = _strokePoint(event.localPosition, area, inkPage);
     final points = activeInkPoints!;
     if (points.isNotEmpty && (points.last - point).distance < .0015) return;
     points.add(point);
@@ -1295,7 +1326,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _activeMarkupPointerTool != null &&
         activeMarkupPoints != null) {
       final tool = _activeMarkupPointerTool!;
-      final point = _normalizedMarkupPoint(event.localPosition, area);
+      final point = _freeStroke(tool)
+          ? _strokePoint(event.localPosition, area, activeMarkupPage!)
+          : _normalizedMarkupPoint(event.localPosition, area);
       if (tool == ReaderTool.ink ||
           tool == ReaderTool.highlighter ||
           tool == ReaderTool.eraser ||
@@ -1333,7 +1366,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final points = List<Offset>.of(activeMarkupPoints!);
       final tool = _activeMarkupPointerTool!;
       final page = activeMarkupPage;
-      final finalPoint = _normalizedMarkupPoint(
+      final finalPoint = _freeStroke(tool) ? _strokePoint(event.localPosition, area, page!) : _normalizedMarkupPoint(
         event.localPosition,
         area,
         pageNumber ?? page,
@@ -1389,7 +1422,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         color: _preferences.readerMarkupColor,
         width: _preferences.readerMarkupWidth,
       );
-      widget.book.inkStrokes.add(stroke);
+      final pieces = splitInkPages(stroke);
+      widget.book.inkStrokes.addAll(pieces);
       activeInkPoints = null;
       inkPointerId = null;
       setState(() {});
@@ -1402,7 +1436,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           }
         } catch (error, stackTrace) {
           debugPrint('Saving handwriting failed: $error\n$stackTrace');
-          widget.book.inkStrokes.remove(stroke);
+          widget.book.inkStrokes.removeWhere(pieces.contains);
           if (mounted) {
             setState(() {});
             ScaffoldMessenger.of(context).showTimedNotice(
@@ -1857,6 +1891,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   bool _available(ReaderTool t) =>
       widget.book.ext == 'pdf' ||
+      !(widget.book.ext == 'cbz' && (isTextMarkupTool(t) || t == ReaderTool.textSelect)) &&
       !(isTransientMeasurementTool(t) ||
           const {
             ReaderTool.image,
@@ -1866,11 +1901,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           }.contains(t));
   String _hint(ReaderTool tool, String group) {
     String t(String pt, String en) => _noteText(context, pt, en);
+    if (widget.book.ext == 'cbz' && (isTextMarkupTool(tool) || tool == ReaderTool.textSelect)) {
+      return t('Sem texto selecionável. Use o marcador livre.', 'No selectable text. Use the freehand marker.');
+    }
     if (!_available(tool)) return t('Somente PDF', 'PDF only');
     return switch (tool) {
       ReaderTool.lassoSelect => t(
-        'Arraste um retângulo para selecionar um item',
-        'Drag a rectangle to select one item',
+        'Selecione uma marcação com um retângulo. A escrita do modo caneta fica separada.',
+        'Select a markup with a rectangle. Pen mode handwriting is separate.',
       ),
       ReaderTool.textHighlight => t(
         'Realce o trecho sem adicionar nota',
@@ -2396,7 +2434,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 if (stylusMode)
                   PopupMenuItem(
                     value: 'undo-ink',
-                    child: Text(AppLocalizations.of(context)!.undoLastStroke),
+                    child: Text(_noteText(context, 'Desfazer escrita do modo caneta nesta página', 'Undo pen mode handwriting on this page')),
                   ),
                 if (isSpeaking)
                   PopupMenuItem(
@@ -2462,26 +2500,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   return;
                 }
                 if (v == 'note') {
-                  final c = TextEditingController(text: widget.book.note);
-                  await showDialog(
-                    barrierDismissible: false,
-                    context: context,
-                    builder: (d) => AlertDialog(
-                      title: Text(AppLocalizations.of(context)!.bookAnnotation),
-                      content: TextField(controller: c, maxLines: 5),
-                      actions: [
-                        FilledButton(
-                          onPressed: () async {
-                            widget.book.note = c.text;
-                            await widget.onSave();
-                            if (d.mounted) Navigator.pop(d);
-                          },
-                          child: Text(AppLocalizations.of(context)!.saveButton),
-                        ),
-                      ],
-                    ),
-                  );
-                  c.dispose();
+                  await _editBookNote(context, widget.book, widget.onSave);
                 }
               },
             ),
@@ -2810,14 +2829,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             }
                             final page =
                                 pdfController.pages[range.pageNumber - 1];
-                            var firstBox = true;
+                            final data = await page.loadStructuredText();
+                            if (!mounted || requestId != _pdfSelectionRequestId) return;
+                            var cursor = 0;
                             for (final fragment
                                 in range.enumerateFragmentBoundingRects()) {
                               final rect = fragment.bounds;
                               if (rect.isEmpty) continue;
+                              final span = pdfFragmentRange(data.fullText, data.charRects, rect, cursor);
+                              if (span == null) continue;
+                              cursor = span.end;
                               boxes.add(
                                 PdfHighlightBox(
-                                  rangeText: firstBox ? range.text : null,
+                                  rangeText: data.fullText.substring(span.start, span.end),
+                                  offset: span.start,
                                   page: range.pageNumber,
                                   pageWidth: page.width,
                                   pageHeight: page.height,
@@ -2827,7 +2852,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   top: rect.top,
                                 ),
                               );
-                              firstBox = false;
+
                             }
                           }
                           if (mounted && requestId == _pdfSelectionRequestId) {
@@ -3070,7 +3095,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           onPageChanged: (index) {
                             setState(() {
                               comicPageIndex = index;
-                              recognizedComicText = '';
+                              _clearObjectSelection();
+                              _ocrGeneration++;
+                              recognizedComicText = _comicIndex[index] ?? '';
                               selectedText = '';
                               selectedTextIsOcr = false;
                             });
@@ -3860,6 +3887,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
     final positions = boundaries.toList()..sort();
     final spans = <InlineSpan>[];
+    var cursor = 0;
+    final active = textSearchIndex >= 0 ? textSearchMatches.elementAtOrNull(textSearchIndex) : null;
     for (var i = 0; i < positions.length - 1; i++) {
       final start = positions[i], end = positions[i + 1];
       if (end <= start) continue;
@@ -3921,11 +3950,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             break;
         }
       }
-      final matchIndex = textSearchMatches.indexWhere(
-        (match) => match <= start && match + activeSearchQuery.length >= end,
-      );
-      final isSearchMatch = matchIndex >= 0;
-      final searchColor = matchIndex == textSearchIndex
+      while (cursor < textSearchMatches.length && textSearchMatches[cursor] + activeSearchQuery.length <= start) {
+        cursor++;
+      }
+      final isSearchMatch = cursor < textSearchMatches.length && textSearchMatches[cursor] <= start;
+      final searchColor = active != null && active <= start && active + activeSearchQuery.length >= end
           ? const Color(0xffffab91)
           : const Color(0xffffe082);
       spans.add(
@@ -4187,28 +4216,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 details.rotation - _imageTransformLastRotation;
             _imageTransformLastScale = details.scale;
             _imageTransformLastRotation = details.rotation;
-            final resizedWidth = (current.width * scaleFactor)
-                .clamp(28.0, pageWidth)
-                .toDouble();
-            final imageAspect = current.width / current.height;
-            final resizedHeight = (resizedWidth / imageAspect)
-                .clamp(28.0, pageHeight)
-                .toDouble();
-            final dx = details.focalPointDelta.dx / scaleX;
-            final dy = details.focalPointDelta.dy / scaleY;
-            final currentTop = pageHeight - current.y - current.height;
-            final nextX = (current.x + dx)
-                .clamp(0.0, pageWidth - resizedWidth)
-                .toDouble();
-            final nextTop = (currentTop + dy)
-                .clamp(0.0, pageHeight - resizedHeight)
-                .toDouble();
-            widget.book.images[index] = current.copyWith(
-              x: nextX,
-              y: pageHeight - nextTop - resizedHeight,
-              width: resizedWidth,
-              height: resizedHeight,
-              rotation: current.rotation + rotationDelta,
+            widget.book.images[index] = fitBookImage(
+              current,
+              Size(pageWidth, pageHeight),
+              scale: scaleFactor,
+              delta: Offset(details.focalPointDelta.dx / scaleX, -details.focalPointDelta.dy / scaleY),
+              rotation: rotationDelta,
             );
             _imageTransformChanged = true;
             setState(() {});
@@ -4488,7 +4501,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ? null
         : b.images.elementAtOrNull(i);
     final item = m ?? a ?? image;
-    if (item == null) return const SizedBox.shrink();
+    if (item == null || (m?.page ?? a?.page ?? image?.page) != _currentInkPage) {
+      return const SizedBox.shrink();
+    }
     final strings = _appStrings(context);
     final locked = m?.protected ?? false;
     String t(String pt, String en) => _noteText(context, pt, en);
@@ -4542,9 +4557,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               tooltip: strings.rotation,
               icon: const Icon(Icons.rotate_right),
               onPressed: () => _changeObjects(
-                () => b.images[i] = image.copyWith(
-                  rotation: image.rotation + math.pi / 2,
-                ),
+                () {
+                  final page = pdfController.pages[image.page - 1];
+                  b.images[i] = fitBookImage(image, Size(page.width, page.height), rotation: math.pi / 2);
+                },
                 () => b.images[i] = image,
               ),
             ),
@@ -5011,9 +5027,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 onPressed: () => Navigator.pop(dialogContext, false),
                 child: Text(AppLocalizations.of(context)!.cancel),
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(AppLocalizations.of(context)!.saveButton),
+              ListenableBuilder(
+                listenable: Listenable.merge([question, answer]),
+                builder: (_, _) => FilledButton(
+                  onPressed: question.text.trim().isEmpty || answer.text.trim().isEmpty ||
+                          (cardType == 'cloze' && _ankiClozeOrdinals(question.text).isEmpty)
+                      ? null : () => Navigator.pop(dialogContext, true),
+                  child: Text(AppLocalizations.of(context)!.saveButton),
+                ),
               ),
             ],
           ),
@@ -5213,7 +5234,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _ocrComicPage() async {
     if (comicPages.isEmpty) return;
-    final entry = comicPages[comicPageIndex];
+    final page = comicPageIndex;
+    final request = ++_ocrGeneration;
+    final entry = comicPages[page];
     final language = await showModalBottomSheet<String>(
       context: context,
       builder: (sheetContext) => SafeArea(
@@ -5239,7 +5262,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (language == null) return;
+    if (language == null || !mounted || request != _ocrGeneration) return;
 
     try {
       final extension =
@@ -5253,9 +5276,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         language,
         fileExtension: extension,
       );
-      if (!mounted) return;
+      if (!mounted || request != _ocrGeneration || page != comicPageIndex) return;
       setState(() {
         recognizedComicText = recognizedText.trim();
+        _comicIndex[page] = recognizedComicText;
         selectedText = recognizedComicText;
         selectedTextIsOcr = recognizedComicText.isNotEmpty;
       });
@@ -5295,7 +5319,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
       );
     } catch (error) {
-      if (mounted) {
+      if (mounted && request == _ocrGeneration) {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.ocrPageError(error)),
@@ -5357,13 +5381,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           h.color,
         );
       }
+      final groups = <(int, String), List<BookMarkup>>{};
       for (final m in b.markups) {
+        (groups[(m.page, m.selectionId ?? m.id)] ??= []).add(m);
+      }
+      for (final group in groups.values) {
+        final m = group.first;
         final tool = readerToolFromName(m.kind);
         add(
           m,
           m.page,
           tool?.localizedLabel(strings) ?? m.kind,
-          m.text,
+          group.map((part) => part.text.trim()).join(' '),
           tool?.icon ?? Icons.draw,
           m.color,
         );
@@ -5735,7 +5764,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ),
     );
     if (removal == null || !mounted) return;
-    await _eraseItems(removal);
+    final groups = {for (final m in removal.whereType<BookMarkup>()) if (m.selectionId != null) (m.page, m.selectionId)};
+    await _eraseItems({...removal, ...b.markups.where((m) => groups.contains((m.page, m.selectionId)))});
   }
 
   Future<void> _eraseItems(Set<Object> removal, {int? onlyPage}) async {
@@ -5862,6 +5892,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       return;
     }
+    if (removal.any((item) => item is BookAudioNote)) _audioRequest++;
     if (removal.contains(_playingNote)) {
       await _audioPlayer?.stop();
       _playingNote = null;
@@ -6099,7 +6130,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } else if (widget.book.ext == 'cbz') {
       yield recognizedComicText.substring(wordOffset).trim();
     } else if (widget.book.ext == 'pdf') {
-      final quote = selectedText.trim();
+      final selectionOffset = selectedPdfBoxes.firstOrNull?.offset;
       final first = wordPage ?? (start == 'start'
           ? 1
           : start == 'fromSelection'
@@ -6118,15 +6149,26 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 const Duration(seconds: 12),
               )).fullText;
         } catch (error) {
-          debugPrint('PDF page $p: $error');
+          if (!mounted || session != _speechSession) return;
+          final retry = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text('Falha ao ler a página $p'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Pular página')),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Tentar novamente')),
+              ],
+            ),
+          );
+          if (retry == null) return;
+          if (retry) p--;
           continue;
         }
         if (!mounted || session != _speechSession) return;
         if (p == first && start == 'word') content = content.substring(wordOffset);
         if (p == first && start == 'fromSelection') {
-          final prefix = selectedPdfBoxes.firstOrNull?.rangeText ?? quote;
-          final index = content.indexOf(prefix);
-          if (index >= 0) content = content.substring(index);
+          if (selectionOffset == null) throw const FormatException('Selecione novamente o trecho.');
+          content = content.substring(selectionOffset.clamp(0, content.length));
         }
         if (content.trim().isEmpty) continue;
         if (p != pdfController.pageNumber) await _navigateToPage(p - 1);
@@ -6479,13 +6521,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _searchBook() async {
+    final comic = widget.book.ext == 'cbz';
+    if (comic && _comicIndex.isEmpty) {
+      ScaffoldMessenger.of(context).showTimedNotice(const SnackBar(
+        content: Text('Use o OCR nas páginas que deseja pesquisar.'),
+      ));
+      return;
+    }
     final strings = _appStrings(context);
     final controller = TextEditingController(text: activeSearchQuery);
     final query = await showDialog<String>(
       barrierDismissible: false,
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(strings.searchInBook),
+        title: Text(comic ? 'Pesquisar nas páginas com OCR desta sessão' : strings.searchInBook),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -6506,6 +6555,29 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
     final value = query?.trim() ?? '';
     if (value.isEmpty || !mounted) return;
+
+    if (comic) {
+      final hits = _comicIndex.keys.where((p) =>
+          _comicIndex[p]!.toLowerCase().contains(value.toLowerCase())).toList()..sort();
+      if (hits.isEmpty) {
+        ScaffoldMessenger.of(context).showTimedNotice(const SnackBar(
+          content: Text('Nenhum resultado nas páginas reconhecidas.'),
+        ));
+        return;
+      }
+      final target = await showDialog<int>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(value),
+          children: [
+            for (final p in hits)
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p), child: Text('Página ${p + 1}')),
+          ],
+        ),
+      );
+      if (mounted && target != null) await _navigateToPage(target);
+      return;
+    }
 
     if (widget.book.ext == 'pdf') {
       if (!pdfController.isReady) {
