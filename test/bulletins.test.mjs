@@ -19,7 +19,7 @@ function device(permission = 'granted') {
   }
   let registered
   const context = {
-    URL, Response, AbortSignal, PushManager: {}, Notification: {permission},
+    URL, Response, AbortSignal, crypto, PushManager: {}, Notification: {permission},
     READCON_PUSH_CONFIG: {endpoint: 'https://example.org/subscribe'},
     document: {baseURI: scope},
     caches: {open: async () => ({
@@ -65,7 +65,9 @@ test('avisos exigem adesão, validam o tipo e param mesmo ao cancelar offline', 
   await push(message)
   assert.equal(shown.length, 0)
   assert.equal(await configure(true), 'ok')
-  assert.deepEqual(requests, [{fid:'fid', enabled:true}])
+  const secret = values.get('pushSecret')
+  assert.match(secret, /^[a-f0-9]{64}$/)
+  assert.deepEqual(requests, [{fid:'fid', enabled:true, secret}])
   await push({type:'other', body:'Ignorar'})
   await push(message)
   assert.equal(shown.length, 1)
@@ -80,7 +82,7 @@ test('avisos exigem adesão, validam o tipo e param mesmo ao cancelar offline', 
   context.fetch = online
   assert.equal(await configure(false), 'ok')
   assert.equal(values.get('pushFid'), '')
-  assert.deepEqual(requests.at(-1), {fid:'fid', enabled:false})
+  assert.deepEqual(requests.at(-1), {fid:'fid', enabled:false, secret})
 })
 
 test('falha de inscrição nunca habilita a entrega', async () => {

@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  fid TEXT NOT NULL UNIQUE,
+  owner TEXT NOT NULL,
+  updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS subscriptions_updated ON subscriptions(updated);
+CREATE TABLE IF NOT EXISTS deliveries (
+  run TEXT PRIMARY KEY,
+  cursor INTEGER NOT NULL,
+  ceiling INTEGER NOT NULL,
+  created INTEGER NOT NULL
+);

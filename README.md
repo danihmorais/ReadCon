@@ -89,7 +89,7 @@ O quadro funciona offline em **Neste dispositivo**. Para publicar uma novidade, 
 Sem a variável pública `READCON_PUSH_CONFIG`, a compilação omite o SDK de mensagens e a opção remota fica indisponível. Nenhuma credencial de servidor deve ir para o cliente.
 
 1. Cadastre o app Web no Firebase e gere a chave pública Web Push em Cloud Messaging. Consulte o [guia de configuração do FCM](https://firebase.google.com/docs/cloud-messaging/web/get-started).
-2. Provisione o serviço de inscrições e envio. O endpoint HTTPS deve aceitar POST JSON com `{"fid":"identificador","enabled":true}` e responder 2xx após gravar a inscrição. Com `false`, exclua o registro de forma idempotente. Restrinja CORS à origem do app, valide as entradas, limite requisições e proteja o envio com autenticação administrativa. Remova registros inválidos e inativos. Mantenha a conta de serviço apenas no servidor.
+2. Configure o [Worker de inscrições e envio](cloudflare/push-worker/README.md). Crie o banco D1 `readcon-push` e salve o UUID na variável `READCON_PUSH_D1_ID`. Use o endereço abaixo na configuração pública.
 3. Em Settings → Secrets and variables → Actions → Variables, defina `READCON_PUSH_CONFIG` com os valores públicos do app e do serviço.
 
 ```json
@@ -99,11 +99,11 @@ Sem a variável pública `READCON_PUSH_CONFIG`, a compilação omite o SDK de me
   "projectId": "id-do-projeto",
   "messagingSenderId": "id-do-remetente",
   "vapidKey": "chave-publica-web-push",
-  "endpoint": "https://example.org/inscricoes"
+  "endpoint": "https://readcon-push.daniel-assis-morais.workers.dev/inscricoes"
 }
 ```
 
-4. Execute o deploy. Teste primeiro em uma instalação de homologação. Autorize as notificações no app instalado e envie ao FID uma mensagem somente de dados com `data` igual a `{"type":"bulletin","body":"Novo aviso no ReadCon"}`. O worker existente mostra até 240 caracteres e abre o app ao tocar. O push não altera a lista do quadro. Verifique a entrega com o app em primeiro e segundo plano, o cancelamento offline e a exclusão da inscrição ao reabrir com conexão.
+4. Na main, execute **ReadCon Push — Publicar Worker**, configure o segredo do Firebase no Cloudflare e abra a PWA atualizada. Ative as notificações em **Neste dispositivo**. Em **ReadCon Push — Enviar aviso**, valide o envio antes de selecionar todos os inscritos. O push abre o app e não altera a lista do quadro.
 
 ## Indexação do site
 

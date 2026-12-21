@@ -9,13 +9,18 @@ let messaging
 let task = Promise.resolve()
 
 async function saveRegistration(fid, enabled) {
+  let secret = read('pushSecret')
+  if (!secret) {
+    secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
+    if (!write('pushSecret', secret)) throw Error('storage')
+  }
   const response = await fetch(endpoint, {
     method: 'POST',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
     redirect: 'error',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({fid, enabled}),
+    body: JSON.stringify({fid, enabled, secret}),
     signal: AbortSignal.timeout(12000)
   })
   if (!response.ok) throw Error('registration')
