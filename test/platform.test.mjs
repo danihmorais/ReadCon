@@ -298,3 +298,24 @@ test('pausa nativa mantém a mesma fala mesmo quando há eventos de palavra', as
   spoken[0].onend()
   await done
 })
+
+test('native pause followed by end restarts at the last boundary at the new rate', async () => {
+  for (const ended of [true, false]) {
+    const spoken = []
+    const {api} = browser({
+      SpeechSynthesisUtterance: class { constructor(text) { this.text = text } },
+      speechSynthesis: {speak: u => spoken.push(u), cancel(){}, pause(){}, resume(){}},
+      setTimeout, clearTimeout,
+    })
+    const done = api.narrate('um dois três', 'pt-BR')
+    spoken[0].onboundary({charIndex:8})
+    api.controlVoice('pause')
+    if (ended) spoken[0].onend()
+    api.controlVoice('rate', 1.5)
+    api.controlVoice('resume')
+    assert.equal(spoken[1].text, 'três')
+    assert.equal(spoken[1].rate, 1.5)
+    spoken[1].onend()
+    await done
+  }
+})

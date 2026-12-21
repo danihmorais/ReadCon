@@ -2,6 +2,7 @@ from base64 import b64encode
 from hashlib import sha256
 from pathlib import Path
 from shutil import copytree
+from xml.etree import ElementTree
 
 from PIL import Image
 
@@ -66,6 +67,20 @@ def build():
         "politica-de-privacidade.html": (None, None),
         "termos-de-servico.html": (None, None),
     }
+    base = "https://danihmorais.github.io/ReadCon/"
+    urls = [base + ("" if page == "index.html" else page) for page in pages]
+    namespace = "http://www.sitemaps.org/schemas/sitemap/0.9"
+    ElementTree.register_namespace("", namespace)
+    root = ElementTree.Element(f"{{{namespace}}}urlset")
+    for url in urls:
+        entry = ElementTree.SubElement(root, f"{{{namespace}}}url")
+        ElementTree.SubElement(entry, f"{{{namespace}}}loc").text = url
+    ElementTree.indent(root)
+    sitemap = output / "sitemap.xml"
+    ElementTree.ElementTree(root).write(sitemap, encoding="utf-8", xml_declaration=True)
+    (output / "sitemap.txt").write_text("\n".join(urls) + "\n", encoding="utf-8")
+    if ElementTree.parse(sitemap).findall(".//{*}loc") == []:
+        raise ValueError("Sitemap vazio")
     for name, (script, endpoint) in pages.items():
         html = (source / name).read_text(encoding="utf-8")
         html = replace_once(html, f'href="{logo}"', f'href="{variant(96)}"')
@@ -95,6 +110,9 @@ def build():
             js = (source / script).read_text(encoding="utf-8")
             html = replace_once(html, f'<script defer src="./{script}"></script>', "")
             html = replace_once(html, "</body>", f"<script>{js}</script>\n</body>")
+        canonical = base + ("" if name == "index.html" else name)
+        if f'<link rel="canonical" href="{canonical}">' not in html:
+            raise ValueError(f"URL canônica incorreta em {name}")
         html = protect(html, css, js, endpoint)
         (output / name).write_text(html, encoding="utf-8")
 

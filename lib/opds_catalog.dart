@@ -96,7 +96,7 @@ class OpdsCatalogParser {
         Map<String, dynamic>? selectedLink;
 
         for (final link in links) {
-          if (_isAcquisitionLink(link) && _isDirectBookLink(link)) {
+          if (_isAcquisitionLink(link) && _isDirectBookLink(baseUri, link)) {
             selectedLink = link;
             break;
           }
@@ -104,7 +104,7 @@ class OpdsCatalogParser {
 
         if (selectedLink == null) {
           for (final link in _maps(publication['readingOrder'])) {
-            if (_isDirectBookLink(link)) {
+            if (_isDirectBookLink(baseUri, link)) {
               selectedLink = link;
               break;
             }
@@ -175,7 +175,10 @@ class OpdsCatalogParser {
       XmlElement? catalogLink;
 
       for (final link in links) {
+        final resolved = _resolve(baseUri, link.getAttribute('href'));
+        if (resolved == null) continue;
         if (acquisitionLink == null &&
+            bookExtension(resolved, link.getAttribute('type') ?? '') != null &&
             (link.getAttribute('rel') ?? '').toLowerCase().contains(
               'acquisition',
             ) &&
@@ -203,6 +206,17 @@ class OpdsCatalogParser {
       );
     }
 
+    for (final link in xml.rootElement.findElements('link')) {
+      if (link.getAttribute('rel')?.toLowerCase() != 'next') continue;
+      final uri = _resolve(baseUri, link.getAttribute('href'));
+      if (uri == null) continue;
+      entries.add(OpdsCatalogEntry(
+        title: link.getAttribute('title') ?? 'Next page',
+        uri: uri,
+        type: link.getAttribute('type') ?? 'application/atom+xml',
+        isCatalog: true,
+      ));
+    }
     return entries;
   }
 
@@ -227,7 +241,51 @@ class OpdsCatalogParser {
     });
   }
 
-  static bool _isDirectBookLink(Map<String, dynamic> link) {
+  static String? bookExtension(Uri uri, String mediaType) {
+    final mimeType = mediaType.split(';').first.trim().toLowerCase();
+    const mimeExtensions = {
+      'application/epub+zip': 'epub',
+      'application/pdf': 'pdf',
+      'application/x-mobipocket-ebook': 'mobi',
+      'application/vnd.amazon.ebook': 'azw',
+      'text/plain': 'txt',
+      'text/markdown': 'md',
+      'text/html': 'html',
+      'application/xhtml+xml': 'html',
+      'application/rtf': 'rtf',
+      'text/rtf': 'rtf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+          'docx',
+      'application/vnd.comicbook+zip': 'cbz',
+    };
+    final fromType = mimeExtensions[mimeType];
+    if (fromType != null) return fromType;
+    final pathExtension = uri.pathSegments.isEmpty
+        ? ''
+        : uri.pathSegments.last.split('.').last.toLowerCase();
+    const supportedExtensions = {
+      'epub',
+      'pdf',
+      'txt',
+      'md',
+      'html',
+      'htm',
+      'mobi',
+      'azw',
+      'azw3',
+      'fb2',
+      'docx',
+      'odt',
+      'rtf',
+      'cbz',
+    };
+    if (supportedExtensions.contains(pathExtension)) return pathExtension;
+    return null;
+  }
+
+  static bool _isDirectBookLink(Uri base, Map<String, dynamic> link) {
+    final uri = _resolve(base, link['href']);
+    if (uri == null || link['templated'] == true || bookExtension(uri, _string(link['type'])) == null) return false;
     final properties = _asMap(link['properties']);
     final indirect = properties?['indirectAcquisition'];
     if (indirect is List && indirect.isNotEmpty) return false;
@@ -257,7 +315,7 @@ class OpdsCatalogParser {
     if (href.isEmpty) return null;
     try {
       final resolved = baseUri.resolve(href);
-      if (resolved.scheme != 'http' && resolved.scheme != 'https') {
+      if (resolved.host.isEmpty || (resolved.scheme != 'http' && resolved.scheme != 'https')) {
         return null;
       }
       return resolved;

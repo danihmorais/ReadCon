@@ -350,7 +350,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               : AppLocalizations.of(context)!.deleteFlashcardDeckConfirmation(
                   deck._displayName(context),
                   deck.cards.length,
-                ),
+                ) + '\nSeções de cursos vinculadas a este baralho ficarão indisponíveis e poderão ser puladas.',
         ),
         actions: [
           TextButton(
@@ -549,7 +549,44 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
 
   Future<void> _exportAnkiPackage() async {
     try {
-      final bytes = await buildAnkiApkg(widget.decks);
+      final invalid = {
+        for (final deck in widget.decks)
+          for (final card in deck.cards)
+            if (card.isCloze && _ankiClozeOrdinals(card.front).isEmpty)
+              card: '${deck.pathIn(widget.decks)} · ${card.front.characters.take(80)}',
+      };
+      var decks = widget.decks;
+      if (invalid.isNotEmpty) {
+        final partial = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('${invalid.length} cartão(ões) sem lacuna válida'),
+            content: SingleChildScrollView(child: Text(invalid.values.join('\n'))),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Voltar para corrigir')),
+              if (decks.any((deck) => deck.cards.any((c) => !invalid.containsKey(c))))
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Exportar somente os válidos'),
+                ),
+            ],
+          ),
+        );
+        if (partial != true || !mounted) return;
+        decks = [
+          for (final deck in decks)
+            FlashcardDeck(
+              id: deck.id,
+              parentId: deck.parentId,
+              name: deck.name,
+              type: deck.type,
+              frontTemplate: deck.frontTemplate,
+              backTemplate: deck.backTemplate,
+              cards: deck.cards.where((card) => !invalid.containsKey(card)).toList(),
+            ),
+        ];
+      }
+      final bytes = await buildAnkiApkg(decks);
       await FilePicker.saveFile(
         fileName: 'readcon.apkg',
         mimeType: 'application/octet-stream',
@@ -1709,7 +1746,9 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         await files.first.readAsBytes(),
         allowMalformed: true,
       );
-      final imported = parseAnkiText(content);
+      final rejected = <int>[];
+      final imported = parseAnkiText(content, rejected: rejected);
+      if (!mounted || !await _confirmRows(context, rejected) || !mounted) return;
       if (imported.isEmpty) {
         throw const FormatException('No valid Anki text cards were found.');
       }
@@ -2078,14 +2117,32 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
 
 // Only open quotes at the start of a field. Literal quotes in unquoted
 // questions (including HTML attributes) must not swallow the next record.
-Iterable<List<String>> _ankiRows(String input, String delimiter) sync* {
+Future<bool> _confirmRows(BuildContext context, List<int> rejected) async {
+  if (rejected.isEmpty) return true;
+  return await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('${rejected.length} linha(s) inválida(s)'),
+      content: Text('Linhas ${rejected.take(20).join(", ")}. Importar apenas os cartões válidos?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_appStrings(ctx).cancel)),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Importar válidos')),
+      ],
+    ),
+  ) ?? false;
+}
+
+Iterable<List<String>> _ankiRows(String input, String delimiter, {void Function(int)? onRow}) sync* {
+  var line = 1, firstLine = 1;
   var row = <String>[];
   final field = StringBuffer();
   var quoted = false;
   var start = true;
   for (var i = 0; i < input.length; i++) {
     final ch = input[i];
+    if (ch == '\n') line++;
     if (start && row.isEmpty && ch == '#') {
+      firstLine = ++line;
       final end = input.indexOf('\n', i);
       if (end < 0) return;
       i = end;
@@ -2104,7 +2161,11 @@ Iterable<List<String>> _ankiRows(String input, String delimiter) sync* {
       field.clear();
       start = true;
       if (ch == '\n') {
-        if (row.length > 1 || row.first.trim().isNotEmpty) yield row;
+        if (row.length > 1 || row.first.trim().isNotEmpty) {
+          onRow?.call(firstLine);
+          yield row;
+        }
+        firstLine = line;
         row = <String>[];
       }
     } else {
@@ -2113,7 +2174,10 @@ Iterable<List<String>> _ankiRows(String input, String delimiter) sync* {
     }
   }
   if (quoted) throw const FormatException('Campo sem aspas de fechamento.');
-  if (row.isNotEmpty || field.isNotEmpty) yield [...row, field.toString()];
+  if (row.isNotEmpty || field.toString().trim().isNotEmpty) {
+    onRow?.call(firstLine);
+    yield [...row, field.toString()];
+  }
 }
 
 String _guessAnkiSeparator(String input) {
@@ -2149,7 +2213,7 @@ String _guessAnkiSeparator(String input) {
   return best;
 }
 
-List<BookFlashcard> parseAnkiText(String input) {
+List<BookFlashcard> parseAnkiText(String input, {List<int>? rejected}) {
   final normalized = input.replaceFirst('\uFEFF', '').replaceAll(RegExp(r'\r\n?'), '\n');
   final lines = const LineSplitter().convert(normalized)
       .takeWhile((line) => line.startsWith('#') || line.trim().isEmpty);
@@ -2176,11 +2240,14 @@ List<BookFlashcard> parseAnkiText(String input) {
       ? 2
       : math.max(0, int.parse(tagsDirective.group(1)!) - 1).toInt();
 
-  for (final fields in _ankiRows(normalized, separator)) {
-    if (fields.length < 2) continue;
+  var line = 1;
+  for (final fields in _ankiRows(normalized, separator, onRow: (n) => line = n)) {
+    if (fields.length < 2 || fields.first.trim().isEmpty) {
+      rejected?.add(line);
+      continue;
+    }
     final front = fields[0].trim();
     final back = fields[1].trim();
-    if (front.isEmpty) continue;
     final tagField = tagColumn < fields.length && tagColumn >= 2
         ? fields[tagColumn]
         : fields.length > 2
@@ -2207,13 +2274,13 @@ List<BookFlashcard> parseAnkiText(String input) {
   return cards;
 }
 
-Future<List<FlashcardDeck>> openedDecks(String name, Uint8List bytes) async {
+Future<List<FlashcardDeck>> openedDecks(String name, Uint8List bytes, {List<int>? rejected}) async {
   final ext = name.split('.').last.toLowerCase();
   final decks = switch (ext) {
     'csv' => [
       FlashcardDeck(
         name: name.substring(0, name.length - 4),
-        cards: parseAnkiText(utf8.decode(bytes)),
+        cards: parseAnkiText(utf8.decode(bytes), rejected: rejected),
       ),
     ],
     'apkg' => await parseAnkiApkg(bytes),

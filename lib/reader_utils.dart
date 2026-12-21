@@ -106,6 +106,26 @@ int compareSemanticVersions(String left, String right) {
   return 0;
 }
 
+class TextOccurrenceCursor {
+  TextOccurrenceCursor(this.starts, this.length, int selected)
+      : active = selected < 0 ? null : starts.elementAtOrNull(selected);
+
+  final List<int> starts;
+  final int length;
+  final int? active;
+  int _cursor = 0;
+
+  int match(int start, int end) {
+    while (_cursor < starts.length && starts[_cursor] + length <= start) {
+      _cursor++;
+    }
+    final selected = active;
+    if (selected != null && selected <= start && selected + length >= end) return 2;
+    if (_cursor >= starts.length || starts[_cursor] > start || starts[_cursor] + length < end) return 0;
+    return 1;
+  }
+}
+
 List<int> findTextOccurrences(String source, String query) {
   final needle = query.trim();
   if (needle.isEmpty) return const [];
@@ -212,4 +232,70 @@ Iterable<String> speechChunks(String text) sync* {
     }
     offset = end;
   }
+}
+
+BookImage fitBookImage(BookImage image, Size page, {
+  double scale = 1,
+  double rotation = 0,
+  Offset delta = Offset.zero,
+}) {
+  if (image.width <= 0 || image.height <= 0 || page.isEmpty) return image;
+  final angle = image.rotation + rotation;
+  final c = math.cos(angle).abs(), s = math.sin(angle).abs();
+  final w = c * image.width + s * image.height;
+  final h = s * image.width + c * image.height;
+  final minScale = math.min(1.0, 28.0 / math.max(image.width, image.height));
+  final factor = math.min(math.max(scale, minScale), math.min(page.width / w, page.height / h));
+  final halfW = math.min(page.width, w * factor) / 2;
+  final halfH = math.min(page.height, h * factor) / 2;
+  final x = (image.x + image.width / 2 + delta.dx).clamp(halfW, page.width - halfW);
+  final y = (image.y + image.height / 2 + delta.dy).clamp(halfH, page.height - halfH);
+  return image.copyWith(
+    x: x - image.width * factor / 2,
+    y: y - image.height * factor / 2,
+    width: image.width * factor,
+    height: image.height * factor,
+    rotation: angle,
+  );
+}
+
+List<InkStroke> splitInkPages(InkStroke stroke) {
+  final source = stroke.points;
+  if (source.every((p) => p.dy >= 0 && p.dy <= 1)) return [stroke];
+  final result = <InkStroke>[];
+  final variable = stroke.widthFactors.length == source.length;
+  double width(int i) => variable ? stroke.widthFactors[i] : 1;
+  var page = 0;
+  var points = [source.first];
+  var widths = [width(0)];
+  void emit() {
+    if (points.length < 2 || points.every((p) => p == points.first)) return;
+    result.add(InkStroke(
+      page: stroke.page + page,
+      color: stroke.color,
+      width: stroke.width,
+      points: points,
+      widthFactors: variable ? widths : const [],
+    ));
+  }
+  for (var i = 1; i < source.length; i++) {
+    final a = source[i - 1], b = source[i];
+    while (b.dy < page || b.dy > page + 1) {
+      final down = b.dy > page + 1;
+      final edge = down ? page + 1 : page;
+      final t = (edge - a.dy) / (b.dy - a.dy);
+      final x = a.dx + t * (b.dx - a.dx);
+      final factor = width(i - 1) + t * (width(i) - width(i - 1));
+      points.add(Offset(x, down ? 1 : 0));
+      widths.add(factor);
+      emit();
+      page += down ? 1 : -1;
+      points = [Offset(x, down ? 0 : 1)];
+      widths = [factor];
+    }
+    points.add(Offset(b.dx, b.dy - page));
+    widths.add(width(i));
+  }
+  emit();
+  return result;
 }

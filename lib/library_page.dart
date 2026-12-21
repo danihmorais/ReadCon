@@ -119,6 +119,33 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _editingFolders = false;
   void _refreshFolders(VoidCallback change) => setState(change);
   int _lastBackup = 0, _backedUpCount = 0;
+  List<String>? _backupKeys;
+  List<String> get _annotationKeys => [
+    for (final b in books)
+      for (final item in [
+        ...b.inkStrokes, ...b.highlights, ...b.markups, ...b.textAnnotations,
+        for (final audio in b.audioNotes) audio.id,
+      ])
+        sha256.convert(utf8.encode(jsonEncode([b.storageId, item]))).toString(),
+  ];
+  int get _newAnnotations {
+    final saved = _backupKeys;
+    if (saved == null) return _annotationCount - _backedUpCount;
+    final counts = <String, int>{};
+    for (final key in saved) {
+      counts.update(key, (n) => n + 1, ifAbsent: () => 1);
+    }
+    var added = 0;
+    for (final key in _annotationKeys) {
+      final n = counts[key] ?? 0;
+      if (n == 0) {
+        added++;
+      } else {
+        counts[key] = n - 1;
+      }
+    }
+    return added;
+  }
   int get _annotationCount => books.fold(
     0,
     (n, b) =>
@@ -136,12 +163,18 @@ class _LibraryPageState extends State<LibraryPage> {
         (n, a) =>
             n + (a.byteLength > 0 ? a.byteLength : a.data.length * 3 ~/ 4),
       );
-  Future<void> _recordBackup(int count) async {
+  Future<void> _recordBackup(List<String> keys) async {
+    final count = keys.length;
     final p = await PreferencesStore.getInstance();
-    _lastBackup = DateTime.now().millisecondsSinceEpoch;
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    await p.writeBatch({
+      'backupKeys': keys,
+      'lastBackup': stamp,
+      'backedUpCount': count,
+    });
+    _lastBackup = stamp;
     _backedUpCount = count;
-    await p.setInt('lastBackup', _lastBackup);
-    await p.setInt('backedUpCount', count);
+    _backupKeys = keys;
     if (mounted) setState(() {});
   }
 
@@ -376,6 +409,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final prefs = await PreferencesStore.getInstance();
       drivePrefs = prefs;
       _lastBackup = prefs.getInt('lastBackup') ?? 0;
+      _backupKeys = prefs.getStringList('backupKeys');
       _backedUpCount = prefs.getInt('backedUpCount') ?? 0;
       _installHidden = prefs.getBool('install.reminder.hidden') ?? false;
       final savedBooks = prefs.getStringList('books') ?? [];
@@ -473,7 +507,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _save() => _localWrites.run(() => _saveNow(scheduleSync: true));
 
-  Future<void> _saveNow({required bool scheduleSync}) async {
+  Future<void> _saveNow({required bool scheduleSync, Book? imported}) async {
     if (_libraryLoadFailed) {
       debugPrint('Library save skipped because loading was incomplete.');
       if (mounted) {
@@ -494,6 +528,7 @@ class _LibraryPageState extends State<LibraryPage> {
     await p.writeBatch({
       'books': [
         ...books.map((book) => jsonEncode(book.toJson())),
+        if (imported != null) jsonEncode(imported.toJson()),
         ..._unreadableBookEntries,
       ],
       'flashcard_decks': [
@@ -510,6 +545,7 @@ class _LibraryPageState extends State<LibraryPage> {
       'goal': dailyGoal > 0 ? dailyGoal : 20,
       ..._nextRevision(p),
     });
+    if (imported != null) return;
     _refreshCloud();
     _refreshStudyProgress();
     if (scheduleSync && !_backupBlocked) {
@@ -521,7 +557,9 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _receiveDeck(String name, Uint8List bytes) async {
     if (!mounted || _libraryLoadFailed) return;
     try {
-      final imported = await openedDecks(name, bytes);
+      final rejected = <int>[];
+      final imported = await openedDecks(name, bytes, rejected: rejected);
+      if (!mounted || !await _confirmRows(context, rejected)) return;
       if (!mounted) return;
       final added = importDeckPaths(imported, flashcardDecks);
       flashcardDecks.addAll(added);
@@ -633,64 +671,18 @@ class _LibraryPageState extends State<LibraryPage> {
             }
             continue;
           }
-          var outputBytes = bytes;
-
-          if ([
-            'mobi',
-            'azw',
-            'azw3',
-            'fb2',
-            'docx',
-            'odt',
-            'rtf',
-          ].contains(ext)) {
-            try {
-              final parsed = await unseal.Unseal.read(bytes);
-              if (!mounted) return;
-              final extracted = parsed.files.html
-                  .map((entry) => entry.plainText)
-                  .where((value) => value.trim().isNotEmpty)
-                  .join('\n\n');
-              if (extracted.isEmpty) {
-                throw FormatException(
-                  AppLocalizations.of(context)!.conversionNoText,
-                );
-              }
-              outputBytes = _makeEpub(
-                file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-                extracted,
-              );
-              outputExt = 'epub';
-              outputName = file.name.replaceFirst(RegExp(r'\.[^.]+$'), '.epub');
-            } catch (error) {
-              if (mounted) {
-                _messages.showTimedNotice(
-                  SnackBar(
-                    content: Text(
-                      AppLocalizations.of(context)!
-                          .conversionError(file.name, error),
-                    ),
-                  ),
-                );
-              }
-              continue;
-            }
-          }
-
-          await DocumentStorage.writeBytes(storageId, outputBytes);
+          final converted = await _convertBook(file.name, ext, bytes);
+          outputExt = converted.$1;
+          if (outputExt != ext) outputName = file.name.replaceFirst(RegExp(r'\.[^.]+$'), '.epub');
+          await DocumentStorage.writeBytes(storageId, converted.$2);
         }
 
-        if (!mounted) return;
-        setState(() {
-          books.add(
-            Book(
-              name: outputName,
-              ext: outputExt,
-              storageId: storageId,
-              folderPath: _readingPath,
-            ),
-          );
-        });
+        await _commitImport(Book(
+          name: outputName,
+          ext: outputExt,
+          storageId: storageId,
+          folderPath: _readingPath,
+        ));
       } catch (error) {
         if (mounted) {
           _messages.showTimedNotice(
@@ -701,7 +693,39 @@ class _LibraryPageState extends State<LibraryPage> {
         }
       }
     }
-    await _save();
+  }
+
+  static const _convertedFormats = {'mobi', 'azw', 'azw3', 'fb2', 'docx', 'odt', 'rtf'};
+
+  Future<(String, Uint8List)> _convertBook(String name, String ext, Uint8List bytes) async {
+    if (!_convertedFormats.contains(ext)) return (ext, bytes);
+    final parsed = await unseal.Unseal.read(bytes);
+    final extracted = parsed.files.html.map((entry) => entry.plainText)
+        .where((value) => value.trim().isNotEmpty).join('\n\n');
+    if (extracted.isEmpty) throw const FormatException('Nenhum texto encontrado.');
+    return ('epub', _makeEpub(name.replaceFirst(RegExp(r'\.[^.]+$'), ''), extracted));
+  }
+
+  Future<void> _commitImport(Book book) async {
+    try {
+      await _localWrites.run(() async {
+        if (!mounted) throw StateError('Biblioteca fechada.');
+        await _saveNow(scheduleSync: false, imported: book);
+        books.add(book);
+      });
+    } catch (_) {
+      await DocumentStorage.delete(book.storageId);
+      rethrow;
+    }
+    if (!mounted) return;
+    setState(() {});
+    _refreshCloud();
+    _refreshStudyProgress();
+    final prefs = await PreferencesStore.getInstance();
+    if (mounted && !_backupBlocked) {
+      _scheduleGoogleDriveSync(prefs);
+      _scheduleOneDriveSync(prefs);
+    }
   }
 
   Uint8List _makeEpub(String title, String text) {
@@ -1395,6 +1419,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _library(BuildContext context) {
     final strings = _appStrings(context);
+    final pendingBackup = _newAnnotations >= 20;
     final collections = books.map((b) => b.collection).toSet().toList()..sort();
     final current = collections.contains(_collection) ? _collection : null;
     final recursive =
@@ -1432,7 +1457,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(
-              _annotationCount - _backedUpCount >= 20
+              pendingBackup
                   ? Icons.warning_amber
                   : Icons.backup_outlined,
             ),
@@ -1445,11 +1470,11 @@ class _LibraryPageState extends State<LibraryPage> {
                     )
                   : '${_noteText(context, "Último backup", "Last backup")} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
             ),
-            subtitle: _annotationCount - _backedUpCount < 20 && _audioBytes == 0
+            subtitle: !pendingBackup && _audioBytes == 0
                 ? null
                 : Text(
                     [
-                      if (_annotationCount - _backedUpCount >= 20)
+                      if (pendingBackup)
                         _noteText(
                           context,
                           'Salve uma cópia das novas anotações',
@@ -1869,17 +1894,12 @@ class _LibraryPageState extends State<LibraryPage> {
         await DocumentStorage.delete(storageId);
         return;
       }
-      setState(
-        () => books.add(
-          Book(
-            name: title.isEmpty ? uri.host : title,
-            ext: 'html',
-            folderPath: _readingPath,
-            storageId: storageId,
-          ),
-        ),
-      );
-      await _save();
+      await _commitImport(Book(
+        name: title.isEmpty ? uri.host : title,
+        ext: 'html',
+        folderPath: _readingPath,
+        storageId: storageId,
+      ));
       if (mounted)
         _messages.showTimedNotice(
           SnackBar(
@@ -2021,53 +2041,6 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  String _opdsBookExtension(Uri uri, String mediaType) {
-    final mimeType = mediaType.split(';').first.trim().toLowerCase();
-    const mimeExtensions = {
-      'application/epub+zip': 'epub',
-      'application/pdf': 'pdf',
-      'application/x-mobipocket-ebook': 'mobi',
-      'application/vnd.amazon.ebook': 'azw',
-      'text/plain': 'txt',
-      'text/markdown': 'md',
-      'text/html': 'html',
-      'application/xhtml+xml': 'html',
-      'application/rtf': 'rtf',
-      'text/rtf': 'rtf',
-      'application/msword': 'doc',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
-          'docx',
-      'application/vnd.comicbook+zip': 'cbz',
-      'application/vnd.comicbook-rar': 'cbr',
-    };
-    final fromType = mimeExtensions[mimeType];
-    if (fromType != null) return fromType;
-    final pathExtension = uri.pathSegments.isEmpty
-        ? ''
-        : uri.pathSegments.last.split('.').last.toLowerCase();
-    const supportedExtensions = {
-      'epub',
-      'pdf',
-      'txt',
-      'md',
-      'html',
-      'htm',
-      'mobi',
-      'azw',
-      'azw3',
-      'fb2',
-      'docx',
-      'odt',
-      'rtf',
-      'cbz',
-      'cbr',
-    };
-    if (supportedExtensions.contains(pathExtension)) return pathExtension;
-    throw FormatException(
-      'O catálogo não informou um formato de livro compatível para este link.',
-    );
-  }
-
   Future<void> _downloadCatalogBook(
     Uri uri,
     String title,
@@ -2075,7 +2048,8 @@ class _LibraryPageState extends State<LibraryPage> {
   ) async {
     final client = http.Client();
     try {
-      final extension = _opdsBookExtension(uri, mediaType);
+      var extension = OpdsCatalogParser.bookExtension(uri, mediaType);
+      if (extension == null) throw const FormatException('Formato incompatível.');
       final request = http.Request('GET', uri);
       final response = await client
           .send(request)
@@ -2096,26 +2070,30 @@ class _LibraryPageState extends State<LibraryPage> {
       }
 
       final storageId = DocumentStorage.createId();
-      await DocumentStorage.writeStream(
-        storageId,
-        response.stream,
-        maxBytes: supportsLargeFiles ? null : maximumOtherFormatBytes,
-      );
-      if (!mounted) {
-        await DocumentStorage.delete(storageId);
-        return;
-      }
-      setState(() {
-        books.add(
-          Book(
-            name: '$title.$extension',
-            ext: extension,
-            storageId: storageId,
-            folderPath: _readingPath,
-          ),
+      if (_convertedFormats.contains(extension)) {
+        final bytes = BytesBuilder(copy: false);
+        await for (final chunk in response.stream) {
+          if (bytes.length + chunk.length > maximumOtherFormatBytes) {
+            throw const FormatException('Arquivo maior que 8 MB.');
+          }
+          bytes.add(chunk);
+        }
+        final converted = await _convertBook('$title.$extension', extension, bytes.takeBytes());
+        extension = converted.$1;
+        await DocumentStorage.writeBytes(storageId, converted.$2);
+      } else {
+        await DocumentStorage.writeStream(
+          storageId,
+          response.stream,
+          maxBytes: supportsLargeFiles ? null : maximumOtherFormatBytes,
         );
-      });
-      await _save();
+      }
+      await _commitImport(Book(
+        name: '$title.$extension',
+        ext: extension,
+        storageId: storageId,
+        folderPath: _readingPath,
+      ));
     } catch (error) {
       if (mounted) {
         _messages.showTimedNotice(
@@ -2131,12 +2109,21 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  void _checkNotebookExport() {
+    final state = _notebookKey.currentState;
+    if (state != null && (state.failed || state.saving || state.pending != null ||
+        state.dirty.isNotEmpty || state.audioBusy || state.editorFailed)) {
+      throw StateError('Salve as alterações pendentes em Cadernos e tente novamente.');
+    }
+  }
+
   Future<Map<String, dynamic>> _backupPayload({
     Future<Map<String, dynamic>> Function(BookAudioNote)? audio,
   }) async {
     _notebookKey.currentState?.flush();
     await _notebookWrites.checkpoint();
     final prefs = await PreferencesStore.getInstance();
+    _checkNotebookExport();
     final notes = _NotebooksPageState.expanded(prefs);
     final bookPayloads = <Map<String, dynamic>>[];
     for (final book in books) {
@@ -2154,6 +2141,10 @@ class _LibraryPageState extends State<LibraryPage> {
         );
       }
       bookPayloads.add(payload);
+    }
+    _checkNotebookExport();
+    if (_NotebooksPageState.expanded(prefs) != notes) {
+      throw StateError('Os cadernos foram alterados. Tente novamente.');
     }
     return {
       'schema':
@@ -2313,8 +2304,14 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       return;
     }
-    final count = _annotationCount;
-    final payload = jsonEncode(await _backupPayload());
+    final count = _annotationKeys;
+    late final String payload;
+    try {
+      payload = jsonEncode(await _backupPayload());
+    } catch (error) {
+      if (mounted) _messages.showTimedNotice(SnackBar(content: Text('Falha ao exportar. $error')));
+      return;
+    }
     final saved = await FilePicker.saveFile(
       fileName: 'readcon-backup.json',
       mimeType: 'application/json',
@@ -3420,9 +3417,11 @@ class _LibraryPageState extends State<LibraryPage> {
             Map<String, dynamic>.from(data['preferences'] as Map),
           )
         : null;
-    final notebookData = _decodeNotebookBackup(data);
     final incoming = withInbox(restoredDecks);
     final prefs = await PreferencesStore.getInstance();
+    final retained = data.containsKey('notebooks') ? null : _NotebooksPageState.expanded(prefs);
+    final notebookData = _decodeNotebookBackup(data) ??
+        (retained == null ? null : Map<String, dynamic>.from(jsonDecode(retained) as Map));
     final restored = await _restoreBooksFromPayload(bookPayloads);
     final restoredFolders = ReadingFolders.restore(folderNames, restored);
     try {
@@ -3665,7 +3664,7 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         await _applyCloudBackup(data, checkpoint);
       } else {
-        final count = _annotationCount;
+        final count = _annotationKeys;
         final payload = jsonEncode(
           await _backupPayload(audio: (note) => _cloudNote(note, token)),
         );
@@ -4046,7 +4045,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
         await _applyCloudBackup(data, checkpoint);
       } else {
-        final count = _annotationCount;
+        final count = _annotationKeys;
         final payload = jsonEncode(
           await _backupPayload(
             audio: (note) => _cloudNote(note, token, folder: folderId),
@@ -4265,33 +4264,7 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
     ),
   );
-  void _note(Book b) async {
-    final c = TextEditingController(text: b.note);
-    await showDialog(
-      barrierDismissible: false,
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.bookNotesTitle),
-        content: TextField(
-          controller: c,
-          maxLines: 6,
-          decoration: InputDecoration(
-            hintText: AppLocalizations.of(context)!.noteInputHint,
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () {
-              b.note = c.text;
-              _save();
-              Navigator.pop(d);
-            },
-            child: Text(AppLocalizations.of(context)!.saveButton),
-          ),
-        ],
-      ),
-    );
-  }
+  void _note(Book b) => _editBookNote(context, b, _save);
 
   IconData _icon(String e) => e == 'pdf'
       ? Icons.picture_as_pdf
@@ -4300,4 +4273,50 @@ class _LibraryPageState extends State<LibraryPage> {
       : e == 'epub'
       ? Icons.auto_stories
       : Icons.description;
+}
+
+Future<void> _editBookNote(BuildContext context, Book book, Future<void> Function() save) async {
+  var draft = book.note;
+  var busy = false, failed = false;
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, update) => PopScope(
+        canPop: !busy,
+        child: AlertDialog(
+          title: Text(_appStrings(ctx).bookNotesTitle),
+          content: TextFormField(
+            initialValue: draft,
+            maxLines: 6,
+            readOnly: busy,
+            onChanged: (value) => draft = value,
+            decoration: InputDecoration(
+              hintText: _appStrings(ctx).noteInputHint,
+              errorText: failed ? 'Falha ao salvar. Tente novamente.' : null,
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(ctx), child: Text(_appStrings(ctx).cancel)),
+            FilledButton(
+              onPressed: busy ? null : () async {
+                if (busy) return;
+                update(() => busy = true);
+                final original = book.note;
+                book.note = draft;
+                try {
+                  await save();
+                  if (ctx.mounted) Navigator.pop(ctx);
+                } catch (_) {
+                  book.note = original;
+                  if (ctx.mounted) update(() { busy = false; failed = true; });
+                }
+              },
+              child: Text(_appStrings(ctx).saveButton),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

@@ -88,7 +88,8 @@ class PenHoverButton {
     if (buttonDown && enabled()) {
       hold();
     }
-    if ((pressure ?? 0) > 0) {
+    final continuing = _dragging && (buttons & 3) != 0;
+    if (!continuing && (pressure ?? 0) > 0) {
       _contact = true;
       _finish('up');
       return;
@@ -102,7 +103,7 @@ class PenHoverButton {
         move &&
         pressure == 0 &&
         (buttons == 2 || (buttons == 1 && button == -1));
-    if (!hover && !(mouse && held)) {
+    if (!continuing && !hover && !(mouse && held)) {
       finish();
       return;
     }

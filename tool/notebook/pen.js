@@ -12,6 +12,7 @@ export function installPen(paper, enabled) {
       const a = points[i - 1] ?? b;
       return (
         distance(b, start, end) <= radius ||
+        distance(start, a, b) <= radius ||
         distance(end, a, b) <= radius ||
         (side(start, end, a) * side(start, end, b) < 0 && side(a, b, start) * side(a, b, end) < 0)
       );
@@ -49,6 +50,7 @@ export function installPen(paper, enabled) {
     const shortcut = mouse
       ? held
       : (e.buttons & 2) !== 0 ||
+        (active && e.buttons === 1) ||
         (!contact && e.pressure === 0 && e.buttons === 1 && e.button === -1);
     if (!shortcut) {
       finish(false);

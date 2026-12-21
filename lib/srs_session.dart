@@ -15,6 +15,9 @@ class StudyRun {
   int completedMs = 0, elapsedMs = 0;
   bool paused = false, revealed = false;
   Map<String, dynamic> answers = {};
+  static String _content(BookFlashcard? card) =>
+      jsonEncode([card?.front, card?.back, card?.fields, card?.type]);
+
   String snapshot() {
     final versions = {
       for (final deck in queue.map((t) => t.deck).toSet())
@@ -24,6 +27,7 @@ class StudyRun {
       'queue': [
         for (final t in queue) [t.deck.id, t.cardId, versions[(t.deck.id, t.cardId)]],
       ],
+      'content': _content(queue.firstOrNull?.card),
       'version': queue.firstOrNull?.card?.reviewCount,
       'grades': grades,
       'total': completedMs,
@@ -65,7 +69,7 @@ class StudyRun {
       final run = StudyRun(targets)
         ..grades = List<int>.from(m['grades'])
         ..completedMs = m['total'];
-      if (same && targets.first == first) {
+      if (same && targets.first == first && m['content'] == _content(first.card)) {
         run
           ..elapsedMs = m['elapsed']
           ..paused = m['paused']
@@ -90,7 +94,26 @@ Future<bool?> launchStudy(
 }) async {
   final prefs = await PreferencesStore.getInstance();
   final key = 'study.run.$id';
-  final previous = StudyRun.restore(prefs.getString(key), decks);
+  var previous = StudyRun.restore(prefs.getString(key), decks);
+  if (!context.mounted) return null;
+  if (previous != null) {
+    final resume = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Revisão em andamento'),
+        content: Text('Retomar ${previous!.queue.length} cartões pendentes ou iniciar uma nova fila com os filtros atuais (${queue.length})?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Usar filtros atuais')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Retomar')),
+        ],
+      ),
+    );
+    if (resume == null || !context.mounted) return null;
+    if (!resume) {
+      previous = null;
+      await prefs.remove(key);
+    }
+  }
   if (!context.mounted) return null;
   if (previous == null &&
       queue.isNotEmpty &&

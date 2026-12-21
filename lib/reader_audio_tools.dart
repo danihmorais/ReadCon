@@ -333,6 +333,7 @@ extension _ReaderAudioTools on _ReaderPageState {
         return;
       }
       if (!mounted || !_audioSheetOpen) return;
+      _audioRequest++;
       await _audioPlayer?.stop();
       _playingNote = null;
       final path = createAudioRecordingPath();
@@ -542,8 +543,10 @@ extension _ReaderAudioTools on _ReaderPageState {
   }
 
   Future<void> _playAudioNote(BookAudioNote note) async {
+    if (_isRecordingAudio || _audioBusy) return;
+    final request = ++_audioRequest;
+    bool current() => mounted && request == _audioRequest && widget.book.audioNotes.contains(note);
     try {
-      if (_isRecordingAudio || _audioBusy) return;
       final player = _audioPlayer ??= AudioPlayer();
       _audioPosition ??= player.onPositionChanged.listen((v) {
         _playPosition = v;
@@ -553,24 +556,39 @@ extension _ReaderAudioTools on _ReaderPageState {
         _playingNote = null;
         _refreshAudioSheet();
       });
-      if (_playingNote == note) {
-        if (player.state == PlayerState.playing) {
-          await player.pause();
+      final bytes = _playingNote == note ? null : await note.bytes();
+      if (!current()) return;
+      await _playCommands.run(() async {
+        if (!current()) return;
+        if (_playingNote == note) {
+          if (player.state == PlayerState.playing) {
+            await player.pause();
+          } else {
+            await player.resume();
+          }
         } else {
-          await player.resume();
+          final data = bytes ?? await note.bytes();
+          if (!current()) return;
+          await player.stop();
+          if (!current()) return;
+          _playPosition = Duration.zero;
+          _playDuration = null;
+          _playingNote = note;
+          await player.play(BytesSource(data, mimeType: note.mimeType));
+          if (!current()) {
+            await player.stop();
+            _playingNote = null;
+            return;
+          }
+          final duration = await player.getDuration();
+          if (current()) _playDuration = duration;
         }
-      } else {
-        await player.stop();
-        _playPosition = Duration.zero;
-        _playDuration = null;
-        _playingNote = note;
-        await player.play(
-          BytesSource(await note.bytes(), mimeType: note.mimeType),
-        );
-        _playDuration = await player.getDuration();
-      }
-      _refreshAudioSheet();
+      });
+      if (current()) _refreshAudioSheet();
     } catch (error) {
+      if (!current()) return;
+      await _audioPlayer?.stop();
+      if (!current()) return;
       _playingNote = null;
       _refreshAudioSheet();
       if (mounted) {
@@ -585,6 +603,7 @@ extension _ReaderAudioTools on _ReaderPageState {
 
   Future<void> _deleteAudioNote(BookAudioNote note) async {
     if (!await _confirmRemoval(context, note.name) || !mounted) return;
+    _audioRequest++;
     if (_playingNote == note) {
       await _audioPlayer?.stop();
       _playingNote = null;

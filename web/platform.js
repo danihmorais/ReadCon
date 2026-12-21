@@ -166,7 +166,7 @@
     // When pause behaves like cancel and there are no word events, the
     // completed utterances themselves are the only reliable checkpoints.
     const rest = job.text.slice(start)
-    const part = job.byWord ? rest.match(/^\s*\S+\s*/u)?.[0] || rest : rest
+    const part = job.byWord ? rest.match(/^\s*\S+\s*/u)?.[0] || rest : job.boundaries ? rest : rest.match(/^(?:\s*\S+\s*){1,3}/u)?.[0] || rest
     const utterance = new SpeechSynthesisUtterance(part)
     job.utterance = utterance
     utterance.rate = rate
@@ -196,13 +196,20 @@
     utterance.onboundary = event => {
       if (!current() || job.paused || !Number.isInteger(event.charIndex)) return
       if (event.charIndex >= 0 && event.charIndex < part.length) {
+        if (event.charIndex > 0) job.boundaries = true
         job.offset = Math.max(job.offset, start + event.charIndex)
       }
       watch()
     }
     utterance.onend = () => {
       if (!current()) return
-      if (job.byWord && start + part.length < job.text.length) {
+      if (job.paused && !job.byWord) {
+        job.utterance = null
+        clearTimeout(job.timer)
+        if (!job.offset || job.offset === start) job.byWord = true
+        return
+      }
+      if (start + part.length < job.text.length) {
         job.offset = start + part.length
         job.utterance = null
         clearTimeout(job.timer)
@@ -212,6 +219,7 @@
     utterance.onerror = event => {
       if (!current()) return
       if (job.paused) {
+        if (job.offset === start) job.byWord = true
         job.utterance = null
         clearTimeout(job.timer)
         return
@@ -259,6 +267,10 @@
       restartVoice(job)
     } else if (action === 'resume' && job.paused) {
       job.paused = false
+      if (job.nativePaused && job.utterance && job.offset && job.utterance.rate !== rate) {
+        restartVoice(job)
+        return
+      }
       if (job.byWord && job.utterance) {
         job.watch()
         return
