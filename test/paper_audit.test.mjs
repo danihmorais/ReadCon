@@ -227,3 +227,44 @@ test('pressing the pen button mid-stroke does not draw a line to the release poi
   drag('brush',[[70,80],[100,80]])
   assert.equal(marks.size,1)
 })
+
+test('a pen detour across the toolbar keeps previous hits without erasing a shortcut line',()=>{
+  const handlers={}, erased=[]
+  const marks=new Map([20,100,180].map(x=>[String(x),{kind:'brush',width:2,points:[[x,30],[x,80]]}]))
+  const paper={
+    marks,eraseInk:ids=>erased.push(...ids),
+    layer:{isConnected:true,children:[...marks.keys()].map(mark=>({dataset:{mark},style:{}})),
+      getBoundingClientRect:()=>({left:0,top:40,width:200,height:200})},
+  }
+  const tip={style:{}}
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>tip},paper,
+  })
+  const send=(x,y,type='pointermove')=>handlers[type]({type,pointerId:1,pointerType:'pen',
+    buttons:type==='pointerup'?0:2,pressure:0,button:-1,clientX:x,clientY:y,stopImmediatePropagation(){}})
+  send(20,90)
+  send(20,20)
+  assert.equal(tip.hidden,true)
+  send(180,20)
+  send(180,90)
+  send(180,90,'pointerup')
+  assert.deepEqual(erased,['20','180'])
+})
+
+test('compatibility mouse moves with both buttons do not commit pen erasure before cancel',()=>{
+  const handlers={}, erased=[]
+  const mark={dataset:{mark:'id'},style:{opacity:'.6'}}
+  const paper={
+    marks:new Map([['id',{kind:'brush',width:2,points:[[20,10],[20,90]]}]]),
+    layer:{isConnected:true,children:[mark],getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})},
+    eraseInk:ids=>erased.push(...ids),
+  }
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},paper,
+  })
+  for(const type of ['pointermove','mousemove','pointercancel'])
+    handlers[type]({type,pointerId:1,pointerType:'pen',buttons:3,pressure:.4,button:-1,
+      clientX:20,clientY:50,stopImmediatePropagation(){}})
+  assert.deepEqual(erased,[])
+  assert.equal(mark.style.opacity,'.6')
+})

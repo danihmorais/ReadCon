@@ -50,7 +50,7 @@ export function installPen(paper, enabled) {
       finish(e.type === 'pointercancel' || e.type === 'pointerout');
       return;
     }
-    const held = e.buttons === 2 || e.buttons === 1;
+    const held = (e.buttons & 3) !== 0;
     if (e.pressure > 0) contact = true;
     if (!e.buttons) contact = false;
     const shortcut = mouse
@@ -64,7 +64,9 @@ export function installPen(paper, enabled) {
     }
     const point = pointOnPaper(layer, e);
     if (!point) {
-      finish(true);
+      // Pause at the edge. A return must not draw a chord across the page.
+      tip.hidden = true;
+      previous = null;
       return;
     }
     e.stopImmediatePropagation();
