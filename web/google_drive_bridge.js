@@ -420,6 +420,7 @@ function createDriveBridge(microsoft) {
     const hintKey = 'readcon.google.drive.account.' + clientId;
     let hint;
     try { hint = localStorage.getItem(hintKey); } catch {}
+    if (!window.google?.accounts?.oauth2) await window.readConAssets.google();
     const oauth = window.google.accounts.oauth2;
     const response = await new Promise((resolve, reject) => {
       const client = oauth.initTokenClient({

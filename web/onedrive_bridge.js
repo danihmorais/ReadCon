@@ -10,6 +10,9 @@
   };
   window.readConDisconnectOneDrive = async clientId => {
     await bridge.disconnect(clientId);
+    if (!window.msal && window.readConAssets) {
+      await window.readConAssets.microsoft().catch(() => {});
+    }
     if (window.msal?.PublicClientApplication) {
       const client = await initializeClient(clientId);
       await client.clearCache();
@@ -44,6 +47,7 @@
   }
 
   window.readConMsalToken = async (clientId, interactiveAuth) => {
+    if (!window.msal) await window.readConAssets.microsoft();
     const client = await initializeClient(clientId);
     const accounts = client.getAllAccounts();
     let account = client.getActiveAccount() ?? (accounts.length === 1 ? accounts[0] : null);
