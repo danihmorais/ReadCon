@@ -191,6 +191,23 @@ export function paperTools(doc, style, t) {
     viewport.classList.toggle('pan-only', key === 'pan');
     layer.style.cursor = key === 'default' ? 'move' : 'crosshair';
   }
+  function writeBelow(y) {
+    const note = Array.from(viewport.querySelectorAll('affine-note')).at(-1);
+    if (!note || y < note.getBoundingClientRect().bottom) return;
+    const last = Array.from(note.querySelectorAll('affine-paragraph')).at(-1);
+    const line = last?.querySelector('v-line')?.getBoundingClientRect().height || 23;
+    const step = line + 10;
+    const count = Math.max(1, Math.round((y - note.getBoundingClientRect().bottom - line / 2) / step) + 1);
+    let id;
+    commit(() => {
+      for (let i = 0; i < count; i++)
+        id = doc.addBlock('affine:paragraph', {}, note.dataset.blockId);
+    });
+    requestAnimationFrame(() => {
+      const text = note.querySelector(`[data-block-id="${id}"] rich-text`);
+      text?.inlineEditor?.focusEnd();
+    });
+  }
   function mount() {
     observer?.disconnect();
     resize?.disconnect();
@@ -209,6 +226,10 @@ export function paperTools(doc, style, t) {
           )
             return;
           event.stopPropagation();
+          if (type === 'click' && tool === 'text' && event.button === 0) {
+            writeBelow(event.clientY);
+            return;
+          }
           document.activeElement?.blur();
           window.getSelection()?.removeAllRanges();
         },

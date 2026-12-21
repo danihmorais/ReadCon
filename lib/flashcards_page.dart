@@ -745,6 +745,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ? -1
               : 1;
         });
+    final compact = MediaQuery.sizeOf(context).width < 430;
     final decksOnly = selected.every((d) => !d.folder && !d.inbox);
     return Scaffold(
       appBar: AppBar(
@@ -752,12 +753,19 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           preferredSize: const Size.fromHeight(56),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: _SearchBox(
-              strings.searchFlashcards,
-              (v) => setState(() {
-                query = v;
-                selected.clear();
-              }),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _SearchBox(
+                    strings.searchFlashcards,
+                    (v) => setState(() {
+                      query = v;
+                      selected.clear();
+                    }),
+                  ),
+                ),
+                if (compact && selected.isEmpty) ...widget.warnings,
+              ],
             ),
           ),
         ),
@@ -802,7 +810,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 color: decksOnly ? Theme.of(context).colorScheme.error : null,
               ),
             ),
-          ] else
+          ] else if (!compact)
             ...widget.warnings,
           if (selected.isEmpty && folder == null) ...[
             IconButton(
@@ -856,6 +864,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ],
             ),
           ],
+          ..._infoActions(context),
         ],
       ),
       floatingActionButton: selected.isNotEmpty
@@ -1843,6 +1852,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
               ),
             ],
           ),
+          ..._infoActions(context),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(

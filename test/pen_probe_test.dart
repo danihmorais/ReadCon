@@ -2,6 +2,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/pen_probe.dart';
 
 void main() {
+  testWidgets('stationary clicks renew the guard without drawing', (
+    tester,
+  ) async {
+    final changes = <bool>[];
+    final pen = PenHoverButton(
+      () => true,
+      changes.add,
+      minimumPress: const Duration(seconds: 2),
+      onDrag: (_, x, y) => fail('unexpected drag'),
+    );
+    for (var i = 0; i < 2; i++) {
+      pen.observe('pointerdown', 2, 2, 0, 10, 10);
+      pen.observe('pointerup', 2, 0, 0, 10, 10);
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(pen.pressed, isTrue);
+      expect(pen.tracking, isFalse);
+    }
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(changes, [true, false]);
+  });
+
   testWidgets(
     'A short button press guards the menu for two seconds without erasing after release',
     (tester) async {

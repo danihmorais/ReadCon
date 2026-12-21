@@ -885,6 +885,33 @@ class _NotebooksPageState extends State<NotebooksPage>
             : const CircularProgressIndicator(),
       );
     }
+    final compact = MediaQuery.sizeOf(context).width < 460;
+    final tools = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (failed)
+          IconButton(
+            tooltip: t(
+              'Falha ao salvar. Tentar novamente',
+              'Save failed. Retry',
+            ),
+            icon: Icon(
+              Icons.sync_problem,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: save,
+          ),
+        if (saving && !failed)
+          Icon(
+            Icons.sync,
+            size: 18,
+            semanticLabel: t('Salvando no aparelho', 'Saving locally'),
+          ),
+        ...widget.cloudActions,
+        actionsMenu(),
+        ..._infoActions(context),
+      ],
+    );
     return PopScope(
       canPop: !audioBusy,
       onPopInvokedWithResult: (popped, _) {
@@ -931,36 +958,14 @@ class _NotebooksPageState extends State<NotebooksPage>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (failed)
-                      IconButton(
-                        tooltip: t(
-                          'Falha ao salvar. Tentar novamente',
-                          'Save failed. Retry',
-                        ),
-                        icon: Icon(
-                          Icons.sync_problem,
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                        onPressed: save,
-                      ),
-                    if (saving && !failed)
-                      Icon(
-                        Icons.sync,
-                        size: 18,
-                        semanticLabel: t(
-                          'Salvando no aparelho',
-                          'Saving locally',
-                        ),
-                      ),
-                    ...widget.cloudActions,
-                    actionsMenu(),
-                  ],
-                ),
+                trailing: compact ? null : tools,
               ),
             ),
+            if (compact)
+              AbsorbPointer(
+                absorbing: audioBusy,
+                child: Align(alignment: Alignment.centerRight, child: tools),
+              ),
             const Divider(height: 1),
             if (path.length == 4)
               AbsorbPointer(absorbing: audioBusy, child: references()),

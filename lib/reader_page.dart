@@ -1916,7 +1916,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         : _preferences.readerMarkupWidth;
     return StatefulBuilder(
       builder: (context, refresh) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsetsDirectional.only(
+          start: 56,
+          end: 16,
+          bottom: 8,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1928,6 +1932,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               children: [
                 Expanded(
                   child: Slider(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     min: erasing
                         ? 6
                         : marker
@@ -2121,6 +2126,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   ),
                   for (final tool in group.$2) ...[
                     ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                      ),
+                      minLeadingWidth: 24,
+                      horizontalTitleGap: 16,
                       leading: Icon(tool.icon),
                       enabled: _available(tool),
                       subtitle: Text(_hint(tool, group.$1)),
@@ -2229,6 +2239,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final isPdf = widget.book.ext == 'pdf';
     final strings = _appStrings(context);
+    final compact = MediaQuery.sizeOf(context).width < 430;
     return Listener(
       onPointerDown: _handleReaderPointerDown,
       onPointerUp: (event) {
@@ -2261,26 +2272,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 onPressed: split,
                 icon: const Icon(Icons.vertical_split_outlined),
               ),
-            IconButton(
-              tooltip: strings.savedMarkups,
-              onPressed: _showHighlights,
-              icon: Badge(
-                isLabelVisible: widget.book.audioNotes.any(
-                  (n) => n.page == _currentInkPage,
+            if (!compact) ...[
+              IconButton(
+                tooltip: strings.savedMarkups,
+                onPressed: _showHighlights,
+                icon: Badge(
+                  isLabelVisible: widget.book.audioNotes.any(
+                    (n) => n.page == _currentInkPage,
+                  ),
+                  label: const Icon(
+                    Icons.headphones,
+                    size: 12,
+                    color: Colors.white,
+                  ),
+                  child: const Icon(Icons.edit_note),
                 ),
-                label: const Icon(
-                  Icons.headphones,
-                  size: 12,
-                  color: Colors.white,
-                ),
-                child: const Icon(Icons.edit_note),
               ),
-            ),
-            IconButton(
-              tooltip: strings.searchInBook,
-              onPressed: _searchBook,
-              icon: const Icon(Icons.search),
-            ),
+              IconButton(
+                tooltip: strings.searchInBook,
+                onPressed: _searchBook,
+                icon: const Icon(Icons.search),
+              ),
+            ],
             PopupMenuButton<int>(
               tooltip: strings.readerAppearance,
               icon: const Icon(Icons.text_fields),
@@ -2305,6 +2318,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
             PopupMenuButton<String>(
               itemBuilder: (_) => [
+                if (compact) ...[
+                  PopupMenuItem(
+                    value: 'saved',
+                    child: Text(strings.savedMarkups),
+                  ),
+                  PopupMenuItem(
+                    value: 'search',
+                    child: Text(strings.searchInBook),
+                  ),
+                ],
                 if (widget.book.ext == 'cbz')
                   PopupMenuItem(value: 'ocr', child: Text(strings.comicOcr)),
                 if (isPdf &&
@@ -2355,6 +2378,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ),
               ],
               onSelected: (v) async {
+                if (v == 'saved') {
+                  _showHighlights();
+                  return;
+                }
+                if (v == 'search') {
+                  _searchBook();
+                  return;
+                }
                 if (v == 'ocr') {
                   await _ocrComicPage();
                   return;
@@ -2411,6 +2442,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 }
               },
             ),
+            ..._infoActions(context),
           ],
         ),
         body: _documentLoading

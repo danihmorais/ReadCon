@@ -101,6 +101,11 @@ void Function() observePenHover(PenHoverButton shortcut) {
       event.clientX,
       event.clientY,
     );
+    if (!mouse &&
+        shortcut.pressed &&
+        (event.button == 2 || event.buttons & 2 != 0)) {
+      event.preventDefault();
+    }
   }).toJS;
   final blur = (() => shortcut.finish()).toJS;
   for (final type in types) {

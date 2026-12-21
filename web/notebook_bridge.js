@@ -27,5 +27,4 @@ window.readconNotebookEnabled = (frame, enabled) => {
   }
   frame.inert = !enabled;
   frame.style.setProperty('pointer-events', enabled ? 'auto' : 'none', 'important');
-  frame.style.setProperty('visibility', enabled ? 'visible' : 'hidden', 'important');
 };

@@ -988,24 +988,14 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                   ),
                 ],
+                if (MediaQuery.sizeOf(context).width >= 600)
+                  _aboutButton(context),
               ],
             ),
             actions: [
               ..._syncWarnings(),
               _cloudMenu(context),
-              if (tab == 0) ...[
-                IconButton(
-                  tooltip: 'Quadro de avisos',
-                  icon: const Icon(Icons.campaign_outlined),
-                  onPressed: () => _openBulletins(context),
-                ),
-                IconButton(
-                  tooltip: 'Sobre o editor',
-                  icon: const Icon(Icons.info_outline),
-                  onPressed: () => _openEditorInfo(context),
-                ),
-              ],
-
+              _bulletinButton(context),
               if (MediaQuery.sizeOf(context).width < 600)
                 PopupMenuButton<String>(
                   tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
@@ -1095,7 +1085,8 @@ class _LibraryPageState extends State<LibraryPage> {
                     onPressed: _goal,
                     icon: const Icon(Icons.track_changes),
                   ),
-              ],
+              ] else
+                _aboutButton(context),
             ],
           ),
     body: Column(

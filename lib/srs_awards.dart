@@ -38,7 +38,10 @@ class _AwardsPage extends StatelessWidget {
   final List<FlashcardDeck> decks;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Conquistas')),
+    appBar: AppBar(
+      actions: _infoActions(context),
+      title: const Text('Conquistas'),
+    ),
     body: ListView(
       children: [
         for (final deck in decks.where((d) => !d.folder))

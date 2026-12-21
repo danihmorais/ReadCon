@@ -17,8 +17,11 @@ class PenHoverButton {
   bool _pressed = false;
   bool get pressed => _pressed || _dragging;
   void hold() {
-    if (minimumPress == Duration.zero || _pressed) return;
+    if (minimumPress == Duration.zero) return;
+    _release?.cancel();
+    final notify = !pressed;
     _pressed = true;
+    if (notify) onChange(true);
     _release = Timer(minimumPress, () {
       _pressed = false;
       if (!_dragging) onChange(false);
@@ -68,7 +71,8 @@ class PenHoverButton {
     double y,
   ) {
     if (type == 'pointercancel') {
-      reset();
+      _contact = false;
+      _finish('cancel');
       return;
     }
     final mouse = type == 'mousemove';
@@ -77,6 +81,12 @@ class PenHoverButton {
     if (type == 'pointerup' || type == 'pointerout' || type == 'mouseup') {
       finish();
       return;
+    }
+    final buttonDown =
+        type == 'pointerdown' && button == 2 ||
+        (buttons & 2) != 0 && (type == 'pointerdown' || button == 2);
+    if (buttonDown && enabled()) {
+      hold();
     }
     if ((pressure ?? 0) > 0) {
       _contact = true;
@@ -98,11 +108,12 @@ class PenHoverButton {
     }
     if (!_dragging) {
       if (!enabled() || !onDrag('down', x, y)) return;
+      final wasPressed = pressed;
       _dragging = true;
       hold();
-      onChange(true);
+      if (!wasPressed) onChange(true);
     } else if ((x != _x || y != _y) && !onDrag('move', x, y)) {
-      reset();
+      _finish('cancel');
       return;
     }
     _x = x;

@@ -105,7 +105,10 @@ class StudyDashboard extends StatelessWidget {
       (strings.streakMetric, stats.streak.toString()),
     ];
     return Scaffold(
-      appBar: AppBar(title: Text(strings.statistics)),
+      appBar: AppBar(
+        actions: _infoActions(context),
+        title: Text(strings.statistics),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [

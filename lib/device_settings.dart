@@ -13,6 +13,23 @@ const _bulletins = [
   ),
 ];
 
+Widget _aboutButton(BuildContext context) => IconButton(
+  tooltip: _noteText(context, 'Sobre', 'About'),
+  icon: const Icon(Icons.info_outline),
+  onPressed: () => _openEditorInfo(context),
+);
+
+Widget _bulletinButton(BuildContext context) => IconButton(
+  tooltip: _noteText(context, 'Quadro de avisos', 'Bulletin board'),
+  icon: const Icon(Icons.campaign_outlined),
+  onPressed: () => _openBulletins(context),
+);
+
+List<Widget> _infoActions(BuildContext context) => [
+  _bulletinButton(context),
+  _aboutButton(context),
+];
+
 void _openEditorInfo(BuildContext context) {
   showDialog<void>(
     context: context,

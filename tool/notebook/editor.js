@@ -148,17 +148,36 @@ window.readconStart = async (config, notify) => {
     return control;
   }
   function menu(label, options, run, current) {
-    const select = document.createElement('select');
-    select.setAttribute('aria-label', label);
-    if (!current) select.add(new Option(label, ''));
-    for (const [value, name] of Object.entries(options)) select.add(new Option(name, value));
-    if (current) select.value = current;
-    select.onchange = () => {
-      const key = select.value;
-      if (!current) select.selectedIndex = 0;
-      if (key) run(key);
+    const panel = document.createElement('dialog');
+    panel.className = 'choices';
+    panel.setAttribute('aria-label', label);
+    document.body.append(panel);
+    const trigger = action(current ? options[current] : label, () => {
+      panel.showModal();
+      panel.querySelector('[aria-pressed="true"]')?.focus();
+    });
+    trigger.className = 'choice';
+    trigger.setAttribute('aria-label', label);
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    panel.onclick = (e) => {
+      if (e.target === panel) panel.close();
     };
-    toolbar.append(select);
+    for (const [key, name] of Object.entries(options)) {
+      const item = document.createElement('button');
+      item.textContent = name;
+      item.value = key;
+      if (current) item.setAttribute('aria-pressed', String(key === String(current)));
+      item.onclick = () => {
+        panel.close();
+        if (current) {
+          trigger.textContent = name;
+          for (const other of panel.children)
+            other.setAttribute('aria-pressed', String(other === item));
+        }
+        run(key);
+      };
+      panel.append(item);
+    }
   }
   function note() {
     const notes = doc.getBlocksByFlavour('affine:note').map((b) => b.model);
@@ -340,14 +359,12 @@ window.readconStart = async (config, notify) => {
       penColor = color.value;
     };
     toolbar.append(color);
-    const width = document.createElement('select');
-    width.setAttribute('aria-label', t('Espessura da caneta', 'Pen width'));
-    for (const n of new Set([1, 2, 3, 5, 8, penWidth]))
-      width.add(new Option(String(n), String(n), false, n === penWidth));
-    width.onchange = () => {
-      penWidth = Number(width.value);
-    };
-    toolbar.append(width);
+    menu(
+      t('Espessura da caneta', 'Pen width'),
+      Object.fromEntries([1, 2, 3, 5, 8, penWidth].map((n) => [n, String(n)])),
+      (value) => { penWidth = Number(value); },
+      penWidth,
+    );
   }
   {
     menu(

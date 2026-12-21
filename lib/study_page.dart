@@ -434,41 +434,55 @@ class _StudyPageState extends State<StudyPage> {
     final goal = _deck.option('goal');
     final strings = AppLocalizations.of(context)!;
     final card = _currentCard;
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final controls = <Widget>[
+      IconButton(
+        tooltip: strings.undo,
+        icon: const Icon(Icons.undo),
+        onPressed: _saving || run.paused ? null : _undo,
+      ),
+      if (card != null)
+        IconButton(
+          tooltip: run.paused ? strings.studyResume : strings.studyPause,
+          onPressed: _saving ? null : _pause,
+          icon: Icon(run.paused ? Icons.play_arrow : Icons.pause),
+        ),
+      if (card != null && !run.paused)
+        IconButton(
+          tooltip: strings.cardDetails,
+          icon: const Icon(Icons.info_outline),
+          onPressed: () => showMemory(context, _deck, card),
+        ),
+    ];
+    final total = _index + run.queue.length;
+    final progress = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(strings.progressCounter(math.min(_index + 1, total), total)),
+      ),
+    );
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
         appBar: AppBar(
           title: Text(_deck._displayName(context)),
           actions: [
-            IconButton(
-              tooltip: strings.undo,
-              icon: const Icon(Icons.undo),
-              onPressed: _saving || run.paused ? null : _undo,
-            ),
-            if (card != null)
-              IconButton(
-                tooltip: run.paused ? strings.studyResume : strings.studyPause,
-                onPressed: _saving ? null : _pause,
-                icon: Icon(run.paused ? Icons.play_arrow : Icons.pause),
-              ),
-            if (card != null && !run.paused)
-              IconButton(
-                tooltip: strings.cardDetails,
-                icon: const Icon(Icons.info_outline),
-                onPressed: () => showMemory(context, _deck, card),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Center(
-                child: Text(
-                  strings.progressCounter(
-                    math.min(_index + 1, (_index + run.queue.length)),
-                    (_index + run.queue.length),
-                  ),
-                ),
-              ),
-            ),
+            if (!compact) ...controls,
+            if (!compact) Flexible(child: progress),
+            ..._infoActions(context),
           ],
+          bottom: compact
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(48),
+                  child: Row(
+                    children: [
+                      ...controls,
+                      Expanded(child: progress),
+                    ],
+                  ),
+                )
+              : null,
         ),
         body: run.paused
             ? Center(
