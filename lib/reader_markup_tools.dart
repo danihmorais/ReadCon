@@ -783,6 +783,52 @@ extension _ReaderMarkupTools on _ReaderPageState {
       }
     }
 
+    // Reflowable books store character offsets instead of PDF rectangles.
+    // Convert glyph boxes back to the same virtual page as the pen stroke.
+    if (_flowing && !pageArea.isEmpty && widget.book.highlights.isNotEmpty) {
+      final horizontal = _usesHorizontalTextFlow;
+      final range = horizontal
+          ? _textPageRanges.elementAtOrNull(page)
+          : TextRange(start: 0, end: text.length);
+      BuildContext? scope = _textBodyKey.currentContext;
+      if (horizontal) {
+        final surface = _penSurfaces.where((s) => s.widget.page == page).firstOrNull;
+        surface?.context.visitAncestorElements((element) {
+          if (element.widget is! Stack) return true;
+          scope = element;
+          return false;
+        });
+      }
+      final editable = _findEditable(scope);
+      final viewport = (horizontal ? scope : _snapshotBoundaryKey.currentContext)
+          ?.findRenderObject();
+      if (range != null && editable != null && viewport is RenderBox &&
+          editable.hasSize && viewport.hasSize) {
+        final dy = horizontal ? 0.0 :
+            (_readerScrollPosition?.pixels ?? 0.0) - page * pageArea.height;
+        Offset normalizedPoint(Offset local) {
+          final pos = viewport.globalToLocal(editable.localToGlobal(local));
+          return Offset(pos.dx / pageArea.width, (pos.dy + dy) / pageArea.height);
+        }
+        for (final highlight in widget.book.highlights) {
+          if (highlight.pdfBoxes.isNotEmpty || _eraserHits.contains(highlight)) continue;
+          final start = math.max(range.start, highlight.start);
+          final end = math.min(range.end, highlight.end);
+          if (end <= start) continue;
+          final boxes = editable.getBoxesForSelection(TextSelection(
+            baseOffset: start - range.start,
+            extentOffset: end - range.start,
+          ));
+          if (boxes.any((box) => touchesRect(Rect.fromPoints(
+            normalizedPoint(box.toRect().topLeft),
+            normalizedPoint(box.toRect().bottomRight),
+          )))) {
+            _eraserHits.add(highlight);
+          }
+        }
+      }
+    }
+
     for (var index = widget.book.highlights.length - 1; index >= 0; index--) {
       final highlight = widget.book.highlights[index];
       if (highlight.pdfBoxes.any((box) {
@@ -1360,38 +1406,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
           ),
         );
       }
-    }
-  }
-
-  Future<void> _clearCurrentTextMarkups() async {
-    final currentPage = widget.book.ext == 'pdf'
-        ? pdfController.pageNumber ?? 1
-        : _currentInkPage;
-    final targets = <Object>{
-      for (final m in widget.book.markups)
-        if (!m.protected &&
-            !m.hidden &&
-            m.page == currentPage &&
-            m.kind.startsWith('text'))
-          m,
-      for (final h in widget.book.highlights)
-        if (h.pdfBoxes.isEmpty
-            ? widget.book.ext != 'pdf' && _pageForOffset(h.start) == currentPage
-            : h.pdfBoxes.any((box) => box.page == currentPage))
-          h,
-    };
-    final strings = _appStrings(context);
-    if (targets.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showTimedNotice(SnackBar(content: Text(strings.noTextMarkupsThisPage)));
-      return;
-    }
-    if (await _confirmRemoval(
-          context,
-          '${strings.toolClearTextMarkups} (${targets.length})?',
-        ) &&
-        mounted) {
-      await _eraseItems(targets, onlyPage: currentPage);
     }
   }
 

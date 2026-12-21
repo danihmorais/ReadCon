@@ -162,8 +162,12 @@
   let narration, rate = 1
   function speakPart(job) {
     clearTimeout(job.timer)
-    const utterance = new SpeechSynthesisUtterance(job.text.slice(job.offset))
     const start = job.offset
+    // When pause behaves like cancel and there are no word events, the
+    // completed utterances themselves are the only reliable checkpoints.
+    const rest = job.text.slice(start)
+    const part = job.byWord ? rest.match(/^\s*\S+\s*/u)?.[0] || rest : rest
+    const utterance = new SpeechSynthesisUtterance(part)
     job.utterance = utterance
     utterance.rate = rate
     utterance.lang = job.language
@@ -188,14 +192,30 @@
         restartVoice(job)
       }, Math.max(15000, 4000 + 135 * utterance.text.length / rate))
     }
+    job.watch = watch
     utterance.onboundary = event => {
       if (!current() || job.paused || !Number.isInteger(event.charIndex)) return
-      if (event.charIndex < utterance.text.length) job.offset = start + event.charIndex
+      if (event.charIndex >= 0 && event.charIndex < part.length) {
+        job.offset = Math.max(job.offset, start + event.charIndex)
+      }
       watch()
     }
-    utterance.onend = () => finish()
+    utterance.onend = () => {
+      if (!current()) return
+      if (job.byWord && start + part.length < job.text.length) {
+        job.offset = start + part.length
+        job.utterance = null
+        clearTimeout(job.timer)
+        if (!job.paused) speakPart(job)
+      } else finish()
+    }
     utterance.onerror = event => {
       if (!current()) return
+      if (job.paused) {
+        job.utterance = null
+        clearTimeout(job.timer)
+        return
+      }
       if (!job.retried && ['network','synthesis-failed','interrupted'].includes(event.error)) {
         job.retried = true
         restartVoice(job)
@@ -210,6 +230,8 @@
     job.utterance = null
     clearTimeout(job.timer)
     speechSynthesis.cancel()
+    if (job.nativePaused) speechSynthesis.resume()
+    job.nativePaused = false
     if (!job.paused) speakPart(job)
   }
   function controlVoice(action, value) {
@@ -220,14 +242,45 @@
       narration = null
       clearTimeout(job.timer)
       speechSynthesis.cancel()
+      if (job.nativePaused) speechSynthesis.resume()
       job.resolve()
-    } else if (action === 'pause') {
+    } else if (action === 'pause' && !job.paused) {
       job.paused = true
+      clearTimeout(job.timer)
+      if (job.byWord) return // finish just the current word
+      if (typeof speechSynthesis.pause === 'function' &&
+          typeof speechSynthesis.resume === 'function') {
+        try {
+          speechSynthesis.pause()
+          job.nativePaused = true
+          return
+        } catch {}
+      }
       restartVoice(job)
-    } else if (action === 'resume') {
+    } else if (action === 'resume' && job.paused) {
       job.paused = false
+      if (job.byWord && job.utterance) {
+        job.watch()
+        return
+      }
+      if (job.nativePaused) {
+        job.nativePaused = false
+        try {
+          speechSynthesis.resume()
+          if (narration !== job) return
+          if (job.utterance) {
+            job.watch()
+            return
+          }
+        } catch {
+          job.utterance = null
+          speechSynthesis.cancel()
+        }
+      }
       speakPart(job)
-    } else if (action === 'rate' && !job.paused) {
+    } else if (action === 'rate' && !job.paused && !job.byWord && job.offset &&
+               rate !== job.utterance.rate) {
+      // With no known offset the new rate takes effect on the next chunk.
       restartVoice(job)
     }
   }
@@ -235,7 +288,9 @@
     controlVoice('stop')
     return new Promise((resolve, reject) => {
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return reject(new Error('unavailable'))
-      narration = {text, language, offset: 0, resolve, reject}
+      const byWord = /Android/i.test(navigator.userAgent || '') ||
+        typeof speechSynthesis.pause !== 'function' || typeof speechSynthesis.resume !== 'function'
+      narration = {text, language, offset: 0, resolve, reject, byWord}
       speakPart(narration)
     })
   }

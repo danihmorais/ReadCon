@@ -92,7 +92,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
             throw FormatException('Cloze inválido em ${deck.name}: ${card.front.characters.take(80)}');
           }
           final noteId = nextNoteId++;
-          final tags = card.tags.toSet();
+          final tags = card.tags.map(_encodeAnkiTag).toSet();
           final front = _addMediaMarkup(
             _ankiFieldHtml(card.front),
             card.media,
@@ -452,10 +452,32 @@ Map<String, dynamic> _ankiCollectionConfig() => {
   'addToCur': true,
 };
 
+// Anki separates tags with whitespace. Escape the prefix too so our own
+// literal tags remain distinct from encoded tags after a round trip.
+const _ankiTagPrefix = 'rc-tag~';
+
+String _encodeAnkiTag(String value) =>
+    value.startsWith(_ankiTagPrefix) || value.contains(RegExp(r'\s'))
+        ? _ankiTagPrefix + Uri.encodeComponent(value)
+        : value;
+
+String _decodeAnkiTag(String value) {
+  if (!value.startsWith(_ankiTagPrefix)) return value;
+  try {
+    final decoded = Uri.decodeComponent(value.substring(_ankiTagPrefix.length));
+    if (_encodeAnkiTag(decoded) == value) return decoded;
+  } on ArgumentError {
+    return value;
+  } on FormatException {
+    return value;
+  }
+  return value;
+}
+
 Map<String, int> _ankiTags(List<FlashcardDeck> decks) => {
   for (final tag
       in decks.expand((deck) => deck.cards).expand((card) => card.tags))
-    tag: 0,
+    _encodeAnkiTag(tag): 0,
 };
 
 (int, int, int) _ankiSchedule(
@@ -806,6 +828,7 @@ List<FlashcardDeck> _readAnkiCollection(
         .trim()
         .split(RegExp(r'\s+'))
         .where((tag) => tag.isNotEmpty)
+        .map(_decodeAnkiTag)
         .toSet()
         .toList();
     final frontAttachments = _findCardMedia(front, media, side: 'front');
@@ -835,6 +858,7 @@ List<FlashcardDeck> _readAnkiCollection(
       _ => null,
     };
     final reviewCount = (cardRow['reps'] as num?)?.toInt() ?? 0;
+    final factor = (cardRow['factor'] as num?)?.toDouble() ?? 2500;
     final history = reviewsByCard[(cardRow['id'] as num).toInt()] ?? <FlashcardReview>[];
     final importedReviews = <FlashcardReview>[];
     for (final (index, review) in history.indexed) {
@@ -856,7 +880,9 @@ List<FlashcardDeck> _readAnkiCollection(
         media: attachments,
         dueAt: dueAt,
         intervalDays: math.max(0, (cardRow['ivl'] as num?)?.toInt() ?? 0),
-        easeFactor: ((cardRow['factor'] as num?)?.toDouble() ?? 2500) / 1000,
+        easeFactor: type == 0 && reviewCount == 0 && factor == 0
+            ? 2.5
+            : factor / 1000,
         reviewCount: reviewCount,
         lapses: (cardRow['lapses'] as num?)?.toInt() ?? 0,
         suspended: queue == -1 || type == -1,

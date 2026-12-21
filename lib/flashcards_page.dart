@@ -7,9 +7,11 @@ class FlashcardsPage extends StatefulWidget {
     required this.onSave,
     this.folder,
     this.warnings = const [],
+    this.header,
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
+  final Widget? header;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
 
@@ -747,7 +749,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         });
     final compact = MediaQuery.sizeOf(context).width < 430;
     final decksOnly = selected.every((d) => !d.folder && !d.inbox);
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(56),
@@ -764,7 +766,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                     }),
                   ),
                 ),
-                if (compact && selected.isEmpty) ...widget.warnings,
+                if (widget.header == null && compact && selected.isEmpty) ...widget.warnings,
               ],
             ),
           ),
@@ -810,7 +812,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 color: decksOnly ? Theme.of(context).colorScheme.error : null,
               ),
             ),
-          ] else if (!compact)
+          ] else if (!compact && widget.header == null)
             ...widget.warnings,
           if (selected.isEmpty && folder == null) ...[
             IconButton(
@@ -864,7 +866,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ],
             ),
           ],
-          ..._infoActions(context),
+          if (widget.header == null) ..._infoActions(context),
         ],
       ),
       floatingActionButton: selected.isNotEmpty
@@ -1150,6 +1152,17 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+    final header = widget.header;
+    if (header == null) return page;
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          SizedBox(height: kToolbarHeight, child: header),
+          Expanded(child: page),
         ],
       ),
     );
@@ -2063,8 +2076,83 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   }
 }
 
+// Only open quotes at the start of a field. Literal quotes in unquoted
+// questions (including HTML attributes) must not swallow the next record.
+Iterable<List<String>> _ankiRows(String input, String delimiter) sync* {
+  var row = <String>[];
+  final field = StringBuffer();
+  var quoted = false;
+  var start = true;
+  for (var i = 0; i < input.length; i++) {
+    final ch = input[i];
+    if (start && row.isEmpty && ch == '#') {
+      final end = input.indexOf('\n', i);
+      if (end < 0) return;
+      i = end;
+      continue;
+    }
+    if (ch == '"' && (quoted || start)) {
+      if (quoted && i + 1 < input.length && input[i + 1] == '"') {
+        field.write('"');
+        i++;
+      } else {
+        quoted = !quoted;
+      }
+      start = false;
+    } else if (!quoted && (ch == delimiter || ch == '\n')) {
+      row.add(field.toString());
+      field.clear();
+      start = true;
+      if (ch == '\n') {
+        if (row.length > 1 || row.first.trim().isNotEmpty) yield row;
+        row = <String>[];
+      }
+    } else {
+      field.write(ch);
+      start = false;
+    }
+  }
+  if (quoted) throw const FormatException('Campo sem aspas de fechamento.');
+  if (row.isNotEmpty || field.isNotEmpty) yield [...row, field.toString()];
+}
+
+String _guessAnkiSeparator(String input) {
+  var best = '\t';
+  var score = -1;
+  // Break equal scores by the first field boundary, not punctuation
+  // appearing later in an answer. Keep TSV priority for plain text.
+  final first = const LineSplitter().convert(input).firstWhere(
+    (line) => line.isNotEmpty && !line.startsWith('#'),
+    orElse: () => '',
+  );
+  final boundary = RegExp(r'^(?:"(?:[^"]|"")*"|[^,;]*?)([,;])').firstMatch(first);
+  final semicolon = boundary?[1] == ';';
+  final candidates = semicolon ? ['\t', ';', ','] : ['\t', ',', ';'];
+  for (final separator in candidates) {
+    final widths = <int, int>{};
+    try {
+      for (final row in _ankiRows(input, separator).take(32)) {
+        if (row.length > 1) {
+          widths[row.length] = (widths[row.length] ?? 0) + 1;
+        }
+      }
+    } on FormatException {
+      continue;
+    }
+    for (final count in widths.values) {
+      if (count > score) {
+        score = count;
+        best = separator;
+      }
+    }
+  }
+  return best;
+}
+
 List<BookFlashcard> parseAnkiText(String input) {
-  final lines = input.replaceFirst('\uFEFF', '').split(RegExp(r'\r?\n'));
+  final normalized = input.replaceFirst('\uFEFF', '').replaceAll(RegExp(r'\r\n?'), '\n');
+  final lines = const LineSplitter().convert(normalized)
+      .takeWhile((line) => line.startsWith('#') || line.trim().isEmpty);
   final cards = <BookFlashcard>[];
   final separatorName = lines
       .where((line) => line.startsWith('#separator:'))
@@ -2077,14 +2165,7 @@ List<BookFlashcard> parseAnkiText(String input) {
     'colon' => ':',
     'pipe' => '|',
     'space' => ' ',
-    _ =>
-      input.contains('\t')
-          ? '\t'
-          : input.contains(';')
-          ? ';'
-          : input.contains(',')
-          ? ','
-          : '\t',
+    _ => _guessAnkiSeparator(normalized),
   };
   final tagsDirective = lines
       .where((line) => line.startsWith('#tags'))
@@ -2095,9 +2176,7 @@ List<BookFlashcard> parseAnkiText(String input) {
       ? 2
       : math.max(0, int.parse(tagsDirective.group(1)!) - 1).toInt();
 
-  for (final line in lines) {
-    if (line.trim().isEmpty || line.startsWith('#')) continue;
-    final fields = _parseDelimitedLine(line, separator);
+  for (final fields in _ankiRows(normalized, separator)) {
     if (fields.length < 2) continue;
     final front = fields[0].trim();
     final back = fields[1].trim();
@@ -2117,6 +2196,7 @@ List<BookFlashcard> parseAnkiText(String input) {
         type: RegExp(r'\{\{c\d+::').hasMatch(front) ? 'cloze' : 'basic',
         tags: tagField
             .split(RegExp(r'\s+'))
+            .map(_decodeAnkiTag)
             .map((tag) => tag.trim())
             .where((tag) => tag.isNotEmpty)
             .toSet()
@@ -2125,30 +2205,6 @@ List<BookFlashcard> parseAnkiText(String input) {
     );
   }
   return cards;
-}
-
-List<String> _parseDelimitedLine(String line, String delimiter) {
-  final fields = <String>[];
-  final buffer = StringBuffer();
-  var quoted = false;
-  for (var index = 0; index < line.length; index++) {
-    final character = line[index];
-    if (character == '"') {
-      if (quoted && index + 1 < line.length && line[index + 1] == '"') {
-        buffer.write('"');
-        index++;
-      } else {
-        quoted = !quoted;
-      }
-    } else if (!quoted && character == delimiter) {
-      fields.add(buffer.toString());
-      buffer.clear();
-    } else {
-      buffer.write(character);
-    }
-  }
-  fields.add(buffer.toString());
-  return fields;
 }
 
 Future<List<FlashcardDeck>> openedDecks(String name, Uint8List bytes) async {
@@ -2175,7 +2231,7 @@ String exportAnkiText(FlashcardDeck deck, {bool csv = false}) {
     final normalized = value
         .replaceAll('\r\n', '<br>')
         .replaceAll('\n', '<br>');
-    if (!csv && !normalized.contains(RegExp('[\\t"]'))) return normalized;
+    if (!csv && !normalized.startsWith('#') && !normalized.contains(RegExp('[\\t"]'))) return normalized;
     return '"${normalized.replaceAll('"', '""')}"';
   }
 
@@ -2184,6 +2240,6 @@ String exportAnkiText(FlashcardDeck deck, {bool csv = false}) {
     '#html:true',
     '#tags column:3',
     for (final card in deck.cards)
-      [card.front, card.back, card.tags.join(' ')].map(quote).join(separator),
+      [card.front, card.back, card.tags.map(_encodeAnkiTag).join(' ')].map(quote).join(separator),
   ].join('\n');
 }

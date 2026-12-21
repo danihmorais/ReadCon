@@ -755,7 +755,10 @@ class _LibraryPageState extends State<LibraryPage> {
     final route = MaterialPageRoute<void>(
       builder: (_) => ReaderPage(
         book: b,
-        cloudMenuBuilder: _cloudMenu,
+        cloudMenuBuilder: (ctx) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: _cloudActions(ctx),
+        ),
         onSave: () async {
           if (_libraryLoadFailed || !books.contains(b)) {
             throw StateError('O livro não está disponível para gravação.');
@@ -955,142 +958,134 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Widget _home(BuildContext context, int tab) => Scaffold(
-    appBar: (tab == 1 || tab == 3) && !loading
-        ? null
-        : AppBar(
-            title: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.asset(
-                    'assets/readcon_logo.webp',
-                    width: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
-                    height: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                if (MediaQuery.sizeOf(context).width >= 370) ...[
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      'ReadCon',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: MediaQuery.sizeOf(context).width < 600
-                            ? 20
-                            : 25,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -1,
-                      ),
-                    ),
-                  ),
-                ],
-                if (MediaQuery.sizeOf(context).width >= 600)
-                  _aboutButton(context),
-              ],
+  AppBar _homeBar(BuildContext context, int tab) => AppBar(
+      titleSpacing: 10,
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.asset(
+              'assets/readcon_logo.webp',
+              width: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
+              height: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
+              fit: BoxFit.cover,
             ),
-            actions: [
-              ..._syncWarnings(),
-              _cloudMenu(context),
-              _bulletinButton(context),
-              if (MediaQuery.sizeOf(context).width < 600)
-                PopupMenuButton<String>(
-                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                  onSelected: (value) {
-                    switch (value) {
-                      case 'search':
-                        _searchAnnotations();
-                      case 'install':
-                        _showInstall();
-                      case 'updates':
-                        _checkForUpdates();
-                      case 'stats':
-                        _stats();
-                      case 'feedback':
-                        _sendFeedback();
-                      case 'appearance':
-                        _openAppearanceSettings();
-                      case 'goal':
-                        _goal();
-                    }
-                  },
-                  itemBuilder: (menuContext) => [
-                    PopupMenuItem(
-                      value: 'search',
-                      child: Text(_appStrings(menuContext).searchAnnotations),
-                    ),
-                    if (_canInstall)
-                      PopupMenuItem(
-                        value: 'install',
-                        child: Text(_appStrings(menuContext).pwaInstall),
-                      ),
-                    PopupMenuItem(
-                      value: 'updates',
-                      child: Text(_appStrings(menuContext).checkForUpdates),
-                    ),
-                    PopupMenuItem(
-                      value: 'stats',
-                      child: Text(_appStrings(menuContext).statistics),
-                    ),
-                    const PopupMenuDivider(),
-                    PopupMenuItem(
-                      value: 'feedback',
-                      child: Text(_appStrings(menuContext).sendFeedback),
-                    ),
-                    const PopupMenuDivider(),
-                    if (tab != 2)
-                      PopupMenuItem(
-                        value: 'appearance',
-                        child: Text(
-                          _appStrings(menuContext).appearanceSettings,
-                        ),
-                      ),
-                    PopupMenuItem(
-                      value: 'goal',
-                      child: Text(_appStrings(menuContext).dailyGoal),
-                    ),
-                  ],
-                )
-              else if (_split || !desktopBars(context))
-                IconButton(
-                  tooltip: _appStrings(context).searchAnnotations,
-                  onPressed: _searchAnnotations,
-                  icon: const Icon(Icons.manage_search),
-                ),
-              if (MediaQuery.sizeOf(context).width >= 600) ...[
-                if (_split || !desktopBars(context)) ...[
-                  IconButton(
-                    tooltip: _appStrings(context).checkForUpdates,
-                    onPressed: _checkForUpdates,
-                    icon: const Icon(Icons.system_update_alt),
-                  ),
-                  IconButton(
-                    tooltip: _appStrings(context).statistics,
-                    onPressed: _stats,
-                    icon: const Icon(Icons.insights_outlined),
-                  ),
-                ],
-                if (tab != 2)
-                  IconButton(
-                    tooltip: _appStrings(context).appearanceSettings,
-                    onPressed: _openAppearanceSettings,
-                    icon: const Icon(Icons.tune),
-                  ),
-                if (_split || !desktopBars(context))
-                  IconButton(
-                    tooltip: _appStrings(context).dailyGoal,
-                    onPressed: _goal,
-                    icon: const Icon(Icons.track_changes),
-                  ),
-              ] else
-                _aboutButton(context),
-            ],
           ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'ReadCon',
+                style: TextStyle(
+                  fontSize: MediaQuery.sizeOf(context).width < 600 ? 20 : 25,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -1,
+                ),
+              ),
+            ),
+          ),
+          if (MediaQuery.sizeOf(context).width >= 600)
+            _aboutButton(context),
+        ],
+      ),
+      actions: [
+        ..._cloudActions(context),
+        _bulletinButton(context),
+        if (tab == 1 || tab == 3) ...[
+          if (MediaQuery.sizeOf(context).width < 600) _aboutButton(context),
+        ] else ...[
+        if (MediaQuery.sizeOf(context).width < 600)
+          PopupMenuButton<String>(
+            tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+            onSelected: (value) {
+              switch (value) {
+                case 'search':
+                  _searchAnnotations();
+                case 'install':
+                  _showInstall();
+                case 'stats':
+                  _stats();
+                case 'feedback':
+                  _sendFeedback();
+                case 'appearance':
+                  _openAppearanceSettings();
+                case 'goal':
+                  _goal();
+              }
+            },
+            itemBuilder: (menuContext) => [
+              PopupMenuItem(
+                value: 'search',
+                child: Text(_appStrings(menuContext).searchAnnotations),
+              ),
+              if (_canInstall)
+                PopupMenuItem(
+                  value: 'install',
+                  child: Text(_appStrings(menuContext).pwaInstall),
+                ),
+              PopupMenuItem(
+                value: 'stats',
+                child: Text(_appStrings(menuContext).statistics),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'feedback',
+                child: Text(_appStrings(menuContext).sendFeedback),
+              ),
+              const PopupMenuDivider(),
+              if (tab != 2)
+                PopupMenuItem(
+                  value: 'appearance',
+                  child: Text(
+                    _appStrings(menuContext).appearanceSettings,
+                  ),
+                ),
+              PopupMenuItem(
+                value: 'goal',
+                child: Text(_appStrings(menuContext).dailyGoal),
+              ),
+            ],
+          )
+        else if (_split || !desktopBars(context))
+          IconButton(
+            tooltip: _appStrings(context).searchAnnotations,
+            onPressed: _searchAnnotations,
+            icon: const Icon(Icons.manage_search),
+          ),
+        if (MediaQuery.sizeOf(context).width >= 600) ...[
+          if (_split || !desktopBars(context)) ...[
+            IconButton(
+              tooltip: _appStrings(context).statistics,
+              onPressed: _stats,
+              icon: const Icon(Icons.insights_outlined),
+            ),
+          ],
+          if (tab != 2)
+            IconButton(
+              tooltip: _appStrings(context).appearanceSettings,
+              onPressed: _openAppearanceSettings,
+              icon: const Icon(Icons.tune),
+            ),
+          if (_split || !desktopBars(context))
+            IconButton(
+              tooltip: _appStrings(context).dailyGoal,
+              onPressed: _goal,
+              icon: const Icon(Icons.track_changes),
+            ),
+        ] else
+          _aboutButton(context),
+        ],
+      ],
+    );
+
+  Widget _home(BuildContext context, int tab) => Scaffold(
+    appBar: (tab == 1 || tab == 3) && !loading ? null : _homeBar(context, tab),
     body: Column(
       children: [
+        if (_syncWarnings() case final warnings when warnings.isNotEmpty)
+          Wrap(children: warnings),
         if (_loadingRequests > 0) const LinearProgressIndicator(),
         Expanded(
           child: Row(
@@ -1209,13 +1204,14 @@ class _LibraryPageState extends State<LibraryPage> {
           decks: flashcardDecks,
           onSave: _save,
           warnings: _cloudActions(context),
+          header: _homeBar(context, tab),
         )
       : tab == 4 && widget.preferences.geminiVisible
       ? _gemini(context)
       : tab == 3
       ? NotebooksPage(
           key: _notebookKey,
-          cloudActions: _cloudActions(context),
+          header: _homeBar(context, tab),
           onExitPage: _syncOnExit,
           writes: _notebookWrites,
           preferences: widget.preferences,
@@ -1347,7 +1343,6 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           for (final (id, icon, action) in <(String, IconData, VoidCallback)>[
             ('search', Icons.manage_search, _searchAnnotations),
-            ('updates', Icons.system_update_alt, _checkForUpdates),
             ('stats', Icons.insights_outlined, _stats),
             ('goal', Icons.track_changes, _goal),
           ])

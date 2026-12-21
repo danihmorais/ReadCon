@@ -15,18 +15,25 @@ class StudyRun {
   int completedMs = 0, elapsedMs = 0;
   bool paused = false, revealed = false;
   Map<String, dynamic> answers = {};
-  String snapshot() => jsonEncode({
-    'queue': [
-      for (final t in queue) [t.deck.id, t.cardId],
-    ],
-    'version': queue.firstOrNull?.card?.reviewCount,
-    'grades': grades,
-    'total': completedMs,
-    'elapsed': elapsedMs,
-    'paused': paused,
-    'shown': revealed,
-    'answers': answers,
-  });
+  String snapshot() {
+    final versions = {
+      for (final deck in queue.map((t) => t.deck).toSet())
+        for (final card in deck.cards) (deck.id, card.id): card.reviewCount,
+    };
+    return jsonEncode({
+      'queue': [
+        for (final t in queue) [t.deck.id, t.cardId, versions[(t.deck.id, t.cardId)]],
+      ],
+      'version': queue.firstOrNull?.card?.reviewCount,
+      'grades': grades,
+      'total': completedMs,
+      'elapsed': elapsedMs,
+      'paused': paused,
+      'shown': revealed,
+      'answers': answers,
+    });
+  }
+
   static StudyRun? restore(String? data, List<FlashcardDeck> decks) {
     if (data == null) return null;
     try {
@@ -35,17 +42,18 @@ class StudyRun {
         for (final d in decks)
           if (!d.folder && !d.archived) d.id: d,
       };
-      final ids = {
+      final versions = {
         for (final d in index.values)
           d.id: {
             for (final c in d.cards)
-              if (!c.suspended) c.id,
+              if (!c.suspended) c.id: c.reviewCount,
           },
       };
       final rows = m['queue'] as List;
       final targets = [
         for (final row in rows)
-          if (ids[row[0]]?.contains(row[1]) == true)
+          if (versions[row[0]]?.containsKey(row[1]) == true &&
+              (row.length < 3 || versions[row[0]]![row[1]] == row[2]))
             StudyTarget(index[row[0]]!, row[1]),
       ];
       if (targets.isEmpty) return null;
