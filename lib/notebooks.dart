@@ -207,7 +207,7 @@ class NotebooksPage extends StatefulWidget {
     this.persist,
     this.writes,
     this.cloudActions = const [],
-    this.embedded = false,
+    this.header,
     this.onExitPage,
   });
   final List<Book> books;
@@ -217,7 +217,7 @@ class NotebooksPage extends StatefulWidget {
   final Future<void> Function(Map<String, String?>)? persist;
   final SerialTasks? writes;
   final List<Widget> cloudActions;
-  final bool embedded;
+  final Widget? header;
   final Future<void> Function()? onExitPage;
   final AppPreferences preferences;
   @override
@@ -887,7 +887,7 @@ class _NotebooksPageState extends State<NotebooksPage>
             : const CircularProgressIndicator(),
       );
     }
-    final compact = !widget.embedded && MediaQuery.sizeOf(context).width < 460;
+    final compact = widget.header == null && MediaQuery.sizeOf(context).width < 460;
     final tools = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -911,7 +911,7 @@ class _NotebooksPageState extends State<NotebooksPage>
           ),
         ...widget.cloudActions,
         actionsMenu(),
-        if (!widget.embedded) ..._infoActions(context),
+        if (widget.header == null) ..._infoActions(context),
       ],
     );
     return PopScope(
@@ -922,6 +922,7 @@ class _NotebooksPageState extends State<NotebooksPage>
       child: SafeArea(
         child: Column(
           children: [
+            if (widget.header case final header?) SizedBox(height: kToolbarHeight, child: header),
             if (invalid > 0)
               Wrap(
                 children: [

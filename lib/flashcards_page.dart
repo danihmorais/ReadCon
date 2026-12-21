@@ -7,11 +7,11 @@ class FlashcardsPage extends StatefulWidget {
     required this.onSave,
     this.folder,
     this.warnings = const [],
-    this.embedded = false,
+    this.header,
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
-  final bool embedded;
+  final Widget? header;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
 
@@ -749,7 +749,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         });
     final compact = MediaQuery.sizeOf(context).width < 430;
     final decksOnly = selected.every((d) => !d.folder && !d.inbox);
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(56),
@@ -766,7 +766,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                     }),
                   ),
                 ),
-                if (!widget.embedded && compact && selected.isEmpty) ...widget.warnings,
+                if (widget.header == null && compact && selected.isEmpty) ...widget.warnings,
               ],
             ),
           ),
@@ -812,7 +812,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 color: decksOnly ? Theme.of(context).colorScheme.error : null,
               ),
             ),
-          ] else if (!compact && !widget.embedded)
+          ] else if (!compact && widget.header == null)
             ...widget.warnings,
           if (selected.isEmpty && folder == null) ...[
             IconButton(
@@ -866,7 +866,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ],
             ),
           ],
-          if (!widget.embedded) ..._infoActions(context),
+          if (widget.header == null) ..._infoActions(context),
         ],
       ),
       floatingActionButton: selected.isNotEmpty
@@ -1152,6 +1152,17 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+    final header = widget.header;
+    if (header == null) return page;
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          SizedBox(height: kToolbarHeight, child: header),
+          Expanded(child: page),
         ],
       ),
     );

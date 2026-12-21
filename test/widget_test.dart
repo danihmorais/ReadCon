@@ -37,6 +37,18 @@ Future<void> waitForReaderDocument(WidgetTester tester, Book book) async {
   );
 }
 
+Future<void> chooseEraser(WidgetTester tester, AppLocalizations strings) async {
+  final eraser = find.text(strings.toolEraser);
+  await tester.scrollUntilVisible(
+    eraser, 160, scrollable: find.byType(Scrollable).last,
+  );
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(eraser);
+  await tester.pumpAndSettle();
+  await tester.tap(eraser);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
@@ -115,7 +127,7 @@ void main() {
         await tester.tap(find.byTooltip(strings.annotationTools));
         await tester.pumpAndSettle();
         expect(find.text(strings.toolClearTextMarkups), findsNothing);
-        await tester.tap(find.text(strings.toolEraser));
+        await chooseEraser(tester, strings);
         await tester.pumpAndSettle();
         final area = tester.getRect(find.byType(ListView).first);
         await tester.dragFrom(area.center - const Offset(0, 30), const Offset(0, 60));
@@ -155,7 +167,7 @@ void main() {
     expect(find.byIcon(Icons.info_outline), findsNothing);
     await tester.tap(find.byTooltip(strings.annotationTools));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(strings.toolEraser));
+    await chooseEraser(tester, strings);
     await tester.pumpAndSettle();
     final editable = tester.state<EditableTextState>(find.byType(EditableText).first).renderEditable;
     final box = editable.getBoxesForSelection(
