@@ -24,3 +24,13 @@ A PWA envia a inscrição para o Worker `readcon-push`. O envio é manual e exig
 - O FCM recebe somente dados de aviso, com validade de 24 horas. A PWA verifica a adesão local antes de exibir a mensagem. O toque abre o ReadCon. O conteúdo do quadro offline é versionado separadamente.
 - A limpeza diária remove inscrições sem renovação por 90 dias. O envio real remove IDs que o FCM confirmar como `UNREGISTERED`. Falhas de rede, HTTP 429 ou 5xx interrompem a operação sem reenvio automático.
 - Para testar localmente, execute `npm ci --ignore-scripts` e `node --test worker.test.mjs` nesta pasta com Node 24. Os testes usam SQLite em memória, chaves temporárias e respostas simuladas.
+
+## Atualização para lembretes individuais
+
+Depois do merge, execute novamente **ReadCon Push — Publicar Worker** na main. Use o mesmo D1 e os mesmos segredos. O fluxo adiciona a tabela `study_schedules` e o índice de vencimentos sem alterar as inscrições antigas. Verifique em Triggers a execução a cada minuto. Antes da atualização do Worker, a nova rota não estará disponível. Não é preciso rodar o fluxo de envio de avisos gerais para acionar os lembretes.
+
+A PWA envia as preferências por instalação para `POST /preferencias`. Uma inscrição somente de estudo é excluída dos envios gerais. O agendador usa o fuso IANA informado pelo aparelho, calcula o próximo horário e reserva cada ocorrência com uma atualização condicional no D1 antes do envio. A limpeza das 04h43 UTC permanece no mesmo agendador. Alterações de plano invalidam mensagens antigas no service worker. O cancelamento offline desativa a exibição local e é repetido ao reconectar ou abrir o app.
+
+Cada execução processa até 20 planos vencidos em grupos de quatro. Ocorrências com dez minutos de atraso ou fora da janela de repetição são descartadas. O horário final é inclusivo. O cron usa o estado mais recente recebido do aparelho e não acessa a biblioteca. O envio é de melhor esforço. Se o FCM falhar após a reserva, a ocorrência não é repetida. Em caso de picos acima da capacidade, monitore o atraso no D1 e dimensione os lotes conforme os limites da conta.
+
+Teste com `node --test worker.test.mjs study.test.mjs`. Para validar a entrega no aparelho, ative só o plano de estudo com um horário futuro e sem filtros. Feche a PWA e confira o alerta. Depois teste a pausa e o cancelamento separadamente.

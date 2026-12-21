@@ -132,6 +132,8 @@ external _BulletinPush? get _push;
 
 extension type _BulletinPush(JSObject _) implements JSObject {
   external JSPromise<JSString> configure(bool enabled);
+  external JSPromise<JSString> study(String value);
+  external void progress(String completed, int review);
 }
 
 bool bulletinPushAvailable() => _push != null;
@@ -144,4 +146,22 @@ Future<String> setBulletinPush(bool enabled) async {
     return 'error';
   }
   return 'unsupported';
+}
+
+Future<String> setStudyPush(String value) async {
+  try {
+    final push = _push;
+    if (push != null) return (await push.study(value).toDart).toDart;
+  } catch (_) {
+    return 'error';
+  }
+  return 'unsupported';
+}
+
+void studyProgress(String completed, int review) {
+  try {
+    _push?.progress(completed, review);
+  } catch (_) {
+    return;
+  }
 }

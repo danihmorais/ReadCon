@@ -222,6 +222,29 @@ class _LibraryPageState extends State<LibraryPage> {
   String _readingDateKey(DateTime date) =>
       date.toIso8601String().substring(0, 10);
 
+  void _refreshStudyProgress() {
+    if (!kIsWeb || !bulletinPushAvailable() || _libraryLoadFailed) return;
+    final now = DateTime.now();
+    var review = -1;
+    for (final deck in flashcardDecks) {
+      if (review == 0) break;
+      if (deck.archived) continue;
+      for (final card in deck.cards) {
+        if (card.isNew || card.suspended) continue;
+        if (card.isDue(now)) {
+          review = 0;
+          break;
+        }
+        final due = (card.dueAt!.millisecondsSinceEpoch + 999) ~/ 1000;
+        if (review < 0 || due < review) review = due;
+      }
+    }
+    studyProgress(
+      _todayMinutes >= dailyGoal ? _readingDateKey(DateTime.now()) : '',
+      review,
+    );
+  }
+
   void _scheduleDailyMinutesReset() {
     dailyMinutesResetTimer?.cancel();
     final now = DateTime.now();
@@ -435,6 +458,7 @@ class _LibraryPageState extends State<LibraryPage> {
       }
     }
     if (!loadFailed && kIsWeb) consumeFiles(_receiveDeck);
+    _refreshStudyProgress();
     if (loadFailed || hasUnreadableRecords) {
       _messages.showTimedNotice(SnackBar(content: Text(_loadWarning!)));
     }
@@ -479,6 +503,7 @@ class _LibraryPageState extends State<LibraryPage> {
       'goal': dailyGoal > 0 ? dailyGoal : 20,
       ..._nextRevision(p),
     });
+    _refreshStudyProgress();
     if (scheduleSync && !_backupBlocked) {
       _scheduleGoogleDriveSync(p);
       _scheduleOneDriveSync(p);
@@ -744,6 +769,7 @@ class _LibraryPageState extends State<LibraryPage> {
             );
             readingDays.add(day);
           });
+          if (_todayMinutes == dailyGoal) _refreshStudyProgress();
           unawaited(_saveReadingTimeOnly());
         },
       ),
@@ -3499,6 +3525,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ..clear()
         ..addAll(restoredCatalogs);
     });
+    _refreshStudyProgress();
     if (preferences != null) await widget.onPreferencesChanged(preferences);
     if (local) {
       _scheduleGoogleDriveSync(prefs);

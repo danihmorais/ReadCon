@@ -67,7 +67,7 @@
   async function deliver() {
     const now = new Date()
     const time = read('reminder')
-    if (!time || (document.hidden && permission() !== 'granted')) return
+    if (read('studyPlan') || !time || (document.hidden && permission() !== 'granted')) return
     const [hour, minute] = time.split(':').map(Number)
     const delay = now.getHours() * 60 + now.getMinutes() - hour * 60 - minute
     if (!Number.isFinite(delay) || (delay + 1440) % 1440 >= 15) return
