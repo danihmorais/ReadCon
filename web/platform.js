@@ -188,6 +188,7 @@
         restartVoice(job)
       }, Math.max(15000, 4000 + 135 * utterance.text.length / rate))
     }
+    job.watch = watch
     utterance.onboundary = event => {
       if (!current() || job.paused || !Number.isInteger(event.charIndex)) return
       if (event.charIndex < utterance.text.length) job.offset = start + event.charIndex
@@ -210,6 +211,8 @@
     job.utterance = null
     clearTimeout(job.timer)
     speechSynthesis.cancel()
+    if (job.nativePaused) speechSynthesis.resume()
+    job.nativePaused = false
     if (!job.paused) speakPart(job)
   }
   function controlVoice(action, value) {
@@ -220,14 +223,37 @@
       narration = null
       clearTimeout(job.timer)
       speechSynthesis.cancel()
+      if (job.nativePaused) speechSynthesis.resume()
       job.resolve()
-    } else if (action === 'pause') {
+    } else if (action === 'pause' && !job.paused) {
       job.paused = true
+      clearTimeout(job.timer)
+      // Without word boundaries a cancelled utterance has no resume position.
+      if (!job.offset && typeof speechSynthesis.pause === 'function' &&
+          typeof speechSynthesis.resume === 'function') {
+        try {
+          speechSynthesis.pause()
+          job.nativePaused = true
+          return
+        } catch {}
+      }
       restartVoice(job)
-    } else if (action === 'resume') {
+    } else if (action === 'resume' && job.paused) {
       job.paused = false
+      if (job.nativePaused) {
+        job.nativePaused = false
+        try {
+          speechSynthesis.resume()
+          if (narration === job) job.watch()
+          return
+        } catch {
+          speechSynthesis.cancel()
+        }
+      }
       speakPart(job)
-    } else if (action === 'rate' && !job.paused) {
+    } else if (action === 'rate' && !job.paused && job.offset &&
+               rate !== job.utterance.rate) {
+      // With no known offset the new rate takes effect on the next chunk.
       restartVoice(job)
     }
   }

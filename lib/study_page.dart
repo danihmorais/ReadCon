@@ -23,6 +23,36 @@ List<Color> _gradeColors(BuildContext context) =>
         Color(0xff00695c),
       ];
 
+String studyCardText(String template, BookFlashcard card, {required bool revealed}) {
+  final front = card.displayFront(
+    reveal: revealed && card.isCloze && card.back.isNotEmpty,
+  );
+  final values = {
+    'Front': front,
+    'FrontSide': front,
+    'Back': card.isCloze && card.back.trim().isEmpty
+        ? card.displayFront(reveal: true)
+        : card.back,
+    'Tags': card.tags.join(' '),
+  };
+  // The ReadCon APKG answer already includes the revealed cloze.
+  if (revealed && card.isCloze &&
+      template == '{{FrontSide}}<hr>{{Back}}' &&
+      card.back.startsWith('$front<hr id="answer">')) {
+    return card.back.trim();
+  }
+  return template.replaceAllMapped(
+    RegExp(r'\{\{(Front|FrontSide|Back|Tags)\}\}'),
+    (match) => values[match[1]]!,
+  ).trim();
+}
+
+Set<String> inlineCardImages(BookFlashcard card) => {
+  for (final side in [card.front, card.back])
+    for (final img in html.parseFragment(side).querySelectorAll('img[src]'))
+      img.attributes['src']!,
+};
+
 class StudyPage extends StatefulWidget {
   const StudyPage({
     super.key,
@@ -183,26 +213,6 @@ class _StudyPageState extends State<StudyPage> {
     _persist();
   }
 
-  String _applyTemplate(String template, BookFlashcard card) {
-    final front = card.displayFront(
-      reveal: _revealed && card.isCloze && card.back.isNotEmpty,
-    );
-    final back = card.isCloze && card.back.trim().isEmpty
-        ? card.displayFront(reveal: true)
-        : card.back;
-    final values = <String, String>{
-      'Front': front,
-      'FrontSide': front,
-      'Back': back,
-      'Tags': card.tags.join(' '),
-    };
-    var result = template;
-    for (final entry in values.entries) {
-      result = result.replaceAll('{{${entry.key}}}', entry.value);
-    }
-    return result.trim();
-  }
-
   Future<void> _rate(FlashcardRating rating) async {
     final card = _currentCard;
     if (card == null || _saving || run.paused || !_revealed) return;
@@ -348,6 +358,7 @@ class _StudyPageState extends State<StudyPage> {
 
   Widget _cardMedia(BookFlashcard card) {
     if (card.media.isEmpty) return const SizedBox.shrink();
+    final inline = inlineCardImages(card);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -358,8 +369,7 @@ class _StudyPageState extends State<StudyPage> {
         ))
           if (item.data.isNotEmpty &&
               item.mimeType.startsWith('image/') &&
-              !card.front.contains(item.name) &&
-              !card.back.contains(item.name))
+              !inline.contains(item.name))
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Image.memory(
@@ -641,11 +651,12 @@ class _StudyPageState extends State<StudyPage> {
                                           SizedBox(
                                             width: double.infinity,
                                             child: CardContent(
-                                              _applyTemplate(
+                                              studyCardText(
                                                 _revealed
                                                     ? _deck.backTemplate
                                                     : _deck.frontTemplate,
                                                 card,
+                                                revealed: _revealed,
                                               ),
                                               card.media,
                                               align:

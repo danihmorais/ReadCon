@@ -229,3 +229,29 @@ test('voz retoma na palavra atual a 150%, ignora eventos antigos e recupera uma 
   api.controlVoice('stop')
   await stopped
 })
+
+test('voz sem eventos de palavra mantém a fala original e muda a taxa no próximo trecho', async () => {
+  const spoken = [], actions = []
+  const {api} = browser({
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text } },
+    speechSynthesis: {
+      speak: u => spoken.push(u), cancel: () => actions.push('cancel'),
+      pause: () => actions.push('pause'), resume: () => actions.push('resume'),
+    },
+    setTimeout, clearTimeout,
+  })
+  const first = api.narrate('um dois três', 'pt-BR')
+  api.controlVoice('pause')
+  api.controlVoice('resume')
+  api.controlVoice('rate', 1.2)
+  assert.deepEqual(actions, ['pause', 'resume'])
+  assert.equal(spoken.length, 1)
+  spoken[0].onend()
+  await first
+  const next = api.narrate('quatro', 'pt-BR')
+  assert.equal(spoken[1].rate, 1.2)
+  api.controlVoice('pause')
+  api.controlVoice('stop')
+  await next
+  assert.deepEqual(actions.slice(-3), ['pause', 'cancel', 'resume'])
+})
