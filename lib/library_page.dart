@@ -2,6 +2,33 @@
 
 part of 'main.dart';
 
+const _pagePadding = EdgeInsets.fromLTRB(16, 0, 16, 100);
+const _searchPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 4);
+
+TextStyle? _pageTitleStyle(BuildContext context) =>
+    Theme.of(context).textTheme.titleLarge?.copyWith(
+      fontSize: 22,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.4,
+    );
+
+Widget _pageHeading(BuildContext context, String title) => ConstrainedBox(
+  constraints: const BoxConstraints(minHeight: kToolbarHeight),
+  child: Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Semantics(
+      header: true,
+      child: Text(title, style: _pageTitleStyle(context)),
+    ),
+  ),
+);
+
+TextStyle? _sectionStyle(BuildContext context) =>
+    Theme.of(context).textTheme.titleMedium?.copyWith(
+      fontSize: 18,
+      fontWeight: FontWeight.w600,
+    );
+
 class ReadConApp extends StatefulWidget {
   const ReadConApp({super.key});
   @override
@@ -982,130 +1009,164 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  AppBar _homeBar(BuildContext context, int tab) => AppBar(
+  AppBar _homeBar(BuildContext context, int tab, Widget? notebookMenu) {
+    final width = MediaQuery.sizeOf(context).width;
+    final actionWidth = width < 360 ? 40.0 : width < 390 ? 44.0 : 48.0;
+    return AppBar(
+      centerTitle: false,
+      automaticallyImplyLeading: false,
       titleSpacing: 10,
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.asset(
-              'assets/readcon_logo.webp',
-              width: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
-              height: MediaQuery.sizeOf(context).width < 600 ? 32 : 38,
-              fit: BoxFit.cover,
+          if (width >= 310)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                'assets/readcon_logo.webp',
+                width: width < 600 ? 32 : 38,
+                height: width < 600 ? 32 : 38,
+                fit: BoxFit.cover,
+              ),
             ),
-          ),
-          const SizedBox(width: 6),
+          if (width >= 310) const SizedBox(width: 6),
           Flexible(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 'ReadCon',
                 style: TextStyle(
-                  fontSize: MediaQuery.sizeOf(context).width < 600 ? 20 : 25,
+                  fontSize: width < 600 ? 20 : 25,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -1,
                 ),
               ),
             ),
           ),
-          if (MediaQuery.sizeOf(context).width >= 600)
-            _aboutButton(context),
+          SizedBox(width: actionWidth, child: _aboutButton(context)),
         ],
       ),
       actions: [
-        ..._cloudActions(context),
-        _bulletinButton(context),
-        if (tab == 1 || tab == 3) ...[
-          if (MediaQuery.sizeOf(context).width < 600) _aboutButton(context),
-        ] else ...[
-        if (MediaQuery.sizeOf(context).width < 600)
-          PopupMenuButton<String>(
-            tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-            onSelected: (value) {
-              switch (value) {
-                case 'search':
-                  _searchAnnotations();
-                case 'install':
-                  _showInstall();
-                case 'stats':
-                  _stats();
-                case 'feedback':
-                  _sendFeedback();
-                case 'appearance':
-                  _openAppearanceSettings();
-                case 'goal':
-                  _goal();
-              }
-            },
-            itemBuilder: (menuContext) => [
-              PopupMenuItem(
-                value: 'search',
-                child: Text(_appStrings(menuContext).searchAnnotations),
-              ),
-              if (_canInstall)
-                PopupMenuItem(
-                  value: 'install',
-                  child: Text(_appStrings(menuContext).pwaInstall),
-                ),
-              PopupMenuItem(
-                value: 'stats',
-                child: Text(_appStrings(menuContext).statistics),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem(
-                value: 'feedback',
-                child: Text(_appStrings(menuContext).sendFeedback),
-              ),
-              const PopupMenuDivider(),
-              if (tab != 2)
-                PopupMenuItem(
-                  value: 'appearance',
-                  child: Text(
-                    _appStrings(menuContext).appearanceSettings,
+        for (final action in [
+          ..._cloudActions(context),
+          _bulletinButton(context),
+          if (notebookMenu != null) notebookMenu,
+          if (tab != 1 && tab != 3) ...[
+            if (width < 600)
+              PopupMenuButton<String>(
+                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                onSelected: (value) {
+                  switch (value) {
+                    case 'search':
+                      _searchAnnotations();
+                    case 'install':
+                      _showInstall();
+                    case 'stats':
+                      _stats();
+                    case 'feedback':
+                      _sendFeedback();
+                    case 'appearance':
+                      _openAppearanceSettings();
+                    case 'goal':
+                      _goal();
+                  }
+                },
+                itemBuilder: (menuContext) => [
+                  PopupMenuItem(
+                    value: 'search',
+                    child: Text(_appStrings(menuContext).searchAnnotations),
                   ),
-                ),
-              PopupMenuItem(
-                value: 'goal',
-                child: Text(_appStrings(menuContext).dailyGoal),
+                  if (_canInstall)
+                    PopupMenuItem(
+                      value: 'install',
+                      child: Text(_appStrings(menuContext).pwaInstall),
+                    ),
+                  PopupMenuItem(
+                    value: 'stats',
+                    child: Text(_appStrings(menuContext).statistics),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'feedback',
+                    child: Text(_appStrings(menuContext).sendFeedback),
+                  ),
+                  const PopupMenuDivider(),
+                  if (tab != 2)
+                    PopupMenuItem(
+                      value: 'appearance',
+                      child: Text(
+                        _appStrings(menuContext).appearanceSettings,
+                      ),
+                    ),
+                  PopupMenuItem(
+                    value: 'goal',
+                    child: Text(_appStrings(menuContext).dailyGoal),
+                  ),
+                ],
+              )
+            else if (_split || !desktopBars(context))
+              IconButton(
+                tooltip: _appStrings(context).searchAnnotations,
+                onPressed: _searchAnnotations,
+                icon: const Icon(Icons.manage_search),
               ),
+            if (width >= 600) ...[
+              if (_split || !desktopBars(context)) ...[
+                IconButton(
+                  tooltip: _appStrings(context).statistics,
+                  onPressed: _stats,
+                  icon: const Icon(Icons.insights_outlined),
+                ),
+              ],
+              if (tab != 2)
+                IconButton(
+                  tooltip: _appStrings(context).appearanceSettings,
+                  onPressed: _openAppearanceSettings,
+                  icon: const Icon(Icons.tune),
+                ),
+              if (_split || !desktopBars(context))
+                IconButton(
+                  tooltip: _appStrings(context).dailyGoal,
+                  onPressed: _goal,
+                  icon: const Icon(Icons.track_changes),
+                ),
             ],
-          )
-        else if (_split || !desktopBars(context))
-          IconButton(
-            tooltip: _appStrings(context).searchAnnotations,
-            onPressed: _searchAnnotations,
-            icon: const Icon(Icons.manage_search),
-          ),
-        if (MediaQuery.sizeOf(context).width >= 600) ...[
-          if (_split || !desktopBars(context)) ...[
-            IconButton(
-              tooltip: _appStrings(context).statistics,
-              onPressed: _stats,
-              icon: const Icon(Icons.insights_outlined),
-            ),
           ],
-          if (tab != 2)
-            IconButton(
-              tooltip: _appStrings(context).appearanceSettings,
-              onPressed: _openAppearanceSettings,
-              icon: const Icon(Icons.tune),
-            ),
-          if (_split || !desktopBars(context))
-            IconButton(
-              tooltip: _appStrings(context).dailyGoal,
-              onPressed: _goal,
-              icon: const Icon(Icons.track_changes),
-            ),
-        ] else
-          _aboutButton(context),
-        ],
+        ])
+          SizedBox(width: actionWidth, child: action),
       ],
     );
+  }
 
-  Widget _home(BuildContext context, int tab) => Scaffold(
-    appBar: (tab == 1 || tab == 3) && !loading ? null : _homeBar(context, tab),
+  Widget _home(BuildContext context, int tab) {
+    if (!loading && tab == 3) {
+      return NotebooksPage(
+        key: _notebookKey,
+        frame: (body, menu) => _homeFrame(context, tab, body, menu),
+        onExitPage: _syncOnExit,
+        writes: _notebookWrites,
+        preferences: widget.preferences,
+        books: books,
+        decks: flashcardDecks,
+        onBook: _open,
+        onCard: _addFlashcard,
+        persist: (value) => _localWrites.run(() async {
+          final prefs = await PreferencesStore.getInstance();
+          await prefs.writeNotebook(value);
+          await _recordLocalChange();
+        }),
+      );
+    }
+    return _homeFrame(context, tab, _selectedTab(context, tab), null);
+  }
+
+  Widget _homeFrame(
+    BuildContext context,
+    int tab,
+    Widget body,
+    Widget? menu,
+  ) => Scaffold(
+    appBar: _homeBar(context, tab, menu),
     body: Column(
       children: [
         if (_syncWarnings() case final warnings when warnings.isNotEmpty)
@@ -1118,7 +1179,15 @@ class _LibraryPageState extends State<LibraryPage> {
                 _sidebar(),
                 const VerticalDivider(width: 1),
               ],
-              Expanded(key: ValueKey(tab), child: _selectedTab(context, tab)),
+              Expanded(
+                key: ValueKey(tab),
+                child: ListTileTheme.merge(
+                  titleTextStyle: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
+                  subtitleTextStyle: Theme.of(context).textTheme.bodyMedium,
+                  child: body,
+                ),
+              ),
             ],
           ),
         ),
@@ -1228,27 +1297,10 @@ class _LibraryPageState extends State<LibraryPage> {
           decks: flashcardDecks,
           onSave: _save,
           warnings: _cloudActions(context),
-          header: _homeBar(context, tab),
+          embedded: true,
         )
       : tab == 4 && widget.preferences.geminiVisible
       ? _gemini(context)
-      : tab == 3
-      ? NotebooksPage(
-          key: _notebookKey,
-          header: _homeBar(context, tab),
-          onExitPage: _syncOnExit,
-          writes: _notebookWrites,
-          preferences: widget.preferences,
-          books: books,
-          decks: flashcardDecks,
-          onBook: _open,
-          onCard: _addFlashcard,
-          persist: (value) => _localWrites.run(() async {
-            final prefs = await PreferencesStore.getInstance();
-            await prefs.writeNotebook(value);
-            await _recordLocalChange();
-          }),
-        )
       : _discover();
 
   Future<String> _studyMaterials() async {
@@ -1451,8 +1503,9 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+      padding: _pagePadding,
       children: [
+        _pageHeading(context, strings.myLibrary),
         if (books.isNotEmpty)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -1549,8 +1602,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         Text(
           _appStrings(context).nextChapterStarts,
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w700),
+          style: _sectionStyle(context),
         ),
         const SizedBox(height: 6),
         Text(
@@ -1638,19 +1690,7 @@ class _LibraryPageState extends State<LibraryPage> {
             ],
           ),
         const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          children: [
-            Text(
-              _appStrings(context).myLibrary,
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            Text(_appStrings(context).bookCount(visible.length)),
-          ],
-        ),
+        Text(strings.bookCount(visible.length), style: _sectionStyle(context)),
         const SizedBox(height: 14),
         ..._folderControls(context, children),
         if (books.isEmpty && children.isEmpty)
@@ -1794,14 +1834,9 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Widget _discover() => ListView(
-    padding: const EdgeInsets.all(22),
+    padding: _pagePadding,
     children: [
-      Text(
-        _appStrings(context).discover,
-        style: Theme.of(context).textTheme.headlineMedium
-            ?.copyWith(fontWeight: FontWeight.bold),
-      ),
-      const SizedBox(height: 16),
+      _pageHeading(context, _appStrings(context).discover),
       Card(
         child: ListTile(
           leading: Icon(Icons.language),
@@ -1817,7 +1852,7 @@ class _LibraryPageState extends State<LibraryPage> {
       const SizedBox(height: 18),
       Text(
         AppLocalizations.of(context)!.opdsCatalogs,
-        style: Theme.of(context).textTheme.titleLarge,
+        style: _sectionStyle(context),
       ),
       const SizedBox(height: 8),
       FilledButton.tonalIcon(
