@@ -9,7 +9,10 @@ const progress = () => ({type: 'READCON_PROGRESS', completed, total});
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(SHELL);
+    // Revalidate the unversioned shell even inside the HTTP cache lifetime.
+    await cache.addAll(SHELL.map(path =>
+      new Request(new URL(path, self.registration.scope), {cache: 'no-cache'})
+    ));
 
     const manifestResponse = await fetch('./precache_manifest.json', {
       cache: 'no-store',
