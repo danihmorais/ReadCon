@@ -1009,7 +1009,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  AppBar _homeBar(BuildContext context, int tab, Widget? notebookMenu) {
+  AppBar _homeBar(BuildContext context, int tab, Widget? tabMenu) {
     final width = MediaQuery.sizeOf(context).width;
     final actionWidth = width < 360 ? 40.0 : width < 390 ? 44.0 : 48.0;
     return AppBar(
@@ -1050,7 +1050,7 @@ class _LibraryPageState extends State<LibraryPage> {
         for (final action in [
           ..._cloudActions(context),
           _bulletinButton(context),
-          if (notebookMenu != null) notebookMenu,
+          if (tabMenu != null) tabMenu,
           if (tab != 1 && tab != 3) ...[
             if (width < 600)
               PopupMenuButton<String>(
@@ -1139,6 +1139,14 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Widget _home(BuildContext context, int tab) {
+    if (!loading && tab == 1) {
+      return FlashcardsPage(
+        decks: flashcardDecks,
+        onSave: _save,
+        warnings: _cloudActions(context),
+        frame: (body, menu) => _homeFrame(context, tab, body, menu),
+      );
+    }
     if (!loading && tab == 3) {
       return NotebooksPage(
         key: _notebookKey,
@@ -1292,13 +1300,6 @@ class _LibraryPageState extends State<LibraryPage> {
       ? Center(child: CircularProgressIndicator())
       : tab == 0
       ? _library(context)
-      : tab == 1
-      ? FlashcardsPage(
-          decks: flashcardDecks,
-          onSave: _save,
-          warnings: _cloudActions(context),
-          embedded: true,
-        )
       : tab == 4 && widget.preferences.geminiVisible
       ? _gemini(context)
       : _discover();

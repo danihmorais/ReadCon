@@ -7,11 +7,11 @@ class FlashcardsPage extends StatefulWidget {
     required this.onSave,
     this.folder,
     this.warnings = const [],
-    this.embedded = false,
+    this.frame,
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
-  final bool embedded;
+  final Widget Function(Widget body, Widget? menu)? frame;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
 
@@ -786,7 +786,45 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         });
     final compact = MediaQuery.sizeOf(context).width < 430;
     final decksOnly = selected.every((d) => !d.folder && !d.inbox);
-    return Scaffold(
+    final frame = widget.frame;
+    final showActions = selected.isEmpty && folder == null;
+    final transferMenu = PopupMenuButton<_CollectionAction>(
+      tooltip: strings.transfer,
+      onSelected: (action) {
+        switch (action) {
+          case _CollectionAction.importPackage:
+            unawaited(_importAnkiPackage());
+          case _CollectionAction.exportPackage:
+            unawaited(_exportAnkiPackage());
+          case _CollectionAction.restoreJson:
+            unawaited(_importDeckCollection());
+          case _CollectionAction.saveJson:
+            unawaited(_exportCollection(widget.decks));
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(enabled: false, child: Text('Anki · .apkg')),
+        PopupMenuItem(
+          value: _CollectionAction.importPackage,
+          child: Text(strings.importAnkiPackage),
+        ),
+        PopupMenuItem(
+          value: _CollectionAction.exportPackage,
+          child: Text(strings.exportAnkiPackage),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(enabled: false, child: Text(strings.backupHint)),
+        PopupMenuItem(
+          value: _CollectionAction.restoreJson,
+          child: Text(strings.importFlashcards),
+        ),
+        PopupMenuItem(
+          value: _CollectionAction.saveJson,
+          child: Text(strings.exportFlashcards),
+        ),
+      ],
+    );
+    final body = Scaffold(
       appBar: AppBar(
         centerTitle: false,
         titleSpacing: 16,
@@ -806,7 +844,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                     }),
                   ),
                 ),
-                if (!widget.embedded && compact && selected.isEmpty) ...widget.warnings,
+                if (frame == null && compact && selected.isEmpty) ...widget.warnings,
               ],
             ),
           ),
@@ -852,9 +890,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 color: decksOnly ? Theme.of(context).colorScheme.error : null,
               ),
             ),
-          ] else if (!compact && !widget.embedded)
+          ] else if (!compact && frame == null)
             ...widget.warnings,
-          if (selected.isEmpty && folder == null) ...[
+          if (showActions) ...[
             IconButton(
               icon: const Icon(Icons.layers_outlined),
               tooltip: strings.studyHub,
@@ -868,45 +906,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 if (mounted) setState(() {});
               },
             ),
-            PopupMenuButton<_CollectionAction>(
-              tooltip: strings.transfer,
-              icon: const Icon(Icons.import_export),
-              onSelected: (action) {
-                switch (action) {
-                  case _CollectionAction.importPackage:
-                    unawaited(_importAnkiPackage());
-                  case _CollectionAction.exportPackage:
-                    unawaited(_exportAnkiPackage());
-                  case _CollectionAction.restoreJson:
-                    unawaited(_importDeckCollection());
-                  case _CollectionAction.saveJson:
-                    unawaited(_exportCollection(widget.decks));
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(enabled: false, child: Text('Anki · .apkg')),
-                PopupMenuItem(
-                  value: _CollectionAction.importPackage,
-                  child: Text(strings.importAnkiPackage),
-                ),
-                PopupMenuItem(
-                  value: _CollectionAction.exportPackage,
-                  child: Text(strings.exportAnkiPackage),
-                ),
-                const PopupMenuDivider(),
-                PopupMenuItem(enabled: false, child: Text(strings.backupHint)),
-                PopupMenuItem(
-                  value: _CollectionAction.restoreJson,
-                  child: Text(strings.importFlashcards),
-                ),
-                PopupMenuItem(
-                  value: _CollectionAction.saveJson,
-                  child: Text(strings.exportFlashcards),
-                ),
-              ],
-            ),
+            if (frame == null) transferMenu,
           ],
-          if (!widget.embedded) ..._infoActions(context),
+          if (frame == null) ..._infoActions(context),
         ],
       ),
       floatingActionButton: selected.isNotEmpty
@@ -1200,6 +1202,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         ],
       ),
     );
+    return frame == null ? body : frame(body, showActions ? transferMenu : null);
   }
 }
 
