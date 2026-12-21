@@ -33,14 +33,14 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
     });
   });
   await p.goto('https://test.invalid/app/');
-  const mount = async () => {
-    await p.evaluate(() => {
+  const mount = async (language = 'pt') => {
+    await p.evaluate((lang) => {
       document.querySelector('iframe')?.remove();
       const iframe = document.createElement('iframe');
 
       const config = {
         id: 'sample',
-        lang: 'pt',
+        lang,
         theme: 'light',
         name: 'Estudo',
         blocks: [{ kind: 'text', text: 'Aula' }],
@@ -54,7 +54,7 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
         (result) => (window.saved = JSON.parse(result)),
       );
       document.body.append(iframe);
-    });
+    }, language);
     const frame = p.frameLocator('iframe');
     await frame.locator('affine-paragraph').first().waitFor();
     return frame;
@@ -65,8 +65,16 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   assert.equal(await frame.getByText('Quadro', {exact:true}).count(),0);
   assert.equal(await editor().evaluate(e => e.std.getService('affine:paragraph').placeholderGenerator({type:'text'})), 'Escreva aqui…');
   await frame.locator('affine-paragraph').first().click();
+  assert.deepEqual(await p.evaluate(() => {
+    const iframe = document.querySelector('iframe');
+    window.readconNotebookEnabled(iframe, false);
+    const outcome = [iframe.inert, iframe.contentDocument.activeElement.tagName, iframe.style.pointerEvents];
+    window.readconNotebookEnabled(iframe, true);
+    return outcome;
+  }), [true, 'BODY', 'none']);
+  await frame.locator('affine-paragraph').first().click();
   await p.keyboard.press('End');
-  await p.keyboard.type(' de hoje');
+  await p.keyboard.type(' de hoje: New Record');
   await p.keyboard.press('Shift+Home');
   await frame.getByRole('button', { name: 'Negrito' }).click();
   const bold = () =>
@@ -85,6 +93,9 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
     .setInputFiles({ name: 'teste.txt', mimeType: 'text/plain', buffer: Buffer.from('conteúdo') });
   await p.waitForFunction(() => Object.keys(window.saved.rich.files).length === 1);
   await insert('table');
+  await frame.getByText('Novo registro', { exact: true }).first().waitFor();
+  await frame.getByText('Tarefa 1', { exact: true }).first().waitFor();
+  assert.match(await frame.locator('body').innerText(), /Em andamento/);
   await insert('kanban');
   await insert('todo');
   await frame.getByLabel('Ferramentas', { exact: true }).selectOption('default');
@@ -133,7 +144,7 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   );
   assert.equal(await editor().evaluate((e) => e.doc.getBlocksByFlavour('affine:note').length), 2);
   assert.equal(await p.evaluate(() => window.saved.rich.paper), 'grid');
-  assert.match(await p.evaluate(() => window.saved.text), /Aula de hoje/);
+  assert.match(await p.evaluate(() => window.saved.text), /Aula de hoje: New Record/);
   await frame.getByLabel('Ferramentas', { exact: true }).selectOption('default');
   await frame.locator('affine-edgeless-root').waitFor();
   assert.ok((await elements()).includes('mindmap'));
@@ -158,5 +169,13 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, canv
   await frame.getByLabel('Ferramentas', { exact: true }).selectOption('default');
   await frame.locator('affine-edgeless-root').waitFor();
   assert.ok((await elements()).includes('brush'));
+  await p.evaluate(() => {
+    window.saved = null;
+    window.sampleInk = null;
+  });
+  frame = await mount('en');
+  await frame.getByLabel('Insert', { exact: true }).selectOption('table');
+  await frame.getByText('New Record', { exact: true }).first().waitFor();
+  assert.match(await frame.locator('body').innerText(), /In Progress/);
   assert.deepEqual(errors, []);
 });
