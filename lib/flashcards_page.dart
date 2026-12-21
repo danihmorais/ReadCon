@@ -1068,6 +1068,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             _dropTarget(
               deck,
               Card(
+                margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
                   contentPadding: const EdgeInsetsDirectional.only(
                     start: 16,
