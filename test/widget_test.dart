@@ -717,7 +717,8 @@ void main() {
 
     expect(find.text(strings.inkAndSelection), findsOneWidget);
     expect(find.text(ReaderTool.ink.localizedLabel(strings)), findsOneWidget);
-    expect(find.text(ReaderTool.eraser.localizedLabel(strings)), findsNothing);
+    expect(ReaderTool.eraserSelect.localizedLabel(strings), strings.toolEraser);
+    expect(find.byIcon(ReaderTool.eraserSelect.icon), findsWidgets);
     expect(
       find.text(ReaderTool.textCleaner.localizedLabel(strings)),
       findsNothing,

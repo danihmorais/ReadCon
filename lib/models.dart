@@ -748,7 +748,7 @@ extension ReaderToolDetails on ReaderTool {
       ReaderTool.eraser => strings.toolEraser,
       ReaderTool.lassoSelect => strings.toolLassoSelection,
       ReaderTool.textSelect => strings.toolSelectText,
-      ReaderTool.eraserSelect => strings.toolEraseSelection,
+      ReaderTool.eraserSelect => strings.toolEraser,
       ReaderTool.select => strings.toolSelectMarkup,
       ReaderTool.pan => strings.toolMovePage,
       ReaderTool.line => strings.toolLine,
@@ -793,10 +793,10 @@ extension ReaderToolDetails on ReaderTool {
   IconData get icon => switch (this) {
     ReaderTool.ink => Icons.draw_outlined,
     ReaderTool.highlighter => Icons.brush_outlined,
-    ReaderTool.eraser => Icons.auto_fix_normal_outlined,
     ReaderTool.lassoSelect => Icons.gesture,
     ReaderTool.textSelect => Icons.short_text,
-    ReaderTool.eraserSelect => Icons.backspace_outlined,
+    ReaderTool.eraser || ReaderTool.eraserSelect =>
+      const IconData(0xe001, fontFamily: 'ReadConTools'),
     ReaderTool.select => Icons.select_all,
     ReaderTool.pan => Icons.pan_tool_outlined,
     ReaderTool.line => Icons.horizontal_rule,

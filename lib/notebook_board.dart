@@ -231,7 +231,7 @@ class _NotebookBoardState extends State<_NotebookBoard> {
                     [
                       Icons.pan_tool_outlined,
                       Icons.draw_outlined,
-                      Icons.auto_fix_normal,
+                      ReaderTool.eraserSelect.icon,
                     ][item.index],
                   ),
                   isSelected: item == tool,

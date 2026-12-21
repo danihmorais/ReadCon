@@ -51,6 +51,10 @@ flutter:
   generate: true
 
   uses-material-design: true
+  fonts:
+    - family: ReadConTools
+      fonts:
+        - asset: assets/readcon_tools.ttf
   assets:
     - assets/readcon_logo.webp
     - assets/sqlite3.wasm
