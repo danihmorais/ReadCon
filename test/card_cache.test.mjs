@@ -30,3 +30,38 @@ test('função JavaScript curta não é classificada como seletor CSS',async()=>
  window.readconRender(host,source,false,18)
  assert.equal(host.code.textContent,source)
 })
+
+test('cache cleanup preserves nested installations under the same path', async () => {
+  const root = 'https://example.test/ReadCon/app/'
+  const window = {}
+  const own = 'readcon-pwa-' + encodeURIComponent(root) + ':build'
+  const nested = 'readcon-pwa-' + encodeURIComponent(root + 'preview/') + ':build'
+  const opened = []
+  const caches = {keys: async () => [own, nested], open: async key => {
+    opened.push(key)
+    return {keys: async () => []}
+  }}
+  runInNewContext(await readFile(new URL('../web/card_render.js', import.meta.url), 'utf8'),
+    {window, caches, URL, document: {baseURI: root}})
+  await window.readconCache(true)
+  assert.deepEqual(opened, [own])
+})
+
+test('cancel releases the camera even while playback is pending', async () => {
+  let stopped = false
+  const window = {}
+  const navigator = {mediaDevices: {getUserMedia: async () => ({
+    getTracks: () => [{stop: () => { stopped = true }}],
+  })}}
+  const dialog = {append() {}, remove() {}, showModal() { queueMicrotask(() => this.onclose()) }}
+  const document = {
+    body: {append() {}},
+    createElement: tag => tag === 'dialog' ? dialog : {style: {}, play: () => new Promise(() => {})},
+  }
+  runInNewContext(await readFile(new URL('../web/card_render.js', import.meta.url), 'utf8'),
+    {window, navigator, document})
+  const photo = window.readconPhoto()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(stopped, true)
+  assert.equal(await photo, '')
+})

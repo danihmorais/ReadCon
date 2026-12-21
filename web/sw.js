@@ -84,16 +84,15 @@ self.addEventListener('fetch', (event) => {
   const key = shell ? './index.html' : request;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME).catch(() => null);
-    const cached = () => cache?.match(key).catch(() => null);
-    if (!shell) {
-      const hit = await cached();
-      if (hit) return hit;
-    }
+    // Keep index, bridges and Flutter bootstrap on the same release until
+    // the next worker has installed its complete cache and taken control.
+    const hit = await cache?.match(key).catch(() => null);
+    if (hit) return hit;
     let response;
     try {
       response = await fetch(request);
     } catch (_) {
-      return (shell && await cached()) || Response.error();
+      return Response.error();
     }
     if (cache && response.ok && response.type === 'basic' && !response.redirected) {
       try {

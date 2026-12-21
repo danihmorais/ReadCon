@@ -65,3 +65,29 @@ test('worker progress counts saved files, defers activation until requested', as
   await work
   assert.equal(activated,true)
 })
+
+test('a new deployment or HTTP failure cannot replace the installed shell', async () => {
+  const scope = 'https://test.invalid/app/'
+  const handlers = {}
+  const self = {
+    registration: {scope}, location: {origin: new URL(scope).origin},
+    addEventListener: (name, fn) => handlers[name] = fn,
+  }
+  const installed = new Response('installed')
+  let status = 503
+  const caches = {open: async () => ({
+    match: async key => key === './index.html' ? installed.clone() : undefined,
+    put: async () => assert.fail('overwrote installed shell'),
+  })}
+  const fetch = async () => new Response('different release', {status})
+  runInNewContext(await readFile(new URL('../web/sw.js', import.meta.url), 'utf8'),
+    {self, caches, fetch, URL, Response})
+  for (status of [503, 200]) {
+    for (const path of ['', 'index.html', '?from=install']) {
+      let result
+      handlers.fetch({request: {url: scope + path, method: 'GET', mode: 'navigate'},
+        respondWith: promise => result = promise})
+      assert.equal(await (await result).text(), 'installed')
+    }
+  }
+})

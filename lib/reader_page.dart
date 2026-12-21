@@ -1974,7 +1974,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                             : ReaderTool.eraserSelect)
                                         .localizedLabel(strings),
                                 child: Icon(
-                                  marker ? Icons.brush : Icons.auto_fix_normal,
+                                  marker ? Icons.brush : ReaderTool.eraserSelect.icon,
                                 ),
                               ),
                               Expanded(

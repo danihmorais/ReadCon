@@ -140,6 +140,11 @@ class AppPreferences {
   };
 
   factory AppPreferences.fromJson(Map<String, dynamic> json) {
+    num? number(String key) {
+      final value = json[key];
+      return value is num && value.isFinite ? value : null;
+    }
+
     final themeMode = ThemeMode.values
         .where((mode) => mode.name == json['themeMode'])
         .firstOrNull;
@@ -154,10 +159,12 @@ class AppPreferences {
     final requestedLanguage = json['languageCode']?.toString() ?? 'pt';
     final requestedStylusTool =
         json['stylusButtonTool']?.toString() ?? ReaderTool.eraserSelect.name;
-    final hasFavoriteTools = json['favoriteReaderTools'] is List;
-    final favoriteTools = (json['favoriteReaderTools'] as List? ?? [])
-        .map((tool) => tool.toString())
-        .where((name) => name != ReaderTool.eraser.name)
+    final savedTools = json['favoriteReaderTools'];
+    final favoriteTools = (savedTools is List ? savedTools : defaultFavoriteReaderTools)
+        .whereType<String>()
+        .map((name) => name == ReaderTool.eraser.name
+            ? ReaderTool.eraserSelect.name
+            : name)
         .where((name) => name != ReaderTool.signature.name)
         .where((name) => name != ReaderTool.textCleaner.name)
         .where((name) => ReaderTool.values.any((tool) => tool.name == name))
@@ -179,27 +186,25 @@ class AppPreferences {
       readerFontFamily: fontFamilies.contains(requestedFont)
           ? requestedFont
           : 'system',
-      readerFontSize: ((json['readerFontSize'] as num?)?.toDouble() ?? 19)
+      readerFontSize: (number('readerFontSize')?.toDouble() ?? 19)
           .clamp(14, 34)
           .toDouble(),
       readerLineSpacing:
-          ((json['readerLineSpacing'] as num?)?.toDouble() ?? 1.75)
+          (number('readerLineSpacing')?.toDouble() ?? 1.75)
               .clamp(1.2, 2.4)
               .toDouble(),
       readerBackground: background ?? ReaderBackground.paper,
-      accentColor: (json['accentColor'] as num?)?.toInt() ?? 0xff185d9b,
+      accentColor: number('accentColor')?.toInt() ?? 0xff185d9b,
       readerMarkupColor:
-          (json['readerMarkupColor'] as num?)?.toInt() ?? 0xff185d9b,
-      readerMarkupWidth: ((json['readerMarkupWidth'] as num?)?.toDouble() ?? 3)
+          number('readerMarkupColor')?.toInt() ?? 0xff185d9b,
+      readerMarkupWidth: (number('readerMarkupWidth')?.toDouble() ?? 3)
           .clamp(1, 40)
           .toDouble(),
       readerPageFlow: pageFlow ?? ReaderPageFlow.automatic,
       stylusButtonTool: stylusButtonToolNames.contains(requestedStylusTool)
           ? requestedStylusTool
           : 'eraserSelect',
-      favoriteReaderTools: hasFavoriteTools
-          ? favoriteTools
-          : defaultFavoriteReaderTools,
+      favoriteReaderTools: favoriteTools,
     );
   }
 }
