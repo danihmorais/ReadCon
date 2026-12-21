@@ -624,7 +624,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (m.kind == 'pin') return _pathsAreNear(path, points, radius + 9);
     if (const {'ellipse', 'rectangle', 'rectangleArea', 'volume'}.contains(m.kind)) {
       final rect = Rect.fromPoints(first, points.last);
-      final tolerance = radius + m.width * inkScale(size.width) / 2;
+      final tolerance = radius + (m.width * inkScale(size.width)).clamp(1.0, 40.0) / 2;
       if (m.kind != 'ellipse') {
         return _pathsAreNear(path, [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft, rect.topLeft], tolerance);
       }

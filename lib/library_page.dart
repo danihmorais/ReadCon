@@ -166,12 +166,15 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _recordBackup(List<String> keys) async {
     final count = keys.length;
     final p = await PreferencesStore.getInstance();
-    _lastBackup = DateTime.now().millisecondsSinceEpoch;
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    await p.writeBatch({
+      'backupKeys': keys,
+      'lastBackup': stamp,
+      'backedUpCount': count,
+    });
+    _lastBackup = stamp;
     _backedUpCount = count;
     _backupKeys = keys;
-    await p.setStringList('backupKeys', keys);
-    await p.setInt('lastBackup', _lastBackup);
-    await p.setInt('backedUpCount', count);
     if (mounted) setState(() {});
   }
 
@@ -709,12 +712,15 @@ class _LibraryPageState extends State<LibraryPage> {
         if (!mounted) throw StateError('Biblioteca fechada.');
         await _saveNow(scheduleSync: false, imported: book);
         books.add(book);
-        if (mounted) setState(() {});
       });
     } catch (_) {
       await DocumentStorage.delete(book.storageId);
       rethrow;
     }
+    if (!mounted) return;
+    setState(() {});
+    _refreshCloud();
+    _refreshStudyProgress();
     final prefs = await PreferencesStore.getInstance();
     if (mounted && !_backupBlocked) {
       _scheduleGoogleDriveSync(prefs);
@@ -1413,6 +1419,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _library(BuildContext context) {
     final strings = _appStrings(context);
+    final pendingBackup = _newAnnotations >= 20;
     final collections = books.map((b) => b.collection).toSet().toList()..sort();
     final current = collections.contains(_collection) ? _collection : null;
     final recursive =
@@ -1450,7 +1457,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(
-              _newAnnotations >= 20
+              pendingBackup
                   ? Icons.warning_amber
                   : Icons.backup_outlined,
             ),
@@ -1463,11 +1470,11 @@ class _LibraryPageState extends State<LibraryPage> {
                     )
                   : '${_noteText(context, "Último backup", "Last backup")} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
             ),
-            subtitle: _newAnnotations < 20 && _audioBytes == 0
+            subtitle: !pendingBackup && _audioBytes == 0
                 ? null
                 : Text(
                     [
-                      if (_newAnnotations >= 20)
+                      if (pendingBackup)
                         _noteText(
                           context,
                           'Salve uma cópia das novas anotações',

@@ -166,7 +166,7 @@
     // When pause behaves like cancel and there are no word events, the
     // completed utterances themselves are the only reliable checkpoints.
     const rest = job.text.slice(start)
-    const part = job.byWord ? rest.match(/^\s*\S+\s*/u)?.[0] || rest : rest.match(/^(?:\s*\S+\s*){1,3}/u)?.[0] || rest
+    const part = job.byWord ? rest.match(/^\s*\S+\s*/u)?.[0] || rest : job.boundaries ? rest : rest.match(/^(?:\s*\S+\s*){1,3}/u)?.[0] || rest
     const utterance = new SpeechSynthesisUtterance(part)
     job.utterance = utterance
     utterance.rate = rate
@@ -196,6 +196,7 @@
     utterance.onboundary = event => {
       if (!current() || job.paused || !Number.isInteger(event.charIndex)) return
       if (event.charIndex >= 0 && event.charIndex < part.length) {
+        if (event.charIndex > 0) job.boundaries = true
         job.offset = Math.max(job.offset, start + event.charIndex)
       }
       watch()

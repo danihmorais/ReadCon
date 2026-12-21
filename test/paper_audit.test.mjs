@@ -1,0 +1,133 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import {readFileSync} from 'node:fs'
+
+const source = file => readFileSync(new URL('../tool/notebook/'+file+'.js', import.meta.url), 'utf8')
+
+function paper() {
+  const element = () => ({
+    isConnected:true, children:[], style:{}, dataset:{}, classList:{toggle(){}},
+    append(child){ this.children.push(child) },
+    querySelectorAll(){return []},
+    replaceChildren(){this.children=[]},
+    remove(){}, setPointerCapture(){}, setAttribute(){}, addEventListener(){},
+    getBoundingClientRect(){return {left:0,top:0,width:400,height:400}},
+  })
+  const viewport = element()
+  const marks = new Map()
+  marks.observe = callback => {marks.draw = callback}
+  const doc = {
+    history:{addToScope(){}}, captureSync(){},
+    spaceDoc:{getMap:key => key==='paper-marks' ? marks : {observe(){}}},
+    transact(fn){fn();marks.draw()},
+  }
+  const observer = class {observe(){}}
+  const context = {
+    doc, ResizeObserver:observer, MutationObserver:observer,
+    window:{getSelection(){}}, crypto,
+    document:{createElementNS:element, querySelector:()=>viewport, elementFromPoint:()=>({closest:()=>viewport.children[0].children.findLast(g=>g.dataset.mark)})},
+  }
+  const api = vm.runInNewContext(source('paper').replace('export function','function')+
+    '\npaperTools(doc,()=>({width:2}),s=>s)',context)
+  api.mount()
+  const send = (type,x,y,pointerId=1) => api.layer['on'+type]({
+    pointerId, clientX:x, clientY:y,isPrimary:true,preventDefault(){},stopPropagation(){},
+  })
+  const drag = (tool,points) => {
+    api.select(tool)
+    points.forEach(([x,y],i)=>send(i===0?'pointerdown':i===points.length-1?'pointerup':'pointermove',x,y))
+  }
+  return {api,marks,send,drag}
+}
+
+test('paper erases crossings including the release and ignores a second pointer cancellation',()=>{
+  const {api,marks,send,drag}=paper()
+  api.select('brush')
+  send('pointerdown',50,0)
+  send('pointercancel',0,0,2)
+  send('lostpointercapture',0,0,2)
+  send('pointerup',50,100)
+  assert.equal(marks.size,1)
+  drag('eraser',[[10,50],[90,50]])
+  assert.equal(marks.size,0)
+  drag('brush',[[50,0],[50,100]])
+  drag('eraser',[[10,50],[50,50]])
+  assert.equal(marks.size,0)
+})
+
+test('lasso uses rendered paths, resets opacity and clamps the whole selection',()=>{
+  const {api,marks,drag}=paper()
+  drag('ellipse',[[100,100],[300,300]])
+  drag('connector',[[10,100],[350,100]])
+  drag('lasso',[[95,95],[108,95],[108,108],[95,108]])
+  const [ellipse,line]=api.layer.children
+  assert.equal(ellipse.style.opacity,'')
+  assert.equal(line.style.opacity,'.6')
+  api.select('text')
+  assert.equal(line.style.opacity,'')
+  drag('lasso',[[0,0],[390,0],[390,390],[0,390]])
+  drag('default',[[100,100],[-100,-100]])
+  const [a,b]=marks.values()
+  assert.equal(a.points[0][0],90)
+  assert.equal(b.points[0][0],0)
+  assert.equal(a.points[0][1],0)
+})
+
+test('pen keeps erasing during contact following a pressed hover',()=>{
+  const handlers={}, erased=[]
+  const mark={dataset:{mark:'id'},style:{}}
+  const paper={
+    marks:new Map([['id',{kind:'brush',width:2,points:[[50,0],[50,100]]}]]),
+    layer:{isConnected:true,children:[mark],getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})},
+    eraseInk:ids=>erased.push(...ids),
+  }
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},paper,
+  })
+  const send=(type,x,pressure)=>handlers[type]({type,pointerType:'pen',buttons:1,button:-1,
+    clientX:x,clientY:50,pressure,stopImmediatePropagation(){}})
+  send('pointermove',10,0)
+  send('pointerdown',10,.5)
+  send('pointermove',90,.5)
+  send('pointerup',90,0)
+  assert.deepEqual(erased,['id'])
+})
+
+test('editor applies a uniform format across blocks and indexes current labels',()=>{
+  const js=source('editor')
+  const applied=[]
+  const blocks=[true,false].map(bold=>({inlineEditor:{
+    getInlineRange:()=>({length:3}),getFormat:()=>({bold}),formatText:(_,v)=>applied.push(v.bold),
+  }}))
+  const ctx={editor:{querySelectorAll:()=>blocks}}
+  vm.runInNewContext(js.slice(js.indexOf('function format(key)'),js.indexOf('let recording,'))+
+    js.slice(js.indexOf('function indexText'),js.indexOf('window.readconStart')),ctx)
+  ctx.format('bold')
+  assert.deepEqual(applied,[true,true])
+  const marks=new Map([['id',{label:'Ramo'}]])
+  const doc={root:{children:[{text:'Corpo',children:[]}]},spaceDoc:{getMap:()=>marks}}
+  assert.equal(ctx.indexText(doc),'Corpo\nRamo')
+  marks.clear()
+  assert.equal(ctx.indexText(doc),'Corpo')
+})
+
+test('empty recordings are rejected before storage and release the recorder',async()=>{
+  let recording, message, opens=0
+  const js=source('editor')
+  const context={
+    navigator:{mediaDevices:{async getUserMedia(){opens++;return {getTracks:()=>[]}}}},
+    MediaRecorder:class {start(){recording=this} stop(){queueMicrotask(()=>this.onstop())}},
+    Blob,t:s=>s,notify(){},notice:v=>message=v,console:{error(){}},
+    doc:{blobSync:{set:()=>assert.fail('empty attachment')}},
+  }
+  vm.runInNewContext(js.slice(js.indexOf('let recording,'),js.indexOf('let penColor')),context)
+  const button={isConnected:true}
+  await context.audio(button)
+  recording.ondataavailable({data:new Blob([])})
+  await context.audio(button)
+  assert.match(message,/Falha/)
+  assert.equal(button.disabled,false)
+  await context.audio(button)
+  assert.equal(opens,2)
+})

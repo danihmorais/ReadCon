@@ -549,16 +549,44 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
 
   Future<void> _exportAnkiPackage() async {
     try {
-      final invalid = [
+      final invalid = {
         for (final deck in widget.decks)
           for (final card in deck.cards)
             if (card.isCloze && _ankiClozeOrdinals(card.front).isEmpty)
-              '${deck.pathIn(widget.decks)} · ${card.front.characters.take(80)}',
-      ];
+              card: '${deck.pathIn(widget.decks)} · ${card.front.characters.take(80)}',
+      };
+      var decks = widget.decks;
       if (invalid.isNotEmpty) {
-        throw FormatException('Corrija as lacunas antes de exportar:\n${invalid.join("\n")}');
+        final partial = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('${invalid.length} cartão(ões) sem lacuna válida'),
+            content: SingleChildScrollView(child: Text(invalid.values.join('\n'))),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Voltar para corrigir')),
+              if (decks.any((deck) => deck.cards.any((c) => !invalid.containsKey(c))))
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Exportar somente os válidos'),
+                ),
+            ],
+          ),
+        );
+        if (partial != true || !mounted) return;
+        decks = [
+          for (final deck in decks)
+            FlashcardDeck(
+              id: deck.id,
+              parentId: deck.parentId,
+              name: deck.name,
+              type: deck.type,
+              frontTemplate: deck.frontTemplate,
+              backTemplate: deck.backTemplate,
+              cards: deck.cards.where((card) => !invalid.containsKey(card)).toList(),
+            ),
+        ];
       }
-      final bytes = await buildAnkiApkg(widget.decks);
+      final bytes = await buildAnkiApkg(decks);
       await FilePicker.saveFile(
         fileName: 'readcon.apkg',
         mimeType: 'application/octet-stream',

@@ -1366,11 +1366,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final points = List<Offset>.of(activeMarkupPoints!);
       final tool = _activeMarkupPointerTool!;
       final page = activeMarkupPage;
-      final finalPoint = _freeStroke(tool) ? _strokePoint(event.localPosition, area, page!) : _normalizedMarkupPoint(
-        event.localPosition,
-        area,
-        pageNumber ?? page,
-      );
+      final finalPoint = _freeStroke(tool)
+          ? _strokePoint(event.localPosition, area, page!)
+          : _normalizedMarkupPoint(event.localPosition, area, pageNumber ?? page);
       if ({
         ReaderTool.ink,
         ReaderTool.highlighter,
@@ -2829,20 +2827,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             }
                             final page =
                                 pdfController.pages[range.pageNumber - 1];
-                            final data = await page.loadStructuredText();
-                            if (!mounted || requestId != _pdfSelectionRequestId) return;
-                            var cursor = 0;
                             for (final fragment
                                 in range.enumerateFragmentBoundingRects()) {
                               final rect = fragment.bounds;
                               if (rect.isEmpty) continue;
-                              final span = pdfFragmentRange(data.fullText, data.charRects, rect, cursor);
-                              if (span == null) continue;
-                              cursor = span.end;
                               boxes.add(
                                 PdfHighlightBox(
-                                  rangeText: data.fullText.substring(span.start, span.end),
-                                  offset: span.start,
+                                  rangeText: range.pageText.fullText.substring(fragment.start, fragment.end),
+                                  offset: fragment.start,
                                   page: range.pageNumber,
                                   pageWidth: page.width,
                                   pageHeight: page.height,
@@ -2852,7 +2844,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   top: rect.top,
                                 ),
                               );
-
                             }
                           }
                           if (mounted && requestId == _pdfSelectionRequestId) {
@@ -3887,8 +3878,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
     final positions = boundaries.toList()..sort();
     final spans = <InlineSpan>[];
-    var cursor = 0;
-    final active = textSearchIndex >= 0 ? textSearchMatches.elementAtOrNull(textSearchIndex) : null;
+    final search = TextOccurrenceCursor(textSearchMatches, activeSearchQuery.length, textSearchIndex);
     for (var i = 0; i < positions.length - 1; i++) {
       final start = positions[i], end = positions[i + 1];
       if (end <= start) continue;
@@ -3950,11 +3940,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             break;
         }
       }
-      while (cursor < textSearchMatches.length && textSearchMatches[cursor] + activeSearchQuery.length <= start) {
-        cursor++;
-      }
-      final isSearchMatch = cursor < textSearchMatches.length && textSearchMatches[cursor] <= start;
-      final searchColor = active != null && active <= start && active + activeSearchQuery.length >= end
+      final match = search.match(start, end);
+      final isSearchMatch = match != 0;
+      final searchColor = match == 2
           ? const Color(0xffffab91)
           : const Color(0xffffe082);
       spans.add(
@@ -4330,21 +4318,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final current = widget.book.images[index];
     final ratio = current.width / current.height;
     final widthDelta = (delta.dx / scaleX + delta.dy / scaleY * ratio) / 2;
-    final requestedWidth = (current.width + widthDelta)
-        .clamp(28.0, pageWidth - current.x)
-        .toDouble();
-    final top = pageHeight - current.y - current.height;
-    final maxHeight = pageHeight - top;
-    var height = requestedWidth / ratio;
-    var width = requestedWidth;
-    if (height > maxHeight) {
-      height = maxHeight;
-      width = height * ratio;
-    }
-    widget.book.images[index] = current.copyWith(
-      width: width,
-      height: height,
-      y: pageHeight - top - height,
+    final factor = math.max(0.0, 1 + widthDelta / current.width);
+    widget.book.images[index] = fitBookImage(
+      current,
+      Size(pageWidth, pageHeight),
+      scale: factor,
+      delta: Offset(widthDelta / 2, -widthDelta / ratio / 2),
     );
     _imageTransformChanged = true;
     setState(() {});
@@ -4352,8 +4331,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _rotateImageFromHandle(int index, double deltaX) {
     final current = widget.book.images[index];
-    widget.book.images[index] = current.copyWith(
-      rotation: current.rotation + deltaX * .01,
+    final page = pdfController.pages[current.page - 1];
+    widget.book.images[index] = fitBookImage(
+      current,
+      Size(page.width, page.height),
+      rotation: deltaX * .01,
     );
     _imageTransformChanged = true;
     setState(() {});
@@ -4526,9 +4508,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           () => b.textAnnotations.remove(copy),
         );
       } else if (image != null) {
-        final copy = image.copyWith(
-          x: image.x > 12 ? image.x - 12 : 0,
-          y: image.y > 12 ? image.y - 12 : 0,
+        final page = pdfController.pages[image.page - 1];
+        final copy = fitBookImage(
+          image,
+          Size(page.width, page.height),
+          delta: const Offset(-12, -12),
         );
         await _changeObjects(
           () => b.images.add(copy),
@@ -5381,9 +5365,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           h.color,
         );
       }
-      final groups = <(int, String), List<BookMarkup>>{};
+      final groups = <(int, String, bool, bool), List<BookMarkup>>{};
       for (final m in b.markups) {
-        (groups[(m.page, m.selectionId ?? m.id)] ??= []).add(m);
+        (groups[(m.page, m.selectionId ?? m.id, m.hidden, m.protected)] ??= []).add(m);
       }
       for (final group in groups.values) {
         final m = group.first;
@@ -5764,8 +5748,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ),
     );
     if (removal == null || !mounted) return;
-    final groups = {for (final m in removal.whereType<BookMarkup>()) if (m.selectionId != null) (m.page, m.selectionId)};
-    await _eraseItems({...removal, ...b.markups.where((m) => groups.contains((m.page, m.selectionId)))});
+    final groups = {for (final m in removal.whereType<BookMarkup>()) if (m.selectionId != null) (m.page, m.selectionId, m.hidden, m.protected)};
+    await _eraseItems({...removal, ...b.markups.where((m) => groups.contains((m.page, m.selectionId, m.hidden, m.protected)))});
   }
 
   Future<void> _eraseItems(Set<Object> removal, {int? onlyPage}) async {

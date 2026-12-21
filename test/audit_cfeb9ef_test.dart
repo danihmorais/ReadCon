@@ -2,12 +2,64 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 import 'package:readcon/opds_catalog.dart';
 import 'package:readcon/pen_probe.dart';
 
 void main() {
+  test('Overlapping search gives the selected occurrence priority', () {
+    final cursor = TextOccurrenceCursor(findTextOccurrences('banana', 'ana'), 3, 1);
+    expect(cursor.match(0, 1), 0);
+    expect(cursor.match(1, 3), 1);
+    expect(cursor.match(3, 4), 2);
+    expect(cursor.match(4, 6), 2);
+    for (final size in [1000, 10000]) {
+      final query = TextOccurrenceCursor(List.generate(size, (i) => i * 2), 1, size - 1);
+      final timer = Stopwatch()..start();
+      var total = 0;
+      for (var i = 0; i < size * 2; i++) {
+        total += query.match(i, i + 1);
+      }
+      timer.stop();
+      expect(total, size + 1);
+      debugPrint('Busca com $size ocorrências em ${timer.elapsedMicroseconds} µs');
+    }
+  });
+
+  test('Anki keeps unquoted image bytes and hides typed answers', () async {
+    final deck = FlashcardDeck(
+      name: 'Mapa',
+      frontTemplate: '{{Front}} {{type:Back}}',
+      cards: [
+        BookFlashcard(
+          front: 'Capital? <img src=mapa.png>',
+          back: 'Paris',
+          media: [
+            FlashcardMedia(name: 'mapa.png', mimeType: 'image/png', data: base64Encode([1, 2, 3]), side: 'front'),
+          ],
+        ),
+      ],
+    );
+    final imported = await parseAnkiApkg(await buildAnkiApkg([deck]));
+    final card = imported.single.cards.single;
+    expect(card.front, isNot(contains('Paris')));
+    expect(card.back, contains('Paris'));
+    final again = await parseAnkiApkg(await buildAnkiApkg(imported));
+    expect(base64Decode(again.single.cards.single.media.single.data), [1, 2, 3]);
+  });
+
+  test('Only surviving PDF fragments reach the notebook after reload', () {
+    BookMarkup fragment(String text) => BookMarkup.fromJson(BookMarkup(
+      page: 1, kind: 'textHighlight', points: [], selectionId: 'same', text: text,
+    ).toJson());
+    final fragments = [fragment('A'), fragment('B'), fragment('C')];
+    expect(notebookPdfHighlights(fragments), ['A B C']);
+    fragments.removeAt(1);
+    expect(notebookPdfHighlights(fragments), ['A C']);
+  });
+
   test('CSV reports physical lines without counting directives or blank rows', () {
     final rejected = <int>[];
     final cards = parseAnkiText('#separator:Comma\nA,"1\n2"\n\nB\nC,3', rejected: rejected);

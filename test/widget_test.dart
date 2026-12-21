@@ -1663,7 +1663,8 @@ void main() {
     final content = find.byType(TextFormField).first;
     await tester.enterText(content, 'Balão alterado');
     await tester.pump();
-    expect(book.markups.single.text, 'Balão alterado');
+    expect(find.text('Balão alterado'), findsOneWidget);
+    expect(book.markups.single.text, 'Balão original');
     final sliders = find.byType(Slider);
     await tester.drag(sliders.at(0), const Offset(50, 0));
     await tester.drag(sliders.at(1), const Offset(45, 0));
@@ -1675,7 +1676,7 @@ void main() {
     expect(book.markups.single.rotation, isNot(0));
   });
 
-  testWidgets('callout preview restores original content when canceled', (
+  testWidgets('callout preview stays out of lifecycle saves and cancels cleanly', (
     tester,
   ) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
@@ -1686,6 +1687,7 @@ void main() {
       points: const [Offset(.1, .1)],
       text: 'Balão original',
     );
+    String? persisted;
     final book = Book(
       name: 'Leitura.txt',
       ext: 'txt',
@@ -1700,7 +1702,11 @@ void main() {
         locale: const Locale('pt'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+        home: ReaderPage(
+          book: book,
+          onSave: () async { persisted = jsonEncode(book.toJson()); },
+          onMinute: () {},
+        ),
       ),
     );
     await waitForReaderDocument(tester, book);
@@ -1716,7 +1722,13 @@ void main() {
     );
     await tester.pump();
 
-    expect(book.markups.single.text, 'Prévia temporária');
+    expect(find.text('Prévia temporária'), findsOneWidget);
+    expect(book.markups.single.text, 'Balão original');
+    final dynamic reader = tester.state(find.byType(ReaderPage));
+    reader.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await tester.pump();
+    reader.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(jsonDecode(persisted!)['markups'].single['text'], 'Balão original');
     await tester.tap(find.text(strings.cancel));
     await tester.pumpAndSettle();
     expect(book.markups.single.text, 'Balão original');

@@ -106,6 +106,26 @@ int compareSemanticVersions(String left, String right) {
   return 0;
 }
 
+class TextOccurrenceCursor {
+  TextOccurrenceCursor(this.starts, this.length, int selected)
+      : active = selected < 0 ? null : starts.elementAtOrNull(selected);
+
+  final List<int> starts;
+  final int length;
+  final int? active;
+  int _cursor = 0;
+
+  int match(int start, int end) {
+    while (_cursor < starts.length && starts[_cursor] + length <= start) {
+      _cursor++;
+    }
+    final selected = active;
+    if (selected != null && selected <= start && selected + length >= end) return 2;
+    if (_cursor >= starts.length || starts[_cursor] > start || starts[_cursor] + length < end) return 0;
+    return 1;
+  }
+}
+
 List<int> findTextOccurrences(String source, String query) {
   final needle = query.trim();
   if (needle.isEmpty) return const [];
@@ -237,23 +257,6 @@ BookImage fitBookImage(BookImage image, Size page, {
     height: image.height * factor,
     rotation: angle,
   );
-}
-
-TextRange? pdfFragmentRange(String text, List<PdfRect> rects, PdfRect box, int cursor) {
-  int? start;
-  var end = cursor;
-  for (var i = cursor; i < math.min(text.length, rects.length); i++) {
-    final r = rects[i];
-    if (r.isEmpty) continue;
-    final x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-    if (x >= box.left && x <= box.right && y >= box.bottom && y <= box.top) {
-      start ??= i;
-      end = i + 1;
-    } else if (start != null) {
-      break;
-    }
-  }
-  return start == null ? null : TextRange(start: start, end: end);
 }
 
 List<InkStroke> splitInkPages(InkStroke stroke) {

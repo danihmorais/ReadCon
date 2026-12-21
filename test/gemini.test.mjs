@@ -210,6 +210,25 @@ test('Notebook studies local notes, grades answers and opens audio and comics wi
   await click('Quadrinhos');
   assert.equal(await page.locator('figure').count(),2);
   const picker = page.locator('input[type=file]');
+  await page.locator('textarea').fill('Constituição é a lei de base da constituição.');
+  await click('Resolver questões');
+  assert.equal(await page.locator('article h2').innerText(), '_____ é a lei de base da _____.');
+  await click('Mapa mental');
+  assert.equal(await page.locator('main h2').first().innerText(), 'Mapa mental');
+  await page.evaluate(() => {
+    const original = File.prototype.text;
+    const pending = new Promise(resolve => { window.finishRead = resolve });
+    File.prototype.text = async function() {
+      await pending;
+      return original.call(this);
+    };
+  });
+  await picker.setInputFiles(['Parte 1','Parte 2'].map((value,i)=>({
+    name:i+'.txt',mimeType:'text/plain',buffer:Buffer.from(value),
+  })));
+  await click('Mapa mental');
+  await page.evaluate(() => window.finishRead());
+  await page.waitForFunction(() => document.querySelector('textarea').value === 'Parte 1\nParte 2');
   await picker.setInputFiles({name:'revisao.mp3',mimeType:'audio/mpeg',buffer:Buffer.from('abc')});
   assert.match(await page.locator('audio').getAttribute('src'),/^blob:/);
   await picker.setInputFiles(['10','2'].map(n => ({name:n+'.png',mimeType:'image/png',buffer:Buffer.from('abc')})));

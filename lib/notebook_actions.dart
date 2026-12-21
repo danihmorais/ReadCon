@@ -579,10 +579,14 @@ extension _NotebookActions on _NotebooksPageState {
 }
 
 Iterable<String> notebookPdfHighlights(Iterable<BookMarkup> marks) sync* {
-  final seen = <(int, String)>{};
+  final groups = <(int, String), List<String>>{};
   for (final mark in marks) {
-    if (mark.kind != 'textHighlight' || mark.hidden) continue;
-    final quote = mark.text.trim();
-    if (quote.isNotEmpty && seen.add((mark.page, quote))) yield quote;
+    if (mark.kind != 'textHighlight' || mark.hidden || mark.text.trim().isEmpty) continue;
+    (groups[(mark.page, mark.selectionId ?? mark.id)] ??= []).add(mark.text.trim());
+  }
+  final seen = <(int, String)>{};
+  for (final entry in groups.entries) {
+    final quote = entry.value.join(' ');
+    if (quote.isNotEmpty && seen.add((entry.key.$1, quote))) yield quote;
   }
 }
