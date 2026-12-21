@@ -190,6 +190,18 @@ class DocumentStorage {
     return copied;
   }
 
+  static Stream<Uint8List> blocks(String id) async* {
+    final total = await length(id);
+    const size = 3 * chunkSize;
+    for (var offset = 0; offset < total; offset += size) {
+      final block = Uint8List(math.min(size, total - offset));
+      if (await readRange(id, block, offset, block.length) != block.length) {
+        throw StateError('Documento incompleto.');
+      }
+      yield block;
+    }
+  }
+
   static Future<Uint8List> readAll(String id) async {
     final totalLength = await length(id);
     final result = Uint8List(totalLength);

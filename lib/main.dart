@@ -68,6 +68,7 @@ import 'sync_conflict_dialog.dart';
 import 'l10n/app_localizations.dart';
 import 'preferences_store.dart';
 import 'document_storage.dart';
+import 'document_backup.dart';
 import 'comic_ocr.dart';
 import 'audio_recording.dart';
 import 'google_sign_in_flow.dart';

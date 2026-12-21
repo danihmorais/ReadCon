@@ -228,10 +228,29 @@ class _NotebooksPageState extends State<NotebooksPage>
     with WidgetsBindingObserver {
   static const storageKey = 'readcon_notebooks_v1';
   static const pagePrefix = 'readcon_notebook_page_';
-  static String? expanded(PreferencesStore store) {
+  static Future<Map<String, dynamic>?> expanded(PreferencesStore store) async {
     final raw = store.getString(storageKey);
     if (raw == null) return null;
-    final data = jsonDecode(raw);
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final keys = <String>{};
+    void collect(Map<String, dynamic> node) {
+      final children = node['children'];
+      if (children is! List) return;
+      for (final child in children.whereType<Map<String, dynamic>>()) {
+        final id = child['pageRef'];
+        if (id is String) {
+          keys.add('$pagePrefix$id');
+        } else {
+          collect(child);
+        }
+      }
+    }
+
+    collect(data);
+    await store.loadPages(keys.toList());
+    if (raw != store.getString(storageKey)) {
+      throw StateError('Cadernos alterados durante a leitura.');
+    }
     void visit(Map<String, dynamic> node) {
       final children = node['children'];
       if (children is! List) return;
@@ -254,7 +273,7 @@ class _NotebooksPageState extends State<NotebooksPage>
     }
 
     visit(data);
-    return jsonEncode(data);
+    return data;
   }
 
   String? original;
@@ -354,14 +373,13 @@ class _NotebooksPageState extends State<NotebooksPage>
       await writes.checkpoint();
       final store = await PreferencesStore.getInstance();
       original = store.getString(storageKey);
-      final raw = expanded(store);
-      original = raw;
+      final data = await expanded(store);
       invalid = 0;
       if (!mounted) return;
-      final data = raw == null ? null : jsonDecode(raw);
       final root = data == null
           ? _NoteNode('')
           : _NoteNode.read(data, onInvalid: () => invalid++);
+      if (invalid != 0) original = jsonEncode(data);
       if (invalid == 0) {
         original = null;
         for (final p in walk([root])) {
@@ -372,7 +390,7 @@ class _NotebooksPageState extends State<NotebooksPage>
         }
       }
       path.add(root);
-      if (raw != null && invalid == 0 && data['path'] is List) {
+      if (data != null && invalid == 0 && data['path'] is List) {
         for (final index in data['path'] as List) {
           if (index is! int || index < 0 || index >= page.children.length) {
             break;

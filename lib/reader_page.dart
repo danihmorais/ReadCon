@@ -222,6 +222,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _selectionPointers = <int>{};
   VoidCallback? _pendingTextMarkup;
   final _eraserHits = Set<Object>.identity();
+  final _inkIndex = InkPageIndex();
+
+  List<InkStroke> _pageInk(int page) =>
+      _visibleItems(_inkIndex.page(widget.book.inkStrokes, page));
 
   List<T> _visibleItems<T>(List<T> items) {
     final preview = _markupPreview;
@@ -1130,6 +1134,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       (stroke) => stroke.page == page,
     );
     if (index < 0) return;
+    _inkIndex.invalidate();
     final removed = widget.book.inkStrokes.removeAt(index);
     try {
       if (widget.book.ext == 'pdf') {
@@ -1139,6 +1144,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       if (mounted) setState(() {});
     } catch (error) {
+      _inkIndex.invalidate();
       widget.book.inkStrokes.insert(index, removed);
       if (mounted) {
         setState(() {});
@@ -1421,6 +1427,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         width: _preferences.readerMarkupWidth,
       );
       final pieces = splitInkPages(stroke);
+      _inkIndex.invalidate();
       widget.book.inkStrokes.addAll(pieces);
       activeInkPoints = null;
       inkPointerId = null;
@@ -1434,6 +1441,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           }
         } catch (error, stackTrace) {
           debugPrint('Saving handwriting failed: $error\n$stackTrace');
+          _inkIndex.invalidate();
           widget.book.inkStrokes.removeWhere(pieces.contains);
           if (mounted) {
             setState(() {});
@@ -2558,7 +2566,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     });
                   }
                   final pdfMarkupsByPage = <int, List<BookMarkup>>{};
-                  final pdfInkByPage = <int, List<InkStroke>>{};
                   final pdfImagesByPage =
                       <int, List<MapEntry<int, BookImage>>>{};
                   final pdfTextByPage =
@@ -2566,10 +2573,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   if (isPdf) {
                     for (final markup in _pdfDisplayMarkups) {
                       (pdfMarkupsByPage[markup.page] ??= []).add(markup);
-                    }
-                    for (final stroke in widget.book.inkStrokes) {
-                      if (_eraserHits.contains(stroke)) continue;
-                      (pdfInkByPage[stroke.page] ??= []).add(stroke);
                     }
                     for (final entry in widget.book.images.asMap().entries) {
                       if (_eraserHits.contains(entry.value)) continue;
@@ -2609,8 +2612,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       final pageMarkups =
                           pdfMarkupsByPage[page.pageNumber] ??
                           const <BookMarkup>[];
-                      final pageInk =
-                          pdfInkByPage[page.pageNumber] ?? const <InkStroke>[];
+                      final pageInk = _pageInk(page.pageNumber);
                       final pageImages =
                           pdfImagesByPage[page.pageNumber] ??
                           const <MapEntry<int, BookImage>>[];
@@ -2981,9 +2983,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                     activeInkPoints != null
                                                 ? _inkRepaint
                                                 : null,
-                                            strokes: _visibleItems(
-                                              widget.book.inkStrokes,
-                                            ),
+                                            strokes: _pageInk(index),
                                             page: index,
                                             active:
                                                 activeInkPoints == null ||
@@ -3157,9 +3157,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                   activeInkPoints != null
                                               ? _inkRepaint
                                               : null,
-                                          strokes: _visibleItems(
-                                            widget.book.inkStrokes,
-                                          ),
+                                          strokes: _pageInk(index),
                                           page: index,
                                           active:
                                               activeInkPoints == null ||
@@ -3403,9 +3401,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                         activeInkPoints == null
                                                         ? null
                                                         : _inkRepaint,
-                                                    strokes: _visibleItems(
-                                                      widget.book.inkStrokes,
-                                                    ),
+                                                    strokes: [
+                                                      for (var p = firstPage - 1; p <= firstPage + 2; p++)
+                                                        ..._pageInk(p),
+                                                    ],
                                                     active:
                                                         activeInkPoints == null
                                                         ? null
@@ -5841,6 +5840,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     erase(b.highlights, removal);
     erase(b.markups, removal);
     erase(b.textAnnotations, removal);
+    _inkIndex.invalidate();
     erase(b.inkStrokes, removal);
     erase(
       b.inkStrokes,
@@ -5862,6 +5862,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         await widget.onSave();
       }
     } catch (error) {
+      _inkIndex.invalidate();
       for (final restore in undo.reversed) {
         restore();
       }
@@ -5898,6 +5899,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             onPressed: () async {
               if (!mounted || restored) return;
               restored = true;
+              _inkIndex.invalidate();
               for (final restore in undo.reversed) {
                 restore();
               }

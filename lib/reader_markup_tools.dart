@@ -735,10 +735,13 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
     }
 
-    for (var index = widget.book.inkStrokes.length - 1; index >= 0; index--) {
-      final stroke = widget.book.inkStrokes[index];
-      if (stroke.page != page) continue;
-      if (inkTouches(stroke, pageArea, selectionPoints, tolerance)) _eraserHits.add(stroke);
+    for (final stroke in _inkIndex.candidates(
+      widget.book.inkStrokes, page, pageArea, selectionPoints, tolerance,
+    )) {
+      if (!_eraserHits.contains(stroke) &&
+          inkTouches(stroke, pageArea, selectionPoints, tolerance)) {
+        _eraserHits.add(stroke);
+      }
     }
     for (var index = widget.book.markups.length - 1; index >= 0; index--) {
       final markup = widget.book.markups[index];
@@ -1569,4 +1572,85 @@ bool inkTouches(InkStroke stroke, Size size, List<Offset> path, double radius) {
     if (_pathsAreNear(path, [points[i - 1], points[i]], radius + local)) return true;
   }
   return false;
+}
+
+
+/// Saved strokes are immutable. Replace snapshots on edits so old painters
+/// retain their original lists for shouldRepaint and undo.
+class InkPageIndex {
+  List<InkStroke>? _source;
+  int _length = -1;
+  final _pages = <int, List<InkStroke>>{};
+  final _cells = <int, List<InkStroke>>{};
+  (int, Size)? _geometry;
+
+  void invalidate() {
+    _source = null;
+    _pages.clear();
+    _cells.clear();
+    _geometry = null;
+  }
+
+  List<InkStroke> page(List<InkStroke> source, int number) {
+    if (!identical(source, _source) || source.length != _length) {
+      invalidate();
+      _source = source;
+      _length = source.length;
+      for (final stroke in source) {
+        (_pages[stroke.page] ??= []).add(stroke);
+      }
+    }
+    return _pages[number] ?? const [];
+  }
+
+  // Clamp outside points to edge cells, including overscroll and wide ink.
+  Iterable<int> _keys(Rect rect, Size size) sync* {
+    int cell(double value, double extent) =>
+        (16 * value / extent).clamp(0, 15).floor();
+    final right = cell(rect.right, size.width);
+    final bottom = cell(rect.bottom, size.height);
+    for (var y = cell(rect.top, size.height); y <= bottom; y++) {
+      for (var x = cell(rect.left, size.width); x <= right; x++) {
+        yield y * 16 + x;
+      }
+    }
+  }
+
+  Iterable<InkStroke> candidates(List<InkStroke> source, int number,
+      Size size, List<Offset> path, double radius) {
+    final items = page(source, number);
+    if (items.isEmpty || path.isEmpty || size.isEmpty) return items;
+    if (_geometry != (number, size)) {
+      _cells.clear();
+      for (final stroke in items) {
+        if (stroke.points.isEmpty) continue;
+        var factor = 1.0;
+        for (final value in stroke.widthFactors) {
+          factor = math.max(factor, value.abs());
+        }
+        final half = stroke.width.abs() * inkScale(size.width) * factor / 2;
+        final points = stroke.points.map(
+          (p) => Offset(p.dx * size.width, p.dy * size.height),
+        );
+        final bounds = _bounds(points).inflate(half);
+        for (final key in _keys(bounds, size)) {
+          (_cells[key] ??= []).add(stroke);
+        }
+      }
+      _geometry = (number, size);
+    }
+    return <InkStroke>{
+      for (final key in _keys(_bounds(path).inflate(radius), size))
+        ...?_cells[key],
+    };
+  }
+
+  Rect _bounds(Iterable<Offset> points) {
+    final first = points.first;
+    var result = Rect.fromPoints(first, first);
+    for (final point in points) {
+      result = result.expandToInclude(Rect.fromPoints(point, point));
+    }
+    return result;
+  }
 }

@@ -23,6 +23,60 @@ enum _CollectionAction { importPackage, exportPackage, restoreJson, saveJson }
 
 class _FlashcardsPageState extends State<FlashcardsPage> {
   bool showArchived = false;
+  final _stats = Expando<DeckSummary>();
+  final _searchText = Expando<({String front, String back, List<String> text})>();
+  Timer? _searchTimer;
+
+  void _invalidateStats() {
+    for (final deck in widget.decks) {
+      _stats[deck] = null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(FlashcardsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _invalidateStats();
+  }
+
+  Future<void> _persist() async {
+    _invalidateStats();
+    try {
+      await widget.onSave();
+    } finally {
+      _invalidateStats();
+    }
+  }
+
+  void _search(String value) {
+    _searchTimer?.cancel();
+    void apply() => setState(() {
+      query = value;
+      selected.clear();
+    });
+    if (value.trim().isEmpty) {
+      apply();
+    } else {
+      _searchTimer = Timer(const Duration(milliseconds: 120), apply);
+    }
+  }
+
+  bool _contains(BookFlashcard card, String value) {
+    var entry = _searchText[card];
+    if (entry == null || entry.front != card.front || entry.back != card.back) {
+      entry = (
+        front: card.front,
+        back: card.back,
+        text: [
+          cardListText(card.front).toLowerCase(),
+          cardListText(card.back).toLowerCase(),
+        ],
+      );
+      _searchText[card] = entry;
+    }
+    return entry.text.any((text) => text.contains(value)) ||
+        card.tags.any((tag) => tag.toLowerCase().contains(value));
+  }
 
   final selected = <FlashcardDeck>{};
   int order = 0;
@@ -70,7 +124,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       d.settings = {...d.settings, key: d.settings[key] != true};
     }
     try {
-      await widget.onSave();
+      await _persist();
     } catch (e) {
       old.forEach((d, v) => d.settings = v);
       if (mounted) _showError(e);
@@ -87,9 +141,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       decks,
       scopeQueue(decks, DateTime.now()),
       widget.folder == null ? 'library' : 'folder.${widget.folder!.id}',
-      widget.onSave,
+      _persist,
     );
-    if (mounted) setState(() {});
+    if (mounted) setState(_invalidateStats);
   }
 
   Future<void> _createDeck({bool folder = false, String? parentId}) async {
@@ -146,7 +200,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       );
       widget.decks.add(deck);
       try {
-        await widget.onSave();
+        await _persist();
       } catch (_) {
         widget.decks.remove(deck);
         rethrow;
@@ -172,19 +226,19 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         builder: (_) => deck.folder
             ? FlashcardsPage(
                 decks: widget.decks,
-                onSave: widget.onSave,
+                onSave: _persist,
                 warnings: widget.warnings,
                 folder: deck,
               )
             : FlashcardDeckPage(
                 deck: deck,
                 decks: widget.decks,
-                onSave: widget.onSave,
+                onSave: _persist,
               ),
       ),
     );
     if (!mounted) return;
-    setState(() {});
+    setState(_invalidateStats);
     if (deck.folder) {
       _changedOrder = false;
       await _loadOrder();
@@ -248,14 +302,14 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         )
         ..description = description.text.trim();
       try {
-        await widget.onSave();
+        await _persist();
       } catch (_) {
         deck
           ..name = oldName
           ..description = oldDescription;
         rethrow;
       }
-      if (mounted) setState(() {});
+      if (mounted) setState(_invalidateStats);
     } catch (error) {
       if (mounted) _showError(error);
     } finally {
@@ -307,7 +361,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     );
     remove();
     try {
-      await widget.onSave();
+      await _persist();
     } catch (e) {
       restore();
       if (mounted) _showError(e);
@@ -319,7 +373,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       if (!mounted || items.keys.any(widget.decks.contains)) return;
       restore();
       try {
-        await widget.onSave();
+        await _persist();
       } catch (e) {
         remove();
         if (mounted) _showError(e);
@@ -389,7 +443,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
 
     remove();
     try {
-      await widget.onSave();
+      await _persist();
     } catch (e) {
       restore();
       if (mounted) _showError(e);
@@ -410,7 +464,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         }
         restore();
         try {
-          await widget.onSave();
+          await _persist();
         } catch (e) {
           remove();
           if (mounted) _showError(e);
@@ -475,14 +529,14 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       }
       widget.decks.addAll(imported);
       try {
-        await widget.onSave();
+        await _persist();
       } catch (_) {
         for (final deck in imported) {
           widget.decks.remove(deck);
         }
         rethrow;
       }
-      if (mounted) setState(() {});
+      if (mounted) setState(_invalidateStats);
     } catch (error) {
       if (mounted) _showError(error);
     }
@@ -524,7 +578,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       final added = importDeckPaths(imported, widget.decks);
       widget.decks.addAll(added);
       try {
-        await widget.onSave();
+        await _persist();
       } catch (_) {
         for (final deck in added) {
           widget.decks.remove(deck);
@@ -532,7 +586,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         rethrow;
       }
       if (mounted) {
-        setState(() {});
+        setState(_invalidateStats);
         final count = added.fold(0, (total, deck) => total + deck.cards.length);
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
@@ -611,12 +665,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     return deck._displayName(context).toLowerCase().contains(value) ||
         deck.name.toLowerCase().contains(value) ||
         deck.description.toLowerCase().contains(value) ||
-        deck.cards.any(
-          (card) =>
-              cardListText(card.front).toLowerCase().contains(value) ||
-              cardListText(card.back).toLowerCase().contains(value) ||
-              card.tags.any((tag) => tag.toLowerCase().contains(value)),
-        );
+        deck.cards.any((card) => _contains(card, value));
   }
 
   EdgeDraggingAutoScroller? _scroller;
@@ -627,6 +676,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _stopDrag();
     super.dispose();
   }
@@ -746,14 +796,13 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         recent = <FlashcardDeck, int>{};
     final counts = <String, int>{};
     for (final d in scope) {
-      final count = d.dueCount(today), newCount = d.newCount;
-      final last = order == 2
-          ? d.cards.fold<int>(
-              0,
-              (v, c) =>
-                  math.max(v, c.lastReviewedAt?.millisecondsSinceEpoch ?? 0),
-            )
-          : 0;
+      var summary = _stats[d];
+      if (summary == null || !summary.valid(d, today)) {
+        summary = DeckSummary(d, today);
+        _stats[d] = summary;
+      }
+      final count = summary.due, newCount = summary.fresh;
+      final last = summary.last;
       for (final parent in [d, ...hierarchy.ancestorsOf(d)]) {
         if (parent.folder) {
           counts.update(parent.id, (n) => n + 1, ifAbsent: () => 1);
@@ -838,10 +887,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 Expanded(
                   child: _SearchBox(
                     strings.searchFlashcards,
-                    (v) => setState(() {
-                      query = v;
-                      selected.clear();
-                    }),
+                    _search,
                   ),
                 ),
                 if (frame == null && compact && selected.isEmpty) ...widget.warnings,
@@ -900,10 +946,10 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 await Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => _StudyLibrary(widget.decks, widget.onSave),
+                    builder: (_) => _StudyLibrary(widget.decks, _persist),
                   ),
                 );
-                if (mounted) setState(() {});
+                if (mounted) setState(_invalidateStats);
               },
             ),
             if (frame == null) transferMenu,
@@ -945,7 +991,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                             settings: RouteSettings(arguments: ancestor),
                             builder: (_) => FlashcardsPage(
                               decks: widget.decks,
-                              onSave: widget.onSave,
+                              onSave: _persist,
                               warnings: widget.warnings,
                               folder: ancestor,
                             ),
@@ -2315,4 +2361,35 @@ String exportAnkiText(FlashcardDeck deck, {bool csv = false}) {
     for (final card in deck.cards)
       [card.front, card.back, card.tags.map(_encodeAnkiTag).join(' ')].map(quote).join(separator),
   ].join('\n');
+}
+
+
+/// Compute all counters together. Expire at the first upcoming review,
+/// including when the system clock moves backwards.
+class DeckSummary {
+  DeckSummary(FlashcardDeck deck, this.at)
+      : length = deck.cards.length, archived = deck.archived {
+    for (final card in deck.cards) {
+      last = math.max(last, card.lastReviewedAt?.millisecondsSinceEpoch ?? 0);
+      if (archived || card.suspended) continue;
+      if (card.isNew) {
+        fresh++;
+      } else if (card.isDue(at)) {
+        due++;
+      } else {
+        final date = card.dueAt!;
+        if (next == null || date.isBefore(next!)) next = date;
+      }
+    }
+  }
+
+  final DateTime at;
+  final int length;
+  final bool archived;
+  DateTime? next;
+  int last = 0, fresh = 0, due = 0;
+
+  bool valid(FlashcardDeck deck, DateTime now) =>
+      deck.archived == archived && deck.cards.length == length &&
+      !now.isBefore(at) && (next == null || now.isBefore(next!));
 }

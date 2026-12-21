@@ -532,6 +532,48 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  Future<void> _saveBook(Book book) => _localWrites.run(() async {
+    final index = books.indexOf(book);
+    if (_libraryLoadFailed || index < 0) {
+      throw StateError('O livro não está disponível para gravação.');
+    }
+    final prefs = await PreferencesStore.getInstance();
+    // Damaged rows may be interleaved with valid books until compaction.
+    if (_unreadableBookEntries.isNotEmpty ||
+        prefs.getStringList('books')?.length != books.length) {
+      await _saveNow(scheduleSync: true);
+      return;
+    }
+    for (final note in book.audioNotes.toList()) {
+      await note.store();
+    }
+    await prefs.writeBook(index, jsonEncode(book.toJson()), _nextRevision(prefs));
+    _refreshCloud();
+    if (!_backupBlocked) {
+      _scheduleGoogleDriveSync(prefs);
+      _scheduleOneDriveSync(prefs);
+    }
+  });
+
+  Future<void> _saveDecks() => _localWrites.run(() async {
+    if (_libraryLoadFailed) throw StateError('Biblioteca indisponível.');
+    final prefs = await PreferencesStore.getInstance();
+    await prefs.writeBatch({
+      'flashcard_decks': [
+        ...flashcardDecks.map((deck) => jsonEncode(deck.toJson())),
+        ..._unreadableDeckEntries,
+      ],
+      'schemaVersion': StudySchema.version,
+      ..._nextRevision(prefs),
+    });
+    _refreshCloud();
+    _refreshStudyProgress();
+    if (!_backupBlocked) {
+      _scheduleGoogleDriveSync(prefs);
+      _scheduleOneDriveSync(prefs);
+    }
+  });
+
   Future<void> _save() => _localWrites.run(() => _saveNow(scheduleSync: true));
 
   Future<void> _saveNow({required bool scheduleSync, Book? imported}) async {
@@ -616,7 +658,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _addFlashcard(String deckId, BookFlashcard card) async {
-    await _study.add(deckId, card, _save);
+    await _study.add(deckId, card, _saveDecks);
     if (mounted) setState(() {});
   }
 
@@ -810,12 +852,7 @@ class _LibraryPageState extends State<LibraryPage> {
           mainAxisSize: MainAxisSize.min,
           children: _cloudActions(ctx),
         ),
-        onSave: () async {
-          if (_libraryLoadFailed || !books.contains(b)) {
-            throw StateError('O livro não está disponível para gravação.');
-          }
-          await _save();
-        },
+        onSave: () => _saveBook(b),
         preferences: widget.preferences,
         onPreferencesChanged: _updatePreferences,
         flashcardDecks: flashcardDecks,
@@ -1142,7 +1179,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!loading && tab == 1) {
       return FlashcardsPage(
         decks: flashcardDecks,
-        onSave: _save,
+        onSave: _saveDecks,
         warnings: _cloudActions(context),
         frame: (body, menu) => _homeFrame(context, tab, body, menu),
       );
@@ -1323,9 +1360,9 @@ class _LibraryPageState extends State<LibraryPage> {
     await _notebookWrites.checkpoint();
     final prefs = await PreferencesStore.getInstance();
     try {
-      final raw = _NotebooksPageState.expanded(prefs);
+      final raw = await _NotebooksPageState.expanded(prefs);
       if (raw != null) {
-        final root = _NoteNode.read(jsonDecode(raw), onInvalid: () {});
+        final root = _NoteNode.read(raw, onInvalid: () {});
         for (final notebook in root.children) {
           for (final section in notebook.children) {
             for (final page in section.children) {
@@ -2164,12 +2201,14 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<Map<String, dynamic>> _backupPayload({
     Future<Map<String, dynamic>> Function(BookAudioNote)? audio,
+    SaveBlock? saveBlock,
   }) async {
     _notebookKey.currentState?.flush();
     await _notebookWrites.checkpoint();
     final prefs = await PreferencesStore.getInstance();
     _checkNotebookExport();
-    final notes = _NotebooksPageState.expanded(prefs);
+    final notebookRevision = prefs.getString(_NotebooksPageState.storageKey);
+    final notes = await _NotebooksPageState.expanded(prefs);
     final bookPayloads = <Map<String, dynamic>>[];
     for (final book in books) {
       final payload = book.toJson(includeAudioNotes: false);
@@ -2177,29 +2216,22 @@ class _LibraryPageState extends State<LibraryPage> {
         for (final note in book.audioNotes.toList())
           await (audio ?? _portableNote)(note),
       ];
-      payload['documentBytes'] = base64Encode(
-        await DocumentStorage.readAll(book.storageId),
-      );
-      if (book.pdfOutputStorageId != null) {
-        payload['pdfOutputBytes'] = base64Encode(
-          await DocumentStorage.readAll(book.pdfOutputStorageId!),
-        );
+      payload['documentBytes'] = await backupDocument(book.storageId, saveBlock);
+      final output = book.pdfOutputStorageId;
+      if (output != null) {
+        payload['pdfOutputBytes'] = await backupDocument(output, saveBlock);
       }
       bookPayloads.add(payload);
     }
     _checkNotebookExport();
-    if (_NotebooksPageState.expanded(prefs) != notes) {
+    if (prefs.getString(_NotebooksPageState.storageKey) != notebookRevision) {
       throw StateError('Os cadernos foram alterados. Tente novamente.');
     }
     return {
-      'schema':
-          audio != null &&
-              bookPayloads.any((b) => (b['audioNotes'] as List).isNotEmpty)
-          ? 3
-          : 2,
+      'schema': saveBlock != null && bookPayloads.isNotEmpty ? 4 : 2,
       'schemaVersion': StudySchema.version,
       'books': bookPayloads,
-      if (notes != null) 'notebooks': jsonDecode(notes),
+      if (notes != null) 'notebooks': notes,
       'flashcardDecks': _study.exportDecks(),
       'preferences': widget.preferences.toJson(),
       'minutes': minutes,
@@ -2271,7 +2303,9 @@ class _LibraryPageState extends State<LibraryPage> {
     return batch;
   }
 
-  Future<List<Book>> _restoreBooksFromPayload(List<dynamic> payloads) async {
+  Future<List<Book>> _restoreBooksFromPayload(
+    List<dynamic> payloads, LoadBlock? loadBlock,
+  ) async {
     final restored = <Book>[];
     var repaired = 0;
     final storedDocumentIds = <String>[];
@@ -2279,27 +2313,21 @@ class _LibraryPageState extends State<LibraryPage> {
       for (final value in payloads) {
         final payload = Map<String, dynamic>.from(value as Map);
         final encodedDocument = payload.remove('documentBytes');
-        if (encodedDocument is! String || encodedDocument.isEmpty) {
-          throw const FormatException(
-            'O backup não contém os arquivos dos livros.',
-          );
-        }
-
         final storageId = DocumentStorage.createId();
         storedDocumentIds.add(storageId);
-        await DocumentStorage.writeBytes(
+        await DocumentStorage.writeStream(
           storageId,
-          base64Decode(encodedDocument),
+          restoreDocument(encodedDocument, loadBlock),
         );
 
         final encodedPdfOutput = payload.remove('pdfOutputBytes');
         String? pdfOutputStorageId;
-        if (encodedPdfOutput is String && encodedPdfOutput.isNotEmpty) {
+        if (encodedPdfOutput != null && encodedPdfOutput != '') {
           pdfOutputStorageId = DocumentStorage.createId();
           storedDocumentIds.add(pdfOutputStorageId);
-          await DocumentStorage.writeBytes(
+          await DocumentStorage.writeStream(
             pdfOutputStorageId,
-            base64Decode(encodedPdfOutput),
+            restoreDocument(encodedPdfOutput, loadBlock),
           );
         }
 
@@ -2929,6 +2957,16 @@ class _LibraryPageState extends State<LibraryPage> {
     final bytes = await note.bytes();
     final hash = sha256.convert(bytes).toString();
     final name = 'ReadCon-audio-$hash.json';
+    await _putBlob(name, bytes, token, folder);
+    return note.toJson()
+      ..remove('blobId')
+      ..remove('data')
+      ..['audioHash'] = hash;
+  }
+
+  Future<void> _putBlob(
+    String name, Uint8List bytes, String token, String? folder,
+  ) async {
     final existing = folder == null
         ? await _findGoogleDriveBackup(token, name: name)
         : await _findOneDriveBackup(token, folder, name: name);
@@ -2945,55 +2983,66 @@ class _LibraryPageState extends State<LibraryPage> {
         );
       }
     }
-    return note.toJson()
-      ..remove('blobId')
-      ..remove('data')
-      ..['audioHash'] = hash;
   }
+
+  Future<String> _getBlob(String name, String token, String? folder) async {
+    if (folder == null) {
+      final file = await _findGoogleDriveBackup(token, name: name);
+      if (file == null)
+        throw const FormatException('Arquivo ausente no Google Drive');
+      final response = await _googleDriveRequest(
+        'GET',
+        Uri.https('www.googleapis.com', '/drive/v3/files/${file['id']}', {
+          'alt': 'media',
+        }),
+        token: token,
+      );
+      if (response.statusCode != 200)
+        throw const FormatException(
+          'Falha ao baixar arquivo do Google Drive',
+        );
+      return response.text;
+    } else {
+      final file = await _findOneDriveBackup(token, folder, name: name);
+      final url = Uri.tryParse(
+        file?['@microsoft.graph.downloadUrl']?.toString() ?? '',
+      );
+      if (url == null || url.scheme != 'https' || url.host.isEmpty)
+        throw const FormatException('Arquivo ausente no OneDrive');
+      final response = await http
+          .get(url)
+          .timeout(const Duration(minutes: 1));
+      if (response.statusCode != 200)
+        throw const FormatException('Falha ao baixar arquivo do OneDrive');
+      return utf8.decode(response.bodyBytes);
+    }
+  }
+
+  SaveBlock _blockWriter(String token, [String? folder]) {
+    final saved = <String>{};
+    return (hash, bytes) async {
+      if (saved.contains(hash)) return;
+      await _putBlob('ReadCon-block-$hash.json', bytes, token, folder);
+      saved.add(hash);
+    };
+  }
+
+  LoadBlock _blockReader(String token, [String? folder]) =>
+      (hash) => _getBlob('ReadCon-block-$hash.json', token, folder);
 
   Future<void> _resolveCloudAudio(
     Map<String, dynamic> data,
     String token, {
     String? folder,
   }) async {
-    if (data['schema'] != 3) return;
+    if (data['schema'] != 3 && data['schema'] != 4) return;
     for (final book in data['books'] as List) {
       for (final note in book['audioNotes'] as List? ?? []) {
         final hash = note['audioHash'];
         if (hash is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash))
           throw const FormatException('Referência de áudio inválida');
         final name = 'ReadCon-audio-$hash.json';
-        String payload;
-        if (folder == null) {
-          final file = await _findGoogleDriveBackup(token, name: name);
-          if (file == null)
-            throw const FormatException('Áudio ausente no Google Drive');
-          final response = await _googleDriveRequest(
-            'GET',
-            Uri.https('www.googleapis.com', '/drive/v3/files/${file['id']}', {
-              'alt': 'media',
-            }),
-            token: token,
-          );
-          if (response.statusCode != 200)
-            throw const FormatException(
-              'Falha ao baixar áudio do Google Drive',
-            );
-          payload = response.text;
-        } else {
-          final file = await _findOneDriveBackup(token, folder, name: name);
-          final url = Uri.tryParse(
-            file?['@microsoft.graph.downloadUrl']?.toString() ?? '',
-          );
-          if (url == null || url.scheme != 'https' || url.host.isEmpty)
-            throw const FormatException('Áudio ausente no OneDrive');
-          final response = await http
-              .get(url)
-              .timeout(const Duration(minutes: 1));
-          if (response.statusCode != 200)
-            throw const FormatException('Falha ao baixar áudio do OneDrive');
-          payload = utf8.decode(response.bodyBytes);
-        }
+        final payload = await _getBlob(name, token, folder);
         note['data'] = verifiedAudioData(payload, hash);
       }
     }
@@ -3415,6 +3464,7 @@ class _LibraryPageState extends State<LibraryPage> {
     Map<String, dynamic> data,
     int checkpoint, {
     bool local = false,
+    LoadBlock? loadBlock,
   }) async {
     const message =
         'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
@@ -3464,10 +3514,9 @@ class _LibraryPageState extends State<LibraryPage> {
         : null;
     final incoming = withInbox(restoredDecks);
     final prefs = await PreferencesStore.getInstance();
-    final retained = data.containsKey('notebooks') ? null : _NotebooksPageState.expanded(prefs);
     final notebookData = _decodeNotebookBackup(data) ??
-        (retained == null ? null : Map<String, dynamic>.from(jsonDecode(retained) as Map));
-    final restored = await _restoreBooksFromPayload(bookPayloads);
+        await _NotebooksPageState.expanded(prefs);
+    final restored = await _restoreBooksFromPayload(bookPayloads, loadBlock);
     final restoredFolders = ReadingFolders.restore(folderNames, restored);
     try {
       for (final b in restored) {
@@ -3707,11 +3756,16 @@ class _LibraryPageState extends State<LibraryPage> {
           throw FormatException(
             AppLocalizations.of(context)!.driveBackupIncompatible,
           );
-        await _applyCloudBackup(data, checkpoint);
+        await _applyCloudBackup(
+          data, checkpoint, loadBlock: _blockReader(token),
+        );
       } else {
         final count = _annotationKeys;
         final payload = jsonEncode(
-          await _backupPayload(audio: (note) => _cloudNote(note, token)),
+          await _backupPayload(
+            audio: (note) => _cloudNote(note, token),
+            saveBlock: _blockWriter(token),
+          ),
         );
         if (!mounted) return;
         if (!_localWrites.isCurrent(checkpoint)) return;
@@ -4088,12 +4142,15 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         }
 
-        await _applyCloudBackup(data, checkpoint);
+        await _applyCloudBackup(
+          data, checkpoint, loadBlock: _blockReader(token, folderId),
+        );
       } else {
         final count = _annotationKeys;
         final payload = jsonEncode(
           await _backupPayload(
             audio: (note) => _cloudNote(note, token, folder: folderId),
+            saveBlock: _blockWriter(token, folderId),
           ),
         );
         if (!mounted) return;
