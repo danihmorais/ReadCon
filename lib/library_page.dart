@@ -1627,7 +1627,6 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
             PopupMenuButton<int>(
-              icon: const Icon(Icons.sort),
               tooltip: strings.sortBy,
               initialValue: _bookOrder,
               onSelected: (v) => setState(() => _bookOrder = v),
@@ -1639,6 +1638,16 @@ class _LibraryPageState extends State<LibraryPage> {
                 ].indexed)
                   PopupMenuItem(value: i, child: Text(title)),
               ],
+              child: const SizedBox.square(
+                dimension: 48,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(end: 4),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Icon(Icons.sort, size: 24),
+                  ),
+                ),
+              ),
             ),
           ],
         ),

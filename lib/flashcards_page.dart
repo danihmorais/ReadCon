@@ -1069,6 +1069,10 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               deck,
               Card(
                 child: ListTile(
+                  contentPadding: const EdgeInsetsDirectional.only(
+                    start: 16,
+                    end: 8,
+                  ),
                   titleAlignment: ListTileTitleAlignment.center,
                   selected: selected.contains(deck),
                   onLongPress: deck.inbox ? null : () => selectDeck(deck),

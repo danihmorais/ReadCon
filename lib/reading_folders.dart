@@ -222,6 +222,9 @@ extension _ReadingLibrary on _LibraryPageState {
           style: Theme.of(context).textTheme.titleMedium,
         )),
         TextButton.icon(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8),
+          ),
           onPressed: enabled ? _createReadingFolder : null,
           icon: const Icon(Icons.create_new_folder_outlined),
           label: Text(s.newFolder),
