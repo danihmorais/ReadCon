@@ -146,6 +146,13 @@ jobs:
           export CHROMIUM_PATH="$(command -v google-chrome)"
           test -x "$CHROMIUM_PATH"
           node --test test/site.test.cjs
+          mkdir -p build/preview/ReadCon
+          ln -s "$PWD/build/site/app" build/preview/ReadCon/app
+          python3 -m http.server 8089 --bind 127.0.0.1 --directory build/preview > "$RUNNER_TEMP/app-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8089/ReadCon/app/ > /dev/null
+          node --test test/app_release.test.cjs
 
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
