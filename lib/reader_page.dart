@@ -2492,6 +2492,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     limitRenderingCache: true,
                     maxImageBytesCachedOnMemory: 64 * 1024 * 1024,
                     backgroundColor: _preferences.readerBackground.color,
+                    pageImageColorFilter:
+                        _preferences.readerBackground.pdfFilter,
                     layoutStrategy: _usesHorizontalPageFlow
                         ? const SequentialPagesLayout(
                             scrollDirection: Axis.horizontal,

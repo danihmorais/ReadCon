@@ -9,11 +9,11 @@ import * as Y from 'yjs';
 
 blocks();
 presets();
+import { paperTools } from './paper.js';
 import { installPen } from './pen.js';
 
 const $ = (selector) => document.querySelector(selector);
 const root = document.documentElement;
-const canvas = () => $('affine-edgeless-root');
 const decode = (data) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 function encode(bytes) {
   const chunks = [];
@@ -101,41 +101,27 @@ window.readconStart = async (config, notify) => {
   const editor = new AffineEditorContainer();
   editor.doc = doc;
   editor.autofocus = false;
-  const migrateInk = !config.rich && config.ink?.length;
-  editor.mode = config.board || migrateInk ? 'edgeless' : 'page';
+  editor.mode = 'page';
   $('main').replaceChildren(editor);
   await editor.updateComplete;
   function localize() {
     if (config.lang !== 'pt') return;
     const paragraph = editor.std.getService('affine:paragraph');
-    if (paragraph) paragraph.placeholderGenerator = model =>
-      /^h[1-6]$/.test(model.type) ? 'Título ' + model.type.slice(1) :
-        model.type === 'text' ? 'Escreva aqui…' : '';
+    if (paragraph)
+      paragraph.placeholderGenerator = (model) =>
+        /^h[1-6]$/.test(model.type)
+          ? 'Título ' + model.type.slice(1)
+          : model.type === 'text'
+            ? 'Escreva aqui…'
+            : '';
   }
   localize();
   root.dataset.theme = config.theme;
-  if (migrateInk) {
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const { service } = canvas();
-    for (const stroke of config.ink) {
-      const points = stroke.points.map(([x, y]) => [4096 * x, 4096 * y]);
-      if (!points.length) continue;
-      if (points.length === 1) points.push([points[0][0] + 0.1, points[0][1]]);
-      service.addElement('brush', {
-        points,
-        lineWidth: stroke.width * 1.5,
-        color: '#' + (stroke.color & 0xffffff).toString(16).padStart(6, '0'),
-      });
-    }
-    if (!config.board) { editor.mode = 'page'; await editor.updateComplete; localize(); }
-    doc.resetHistory();
-  }
   let paper = config.rich?.paper ?? 'plain';
   root.dataset.paper = paper;
   const save = () => {
     try {
       notify({
-        board: editor.mode === 'edgeless',
         title: doc.root.title.toString(),
         text: indexText(doc),
         rich: {
@@ -161,14 +147,15 @@ window.readconStart = async (config, notify) => {
     toolbar.append(control);
     return control;
   }
-  function menu(label, options, run) {
+  function menu(label, options, run, current) {
     const select = document.createElement('select');
     select.setAttribute('aria-label', label);
-    select.add(new Option(label, ''));
+    if (!current) select.add(new Option(label, ''));
     for (const [value, name] of Object.entries(options)) select.add(new Option(name, value));
+    if (current) select.value = current;
     select.onchange = () => {
       const key = select.value;
-      select.selectedIndex = 0;
+      if (!current) select.selectedIndex = 0;
       if (key) run(key);
     };
     toolbar.append(select);
@@ -225,7 +212,10 @@ window.readconStart = async (config, notify) => {
     noticeTimer = setInterval(() => {
       remaining--;
       if (remaining > 0) popup.textContent = text + ' · ' + remaining + 's';
-      else { popup.hidden = true; clearInterval(noticeTimer); }
+      else {
+        popup.hidden = true;
+        clearInterval(noticeTimer);
+      }
     }, 1000);
   }
   function format(key) {
@@ -241,10 +231,13 @@ window.readconStart = async (config, notify) => {
     }
     notice(t('Selecione uma palavra ou trecho.', 'Select text first.'));
   }
-  let recording, requesting = false, finishing, completeStop;
+  let recording,
+    requesting = false,
+    finishing,
+    completeStop;
   function stopAudio() {
     if (!finishing && recording) {
-      finishing = new Promise(resolve => {
+      finishing = new Promise((resolve) => {
         completeStop = resolve;
         recording.stop();
       });
@@ -261,7 +254,7 @@ window.readconStart = async (config, notify) => {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!button.isConnected) {
-        stream.getTracks().forEach(track => track.stop());
+        stream.getTracks().forEach((track) => track.stop());
         return;
       }
       const recorder = new MediaRecorder(stream);
@@ -291,13 +284,13 @@ window.readconStart = async (config, notify) => {
           finishing = null;
           button.textContent = t('Gravar áudio', 'Record audio');
           button.disabled = false;
-          notify({audioBusy:false});
+          notify({ audioBusy: false });
           completeStop?.();
           completeStop = null;
         }
       };
       recorder.start();
-      notify({audioBusy:true});
+      notify({ audioBusy: true });
       button.textContent = t('■ Salvar áudio', '■ Save audio');
     } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
@@ -309,158 +302,104 @@ window.readconStart = async (config, notify) => {
   }
   let penColor = config.penColor ?? '#185d9b';
   let penWidth = config.penWidth ?? 3;
-  let hinted = false;
-  const surface = doc.getBlocksByFlavour('affine:surface')[0]?.model;
-  surface?.elementAdded.on(({id, local}) => {
-    const model = surface.getElementById(id);
-    if (!local || model?.type !== 'brush' || model.points.length > 1) return;
-    model.color = penColor;
-    model.lineWidth = penWidth;
-  });
-  function boardAction(key) {
-    if (!hinted && (key === 'brush' || key === 'eraser')) {
-      notice(t('Use Selecionar para editar textos', 'Use Select to edit text'));
-      hinted = true;
-    }
-    const { gfx, service } = canvas();
-    const x = gfx.viewport.centerX,
-      y = gfx.viewport.centerY;
-    const box = (x, y, w, h) => JSON.stringify([x, y, w, h]);
-    if (key === 'map') {
-      const children = [-1, 0, 1].map((i) => ({
-        text: t('Ramo', 'Branch'),
-        children: [],
-        xywh: box(x + 90, y + i * 85, 100, 38),
-      }));
-      service.addElement('mindmap', {
-        style: 1,
-        children: {
-          text: doc.root.title.toString() || t('Ideia', 'Idea'),
-          children,
-          xywh: box(x - 160, y, 170, 56),
-        },
-      });
-    } else if (key.startsWith('sticky-')) {
-      const id = service.addBlock(
-        'affine:note',
-        {
-          xywh: box(x - 130, y - 60, 260, 120),
-          displayMode: 'edgeless',
-          background: '--affine-note-background-' + key.slice(7),
-        },
-        doc.root.id,
-      );
-      doc.addBlock('affine:paragraph', { text: new doc.Text(t('Ideia', 'Idea')) }, id);
-    } else if (['rect', 'ellipse', 'diamond', 'triangle'].includes(key)) {
-      gfx.tool.setTool('shape', { shapeName: key });
-    } else if (key === 'connector' || key === 'lasso') gfx.tool.setTool(key, { mode: 0 });
-    else if (key === 'pan') gfx.tool.setTool('pan', { panning: true });
-    else gfx.tool.setTool(key);
+  const paperEditor = paperTools(doc, () => ({ color: penColor, width: penWidth }), t);
+  paperEditor.mount();
+  installPen(paperEditor, config.eraser);
+  action(t('Escrever', 'Write'), () => paperEditor.select('text'));
+  action('↶', () => doc.undo()).title = t('Desfazer', 'Undo');
+  action('↷', () => doc.redo()).title = t('Refazer', 'Redo');
+  {
+    menu(
+      t('Ferramentas', 'Tools'),
+      {
+        default: t('Selecionar', 'Select'),
+        pan: t('Mover', 'Pan'),
+        brush: t('Caneta', 'Pen'),
+        eraser: t('Borracha', 'Eraser'),
+        lasso: t('Laço', 'Lasso'),
+        connector: t('Conector', 'Connector'),
+        rect: t('Retângulo', 'Rectangle'),
+        ellipse: t('Elipse', 'Ellipse'),
+        diamond: t('Losango', 'Diamond'),
+        triangle: t('Triângulo', 'Triangle'),
+        map: t('Mapa mental', 'Mind map'),
+        'sticky-yellow': t('Nota amarela', 'Yellow note'),
+        'sticky-blue': t('Nota azul', 'Blue note'),
+        'sticky-green': t('Nota verde', 'Green note'),
+        'sticky-purple': t('Nota roxa', 'Purple note'),
+      },
+      paperEditor.select,
+    );
   }
-  const pen = installPen(canvas, config.eraser);
-  function render() {
-    toolbar.replaceChildren();
-    const board = editor.mode === 'edgeless';
-    async function useMode(mode, fn) {
-      if (editor.mode !== mode) {
-        if (recording) await stopAudio();
-        pen.cancel();
-        editor.mode = mode;
-        await editor.updateComplete;
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        localize();
-        render();
+  {
+    const color = document.createElement('input');
+    color.type = 'color';
+    color.setAttribute('aria-label', t('Cor da caneta', 'Pen color'));
+    color.value = penColor;
+    color.oninput = () => {
+      penColor = color.value;
+    };
+    toolbar.append(color);
+    const width = document.createElement('select');
+    width.setAttribute('aria-label', t('Espessura da caneta', 'Pen width'));
+    for (const n of new Set([1, 2, 3, 5, 8, penWidth]))
+      width.add(new Option(String(n), String(n), false, n === penWidth));
+    width.onchange = () => {
+      penWidth = Number(width.value);
+    };
+    toolbar.append(width);
+  }
+  {
+    menu(
+      t('Inserir', 'Insert'),
+      {
+        text: t('Texto', 'Text'),
+        h2: t('Título', 'Heading'),
+        todo: t('Tarefa', 'Task'),
+        bulleted: t('Lista', 'List'),
+        quote: t('Citação', 'Quote'),
+        table: t('Tabela', 'Table'),
+        kanban: 'Kanban',
+        image: t('Imagem', 'Image'),
+        file: t('Anexo', 'Attachment'),
+      },
+      (type) => {
+        paperEditor.select('text');
+        insert(type);
+      },
+    );
+  }
+  {
+    for (const [key, symbol, label] of [
+      ['bold', 'B', t('Negrito', 'Bold')],
+      ['italic', 'I', t('Itálico', 'Italic')],
+      ['underline', 'U', t('Sublinhar', 'Underline')],
+      ['strike', 'S', t('Tachar', 'Strike')],
+      ['background', '▰', t('Realçar', 'Highlight')],
+    ]) {
+      const button = action(symbol, () => format(key));
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.className = key;
+    }
+    menu(
+      t('Papel', 'Paper'),
+      {
+        plain: t('Liso', 'Plain'),
+        lines: t('Pautado', 'Ruled'),
+        grid: t('Quadriculado', 'Grid'),
+      },
+      (value) => {
+        root.dataset.paper = paper = value;
         save();
-      }
-      if (editor.mode === mode) fn?.();
-    }
-    if (board) action(t('Escrever', 'Write'), () => useMode('page'));
-    action('↶', () => doc.undo()).title = t('Desfazer', 'Undo');
-    action('↷', () => doc.redo()).title = t('Refazer', 'Redo');
-    {
-      menu(
-        t('Ferramentas', 'Tools'),
-        {
-          default: t('Selecionar', 'Select'),
-          pan: t('Mover', 'Pan'),
-          brush: t('Caneta', 'Pen'),
-          eraser: t('Borracha', 'Eraser'),
-          lasso: t('Laço', 'Lasso'),
-          connector: t('Conector', 'Connector'),
-          rect: t('Retângulo', 'Rectangle'),
-          ellipse: t('Elipse', 'Ellipse'),
-          diamond: t('Losango', 'Diamond'),
-          triangle: t('Triângulo', 'Triangle'),
-          map: t('Mapa mental', 'Mind map'),
-          'sticky-yellow': t('Nota amarela', 'Yellow note'),
-          'sticky-blue': t('Nota azul', 'Blue note'),
-          'sticky-green': t('Nota verde', 'Green note'),
-          'sticky-purple': t('Nota roxa', 'Purple note'),
-        },
-        key => useMode("edgeless", () => boardAction(key)),
-      );
-    }
-    if (board) {
-      const color = document.createElement('input');
-      color.type = 'color';
-      color.setAttribute('aria-label', t('Cor da caneta', 'Pen color'));
-      color.value = penColor;
-      color.oninput = () => { penColor = color.value; };
-      toolbar.append(color);
-      const width = document.createElement('select');
-      width.setAttribute('aria-label', t('Espessura da caneta', 'Pen width'));
-      for (const n of new Set([1, 2, 3, 5, 8, penWidth]))
-        width.add(new Option(String(n), String(n), false, n === penWidth));
-      width.onchange = () => { penWidth = Number(width.value); };
-      toolbar.append(width);
-    }
-    {
-      menu(
-        t('Inserir', 'Insert'),
-        {
-          text: t('Texto', 'Text'),
-          h2: t('Título', 'Heading'),
-          todo: t('Tarefa', 'Task'),
-          bulleted: t('Lista', 'List'),
-          quote: t('Citação', 'Quote'),
-          table: t('Tabela', 'Table'),
-          kanban: 'Kanban',
-          image: t('Imagem', 'Image'),
-          file: t('Anexo', 'Attachment'),
-        },
-        type => useMode("page", () => insert(type)),
-      );
-    }
-    if (!board) {
-      for (const [key, symbol, label] of [
-        ['bold', 'B', t('Negrito', 'Bold')],
-        ['italic', 'I', t('Itálico', 'Italic')],
-        ['underline', 'U', t('Sublinhar', 'Underline')],
-        ['strike', 'S', t('Tachar', 'Strike')],
-        ['background', '▰', t('Realçar', 'Highlight')],
-      ]) {
-        const button = action(symbol, () => format(key));
-        button.title = label;
-        button.setAttribute('aria-label', label);
-        button.className = key;
-      }
-      menu(
-        t('Papel', 'Paper'),
-        {
-          plain: t('Liso', 'Plain'),
-          lines: t('Pautado', 'Ruled'),
-          grid: t('Quadriculado', 'Grid'),
-        },
-        (value) => {
-          root.dataset.paper = paper = value;
-          save();
-        },
-      );
-      const mic = action(t('Gravar áudio', 'Record audio'), () => audio(mic));
-      action(t('Imprimir / PDF', 'Print / PDF'), () => window.print());
-    }
-
+      },
+      paper,
+    );
+    const mic = action(t('Gravar áudio', 'Record audio'), () => {
+      if (recording || window.confirm(t('Iniciar gravação de áudio?', 'Start audio recording?')))
+        audio(mic);
+    });
+    action(t('Imprimir / PDF', 'Print / PDF'), () => window.print());
   }
-  render();
   save();
 };

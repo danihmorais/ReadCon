@@ -805,24 +805,18 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           ] else
             ...widget.warnings,
           if (selected.isEmpty && folder == null) ...[
-            PopupMenuButton<String>(
+            IconButton(
               icon: const Icon(Icons.layers_outlined),
               tooltip: strings.studyHub,
-              onSelected: (action) async {
+              onPressed: () async {
                 await Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => action == 'hub'
-                        ? _StudyLibrary(widget.decks, widget.onSave)
-                        : _StoragePage(widget.decks),
+                    builder: (_) => _StudyLibrary(widget.decks, widget.onSave),
                   ),
                 );
                 if (mounted) setState(() {});
               },
-              itemBuilder: (_) => [
-                _action('hub', Icons.layers_outlined, strings.studyHub),
-                _action('storage', Icons.storage, strings.deckStorage),
-              ],
             ),
             PopupMenuButton<_CollectionAction>(
               tooltip: strings.transfer,

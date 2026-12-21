@@ -33,24 +33,29 @@ test('PWA retries a stalled check and reloads only after first control', async (
   assert.equal(reloads,1)
 })
 
+function penPaper(node,eraseInk) {
+  return {
+    layer:{isConnected:true, children:[node],
+      getBoundingClientRect:()=>({left:0,top:0,width:200,height:200})},
+    marks:new Map([['line',{kind:'brush',points:[[0,0],[10,10]],width:2}]]),
+    eraseInk,
+  }
+}
+
 test('pen cancellation restores opacity and blur resets contact',()=>{
   const events={},tip={style:{}}
-  const model={type:'brush', opacity:.45, isLocked:()=>false,getNearestPoint:()=>[5,5]}
-  const board={
-    getBoundingClientRect:()=>({left:0,top:0,width:200,height:200}),
-    gfx:{viewport:{zoom:1,toModelCoord:()=>[5,5]},layer:{canvasElements:[model]}},
-  }
+  const model={style:{opacity:'0.45'},dataset:{mark:'line'}}
+  const paper=penPaper(model,()=>assert.fail('unexpected erasure'))
   vm.runInNewContext(source('tool/notebook/pen.js').replace('export function','function')+
-    '\ninstallPen(()=>board,true)',{
-    window:{addEventListener(k,v){events[k]=v}},document:{querySelector:()=>tip},
-    board,clearTimeout,setTimeout,
+    '\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){events[k]=v}},document:{querySelector:()=>tip},paper,
   })
   const pen=(type,pressure=0)=>events[type]({type,pointerType:'pen',button:-1,
     buttons:1,pressure,clientX:5,clientY:5,stopImmediatePropagation(){}})
   pen('pointermove')
-  assert.equal(model.opacity,.25)
+  assert.equal(model.style.opacity,'0.25')
   pen('pointercancel')
-  assert.equal(model.opacity,.45)
+  assert.equal(model.style.opacity,'0.45')
   pen('pointermove',.5)
   events.blur()
   pen('pointermove')
@@ -74,17 +79,12 @@ test('rapid microphone requests start only one recorder',async()=>{
 test('a stationary pen and focus loss never commit an erasure',()=>{
   const events={}, timers=[]
   let deleted=0
-  const brush={type:'brush',opacity:1,isLocked:()=>false,getNearestPoint:()=>[1,1]}
-  const board={
-    doc:{captureSync(){},transact:fn=>fn()},
-    getBoundingClientRect:()=>({left:0,top:0,width:200,height:200}),
-    gfx:{viewport:{zoom:1,toModelCoord:()=>[1,1]},layer:{canvasElements:[brush]},
-      deleteElement(){deleted++}},
-  }
+  const brush={style:{opacity:'1'},dataset:{mark:'line'}}
+  const paper=penPaper(brush,ids=>{deleted+=ids.length})
   vm.runInNewContext(source('tool/notebook/pen.js').replace('export function','function')+
-    '\ninstallPen(()=>board,true)',{
+    '\ninstallPen(paper,true)',{
     window:{addEventListener(k,v){events[k]=v}},document:{querySelector:()=>({style:{}})},
-    board,clearTimeout(){},setTimeout(fn){timers.push(fn)},
+    paper,clearTimeout(){},setTimeout(fn){timers.push(fn)},
   })
   const pen=type=>events[type]({type,pointerType:'pen',button:-1,buttons:1,
     pressure:0,clientX:1,clientY:1,stopImmediatePropagation(){}})
@@ -92,7 +92,7 @@ test('a stationary pen and focus loss never commit an erasure',()=>{
   timers.forEach(fn=>fn())
   assert.equal(deleted,0)
   events.blur()
-  assert.equal(brush.opacity,1)
+  assert.equal(brush.style.opacity,'1')
   assert.equal(deleted,0)
   pen('pointermove')
   pen('pointerup')

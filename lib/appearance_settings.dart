@@ -190,76 +190,82 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     strings.fontFamily,
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      isDense: true,
+                  ButtonTheme(
+                    alignedDropdown: true,
+                    child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      initialValue: preferences.readerFontFamily,
+                      items: [
+                        DropdownMenuItem(
+                          value: 'system',
+                          child: Text(strings.systemFont),
+                        ),
+                        DropdownMenuItem(
+                          value: 'serif',
+                          child: Text(strings.serifFont),
+                        ),
+                        DropdownMenuItem(
+                          value: 'sans-serif',
+                          child: Text(strings.sansSerifFont),
+                        ),
+                        DropdownMenuItem(
+                          value: 'monospace',
+                          child: Text(strings.monospaceFont),
+                        ),
+                      ],
+                      onChanged: saving
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                _update(
+                                  preferences.copyWith(readerFontFamily: value),
+                                );
+                              }
+                            },
                     ),
-                    initialValue: preferences.readerFontFamily,
-                    items: [
-                      DropdownMenuItem(
-                        value: 'system',
-                        child: Text(strings.systemFont),
-                      ),
-                      DropdownMenuItem(
-                        value: 'serif',
-                        child: Text(strings.serifFont),
-                      ),
-                      DropdownMenuItem(
-                        value: 'sans-serif',
-                        child: Text(strings.sansSerifFont),
-                      ),
-                      DropdownMenuItem(
-                        value: 'monospace',
-                        child: Text(strings.monospaceFont),
-                      ),
-                    ],
-                    onChanged: saving
-                        ? null
-                        : (value) {
-                            if (value != null) {
-                              _update(
-                                preferences.copyWith(readerFontFamily: value),
-                              );
-                            }
-                          },
                   ),
                   const SizedBox(height: 16),
                   Text(
                     strings.readerPageFlow,
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
-                  DropdownButtonFormField<ReaderPageFlow>(
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      isDense: true,
+                  ButtonTheme(
+                    alignedDropdown: true,
+                    child: DropdownButtonFormField<ReaderPageFlow>(
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      initialValue: preferences.readerPageFlow,
+                      items: [
+                        DropdownMenuItem(
+                          value: ReaderPageFlow.automatic,
+                          child: Text(strings.readerPageFlowAutomatic),
+                        ),
+                        DropdownMenuItem(
+                          value: ReaderPageFlow.vertical,
+                          child: Text(strings.readerPageFlowVertical),
+                        ),
+                        DropdownMenuItem(
+                          value: ReaderPageFlow.horizontal,
+                          child: Text(strings.readerPageFlowHorizontal),
+                        ),
+                      ],
+                      onChanged: saving
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                _update(
+                                  preferences.copyWith(readerPageFlow: value),
+                                );
+                              }
+                            },
                     ),
-                    initialValue: preferences.readerPageFlow,
-                    items: [
-                      DropdownMenuItem(
-                        value: ReaderPageFlow.automatic,
-                        child: Text(strings.readerPageFlowAutomatic),
-                      ),
-                      DropdownMenuItem(
-                        value: ReaderPageFlow.vertical,
-                        child: Text(strings.readerPageFlowVertical),
-                      ),
-                      DropdownMenuItem(
-                        value: ReaderPageFlow.horizontal,
-                        child: Text(strings.readerPageFlowHorizontal),
-                      ),
-                    ],
-                    onChanged: saving
-                        ? null
-                        : (value) {
-                            if (value != null) {
-                              _update(
-                                preferences.copyWith(readerPageFlow: value),
-                              );
-                            }
-                          },
                   ),
                   const SizedBox(height: 16),
                   _slider(
@@ -369,8 +375,9 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                           value: preferences.showGemini,
                           onChanged: saving
                               ? null
-                              : (v) =>
-                                    _update(preferences.copyWith(showGemini: v)),
+                              : (v) => _update(
+                                  preferences.copyWith(showGemini: v),
+                                ),
                         ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,

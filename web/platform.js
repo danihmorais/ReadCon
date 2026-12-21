@@ -108,7 +108,7 @@
     return deliver()
   }
   function vibrate() {
-    if (read('haptics') !== 'on') return
+    if (read('haptics') === 'off') return
     try { navigator.vibrate?.(25) } catch {}
   }
   async function share(name, csv) {
@@ -240,7 +240,5 @@
     })
   }
   window.readconDevice = {narrate, controlVoice, recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, reminder, tick}
-  setInterval(tick, 15000)
-  document.addEventListener('visibilitychange', tick)
-  window.addEventListener('load', tick)
+
 })()

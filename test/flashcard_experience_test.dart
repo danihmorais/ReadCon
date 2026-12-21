@@ -149,8 +149,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip(s.studyHub));
     await t.pumpAndSettle();
-    await t.tap(find.text(s.studyHub));
-    await t.pumpAndSettle();
+    expect(find.text(s.deckStorage), findsNothing);
     expect(find.text('Revisar (1)').hitTestable(), findsOneWidget);
     await t.tap(find.byType(Checkbox).first);
     await t.pumpAndSettle();

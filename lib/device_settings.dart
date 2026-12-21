@@ -4,18 +4,39 @@ const _bulletins = [
   (
     id: 'study-push-v1',
     title: 'Lembretes mesmo com o app fechado',
-    body:
-        'Em Neste dispositivo, abra Lembretes de estudo. Escolha os dias, o intervalo e se quer receber avisos só quando houver revisões ou a meta estiver pendente.',
+    body: 'Em Neste dispositivo, abra Lembretes de estudo. Escolha os dias, o intervalo e se quer receber avisos só quando houver revisões ou a meta estiver pendente.',
   ),
   (
     id: 'split-screen',
     title: 'Apostila e caderno lado a lado',
-    body:
-        'No tablet ou computador, use a tela dividida para escrever um resumo enquanto consulta o PDF.',
+    body: 'No tablet ou computador, use a tela dividida para escrever um resumo enquanto consulta o PDF.',
   ),
 ];
 
+void _openEditorInfo(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    builder: (dialog) => SimpleDialog(
+      title: const Text('Sobre o editor'),
+      children: [
+        for (final (label, file) in [
+          ('Licenças de terceiros', 'notices.txt'),
+          ('Código-fonte', 'sources.tar.gz'),
+        ])
+          SimpleDialogOption(
+            onPressed: () =>
+                launchUrl(Uri.base.resolve('notebook-assets/$file')),
+            child: Text(label),
+          ),
+      ],
+    ),
+  );
+}
+
 void _openBulletins(BuildContext context) {
+  if (bulletinPushAvailable() && notificationStatus() == 'default') {
+    unawaited(setBulletinPush(true));
+  }
   saveDeviceValue('lastBulletin', _bulletins.first.id);
   showDialog<void>(
     context: context,
@@ -46,8 +67,7 @@ void _openBulletins(BuildContext context) {
 
 void _announceBulletin(BuildContext context) {
   final item = _bulletins.first;
-  if (deviceValue('bulletins') != 'on' ||
-      deviceValue('lastBulletin') == item.id) {
+  if (deviceValue('lastBulletin') == item.id) {
     return;
   }
   ScaffoldMessenger.of(context).showTimedNotice(
@@ -71,16 +91,7 @@ class _DeviceSettings extends StatefulWidget {
 }
 
 class _DeviceSettingsState extends State<_DeviceSettings> {
-  String time = deviceValue('reminder');
-  final days =
-      (deviceValue('reminderDays').isEmpty
-              ? '1234567'
-              : deviceValue('reminderDays'))
-          .split('')
-          .toSet();
-  String status = notificationStatus();
   bool busy = false;
-  String pushMessage = '';
   String studyMessage = '';
   Map<String, dynamic>? plan = _studyPlan();
 
@@ -99,8 +110,6 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
     setState(() {
       busy = false;
       plan = _studyPlan();
-      time = deviceValue('reminder');
-      status = notificationStatus();
       studyMessage = switch (result) {
         'ok' => '',
         'denied' => 'Permita notificações nas configurações do navegador.',
@@ -112,55 +121,15 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
     });
   }
 
-  Future<void> configurePush(bool enabled) async {
-    setState(() => busy = true);
-    final result = await setBulletinPush(enabled);
-    if (!mounted) return;
-    setState(() {
-      busy = false;
-      status = notificationStatus();
-      pushMessage = switch (result) {
-        'ok' => '',
-        'denied' => 'Permita notificações nas configurações do navegador.',
-        'unsupported' =>
-          'Indisponível neste navegador. No iPhone, abra pela Tela de Início.',
-        'pending' =>
-          'Avisos pausados. O cancelamento será repetido ao abrir o app com internet.',
-        _ =>
-          'Não foi possível concluir. Verifique sua conexão e tente novamente.',
-      };
-    });
-  }
-
-  Future<void> configure(bool enabled) async {
-    String value = '';
-    if (enabled) {
-      final parts = time.split(':');
-      final selected = await showTimePicker(
-        context: context,
-        initialTime: time.isEmpty
-            ? const TimeOfDay(hour: 19, minute: 0)
-            : TimeOfDay(
-                hour: int.parse(parts.first),
-                minute: int.parse(parts.last),
-              ),
-      );
-      if (!mounted || selected == null) return;
-      value =
-          '${selected.hour.toString().padLeft(2, '0')}:${selected.minute.toString().padLeft(2, '0')}';
-    }
-    setState(() => busy = true);
-    final result = await setReminder(value);
-    if (!mounted) return;
-    setState(() {
-      busy = false;
-      status = result;
-      time = deviceValue('reminder');
-    });
-  }
-
   void toggle(String key, bool enabled) {
-    if (saveDeviceValue(key, enabled ? 'on' : '')) {
+    if (saveDeviceValue(
+      key,
+      enabled
+          ? 'on'
+          : key == 'haptics'
+          ? 'off'
+          : '',
+    )) {
       setState(() {});
     } else {
       ScaffoldMessenger.of(context).showTimedNotice(
@@ -173,7 +142,7 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
   Widget build(BuildContext context) => ExpansionTile(
     tilePadding: EdgeInsets.zero,
     leading: const Icon(Icons.devices),
-    subtitle: const Text('Avisos, lembretes, vibração e atalhos'),
+    subtitle: const Text('Lembretes de estudo, vibração e atalhos'),
     title: const Text('Neste dispositivo'),
     children: [
       if (bulletinPushAvailable()) ...[
@@ -227,47 +196,6 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
             ],
           ),
       ],
-      ListTile(
-        leading: const Icon(Icons.campaign_outlined),
-        title: const Text('Quadro de avisos'),
-        subtitle: const Text('Consulte as novidades e dicas do ReadCon.'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => _openBulletins(context),
-      ),
-      SwitchListTile(
-        title: const Text('Mostrar novos avisos ao abrir o app'),
-        subtitle: const Text('Um alerta por novidade neste dispositivo.'),
-        value: deviceValue('bulletins') == 'on',
-        onChanged: (value) {
-          toggle('bulletins', value);
-          if (value) _announceBulletin(context);
-        },
-      ),
-      SwitchListTile(
-        title: const Text('Receber avisos gerais do ReadCon'),
-        subtitle: Text(
-          pushMessage.isNotEmpty
-              ? pushMessage
-              : !bulletinPushAvailable()
-              ? 'Em breve. Por enquanto, consulte o quadro de avisos.'
-              : 'Mesmo com o app fechado. Usa o Firebase do Google e um identificador desta instalação.',
-        ),
-        value: deviceValue('push') == 'on',
-        onChanged: busy || !bulletinPushAvailable() ? null : configurePush,
-      ),
-      ExpansionTile(
-        title: const Text('Sobre o editor'),
-        children: [
-          for (final (label, file) in [
-            ('Licenças de terceiros', 'notices.txt'),
-            ('Código-fonte', 'sources.tar.gz'),
-          ])
-            ListTile(
-              title: Text(label),
-              onTap: () => launchUrl(Uri.base.resolve('notebook-assets/$file')),
-            ),
-        ],
-      ),
       for (final group in {
         if (desktopBars(context)) 'Barra lateral': sideLabels(context),
         'Editor de cartões': editorLabels,
@@ -296,91 +224,9 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
         subtitle: const Text(
           'Uma vibração curta ao avaliar sua resposta, se o aparelho permitir.',
         ),
-        value: deviceValue('haptics') == 'on',
+        value: deviceValue('haptics') != 'off',
         onChanged: (v) => toggle('haptics', v),
       ),
-      if (plan == null)
-        SwitchListTile(
-          title: const Text('Lembrete local com o app aberto'),
-          subtitle: Text(
-            status == 'error'
-                ? 'Não foi possível salvar neste navegador.'
-                : time.isEmpty
-                ? 'Escolha o horário e os dias da semana.'
-                : status == 'granted'
-                ? 'O navegador pode avisar enquanto o ReadCon estiver em uso ou em segundo plano.'
-                : 'Para receber notificações, permita os avisos no navegador.',
-          ),
-          value: time.isNotEmpty,
-          onChanged: busy ? null : configure,
-        ),
-      if (plan == null && time.isNotEmpty) ...[
-        ListTile(
-          leading: const Icon(Icons.schedule),
-          title: Text('Horário local · $time'),
-          trailing: const Icon(Icons.edit_outlined),
-          onTap: busy ? null : () => configure(true),
-        ),
-        Wrap(
-          spacing: 6,
-          children: [
-            for (final (i, label) in [
-              'Seg',
-              'Ter',
-              'Qua',
-              'Qui',
-              'Sex',
-              'Sáb',
-              'Dom',
-            ].indexed)
-              FilterChip(
-                label: Text(label),
-                selected: days.contains('${i + 1}'),
-                showCheckmark: false,
-                onSelected: (active) {
-                  final next = Set.of(days);
-                  if (active) {
-                    next.add('${i + 1}');
-                  } else {
-                    next.remove('${i + 1}');
-                  }
-                  if (next.isEmpty) {
-                    ScaffoldMessenger.of(context).showTimedNotice(
-                      const SnackBar(
-                        content: Text(
-                          'Escolha pelo menos um dia ou desative o lembrete.',
-                        ),
-                      ),
-                    );
-                    return;
-                  }
-                  if (saveDeviceValue(
-                    'reminderDays',
-                    (next.toList()..sort()).join(),
-                  )) {
-                    setState(() {
-                      days
-                        ..clear()
-                        ..addAll(next);
-                    });
-                  }
-                },
-              ),
-          ],
-        ),
-        ListTile(
-          leading: const Icon(Icons.event_available_outlined),
-          title: const Text('Adicionar à agenda'),
-          subtitle: const Text(
-            'Para receber avisos com o ReadCon fechado, importe o evento na agenda. Altere ou exclua essa cópia pela agenda.',
-          ),
-          onTap: () => _saveDocument(
-            context,
-            'ReadCon.ics',
-            studyCalendar(time, days, DateTime.now()),
-          ),
-        ),
-      ],
     ],
   );
 }

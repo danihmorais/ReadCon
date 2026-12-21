@@ -1,6 +1,22 @@
-// Match PenHoverButton's pressure-zero signature inside the isolated editor.
-// Preview only ink hits so a pen shortcut cannot erase a whole text card.
-export function installPen(canvas, enabled) {
+export function installPen(paper, enabled) {
+  if (!enabled) return;
+  function distance([x, y], [a, b], [c, d]) {
+    const dx = c - a,
+      dy = d - b;
+    const t = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - a - t * dx, y - b - t * dy);
+  }
+  function touches(points, start, end, radius) {
+    const side = ([x, y], [a, b], [u, v]) => (a - x) * (v - y) - (b - y) * (u - x);
+    return points.some((b, i) => {
+      const a = points[i - 1] ?? b;
+      return (
+        distance(b, start, end) <= radius ||
+        distance(end, a, b) <= radius ||
+        (side(start, end, a) * side(start, end, b) < 0 && side(a, b, start) * side(a, b, end) < 0)
+      );
+    });
+  }
   const tip = document.querySelector('#tip');
   let active,
     previous,
@@ -10,24 +26,17 @@ export function installPen(canvas, enabled) {
   function finish(cancel) {
     tip.hidden = true;
     if (!active) return;
-    const { gfx, doc } = active;
-    active = null;
-    for (const [model, opacity] of hits) model.opacity = opacity;
-    if (!cancel && hits.size) {
-      doc.captureSync();
-      doc.transact(() => {
-        for (const model of hits.keys()) gfx.deleteElement(model);
-      });
-      doc.captureSync();
-    }
+    active = false;
+    for (const [el, opacity] of hits) el.style.opacity = opacity;
+    if (!cancel && hits.size) paper.eraseInk(Array.from(hits.keys(), (el) => el.dataset.mark));
     hits.clear();
     previous = null;
   }
   function event(e) {
     const mouse = e.type.startsWith('mouse');
     if (mouse ? !active : e.pointerType !== 'pen') return;
-    const board = canvas();
-    if (!board || !enabled) return;
+    const layer = paper.layer;
+    if (!layer?.isConnected) return;
     if (e.type === 'pointerout' && e.relatedTarget) return;
     if (['pointercancel', 'pointerout', 'pointerup', 'mouseup'].includes(e.type)) {
       contact = false;
@@ -39,12 +48,13 @@ export function installPen(canvas, enabled) {
     if (!e.buttons) contact = false;
     const shortcut = mouse
       ? held
-      : (e.buttons & 2) !== 0 || (!contact && e.pressure === 0 && e.buttons === 1 && e.button === -1);
+      : (e.buttons & 2) !== 0 ||
+        (!contact && e.pressure === 0 && e.buttons === 1 && e.button === -1);
     if (!shortcut) {
       finish(false);
       return;
     }
-    const rect = board.getBoundingClientRect();
+    const rect = layer.getBoundingClientRect();
     const x = e.clientX - rect.left,
       y = e.clientY - rect.top;
     if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
@@ -54,21 +64,17 @@ export function installPen(canvas, enabled) {
     e.stopImmediatePropagation();
     if (e.cancelable) e.preventDefault();
     if (!active) pressedUntil = Date.now() + 2000;
-    active = board;
+    active = true;
     tip.hidden = false;
     tip.style.left = e.clientX + 'px';
     tip.style.top = e.clientY + 'px';
-    const { gfx } = board;
-    const point = gfx.viewport.toModelCoord(x, y);
-    for (const model of gfx.layer.canvasElements) {
-      if (model.type !== 'brush' || model.isLocked() || hits.has(model)) continue;
-      const near = model.getNearestPoint(point);
-      if (
-        Math.hypot(near[0] - point[0], near[1] - point[1]) <= 11 / gfx.viewport.zoom ||
-        (previous && model.getLineIntersections(previous, point))
-      ) {
-        hits.set(model, model.opacity);
-        model.opacity = 0.25;
+    const point = [x, y];
+    for (const el of layer.children) {
+      const mark = paper.marks.get(el.dataset.mark);
+      if (mark?.kind !== 'brush' || hits.has(el)) continue;
+      if (touches(mark.points, previous ?? point, point, 11 + mark.width / 2)) {
+        hits.set(el, el.style.opacity);
+        el.style.opacity = '0.25';
       }
     }
     previous = point;
@@ -84,7 +90,10 @@ export function installPen(canvas, enabled) {
     'mouseup',
   ])
     window.addEventListener(type, event, true);
-  window.addEventListener('blur', () => { contact = false; finish(true) });
+  window.addEventListener('blur', () => {
+    contact = false;
+    finish(true);
+  });
   window.addEventListener(
     'contextmenu',
     (e) => {
@@ -92,5 +101,10 @@ export function installPen(canvas, enabled) {
     },
     true,
   );
-  return { cancel: () => { contact = false; finish(true) } };
+  return {
+    cancel: () => {
+      contact = false;
+      finish(true);
+    },
+  };
 }

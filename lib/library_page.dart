@@ -955,20 +955,40 @@ class _LibraryPageState extends State<LibraryPage> {
                     fit: BoxFit.cover,
                   ),
                 ),
-                const SizedBox(width: 10),
-                Text(
-                  'ReadCon',
-                  style: TextStyle(
-                    fontSize: MediaQuery.sizeOf(context).width < 600 ? 20 : 25,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -1,
+                if (MediaQuery.sizeOf(context).width >= 370) ...[
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      'ReadCon',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: MediaQuery.sizeOf(context).width < 600
+                            ? 20
+                            : 25,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -1,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
             actions: [
               ..._syncWarnings(),
               _cloudMenu(context),
+              if (tab == 0) ...[
+                IconButton(
+                  tooltip: 'Quadro de avisos',
+                  icon: const Icon(Icons.campaign_outlined),
+                  onPressed: () => _openBulletins(context),
+                ),
+                IconButton(
+                  tooltip: 'Sobre o editor',
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => _openEditorInfo(context),
+                ),
+              ],
 
               if (MediaQuery.sizeOf(context).width < 600)
                 PopupMenuButton<String>(

@@ -21,7 +21,7 @@ extension _NotebookActions on _NotebooksPageState {
   Widget webEditor() {
     final node = page;
     final current = ModalRoute.isCurrentOf(context) ?? true;
-    if (editorFrame != null) enableNotebook(editorFrame!, current);
+    if (editorFrame != null) enableNotebook(editorFrame!, current && !menuOpen);
     final generation = editorGeneration;
     final colors = Theme.of(context).colorScheme;
     String hex(Color c) =>
@@ -55,9 +55,7 @@ extension _NotebookActions on _NotebooksPageState {
           jsonEncode({
             'id': node.id,
             'name': node.name,
-            'board': node.board,
             'blocks': node.blocks,
-            if (node.rich == null) 'ink': node.ink,
             'rich': node.rich,
             'lang': Localizations.localeOf(context).languageCode,
             'theme': colors.brightness.name,
@@ -91,18 +89,15 @@ extension _NotebookActions on _NotebooksPageState {
             final changed =
                 node.rich?['data'] != rich['data'] ||
                 node.rich?['paper'] != rich['paper'];
-            if (!changed && node.board == data['board']) return;
+            if (!changed) return;
             if (node.rich != null &&
-                changed &&
                 (lastVersion == null ||
                     now.difference(lastVersion!).inMinutes >= 5)) {
               node.checkpoint();
               lastVersion = now;
             }
-            if (node.rich == null && node.ink.isNotEmpty) node.checkpoint();
             node.rich = rich;
             node.indexText = data['text'];
-            node.board = data['board'];
             final title = (data['title'] as String).trim();
             if (title.isNotEmpty) node.name = title;
             scheduleSave();
@@ -360,8 +355,9 @@ extension _NotebookActions on _NotebooksPageState {
     return PopupMenuButton<String>(
       onOpened: () {
         FocusManager.instance.primaryFocus?.unfocus();
-        if (editorFrame != null) enableNotebook(editorFrame!, false);
+        setMenuOpen(true);
       },
+      onCanceled: () => setMenuOpen(false),
       itemBuilder: (_) => [
         for (final a in actions.entries) ...[
           if ({'delete', 'move', 'snapshot'}.contains(a.key))
@@ -572,6 +568,8 @@ extension _NotebookActions on _NotebooksPageState {
               ),
             );
           }
+        } finally {
+          if (mounted) setMenuOpen(false);
         }
       },
     );

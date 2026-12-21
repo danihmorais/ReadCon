@@ -59,12 +59,11 @@ test('FCM exige permissão explícita e não inscreve ao abrir o app', async () 
   assert.equal(await configure(true), 'unsupported')
 })
 
-test('avisos exigem adesão, validam o tipo e param mesmo ao cancelar offline', async () => {
+test('avisos são ativados com permissão, validam o tipo e param ao cancelar offline', async () => {
   const {context, configure, requests, values, push, shown} = device()
   const message = {type:'bulletin', body:'Novo aviso', url:'https://example.com'}
-  await push(message)
-  assert.equal(shown.length, 0)
-  assert.equal(await configure(true), 'ok')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(values.get('push'), 'on')
   const secret = values.get('pushSecret')
   assert.match(secret, /^[a-f0-9]{64}$/)
   assert.deepEqual(requests, [{fid:'fid', enabled:true, secret}])
@@ -96,7 +95,7 @@ test('falha de inscrição nunca habilita a entrega', async () => {
 
 const schedule = {start:480,end:1200,interval:90,days:'135',pause:0,cards:false,goal:false}
 
-test('estudo sem avisos gerais, horários editados e cancelamento offline', async () => {
+test('estudo com avisos gerais, horários editados e cancelamento offline', async () => {
   const {context,requests,values,shown,push,configure} = device()
   const api = context.readconPush
   values.set('reminder','09:00')
@@ -105,10 +104,9 @@ test('estudo sem avisos gerais, horários editados e cancelamento offline', asyn
   const first = requests.at(-1)
   assert.equal(first.study.review,-1)
   assert.equal(first.study.completed,'')
-  assert.equal(first.bulletin,false)
+  assert.equal(first.bulletin,true)
   assert.equal(values.get('reminder'),'')
   assert.ok(first.study.zone)
-  await push({type:'bulletin',body:'Aviso'})
   const data = {type:'study',body:'Estudar',version:first.study.version,expiry:String(Date.now()/1000+300)}
   await push({...data,expiry:'1'})
   assert.equal(shown.length,0)
