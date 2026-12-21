@@ -266,3 +266,40 @@ test('Mobile Kanban edits, cursor insertion, menu position and page width surviv
   assert.equal((await board().boundingBox()).width, size.width);
   assert.deepEqual(errors, []);
 });
+
+test('Consecutive inserts stay at the split, mouse pan scrolls and maps fit near edges', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const choose = async (label, key) => {
+    await frame.getByRole('button', { name: label, exact: true }).click();
+    await frame.getByRole('dialog', { name: label }).locator('button[value="'+key+'"]').click();
+  };
+  await frame.locator('affine-paragraph').first().click();
+  await p.keyboard.press('Home');
+  await p.keyboard.press('ArrowRight');
+  await choose('Inserir', 'kanban');
+  await frame.locator('affine-data-view-kanban').waitFor();
+  await choose('Inserir', 'todo');
+  const list = frame.locator('affine-list').first();
+  await list.waitFor();
+  assert.deepEqual(await list.evaluate(b => b.doc.getParent(b.model).children.map(
+    m => m.flavour === 'affine:paragraph' ? m.text.toString() : m.flavour)),
+    ['A','affine:database','affine:list','ula']);
+  await choose('Largura da página', '1200');
+  await choose('Ferramentas', 'pan');
+  const viewport = frame.locator('.affine-page-viewport');
+  await viewport.evaluate(v => v.scrollTo(0,0));
+  await p.mouse.move(300,200);
+  await p.mouse.down();
+  await p.mouse.move(100,200,{steps:5});
+  await p.mouse.up();
+  assert.equal(await viewport.evaluate(v => v.scrollLeft), 200);
+  await choose('Largura da página', 'auto');
+  await choose('Ferramentas', 'map');
+  p.once('dialog', d => d.accept('Minha ideia'));
+  await p.mouse.click(375,65);
+  const map = await frame.locator('.paper-marks g').boundingBox();
+  const paper = await frame.locator('.paper-marks').boundingBox();
+  assert.ok(map.y >= paper.y && map.x + map.width <= paper.x + paper.width);
+  assert.deepEqual(errors, []);
+});

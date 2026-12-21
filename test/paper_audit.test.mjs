@@ -131,3 +131,38 @@ test('empty recordings are rejected before storage and release the recorder',asy
   await context.audio(button)
   assert.equal(opens,2)
 })
+
+test('switching tools cancels a pending stroke instead of committing the wrong gesture',()=>{
+  const {api,marks,send}=paper()
+  api.select('brush')
+  send('pointerdown',30,40)
+  send('pointermove',70,80)
+  api.select('text')
+  send('pointerup',90,100)
+  assert.equal(marks.size,0)
+  assert.equal(api.layer.children.length,0)
+})
+
+test('pen includes the release segment, ignores other pens and clips scrolled paper',()=>{
+  const handlers={}, erased=[]
+  const mark={dataset:{mark:'id'},style:{}}
+  const paper={
+    marks:new Map([['id',{kind:'brush',width:2,points:[[50,0],[50,200]]}]]),
+    layer:{isConnected:true,children:[mark],
+      parentElement:{getBoundingClientRect:()=>({left:0,top:40,width:100,height:100})},
+      getBoundingClientRect:()=>({left:0,top:-60,width:100,height:200})},
+    eraseInk:ids=>erased.push(...ids),
+  }
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},paper,
+  })
+  const send=(type,x,y,pointerId=1)=>handlers[type]({type,pointerId,pointerType:'pen',
+    buttons:type==='pointerup'?0:2,button:-1,clientX:x,clientY:y,pressure:0,stopImmediatePropagation(){}})
+  send('pointermove',50,20)
+  send('pointerup',50,20)
+  assert.deepEqual(erased,[])
+  send('pointermove',10,70)
+  send('pointercancel',50,70,2)
+  send('pointerup',90,70)
+  assert.deepEqual(erased,['id'])
+})

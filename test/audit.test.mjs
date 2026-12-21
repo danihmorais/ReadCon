@@ -106,12 +106,18 @@ test('audio stays busy until the attachment has been saved',async()=>{
   const context={
     navigator:{mediaDevices:{async getUserMedia(){return {getTracks:()=>[]}}}},
     MediaRecorder:class {start(){rec=this} stop(){queueMicrotask(()=>this.onstop())}},
-    Blob,t:s=>s,notify:v=>steps.push(v.audioBusy),note(){},reveal(){},save:()=>steps.push('saved'),
-    doc:{blobSync:{set:()=>new Promise(resolve=>release=resolve)},addBlock:()=>steps.push('block')},
+    Blob,t:s=>s,notify:v=>steps.push(v.audioBusy),save:()=>steps.push('saved'),
+    place(flavour,props,at){
+      assert.equal(flavour,'affine:attachment')
+      assert.equal(props.sourceId,'id')
+      assert.equal(at.offset,3)
+      steps.push('block')
+    },
+    doc:{blobSync:{set:()=>new Promise(resolve=>release=resolve)}},
   }
   vm.runInNewContext(editor.slice(editor.indexOf('let recording,'),editor.indexOf('let penColor')),context)
   const button={isConnected:true}
-  await context.audio(button)
+  await context.audio(button,{id:'paragraph',offset:3})
   rec.ondataavailable({data:'audio'})
   const stopping=context.audio(button)
   await new Promise(resolve=>setImmediate(resolve))

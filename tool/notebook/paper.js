@@ -12,7 +12,8 @@ export function paperTools(doc, style, t, expandPage) {
     viewport,
     tool = 'text',
     observer,
-    resize;
+    resize,
+    active, preview, pan;
   const svg = (name, attrs) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', name);
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
@@ -230,7 +231,10 @@ export function paperTools(doc, style, t, expandPage) {
           sizes.set(block.model.id, size);
         });
       }
+      let resizing;
       grip.onpointerdown = (e) => {
+        if (resizing !== undefined || e.button !== 0) return;
+        resizing = e.pointerId;
         e.preventDefault();
         e.stopPropagation();
         grip.setPointerCapture(e.pointerId);
@@ -244,12 +248,18 @@ export function paperTools(doc, style, t, expandPage) {
           block.style.width = w + 'px';
           block.style.height = h + 'px';
         };
-        grip.onpointerup = () => {
+        grip.onpointerup = (up) => {
+          if (up.pointerId !== resizing) return;
+          if (size || up.clientX !== e.clientX || up.clientY !== e.clientY)
+            grip.onpointermove(up);
+          resizing = undefined;
           grip.onpointermove = null;
           block.style.maxWidth = '';
           if (size) persist(size);
         };
-        grip.onpointercancel = () => {
+        grip.onpointercancel = grip.onlostpointercapture = (cancel) => {
+          if (cancel.pointerId !== resizing) return;
+          resizing = undefined;
           grip.onpointermove = null;
           block.style.maxWidth = '';
           fit(block);
@@ -274,6 +284,12 @@ export function paperTools(doc, style, t, expandPage) {
     viewport?.querySelectorAll('.resize-block').forEach((g) => fit(g.parentElement)),
   );
   function select(key) {
+    if (active && key !== tool) {
+      active = null;
+      preview = null;
+      draw();
+    }
+    pan = null;
     if (key !== 'default') selected = [];
     for (const g of layer?.children || []) g.style.opacity = selected.includes(g.dataset.mark) ? '.6' : '';
     tool = key;
@@ -346,14 +362,29 @@ export function paperTools(doc, style, t, expandPage) {
     handles();
     draw();
     select('text');
-    let active, preview;
+    // Touch already scrolls natively. Mouse and pen need drag-to-pan.
+    viewport.addEventListener('pointerdown', e => {
+      if (tool !== 'pan' || pan || e.pointerType === 'touch' || e.button !== 0) return;
+      e.preventDefault();
+      viewport.setPointerCapture(e.pointerId);
+      pan = { id: e.pointerId, x: viewport.scrollLeft + e.clientX, y: viewport.scrollTop + e.clientY };
+    }, true);
+    viewport.addEventListener('pointermove', e => {
+      if (pan?.id !== e.pointerId) return;
+      viewport.scrollLeft = pan.x - e.clientX;
+      viewport.scrollTop = pan.y - e.clientY;
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      viewport.addEventListener(type, e => {
+        if (pan?.id === e.pointerId) pan = null;
+      });
     const point = (e) => {
       const box = layer.getBoundingClientRect();
       return [e.clientX - box.left, e.clientY - box.top];
     };
     const hit = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-mark]');
     layer.onpointerdown = (e) => {
-      if (active || !e.isPrimary) return;
+      if (active || !e.isPrimary || e.button > 0) return;
       e.preventDefault();
       e.stopPropagation();
       layer.setPointerCapture(e.pointerId);
@@ -442,7 +473,13 @@ export function paperTools(doc, style, t, expandPage) {
         commit(() => mark.erased?.forEach((id) => marks.delete(id)));
       } else {
         if (tool === 'map' || tool.startsWith('sticky-')) {
-          mark.points = [mark.points[0]];
+          const box = layer.getBoundingClientRect();
+          const right = tool === 'map' ? 203 : 58;
+          const halfHeight = tool === 'map' ? 78 : 22;
+          mark.points = [[
+            Math.max(58, Math.min(x, box.width - right)),
+            Math.max(halfHeight, Math.min(y, box.height - halfHeight)),
+          ]];
           mark.label = window.prompt(t('Texto', 'Text'), t('Ideia', 'Idea'));
           if (!mark.label) return;
         }

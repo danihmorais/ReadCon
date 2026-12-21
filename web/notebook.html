@@ -127,6 +127,8 @@
       touch-action: none;
       user-select: none;
     }
+    .pan-only { cursor: grab; }
+    .pan-only:active { cursor: grabbing; }
     .pan-only > :not(.paper-marks) { pointer-events: none; }
     .affine-page-viewport :is(affine-database,affine-table,affine-image,affine-attachment):has(> .resize-block) {
       display: block;

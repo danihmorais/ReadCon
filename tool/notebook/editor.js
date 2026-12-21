@@ -215,6 +215,22 @@ window.readconStart = async (config, notify) => {
   toolbar.addEventListener('pointerdown', rememberCursor, true);
   editor.addEventListener('pointerdown', () => { cursor = undefined; }, true);
 
+  // The mobile cell replaces its DOM on the first tap. Restore the caret
+  // after rendering if the browser focused the old element.
+  editor.addEventListener('click', event => {
+    const cell = event.target.closest('mobile-kanban-cell');
+    if (!cell?.closest('.mobile-card-header-title') || cell.isEditing) return;
+    requestAnimationFrame(() => {
+      if (!cell.isConnected || cell.view.readonly$.value) return;
+      if (!cell.isEditing) cell.selectCurrentCell(true);
+      cell.updateComplete.then(() => {
+        const rich = cell.querySelector('rich-text');
+        if (rich && !rich.contains(window.getSelection()?.anchorNode))
+          rich.inlineEditor?.focusEnd();
+      });
+    });
+  }, true);
+
   function place(flavour, props, at, setup) {
     let id;
     doc.captureSync();
@@ -222,7 +238,9 @@ window.readconStart = async (config, notify) => {
       const model = at && doc.getBlock(at.id)?.model;
       const parent = model && doc.getParent(model);
       let index;
-      if (parent) {
+      if (parent && at.after) {
+        index = parent.children.indexOf(model) + 1;
+      } else if (parent && model.text) {
         index = parent.children.indexOf(model);
         const offset = Math.min(at.offset, model.text.length);
         if (offset || !model.text.length) index++;
@@ -235,7 +253,9 @@ window.readconStart = async (config, notify) => {
     });
     setup?.(id);
     doc.captureSync();
-    cursor = undefined;
+    // A board or attachment has no text caret. Keep the next insertion
+    // beside it until the user chooses another position.
+    cursor = { id, after: true };
     requestAnimationFrame(() => {
       const block = editor.querySelector('[data-block-id="' + CSS.escape(id) + '"]');
       block?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -256,9 +276,14 @@ window.readconStart = async (config, notify) => {
       input.onchange = async () => {
         const file = input.files[0];
         if (!file) return;
-        const sourceId = await doc.blobSync.set(file);
-        place(type === 'image' ? 'affine:image' : 'affine:attachment',
-          { sourceId, name: file.name, size: file.size, type: file.type }, at);
+        try {
+          const sourceId = await doc.blobSync.set(file);
+          place(type === 'image' ? 'affine:image' : 'affine:attachment',
+            { sourceId, name: file.name, size: file.size, type: file.type }, at);
+        } catch (error) {
+          console.error(error);
+          notice(t('Falha ao anexar arquivo', 'Could not attach file'));
+        }
       };
       input.click();
     } else {

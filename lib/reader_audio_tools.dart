@@ -42,13 +42,30 @@ extension _ReaderAudioTools on _ReaderPageState {
     final page = _currentInkPage;
     if (_audioSheetOpen) return;
     _audioSheetOpen = true;
-    final prefs = await PreferencesStore.getInstance();
+    try {
+      await _showAudioNotes(page);
+    } finally {
+      _audioSheetOpen = false;
+      _audioSheetStateSetter = null;
+      if (_isRecordingAudio) await _stopAudioRecording();
+    }
+  }
+
+  Future<void> _showAudioNotes(int page) async {
+    PreferencesStore? prefs;
+    try {
+      prefs = await PreferencesStore.getInstance();
+    } catch (error) {
+      debugPrint('Could not check audio sync providers: $error');
+    }
     if (!mounted) return;
     final providers = [
-      if (prefs.getBool('readcon_google_drive_linked') == true) 'Google Drive',
-      if (prefs.getBool('readcon_onedrive_app_linked') == true) 'OneDrive',
+      if (prefs?.getBool('readcon_google_drive_linked') == true) 'Google Drive',
+      if (prefs?.getBool('readcon_onedrive_app_linked') == true) 'OneDrive',
     ];
-    final sync = providers.isEmpty
+    final sync = prefs == null
+        ? _noteText(context, 'Sincronização desconhecida', 'Sync status unknown')
+        : providers.isEmpty
         ? _noteText(context, 'Somente neste aparelho', 'Only on this device')
         : "${_noteText(context, 'Sincronização configurada', 'Sync configured')} · ${providers.join(' / ')}";
     var prompting = false;
@@ -303,9 +320,6 @@ extension _ReaderAudioTools on _ReaderPageState {
         },
       ),
     );
-    _audioSheetOpen = false;
-    _audioSheetStateSetter = null;
-    if (_isRecordingAudio) await _stopAudioRecording();
   }
 
   void _refreshAudioSheet() {
@@ -413,7 +427,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       _audioRecordingPage = null;
       _audioRecordingStartedAt = null;
       if (mounted) _setReaderState(() => _isRecordingAudio = false);
-      _audioSheetStateSetter?.call(() {});
+      _refreshAudioSheet();
       if (filePath == null || page == null || startedAt == null) {
         throw FormatException(strings.audioRecordingNoFile);
       }
@@ -615,9 +629,10 @@ extension _ReaderAudioTools on _ReaderPageState {
       await widget.onSave();
       await note.release();
       if (mounted) _setReaderState(() {});
-      _audioSheetStateSetter?.call(() {});
+      _refreshAudioSheet();
     } catch (error) {
-      widget.book.audioNotes.insert(index, note);
+      widget.book.audioNotes.insert(math.min(index, widget.book.audioNotes.length), note);
+      _refreshAudioSheet();
       if (mounted) {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
