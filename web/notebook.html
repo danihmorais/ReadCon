@@ -10,6 +10,30 @@
   <title>ReadCon · Cadernos</title>
   <link rel="stylesheet" href="notebook-assets/editor.css" />
   <style>
+    :root { --surface: #f6f8fb; --ink: #173b68; }
+    @media (prefers-color-scheme: dark) {
+      :root { --surface: #161b23; --ink: #b0caeb; }
+    }
+    .preparing {
+      background: var(--surface);
+      color: var(--ink);
+      position: absolute;
+      inset: 0;
+      padding: 9% 7%;
+    }
+    .preparing div {
+      height: 12px;
+      margin-bottom: 18px;
+      border-radius: 6px;
+      background: currentColor;
+      opacity: .09;
+    }
+    .preparing div:first-child { height: 26px; width: 45%; margin-bottom: 38px; opacity: .2; }
+    .preparing div:last-child { width: 65%; }
+    @media (prefers-reduced-motion: no-preference) {
+      .preparing div { animation: breathe 1.2s ease-in-out infinite alternate; }
+      @keyframes breathe { to { opacity: .22; } }
+    }
     body {
       margin: 0;
       height: 100dvh;
@@ -147,7 +171,11 @@
     }
   </style>
   <nav id="actions"></nav>
-  <main>Carregando…</main>
+  <main>
+    <div class="preparing" role="status" aria-label="Preparando página">
+      <div></div><div></div><div></div><div></div>
+    </div>
+  </main>
   <input type="file" id="upload" style="display: none !important" />
   <div id="tip" hidden></div>
   <div id="notice" role="status" hidden></div>

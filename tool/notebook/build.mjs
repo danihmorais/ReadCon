@@ -1,10 +1,12 @@
 import { build } from 'esbuild';
+import { editorLabels } from './labels.mjs';
 import fs from 'node:fs';
 const outdir = '../../web/notebook-assets';
 const { metafile } = await build({
   entryPoints: ['editor.js'],
   outdir,
   bundle: true,
+  plugins: [editorLabels],
   minify: true,
   format: 'esm',
   target: 'es2022',
@@ -22,7 +24,7 @@ for (const file of Object.keys(metafile.inputs)) {
   if (path) packages.add(path);
 }
 const read = (file) => fs.readFileSync(file, 'utf8');
-const sources = [];
+const sources = ['labels.mjs', 'build.mjs'];
 const notices = [
   'ReadCon • Cadernos | Componentes de terceiros / Third-party software',
   'Os componentes abaixo mantêm as próprias licenças. A restrição de uso comercial do ReadCon não se aplica a eles.',

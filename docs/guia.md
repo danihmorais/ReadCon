@@ -19,7 +19,7 @@ Backups com `schema: 2` sem `schemaVersion` continuam aceitos. A migração pres
 - Em **Grade**, toque no cartão para editar. Use as caixas de seleção para mover, copiar, excluir ou alterar tags. No celular, use a seta de ordenação. **Mover** mantém histórico, agendamento e mídia. As cópias começam sem revisões. Use **Desfazer** para recuperar cartões e baralhos recém-excluídos com seu histórico.
 - O editor usa HTML com barra de formatação e prévia. Selecione texto para aplicar negrito, itálico, listas ou cor. Insira imagens, código e TeX. A PWA carrega KaTeX e highlight.js locais preparados por `npm install`. A captura de voz e foto exige HTTPS ou localhost e permissão do navegador. A gravação de voz usa Opus quando disponível.
 - Em **Novo cartão**, escolha **Cartão simples** ou **Cartão com campos**. O exemplo é opcional no modelo inicial. Em **Editar modelo**, escolha texto, imagem, áudio, cloze, lacuna ou múltipla escolha. Toque no nome de um campo abaixo da frente ou do verso para inserir a referência no cursor. Separe as alternativas com `|` e coloque a correta primeiro. A revisão embaralha as opções. Toque na imagem para marcar um ponto e digite a legenda. A edição de uma nota atualiza seus cartões vinculados. Em **Modelos de cartão**, configure tipo e aparência de cada lado.
-- **Armazenamento** mostra o tamanho em bytes da representação JSON por baralho. O cache da PWA é compartilhado. Limpar esse cache pode exigir conexão na próxima abertura. A operação preserva os dados no IndexedDB.
+- **Armazenamento** mostra o espaço usado por cada baralho, incluindo mídia e revisões.
 
 ### Revisão espaçada e planos de estudo
 
@@ -44,7 +44,7 @@ Para conferir o modo offline, abra a PWA com uma voz local instalada, desconecte
 
 ### Intercâmbio e limites
 
-Em **Flashcards → Importar e exportar** (duas setas), use **Importar pacote Anki (.apkg)** ou **Exportar pacote Anki (.apkg)**. A exportação gera `readcon.apkg`. Se o iPhone desabilitar o arquivo, tente **Importar e exportar → Importar Anki (todos os arquivos)**. Também é possível duplicar o APKG no app Arquivos e mudar só a extensão da cópia para `.zip`, sem compactar ou extrair. O ReadCon valida o conteúdo do pacote. As opções de backup JSON ficam no mesmo menu, em **Backup do ReadCon**.
+Em **Flashcards → Importar e exportar** (duas setas), use **Importar pacote Anki (.apkg)** ou **Exportar pacote Anki (.apkg)**. A exportação gera `readcon.apkg`. Se o iPhone desabilitar o arquivo, é possível duplicar o APKG no app Arquivos e mudar só a extensão da cópia para `.zip`, sem compactar ou extrair. O ReadCon valida o conteúdo do pacote. As opções de backup JSON ficam no mesmo menu, em **Backup do ReadCon**.
 
 O backup JSON preserva os campos e o histórico. O APKG transfere o conteúdo renderizado, as mídias compatíveis e o caminho com `::`. Use JSON para preservar os vínculos de modelos, exercícios interativos e configurações do ReadCon. O renderizador suporta um subconjunto de HTML e não executa scripts dos cartões. O tamanho informado exclui a sobrecarga interna do navegador.
 
@@ -52,7 +52,7 @@ Para validar, importe um APKG em um perfil de teste, mova o baralho para uma sub
 
 ### Recursos da PWA por navegador
 
-Em **Aparência → Neste dispositivo**, configure o lembrete diário, a vibração e a abertura de links. Personalize o editor de cartões em qualquer largura. A partir de 1024 pixels lógicos, também é possível ocultar atalhos da barra lateral. Os três destinos de navegação continuam acessíveis. As escolhas ficam no armazenamento local do navegador, fora do backup sincronizado.
+Em **Aparência de leitura → Neste dispositivo**, escolha os dias e a hora do lembrete, a vibração ao classificar uma resposta e a abertura de links. Personalize o editor de cartões e, em telas maiores, os atalhos da barra lateral. Essas escolhas ficam no aparelho.
 
 | Recurso | Chrome e Edge no desktop | Chrome no Android | Safari no iPhone e iPad | Firefox no desktop |
 | --- | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ Em **Aparência → Neste dispositivo**, configure o lembrete diário, a vibraç
 | Barras personalizadas | Editor e barra lateral a partir de 1024 px | Editor | Editor | Editor e barra lateral a partir de 1024 px |
 | Convite para avaliar | Sim | Sim | Sim | Sim |
 
-- **Lembretes.** A PWA verifica o horário local a cada 15 segundos enquanto o navegador executa a página. Há tolerância de até 15 minutos ao retornar. O aviso ocorre no máximo uma vez por dia. Ao tocar na notificação, o service worker tenta focar ou abrir o app. Sem autorização, o aviso aparece na página visível.
+- **Lembretes.** A PWA verifica o horário local a cada 15 segundos enquanto o navegador executa a página. Há tolerância de até 15 minutos ao retornar. O aviso ocorre no máximo uma vez nos dias escolhidos. Para receber avisos com o app fechado, use **Adicionar à agenda** e importe o evento recorrente. Ajuste ou exclua essa cópia na própria agenda. Ao tocar na notificação, o service worker tenta focar ou abrir o app. Sem autorização, o aviso aparece na página visível.
 - **Arquivos.** Abra um baralho e use **Compartilhar CSV** para enviar frente, verso e tags. Use APKG para mídias ou backup JSON para preservar o histórico. Abrir um CSV pelo sistema cria um baralho com o nome do arquivo. Selecione o destino, confira o caminho e toque em **Mover para aqui**. Nomes repetidos recebem um número. A associação depende da instalação e da escolha do usuário no sistema operacional.
 - **Links.** A abertura padrão continua pelo `url_launcher`. A opção de janela separada atende links HTTP e HTTPS em anotações e catálogos. Se bloqueada, volta ao comportamento padrão. Os logins continuam nas interfaces oficiais do Google e da Microsoft.
 - **Abas.** Com Web Locks, a primeira aba mantém o acesso exclusivo à biblioteca. A próxima aguarda a liberação e carrega os dados atualizados. Em navegadores sem Web Locks há apenas um aviso por BroadcastChannel ou evento de armazenamento. Neles, edite em uma única aba.
@@ -142,9 +142,9 @@ O Worker valida PNG/JPG/WebP de até 7 MB, limita envios por endereço de origem
 
 ## Como testar a S Pen na PWA
 
-No **Modo Caneta**, aproxime a ponta da tela, mantenha o botão lateral pressionado e mova a caneta no ar, sem encostar. O anel laranja acompanha a ação escolhida em **Ação do botão da caneta** (borracha por padrão). Solte o botão para concluir. A seleção e o realce de texto mantêm seus gestos próprios.
+O botão da caneta funciona com qualquer ferramenta. Aproxime a ponta da tela, mantenha o botão lateral pressionado e mova a caneta no ar, sem encostar. O anel laranja acompanha a ação escolhida em **Ação do botão da caneta** (borracha por padrão). Solte o botão para concluir. A seleção e o realce de texto mantêm seus gestos próprios.
 
-Na escrita livre do Modo Caneta, a pressão e a inclinação modulam a espessura. O cursor de proximidade aparece ao receber eventos `hover`. Valores constantes de pressão, inclinação ou botões podem indicar que o navegador não diferencia esses sinais.
+O **Modo Caneta** começa com **Realçar texto** em documentos de texto e PDFs. No celular, **Desativar toque** bloqueia a troca de páginas por gesto. Use a barra de páginas ou selecione **Mover página** para navegar. Ajuste a cor no início do menu de ferramentas e a espessura junto à caneta.\n\nNa escrita livre do Modo Caneta, a pressão e a inclinação modulam a espessura. O cursor de proximidade aparece ao receber eventos `hover`. Valores constantes de pressão, inclinação ou botões podem indicar que o navegador não diferencia esses sinais.
 
 ## Limitações conhecidas da plataforma Web
 

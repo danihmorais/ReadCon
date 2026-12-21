@@ -17,6 +17,23 @@ Widget host(Widget home) => MaterialApp(
 
 void main() {
   configureCardTests();
+  testWidgets('Localizes built-in deck labels without changing stored names', (
+    tester,
+  ) async {
+    final decks = [
+      FlashcardDeck(name: 'Default'),
+      FlashcardDeck(name: 'Inbox', id: 'readcon-inbox'),
+      FlashcardDeck(name: 'English'),
+    ];
+    await tester.pumpWidget(
+      host(FlashcardsPage(decks: decks, onSave: () async {})),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Padrão'), findsOneWidget);
+    expect(find.text('Caixa de entrada'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
+    expect(decks.map((deck) => deck.name), ['Default', 'Inbox', 'English']);
+  });
   test('imports a checkpointed Anki collection with WAL header', () async {
     final original = await buildAnkiApkg([
       FlashcardDeck(
@@ -50,8 +67,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(strings.importAnkiPackage), findsOneWidget);
     expect(find.text(strings.exportAnkiPackage), findsOneWidget);
-    expect(find.text('${strings.importFlashcards} (.json)'), findsOneWidget);
-    expect(find.text('${strings.exportFlashcards} (.json)'), findsOneWidget);
+    expect(find.text(strings.importFlashcards), findsOneWidget);
+    expect(find.text(strings.exportFlashcards), findsOneWidget);
+    expect(find.textContaining('(.json)'), findsNothing);
+    expect(find.textContaining('todos os arquivos'), findsNothing);
   });
   testWidgets(
     'grid edits all filtered cards, copies and deletes in one save per action',

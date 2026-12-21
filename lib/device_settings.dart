@@ -8,6 +8,12 @@ class _DeviceSettings extends StatefulWidget {
 
 class _DeviceSettingsState extends State<_DeviceSettings> {
   String time = deviceValue('reminder');
+  final days =
+      (deviceValue('reminderDays').isEmpty
+              ? '1234567'
+              : deviceValue('reminderDays'))
+          .split('')
+          .toSet();
   String status = notificationStatus();
   bool busy = false;
   Future<void> configure(bool enabled) async {
@@ -41,7 +47,7 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
     if (saveDeviceValue(key, enabled ? 'on' : '')) {
       setState(() {});
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         const SnackBar(content: Text('Armazenamento local indisponível.')),
       );
     }
@@ -49,13 +55,24 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
 
   @override
   Widget build(BuildContext context) => ExpansionTile(
+    tilePadding: EdgeInsets.zero,
     leading: const Icon(Icons.devices),
+    subtitle: const Text('Lembretes, vibração e atalhos'),
     title: const Text('Neste dispositivo'),
     children: [
-      if (!desktopBars(context))
-        const Text(
-          'A barra lateral aparece em janelas a partir de 1024 px. O editor pode ser personalizado em qualquer tela.',
-        ),
+      ExpansionTile(
+        title: const Text('Sobre o editor'),
+        children: [
+          for (final (label, file) in [
+            ('Licenças de terceiros', 'notices.txt'),
+            ('Código-fonte', 'sources.tar.gz'),
+          ])
+            ListTile(
+              title: Text(label),
+              onTap: () => launchUrl(Uri.base.resolve('notebook-assets/$file')),
+            ),
+        ],
+      ),
       for (final group in {
         if (desktopBars(context)) 'Barra lateral': sideLabels(context),
         'Editor de cartões': editorLabels,
@@ -80,8 +97,10 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
         onChanged: (v) => toggle('popup', v),
       ),
       SwitchListTile(
-        title: const Text('Vibrar ao avaliar'),
-        subtitle: const Text('Em dispositivos compatíveis'),
+        title: const Text('Vibrar ao revisar flashcards'),
+        subtitle: const Text(
+          'Uma vibração curta ao avaliar sua resposta, se o aparelho permitir.',
+        ),
         value: deviceValue('haptics') == 'on',
         onChanged: (v) => toggle('haptics', v),
       ),
@@ -91,22 +110,120 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
           status == 'error'
               ? 'Não foi possível salvar neste navegador.'
               : time.isEmpty
-              ? 'Uma vez por dia com o app aberto.'
+              ? 'Escolha o horário e os dias da semana.'
               : status == 'granted'
-              ? 'Notificação com o app aberto.'
-              : 'Aviso apenas no app. Confira a permissão do navegador.',
+              ? 'O navegador pode avisar enquanto o ReadCon estiver em uso ou em segundo plano.'
+              : 'Para receber notificações, permita os avisos no navegador.',
         ),
         value: time.isNotEmpty,
         onChanged: busy ? null : configure,
       ),
-      if (time.isNotEmpty)
+      if (time.isNotEmpty) ...[
         ListTile(
           leading: const Icon(Icons.schedule),
           title: Text('Horário local · $time'),
+          trailing: const Icon(Icons.edit_outlined),
           onTap: busy ? null : () => configure(true),
         ),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final (i, label) in [
+              'Seg',
+              'Ter',
+              'Qua',
+              'Qui',
+              'Sex',
+              'Sáb',
+              'Dom',
+            ].indexed)
+              FilterChip(
+                label: Text(label),
+                selected: days.contains('${i + 1}'),
+                showCheckmark: false,
+                onSelected: (active) {
+                  final next = Set.of(days);
+                  if (active) {
+                    next.add('${i + 1}');
+                  } else {
+                    next.remove('${i + 1}');
+                  }
+                  if (next.isEmpty) {
+                    ScaffoldMessenger.of(context).showTimedNotice(
+                      const SnackBar(
+                        content: Text(
+                          'Escolha pelo menos um dia ou desative o lembrete.',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
+                  if (saveDeviceValue(
+                    'reminderDays',
+                    (next.toList()..sort()).join(),
+                  )) {
+                    setState(() {
+                      days
+                        ..clear()
+                        ..addAll(next);
+                    });
+                  }
+                },
+              ),
+          ],
+        ),
+        ListTile(
+          leading: const Icon(Icons.event_available_outlined),
+          title: const Text('Adicionar à agenda'),
+          subtitle: const Text(
+            'Para receber avisos com o ReadCon fechado, importe o evento na agenda. Altere ou exclua essa cópia pela agenda.',
+          ),
+          onTap: () => _saveDocument(
+            context,
+            'ReadCon.ics',
+            studyCalendar(time, days, DateTime.now()),
+          ),
+        ),
+      ],
     ],
   );
+}
+
+String studyCalendar(String time, Set<String> days, DateTime now) {
+  const names = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  final parts = time.split(':').map(int.parse).toList();
+  DateTime slot(int offset) =>
+      DateTime(now.year, now.month, now.day + offset, parts.first, parts.last);
+  final start = List.generate(
+    8,
+    slot,
+  ).firstWhere((date) => date.isAfter(now) && days.contains('${date.weekday}'));
+  final repeat = names.indexed
+      .where((e) => days.contains('${e.$1 + 1}'))
+      .map((e) => e.$2)
+      .join(',');
+  String date(DateTime value) =>
+      value.toIso8601String().split('.').first.replaceAll(RegExp('[-:]'), '');
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//ReadCon//Estudo//PT',
+    'BEGIN:VEVENT',
+    'UID:readcon-study-${now.microsecondsSinceEpoch}@readcon',
+    'DTSTAMP:${date(now.toUtc())}Z',
+    'DTSTART:${date(start)}',
+    'DURATION:PT20M',
+    'RRULE:FREQ=WEEKLY;BYDAY=$repeat',
+    'SUMMARY:Revisar flashcards no ReadCon',
+    'BEGIN:VALARM',
+    'TRIGGER:PT0S',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Hora de estudar',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n');
 }
 
 bool supportsLinkWindow(Uri uri) =>

@@ -13,7 +13,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
 
-  Future<void> start(WidgetTester tester, Size size, {
+  Future<void> start(
+    WidgetTester tester,
+    Size size, {
     Book? book,
     Map<String, Object> stored = const {},
   }) async {
@@ -36,8 +38,14 @@ void main() {
 
   Future<void> waitForBook(WidgetTester tester) async {
     // DocumentStorage uses real async I/O outside the widget test clock.
-    for (var i = 0; i < 50 && find.byType(SelectableText).evaluate().isEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    for (
+      var i = 0;
+      i < 50 && find.byType(SelectableText).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
       await tester.pump(const Duration(milliseconds: 20));
     }
     expect(find.byType(SelectableText), findsWidgets);
@@ -51,42 +59,108 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'A page can be deleted in its list and undone only in its pane for five seconds',
+    (tester) async {
+      await start(tester, const Size(1200, 800));
+      await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+      await tap(
+        tester,
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('Cadernos'),
+        ),
+      );
+      expect(find.text('Fechar Cadernos'), findsOneWidget);
+      final notes = find.byType(NotebooksPage);
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      expect(
+        find.descendant(
+          of: notes,
+          matching: find.byTooltip(strings.checkForUpdates),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: notes,
+          matching: find.byTooltip(strings.backupSyncUpdates),
+        ),
+        findsOneWidget,
+      );
+      for (final name in ['Novo caderno', 'Nova seção', 'Nova página']) {
+        await tap(tester, find.text(name));
+        if (name == 'Nova página') {
+          expect(find.text('Página 1'), findsOneWidget);
+        } else {
+          await tester.enterText(find.byType(TextFormField), name);
+        }
+        await tap(tester, find.text('Salvar'));
+      }
+      await tap(
+        tester,
+        find.descendant(of: notes, matching: find.byType(BackButton)),
+      );
+      await tap(tester, find.byTooltip('Excluir página'));
+      await tap(tester, find.text('Cancelar'));
+      expect(find.text('Página 1'), findsOneWidget);
+      await tap(tester, find.byTooltip('Excluir página'));
+      await tap(tester, find.text('Excluir'));
+      expect(find.text('Item excluído'), findsOneWidget);
+      expect(tester.getCenter(find.text('Item excluído')).dx, greaterThan(600));
+      expect(find.text('5s'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('4s'), findsOneWidget);
+      await tap(tester, find.text('Desfazer'));
+      expect(find.text('Página 1'), findsOneWidget);
+      await tap(tester, find.byTooltip('Excluir página'));
+      await tap(tester, find.text('Excluir'));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Item excluído'), findsNothing);
+      expect(find.text('Página 1'), findsNothing);
+    },
+  );
+
   testWidgets('No split action on phones', (tester) async {
     await start(tester, const Size(390, 844));
     expect(find.byIcon(Icons.vertical_split_outlined), findsNothing);
   });
 
-  testWidgets(
-    'Desktop enables split after resizing and accepts mouse drags',
-    (tester) async {
-      await start(tester, const Size(480, 800));
-      final action = find.byIcon(Icons.vertical_split_outlined);
-      expect(action, findsNothing);
-      tester.view.physicalSize = const Size(1280, 560);
-      await tester.pumpAndSettle();
-      await tap(tester, action);
-      await tap(tester, find.descendant(
-        of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
-      ));
-      final notes = find.byType(NotebooksPage);
-      final state = tester.state(notes);
-      await tester.drag(
-        find.byKey(const ValueKey('pane-divider')),
-        const Offset(100, 0),
-        kind: PointerDeviceKind.mouse,
-      );
-      await tester.pumpAndSettle();
-      expect(tester.getSize(notes).width, closeTo(528, 1));
-      tester.view.physicalSize = const Size(800, 1200);
-      await tester.pumpAndSettle();
-      expect(tester.state(notes), same(state));
-      expect(tester.getSize(notes).width, 800);
-    },
-    variant: TargetPlatformVariant.desktop(),
-  );
+  testWidgets('Desktop enables split after resizing and accepts mouse drags', (
+    tester,
+  ) async {
+    await start(tester, const Size(480, 800));
+    final action = find.byIcon(Icons.vertical_split_outlined);
+    expect(action, findsNothing);
+    tester.view.physicalSize = const Size(1280, 560);
+    await tester.pumpAndSettle();
+    await tap(tester, action);
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text('Cadernos'),
+      ),
+    );
+    final notes = find.byType(NotebooksPage);
+    final state = tester.state(notes);
+    await tester.drag(
+      find.byKey(const ValueKey('pane-divider')),
+      const Offset(100, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(notes).width, closeTo(528, 1));
+    tester.view.physicalSize = const Size(800, 1200);
+    await tester.pumpAndSettle();
+    expect(tester.state(notes), same(state));
+    expect(tester.getSize(notes).width, 800);
+  }, variant: TargetPlatformVariant.desktop());
 
-  testWidgets('A linked book opens over notes and leaves flashcards visible',
-      (tester) async {
+  testWidgets('A linked book opens over notes and leaves flashcards visible', (
+    tester,
+  ) async {
     const speech = MethodChannel('flutter_tts');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       speech,
@@ -107,16 +181,23 @@ void main() {
     };
     final page = node('Página', [])..['book'] = id;
     final tree = node('Root', [
-      node('Caderno', [node('Seção', [page])]),
+      node('Caderno', [
+        node('Seção', [page]),
+      ]),
     ])..['path'] = [0, 0, 0];
-    await start(tester, const Size(1280, 900), book: book, stored: {
-      'readcon_notebooks_v1': jsonEncode(tree),
-      'readcon_tablet_workspace_v1': jsonEncode({
-        'primary': 'flashcards',
-        'secondary': 'notebooks',
-        'reversed': true,
-      }),
-    });
+    await start(
+      tester,
+      const Size(1280, 900),
+      book: book,
+      stored: {
+        'readcon_notebooks_v1': jsonEncode(tree),
+        'readcon_tablet_workspace_v1': jsonEncode({
+          'primary': 'flashcards',
+          'secondary': 'notebooks',
+          'reversed': true,
+        }),
+      },
+    );
     final cards = find.byType(FlashcardsPage);
     final state = tester.state(cards);
     await tester.tap(find.text(book.name));
@@ -131,34 +212,45 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Portrait keyboard leaves room below the divider until dismissed',
-      (tester) async {
-    await start(tester, const Size(800, 1200));
-    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
-    await tap(tester, find.descendant(
-      of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
-    ));
-    final notes = find.byType(NotebooksPage);
-    final divider = find.byKey(const ValueKey('pane-divider'));
-    await tester.drag(divider, const Offset(0, 240));
-    await tester.pumpAndSettle();
-    final original = tester.getTopLeft(notes).dy;
-    addTearDown(tester.view.resetViewInsets);
-    tester.view.viewInsets = const FakeViewPadding(bottom: 420);
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(notes).dy, lessThanOrEqualTo(520));
-    tester.view.resetViewInsets();
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(notes).dy, closeTo(original, 1));
-  });
+  testWidgets(
+    'Portrait keyboard leaves room below the divider until dismissed',
+    (tester) async {
+      await start(tester, const Size(800, 1200));
+      await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+      await tap(
+        tester,
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('Cadernos'),
+        ),
+      );
+      final notes = find.byType(NotebooksPage);
+      final divider = find.byKey(const ValueKey('pane-divider'));
+      await tester.drag(divider, const Offset(0, 240));
+      await tester.pumpAndSettle();
+      final original = tester.getTopLeft(notes).dy;
+      addTearDown(tester.view.resetViewInsets);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 420);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(notes).dy, lessThanOrEqualTo(520));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(notes).dy, closeTo(original, 1));
+    },
+  );
 
-  testWidgets('Wide reader pane retains actions when the sidebar is hidden',
-      (tester) async {
+  testWidgets('Wide reader pane retains actions when the sidebar is hidden', (
+    tester,
+  ) async {
     await start(tester, const Size(1600, 900));
     await tap(tester, find.byIcon(Icons.vertical_split_outlined));
-    await tap(tester, find.descendant(
-      of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
-    ));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text('Cadernos'),
+      ),
+    );
     final divider = find.byKey(const ValueKey('pane-divider'));
     await tester.drag(divider, const Offset(300, 0));
     await tester.pumpAndSettle();
@@ -167,17 +259,22 @@ void main() {
     expect(find.byIcon(Icons.track_changes), findsOneWidget);
   });
 
-  testWidgets('Restores the last split and double-tap reset after restart',
-      (tester) async {
+  testWidgets('Restores the last split and double-tap reset after restart', (
+    tester,
+  ) async {
     await start(tester, const Size(1200, 800));
     final divider = find.byKey(const ValueKey('pane-divider'));
     final notes = find.byType(NotebooksPage);
 
     Future<void> split() async {
       await tap(tester, find.byIcon(Icons.vertical_split_outlined));
-      await tap(tester, find.descendant(
-        of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
-      ));
+      await tap(
+        tester,
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('Cadernos'),
+        ),
+      );
     }
 
     await split();
@@ -198,41 +295,58 @@ void main() {
     expect(tester.getSize(notes).width, 588);
   });
 
-  testWidgets('Reopens the swapped areas in order and remembers leaving split',
-      (tester) async {
-    await start(tester, const Size(1200, 800));
-    await tap(tester, find.byIcon(Icons.style_outlined));
-    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
-    await tap(tester, find.descendant(
-      of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
-    ));
-    await tap(tester, find.byIcon(Icons.swap_horiz));
-    await tester.drag(find.byKey(const ValueKey('pane-divider')), const Offset(120, 0));
-    await tester.pumpAndSettle();
-    final notes = find.byType(NotebooksPage);
-    final cards = find.byType(FlashcardsPage);
-    await restart(tester);
-    expect(tester.getTopLeft(notes).dx, 0);
-    expect(tester.getSize(notes).width, closeTo(708, 1));
-    expect(tester.getTopLeft(cards).dx, closeTo(732, 1));
+  testWidgets(
+    'Reopens the swapped areas in order and remembers leaving split',
+    (tester) async {
+      await start(tester, const Size(1200, 800));
+      await tap(tester, find.byIcon(Icons.style_outlined));
+      await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+      await tap(
+        tester,
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('Cadernos'),
+        ),
+      );
+      await tap(tester, find.byIcon(Icons.swap_horiz));
+      await tester.drag(
+        find.byKey(const ValueKey('pane-divider')),
+        const Offset(120, 0),
+      );
+      await tester.pumpAndSettle();
+      final notes = find.byType(NotebooksPage);
+      final cards = find.byType(FlashcardsPage);
+      await restart(tester);
+      expect(tester.getTopLeft(notes).dx, 0);
+      expect(tester.getSize(notes).width, closeTo(708, 1));
+      expect(tester.getTopLeft(cards).dx, closeTo(732, 1));
 
-    tester.view.physicalSize = const Size(800, 1200);
-    await restart(tester);
-    expect(tester.getTopLeft(notes).dy, lessThan(tester.getTopLeft(cards).dy));
-    await tap(tester, find.byKey(const ValueKey('expand-3')));
-    await restart(tester);
-    expect(notes, findsOneWidget);
-    expect(cards, findsNothing);
-    expect(find.byKey(const ValueKey('pane-divider')), findsNothing);
-  });
+      tester.view.physicalSize = const Size(800, 1200);
+      await restart(tester);
+      expect(
+        tester.getTopLeft(notes).dy,
+        lessThan(tester.getTopLeft(cards).dy),
+      );
+      await tap(tester, find.byKey(const ValueKey('close-1')));
+      await restart(tester);
+      expect(notes, findsOneWidget);
+      expect(cards, findsNothing);
+      expect(find.byKey(const ValueKey('pane-divider')), findsNothing);
+    },
+  );
 
-  testWidgets('Split, swap, rotate and expand without restarting notebooks',
-      (tester) async {
+  testWidgets('Split, swap, rotate and expand without restarting notebooks', (
+    tester,
+  ) async {
     await start(tester, const Size(1200, 800));
     await tap(tester, find.byIcon(Icons.vertical_split_outlined));
-    await tap(tester, find.descendant(
-      of: find.byType(SimpleDialog), matching: find.text('Cadernos'),
-    ));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text('Cadernos'),
+      ),
+    );
     final notes = find.byType(NotebooksPage);
     final state = tester.state(notes);
     expect(tester.getSize(notes).width, 588);
@@ -251,7 +365,11 @@ void main() {
     final height = tester.getSize(notes).height;
     final total = 1200 - tester.getTopLeft(notes).dy - 24;
     expect(height / total, closeTo(1 - resizedWidth / 1176, 0.001));
-    await tester.drag(divider, const Offset(0, -160), kind: PointerDeviceKind.stylus);
+    await tester.drag(
+      divider,
+      const Offset(0, -160),
+      kind: PointerDeviceKind.stylus,
+    );
     await tester.pumpAndSettle();
     expect(tester.getSize(notes).height, closeTo(height - 160, 1));
     await tester.tap(divider);
@@ -259,12 +377,16 @@ void main() {
     await tester.tap(divider);
     await tester.pumpAndSettle();
     expect(tester.getSize(notes).height, closeTo(total / 2, 1));
-    await tap(tester, find.byKey(const ValueKey('expand-3')));
+    await tap(tester, find.byKey(const ValueKey('close-0')));
     expect(tester.state(notes), same(state));
     await tap(tester, find.byIcon(Icons.vertical_split_outlined));
-    await tap(tester, find.descendant(
-      of: find.byType(SimpleDialog), matching: find.text('Flashcards'),
-    ));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text('Flashcards'),
+      ),
+    );
     expect(find.byType(FlashcardsPage), findsOneWidget);
     expect(tester.state(notes), same(state));
     await tester.binding.handlePopRoute();
@@ -273,8 +395,9 @@ void main() {
     expect(tester.state(notes), same(state));
   });
 
-  testWidgets('Open a second area while reading and keep the book mounted',
-      (tester) async {
+  testWidgets('Open a second area while reading and keep the book mounted', (
+    tester,
+  ) async {
     // Closing the reader stops speech, even when no narration is active.
     const speech = MethodChannel('flutter_tts');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -294,9 +417,13 @@ void main() {
     final reader = find.byType(ReaderPage);
     final state = tester.state(reader);
     await tap(tester, find.byIcon(Icons.vertical_split_outlined));
-    await tap(tester, find.descendant(
-      of: find.byType(SimpleDialog), matching: find.text('Flashcards'),
-    ));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text('Flashcards'),
+      ),
+    );
     expect(tester.state(reader), same(state));
     expect(tester.getSize(reader).width, 628);
     expect(find.byType(FlashcardsPage), findsOneWidget);
@@ -314,7 +441,7 @@ void main() {
     expect(tester.getTopLeft(reader).dx, closeTo(472, 1));
     expect(find.byType(FlashcardsPage), findsOneWidget);
     final reopened = tester.state(reader);
-    await tap(tester, find.byKey(const ValueKey('expand-0')));
+    await tap(tester, find.byKey(const ValueKey('close-1')));
     expect(tester.state(reader), same(reopened));
     expect(tester.getSize(reader).width, 1280);
     await tester.pumpWidget(const SizedBox.shrink());

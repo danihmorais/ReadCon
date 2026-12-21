@@ -26,7 +26,23 @@ class ReaderPage extends StatefulWidget {
 }
 
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
+  late AppPreferences _preferences = widget.preferences;
   bool stylusMode = false;
+  bool get _compactDevice =>
+      MediaQueryData.fromView(View.of(context)).size.shortestSide < 600;
+  bool get _penPaging =>
+      stylusMode &&
+      _usesHorizontalTextFlow &&
+      (activeTool == ReaderTool.pan ||
+          (!_compactDevice && isNativeTextSelectionTool(activeTool)));
+  bool get _touchLocked =>
+      stylusMode && _compactDevice && activeTool != ReaderTool.pan;
+  ReaderTool get _initialPenTool => widget.book.ext == 'cbz'
+      ? ReaderTool.highlighter
+      : ReaderTool.textHighlight;
+  String get _modeLabel => _compactDevice
+      ? _noteText(context, 'Desativar toque', 'Disable touch')
+      : _appStrings(context).stylusModeLabel;
   final _penSurfaces = <_PenSurfaceState>{};
   _PenSurfaceState? _shortcutSurface;
   final _hoverWarning = ValueNotifier(false);
@@ -40,9 +56,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   late final void Function() _stopPenHover;
 
   bool _canUseHoverButton() =>
-      stylusMode &&
-      !isNativeTextSelectionTool(activeTool) &&
-      !insertTextMode &&
+      _preferences.stylusButtonTool.isNotEmpty &&
       inkPointerId == null &&
       _activeMarkupPointerId == null &&
       ModalRoute.of(context)?.isCurrent == true;
@@ -65,7 +79,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   set _readerFontSize(double value) => _preferredFontSize = value;
   double get _lineSpacing =>
       (_layout?['spacing'] as num?)?.toDouble() ??
-      widget.preferences.readerLineSpacing;
+      _preferences.readerLineSpacing;
   RenderEditable? get _editable {
     RenderEditable? found;
     void scan(RenderObject node) {
@@ -140,7 +154,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int textSearchIndex = -1;
   String recognizedComicText = '';
   bool selectedTextIsOcr = false;
-  bool stopReadingRequested = false;
   Timer? readingTimer;
   int? selectionStart, selectionEnd;
   bool _addingHighlight = false;
@@ -161,7 +174,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   double? _pageNavigationPreview;
   String selectedText = '';
   List<PdfHighlightBox> selectedPdfBoxes = [];
-  double speechRate = .48;
+  double speechRate = 1;
+  int _speechSession = 0;
+  Completer<void>? _waitingForVoice;
+
+  void _releaseVoice() {
+    _waitingForVoice?.complete();
+    _waitingForVoice = null;
+  }
+
   Timer? sleepTimer;
   final _inkRepaint = ValueNotifier<int>(0);
   List<double> _inkWidths = [];
@@ -228,11 +249,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     penHover = PenHoverButton(
       _canUseHoverButton,
       (ready) => _hoverReady.value = ready,
+      minimumPress: const Duration(seconds: 2),
       onWarning: (value) => _hoverWarning.value = value,
       onDrag: _shortcutDrag,
     );
     _stopPenHover = observePenHover(penHover);
-    _readerFontSize = widget.preferences.readerFontSize;
+    _readerFontSize = _preferences.readerFontSize;
     _restoringPdfPage =
         widget.book.ext == 'pdf' &&
         (widget.book.currentPage != null || widget.book.progress > 0);
@@ -243,10 +265,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     PreferencesStore.getInstance().then((prefs) {
       if (mounted) {
         _highlightColor = prefs.getInt('reader_highlight_color') ?? 0xffffeb3b;
-        setState(
-          () =>
-              stylusMode = prefs.getBool('readcon_stylus_highlighter') ?? false,
-        );
+        setState(() {
+          stylusMode = prefs.getBool('readcon_stylus_highlighter') ?? false;
+          if (stylusMode) activeTool = _initialPenTool;
+        });
       }
     });
     pdfController = PdfViewerController();
@@ -257,10 +279,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _trackReading(AppLifecycleState? state) {
     readingTimer?.cancel();
-    if (_documentLoading || _documentLoadError != null ||
-        (state != null && state != AppLifecycleState.resumed)) return;
+    if (_documentLoading ||
+        _documentLoadError != null ||
+        (state != null && state != AppLifecycleState.resumed))
+      return;
     readingTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) widget.onMinute();
+      if (mounted && ModalRoute.of(context)?.isCurrent == true)
+        widget.onMinute();
     });
   }
 
@@ -345,7 +370,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
         final position = _readerScrollPosition;
         if (position != null) {
-          final target = widget.book.progress > 0 || widget.book.currentPage == null
+          final target =
+              widget.book.progress > 0 || widget.book.currentPage == null
               ? position.maxScrollExtent * widget.book.progress
               : (widget.book.currentPage! - 1) * position.viewportDimension;
           scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
@@ -364,14 +390,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant ReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.preferences.readerFontSize !=
-        widget.preferences.readerFontSize) {
-      _readerFontSize = widget.preferences.readerFontSize;
+    if (oldWidget.preferences == widget.preferences) return;
+    final previous = _preferences;
+    _preferences = widget.preferences;
+    if (previous.readerFontSize != _preferences.readerFontSize) {
+      _readerFontSize = _preferences.readerFontSize;
     }
-    if (oldWidget.preferences.readerPageFlow ==
-        widget.preferences.readerPageFlow) {
-      return;
+    if (previous.readerPageFlow != _preferences.readerPageFlow) {
+      _resetPageFlow();
     }
+  }
+
+  void _resetPageFlow() {
     _textPageRestorationScheduled = false;
     _pageMetricsInitialized = false;
     _isRestoringTextPage = _usesHorizontalTextFlow;
@@ -415,7 +445,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (player != null) unawaited(player.dispose());
     pdfTextSearcher.removeListener(_onPdfSearchChanged);
     pdfTextSearcher.dispose();
-    tts.stop();
+    _speechSession++;
+    _releaseVoice();
+    if (isSpeaking) unawaited(tts.stop());
     scroll.dispose();
     comicController.dispose();
     super.dispose();
@@ -525,24 +557,26 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       await widget.onSave();
     } finally {
       _restoringPdfPage = false;
+      if (mounted) setState(() {});
     }
   }
 
   void _setReaderState(VoidCallback update) => setState(update);
 
   String? get _readerFontFamily =>
-      (_layout?['family'] ?? widget.preferences.readerFontFamily) == 'system'
+      (_layout?['family'] ?? _preferences.readerFontFamily) == 'system'
       ? null
-      : (_layout?['family'] as String?) ?? widget.preferences.readerFontFamily;
+      : (_layout?['family'] as String?) ?? _preferences.readerFontFamily;
 
   Future<void> _updateReaderPreferences(AppPreferences value) async {
     final previousFontSize = _readerFontSize;
+    final previous = _preferences;
     if (_hasDrawing &&
         (value.readerFontSize != _readerFontSize ||
             value.readerLineSpacing != _lineSpacing ||
-            value.readerPageFlow != widget.preferences.readerPageFlow ||
-            value.readerFontFamily != widget.preferences.readerFontFamily)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+            value.readerPageFlow != _preferences.readerPageFlow ||
+            value.readerFontFamily != _preferences.readerFontFamily)) {
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
             _noteText(
@@ -554,17 +588,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
       );
     }
-    if (value.readerFontSize != _readerFontSize && mounted) {
-      setState(() => _readerFontSize = value.readerFontSize);
-    }
+    setState(() {
+      _preferences = value;
+      if (value.readerFontSize != _readerFontSize) {
+        _readerFontSize = value.readerFontSize;
+      }
+      if (value.readerPageFlow != previous.readerPageFlow) _resetPageFlow();
+    });
     try {
       await widget.onPreferencesChanged(value);
     } catch (error) {
       if (mounted) {
-        if (value.readerFontSize != previousFontSize) {
-          setState(() => _readerFontSize = previousFontSize);
+        if (identical(_preferences, value)) {
+          setState(() {
+            _preferences = previous;
+            _readerFontSize = previousFontSize;
+            if (value.readerPageFlow != previous.readerPageFlow) {
+              _resetPageFlow();
+            }
+          });
         }
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               _appStrings(context).appearanceSaveError(error.toString()),
@@ -579,14 +623,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     context: context,
     isScrollControlled: true,
     builder: (_) => AppearanceSettingsSheet(
-      preferences: widget.preferences.copyWith(readerFontSize: _readerFontSize),
+      preferences: _preferences.copyWith(readerFontSize: _readerFontSize),
       onChanged: _updateReaderPreferences,
     ),
   );
 
   Future<void> _adjustReadingSize(int delta) async {
     if (_hasDrawing) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
             _noteText(
@@ -603,7 +647,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       try {
         if (!pdfController.isReady) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            ScaffoldMessenger.of(context).showTimedNotice(
               SnackBar(
                 content: Text(AppLocalizations.of(context)!.pdfNotReady),
               ),
@@ -618,7 +662,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       } catch (error) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context).showTimedNotice(
             SnackBar(
               content: Text(AppLocalizations.of(context)!.pdfZoomError(error)),
             ),
@@ -628,7 +672,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     await _updateReaderPreferences(
-      widget.preferences.copyWith(
+      _preferences.copyWith(
         readerFontSize: (_readerFontSize + delta).clamp(14, 34).toDouble(),
       ),
     );
@@ -650,15 +694,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   bool get _usesHorizontalPageFlow =>
-      widget.preferences.readerPageFlow == ReaderPageFlow.horizontal ||
-      (widget.preferences.readerPageFlow == ReaderPageFlow.automatic &&
+      _preferences.readerPageFlow == ReaderPageFlow.horizontal ||
+      (_preferences.readerPageFlow == ReaderPageFlow.automatic &&
           widget.book.ext == 'cbz');
 
   bool get _usesHorizontalTextFlow =>
       widget.book.ext != 'pdf' &&
       widget.book.ext != 'cbz' &&
       (_layout?['horizontal'] as bool? ??
-          (widget.preferences.readerPageFlow == ReaderPageFlow.horizontal));
+          (_preferences.readerPageFlow == ReaderPageFlow.horizontal));
 
   int get _readingPageCount {
     if (widget.book.ext == 'pdf') {
@@ -671,8 +715,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (widget.book.ext == 'cbz') return comicPages.length;
     if (_usesHorizontalTextFlow) return _textPageRanges.length;
     final position = _readerScrollPosition;
-    if (position == null || position.viewportDimension <= 0) return 1;
-    return (position.maxScrollExtent / position.viewportDimension).floor() + 1;
+    if (position == null ||
+        !position.hasContentDimensions ||
+        position.viewportDimension <= 0)
+      return 1;
+    return (position.maxScrollExtent / position.viewportDimension).ceil() + 1;
   }
 
   int get _readingPageIndex {
@@ -691,7 +738,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           .toInt();
     }
     final position = _readerScrollPosition;
-    if (position == null || position.viewportDimension <= 0) return 0;
+    if (position == null ||
+        !position.hasContentDimensions ||
+        position.viewportDimension <= 0)
+      return 0;
+    if (position.extentAfter == 0) return _readingPageCount - 1;
     return (position.pixels / position.viewportDimension)
         .floor()
         .clamp(0, math.max(0, _readingPageCount - 1))
@@ -772,7 +823,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (_flowing) await _goToOffset(highlight.start);
   }
 
-  Future<void> _showPageJumpDialog(
+  Future<bool> _showPageJumpDialog(
     AppLocalizations strings,
     int currentPage,
     int pageCount,
@@ -823,7 +874,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
     if (requestedPage != null && mounted) {
       await _navigateToPage(requestedPage);
+      return true;
     }
+    return false;
   }
 
   Widget _pageNavigationBar(AppLocalizations strings) => AnimatedBuilder(
@@ -956,9 +1009,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _toggleStylusMode() async {
     penHover.reset();
     setState(() {
-      if (!stylusMode && !isNativeTextSelectionTool(activeTool)) {
-        activeTool = null;
-      }
+      activeTool = stylusMode ? null : _initialPenTool;
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       _eraserHits.clear();
@@ -977,10 +1028,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final prefs = await PreferencesStore.getInstance();
     await prefs.setBool('readcon_stylus_highlighter', stylusMode);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
-            stylusMode
+            _compactDevice
+                ? (stylusMode
+                      ? _noteText(
+                          context,
+                          'Toque bloqueado. Use as setas para mudar de página.',
+                          'Touch disabled. Use the arrows to change pages.',
+                        )
+                      : _noteText(context, 'Toque ativado.', 'Touch enabled.'))
+                : stylusMode
                 ? AppLocalizations.of(context)!.stylusModeEnabled
                 : AppLocalizations.of(context)!.stylusModeDisabled,
           ),
@@ -1007,7 +1066,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       widget.book.inkStrokes.insert(index, removed);
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.undoStrokeError(error)),
           ),
@@ -1065,8 +1124,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (_activeMarkupPointerId != null || !_isStylusButtonPressed(event)) {
       return false;
     }
-    final tool = readerToolFromName(widget.preferences.stylusButtonTool);
+    final tool = readerToolFromName(_preferences.stylusButtonTool);
     if (tool == null || !_usesMarkupGestures(tool)) return false;
+    penHover.hold();
     _activeMarkupPointerId = event.pointer;
     _activeMarkupPointerTool = tool;
     _eraserHits.clear();
@@ -1097,7 +1157,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       (tool == ReaderTool.ink && stylusMode && activeTool == null);
 
   bool get _capturesMarkupPointers =>
-      (stylusMode && !isNativeTextSelectionTool(activeTool)) ||
+      (stylusMode &&
+          activeTool != ReaderTool.pan &&
+          !isNativeTextSelectionTool(activeTool)) ||
       insertTextMode ||
       (activeTool != null && _usesMarkupGestures(activeTool!));
 
@@ -1150,7 +1212,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     if (insertTextMode) return;
-    if (stylusMode && _isStylus(event)) {
+    if (stylusMode && activeTool != ReaderTool.pan && _isStylus(event)) {
       inkPointerId = event.pointer;
       inkPage = pageNumber ?? _virtualPageAt(event.localPosition, area);
       activeInkPoints = [];
@@ -1270,8 +1332,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         page: inkPage,
         points: modeler.optimizedPath,
         widthFactors: _inkWidths.any((w) => w != 1) ? _inkWidths : const [],
-        color: widget.preferences.readerMarkupColor,
-        width: widget.preferences.readerMarkupWidth,
+        color: _preferences.readerMarkupColor,
+        width: _preferences.readerMarkupWidth,
       );
       widget.book.inkStrokes.add(stroke);
       activeInkPoints = null;
@@ -1289,7 +1351,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           widget.book.inkStrokes.remove(stroke);
           if (mounted) {
             setState(() {});
-            ScaffoldMessenger.of(context).showSnackBar(
+            ScaffoldMessenger.of(context).showTimedNotice(
               SnackBar(
                 content: Text(
                   AppLocalizations.of(context)!.saveHandwritingError(error),
@@ -1385,7 +1447,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     ReaderTool.lassoSelect => 0xff607d8b,
     ReaderTool.pin => 0xffc62828,
     ReaderTool.signature || ReaderTool.redaction => 0xff202020,
-    _ => widget.preferences.readerMarkupColor,
+    _ => _preferences.readerMarkupColor,
   };
 
   String _previewMeasure(int page, Size area) {
@@ -1414,7 +1476,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ? _markerWidth
       : (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect)
       ? _eraserRadius * 2
-      : widget.preferences.readerMarkupWidth;
+      : _preferences.readerMarkupWidth;
 
   Offset _normalizedMarkupPoint(Offset position, Size area, [int? pageNumber]) {
     var y = position.dy;
@@ -1487,7 +1549,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             selectedTool.name,
             selectedText,
           ),
-          color: widget.preferences.readerMarkupColor,
+          color: _preferences.readerMarkupColor,
           text: selectedText,
           kind: selectedTool.name,
         ),
@@ -1532,7 +1594,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       start: start,
       end: end,
       quote: quote,
-      color: widget.preferences.readerMarkupColor,
+      color: _preferences.readerMarkupColor,
       note: '',
       style: tool.name,
     );
@@ -1544,7 +1606,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       widget.book.highlights.remove(markup);
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.saveHighlightError(error),
@@ -1664,7 +1726,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           widget.book.bookmarks.remove(page);
         }
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context).showTimedNotice(
             SnackBar(
               content: Text(
                 AppLocalizations.of(context)!.saveBookmarkError(error),
@@ -1675,7 +1737,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         return;
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               widget.book.bookmarks.contains(page)
@@ -1699,7 +1761,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (widget.book.ext == 'pdf') {
         await _insertImage();
       } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(AppLocalizations.of(context)!.imageOnlyPdf)),
         );
       }
@@ -1738,7 +1800,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     });
   }
 
-  String get _searchSelection => selectedTextIsOcr ? '' : selectedText.trim();
+  String get _searchSelection =>
+      selectedTextIsOcr || isTextMarkupTool(activeTool)
+      ? ''
+      : selectedText.trim();
 
   bool _available(ReaderTool t) =>
       widget.book.ext == 'pdf' ||
@@ -1834,196 +1899,284 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     };
   }
 
+  Widget _sizeControl(ReaderTool tool) {
+    final erasing = tool == ReaderTool.eraserSelect;
+    final marker = tool == ReaderTool.highlighter;
+    final label = erasing
+        ? _noteText(context, 'Tamanho da borracha', 'Eraser size')
+        : marker
+        ? _noteText(context, 'Largura do marcador', 'Marker width')
+        : _appStrings(context).markupStrokeWidth;
+    double width = erasing
+        ? _eraserRadius
+        : marker
+        ? _markerWidth
+        : _preferences.readerMarkupWidth;
+    return StatefulBuilder(
+      builder: (context, refresh) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$label · ${width.round()}',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Slider(
+                    min: erasing
+                        ? 6
+                        : marker
+                        ? 8
+                        : 1,
+                    max: erasing ? 24 : 40,
+                    divisions: erasing
+                        ? 18
+                        : marker
+                        ? 32
+                        : 39,
+                    value: width,
+                    label: width.round().toString(),
+                    onChanged: (value) => refresh(() => width = value),
+                    onChangeEnd: (value) {
+                      if (erasing) {
+                        _eraserRadius = value;
+                      } else if (marker) {
+                        _markerWidth = value;
+                      } else {
+                        unawaited(
+                          _updateReaderPreferences(
+                            _preferences.copyWith(readerMarkupWidth: value),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
+                SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: Container(
+                      width: erasing ? width * 2 : 42,
+                      height: erasing ? width * 2 : width,
+                      decoration: BoxDecoration(
+                        shape: erasing ? BoxShape.circle : BoxShape.rectangle,
+                        border: erasing
+                            ? Border.all(
+                                color: Theme.of(context).colorScheme.onSurface,
+                              )
+                            : null,
+                        color: erasing
+                            ? null
+                            : Color(_preferences.readerMarkupColor)
+                                  .withValues(alpha: marker ? .4 : 1),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openToolPicker() async {
     final query = _searchSelection;
     final strings = _appStrings(context);
+    ReaderTool? expanded = activeTool;
     final tool = await showModalBottomSheet<ReaderTool>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
         child: SizedBox(
           height: MediaQuery.sizeOf(sheetContext).height * .8,
-          child: ListView(
-            padding: const EdgeInsets.all(12),
-            children: [
-              ListTile(
-                title: Text(
-                  strings.toolPickerTitle,
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: Text(strings.toolPickerHint),
-              ),
-              for (final group in <(String, List<ReaderTool>)>[
-                (
-                  strings.inkAndSelection,
-                  [
-                    ReaderTool.ink,
-                    ReaderTool.highlighter,
-                    ReaderTool.lassoSelect,
-                    ReaderTool.textSelect,
-                    ReaderTool.eraserSelect,
-                    ReaderTool.select,
-                    ReaderTool.pan,
-                  ],
-                ),
-                (
-                  strings.drawingAndShapes,
-                  [
-                    ReaderTool.line,
-                    ReaderTool.arrow,
-                    ReaderTool.polyLine,
-                    ReaderTool.rectangle,
-                    ReaderTool.ellipse,
-                    ReaderTool.polygon,
-                    ReaderTool.cloud,
-                    ReaderTool.tape,
-                    ReaderTool.laserPointer,
-                  ],
-                ),
-                (
-                  strings.textAndReview,
-                  [
-                    ReaderTool.callout,
-                    ReaderTool.textHighlight,
-                    ReaderTool.textUnderline,
-                    ReaderTool.textSquiggly,
-                    ReaderTool.textStrike,
-                    ReaderTool.textCleaner,
-                    ReaderTool.note,
-                    ReaderTool.pin,
-                    ReaderTool.markupLibrary,
-                  ],
-                ),
-                if (query.isNotEmpty)
-                  (strings.externalSearch, externalSearchActions),
-                (
-                  strings.insert,
-                  [
-                    ReaderTool.image,
-                    ReaderTool.hyperlink,
-                    ReaderTool.audio,
-                    ReaderTool.snapshot,
-                    ReaderTool.bookmark,
-                    ReaderTool.stamp,
-                  ],
-                ),
-                (
-                  strings.measurementAndRedaction,
-                  [
-                    ReaderTool.calibration,
-                    ReaderTool.length,
-                    ReaderTool.perimeter,
-                    ReaderTool.polyLength,
-                    ReaderTool.area,
-                    ReaderTool.volume,
-                    ReaderTool.rectangleArea,
-                    ReaderTool.redaction,
-                  ],
-                ),
-              ]) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
-                  child: Text(
-                    group.$1,
-                    style: Theme.of(context).textTheme.titleMedium,
+          child: StatefulBuilder(
+            builder: (context, updateSheet) => ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                ListTile(
+                  title: Text(
+                    strings.toolPickerTitle,
+                    style: TextStyle(fontWeight: FontWeight.bold),
                   ),
+                  subtitle: Text(strings.toolPickerHint),
                 ),
-                ...group.$2.map(
-                  (tool) => ListTile(
-                    leading: Icon(tool.icon),
-                    enabled: _available(tool),
-                    subtitle: Text(_hint(tool, group.$1)),
-                    title: Text(tool.localizedLabel(strings)),
-                    selected: activeTool == tool,
-                    selectedTileColor: Theme.of(sheetContext)
-                        .colorScheme
-                        .primaryContainer,
-                    hoverColor: Colors.transparent,
-                    focusColor: Colors.transparent,
-                    splashColor: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    trailing: activeTool == tool
-                        ? Icon(
-                            Icons.check_circle,
-                            color: Theme.of(sheetContext).colorScheme.primary,
-                          )
-                        : null,
-                    onTap: () {
-                      if (isExternalSearchTool(tool)) {
-                        Navigator.pop(sheetContext);
-                        unawaited(_launchExternalTextSearch(tool, query));
-                      } else {
-                        Navigator.pop(sheetContext, tool);
-                      }
-                    },
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final color in const [
+                      0xff185d9b,
+                      0xff202020,
+                      0xffc62828,
+                      0xff2e7d32,
+                      0xff6a1b9a,
+                      0xffff9800,
+                      0xffffeb3b,
+                    ])
+                      IconButton(
+                        tooltip: _swatchName(color, strings),
+                        isSelected: _preferences.readerMarkupColor == color,
+                        icon: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: Color(color),
+                          child: _preferences.readerMarkupColor == color
+                              ? Icon(
+                                  Icons.check,
+                                  color: _inkFor(Color(color)),
+                                  size: 20,
+                                )
+                              : null,
+                        ),
+                        onPressed: () {
+                          unawaited(
+                            _updateReaderPreferences(
+                              _preferences.copyWith(readerMarkupColor: color),
+                            ),
+                          );
+                          updateSheet(() {});
+                        },
+                      ),
+                  ],
+                ),
+                for (final group in <(String, List<ReaderTool>)>[
+                  (
+                    strings.inkAndSelection,
+                    [
+                      ReaderTool.ink,
+                      ReaderTool.highlighter,
+                      ReaderTool.lassoSelect,
+                      ReaderTool.textSelect,
+                      ReaderTool.eraserSelect,
+                      ReaderTool.select,
+                      ReaderTool.pan,
+                    ],
                   ),
-                ),
-                if (group.$1 == strings.inkAndSelection)
-                  StatefulBuilder(
-                    builder: (context, refresh) => Column(
-                      children: [
-                        for (final marker in [false, true])
-                          Row(
-                            children: [
-                              Tooltip(
-                                message:
-                                    (marker
-                                            ? ReaderTool.highlighter
-                                            : ReaderTool.eraserSelect)
-                                        .localizedLabel(strings),
-                                child: Icon(
-                                  marker ? Icons.brush : ReaderTool.eraserSelect.icon,
-                                ),
-                              ),
-                              Expanded(
-                                child: Slider(
-                                  min: marker ? 8 : 6,
-                                  max: marker ? 40 : 24,
-                                  divisions: marker ? 16 : 3,
-                                  value: marker ? _markerWidth : _eraserRadius,
-                                  onChanged: (v) => refresh(() {
-                                    if (marker) {
-                                      _markerWidth = v;
-                                    } else {
-                                      _eraserRadius = v;
-                                    }
-                                  }),
-                                ),
-                              ),
-                              SizedBox(
-                                width: 52,
-                                height: 52,
-                                child: Center(
-                                  child: Container(
-                                    width: marker ? 48 : _eraserRadius * 2,
-                                    height: marker
-                                        ? _markerWidth
-                                        : _eraserRadius * 2,
-                                    decoration: BoxDecoration(
-                                      shape: marker
-                                          ? BoxShape.rectangle
-                                          : BoxShape.circle,
-                                      border: Border.all(),
-                                      color: marker
-                                          ? Color(
-                                              widget
-                                                  .preferences
-                                                  .readerMarkupColor,
-                                            ).withValues(alpha: .28)
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                      ],
+                  (
+                    strings.drawingAndShapes,
+                    [
+                      ReaderTool.line,
+                      ReaderTool.arrow,
+                      ReaderTool.polyLine,
+                      ReaderTool.rectangle,
+                      ReaderTool.ellipse,
+                      ReaderTool.polygon,
+                      ReaderTool.cloud,
+                      ReaderTool.tape,
+                      ReaderTool.laserPointer,
+                    ],
+                  ),
+                  (
+                    strings.textAndReview,
+                    [
+                      ReaderTool.callout,
+                      ReaderTool.textHighlight,
+                      ReaderTool.textUnderline,
+                      ReaderTool.textSquiggly,
+                      ReaderTool.textStrike,
+                      ReaderTool.textCleaner,
+                      ReaderTool.note,
+                      ReaderTool.pin,
+                      ReaderTool.markupLibrary,
+                    ],
+                  ),
+                  if (query.isNotEmpty)
+                    (strings.externalSearch, externalSearchActions),
+                  (
+                    strings.insert,
+                    [
+                      ReaderTool.image,
+                      ReaderTool.hyperlink,
+                      ReaderTool.audio,
+                      ReaderTool.snapshot,
+                      ReaderTool.bookmark,
+                      ReaderTool.stamp,
+                    ],
+                  ),
+                  (
+                    strings.measurementAndRedaction,
+                    [
+                      ReaderTool.calibration,
+                      ReaderTool.length,
+                      ReaderTool.perimeter,
+                      ReaderTool.polyLength,
+                      ReaderTool.area,
+                      ReaderTool.volume,
+                      ReaderTool.rectangleArea,
+                      ReaderTool.redaction,
+                    ],
+                  ),
+                ]) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+                    child: Text(
+                      group.$1,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
+                  for (final tool in group.$2) ...[
+                    ListTile(
+                      leading: Icon(tool.icon),
+                      enabled: _available(tool),
+                      subtitle: Text(_hint(tool, group.$1)),
+                      title: Text(tool.localizedLabel(strings)),
+                      selected: activeTool == tool,
+                      selectedTileColor: Theme.of(sheetContext)
+                          .colorScheme
+                          .primaryContainer,
+                      hoverColor: Colors.transparent,
+                      focusColor: Colors.transparent,
+                      splashColor: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      trailing:
+                          const [
+                            ReaderTool.ink,
+                            ReaderTool.highlighter,
+                            ReaderTool.eraserSelect,
+                          ].contains(tool)
+                          ? IconButton(
+                              tooltip:
+                                  '${tool.localizedLabel(strings)} · ${strings.markupStrokeWidth}',
+                              icon: Icon(
+                                expanded == tool
+                                    ? Icons.expand_less
+                                    : Icons.tune,
+                              ),
+                              onPressed: () => updateSheet(
+                                () => expanded = expanded == tool ? null : tool,
+                              ),
+                            )
+                          : activeTool == tool
+                          ? Icon(
+                              Icons.check_circle,
+                              color: Theme.of(sheetContext).colorScheme.primary,
+                            )
+                          : null,
+                      onTap: () {
+                        if (isExternalSearchTool(tool)) {
+                          Navigator.pop(sheetContext);
+                          unawaited(_launchExternalTextSearch(tool, query));
+                        } else {
+                          Navigator.pop(sheetContext, tool);
+                        }
+                      },
+                    ),
+                    if (tool == expanded &&
+                        const [
+                          ReaderTool.ink,
+                          ReaderTool.highlighter,
+                          ReaderTool.eraserSelect,
+                        ].contains(tool))
+                      _sizeControl(tool),
+                  ],
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -2032,6 +2185,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _turnPageByFinger(Offset tap, Size area, {int? step}) {
+    if (_touchLocked) return;
     step ??= tap.dx < area.width * .35 ? -1 : 1;
     if (_usesHorizontalTextFlow) {
       unawaited(_navigateToPage(comicPageIndex + step));
@@ -2087,10 +2241,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        backgroundColor: widget.preferences.readerBackground.color,
+        backgroundColor: _preferences.readerBackground.color,
         appBar: AppBar(
-          backgroundColor: widget.preferences.readerBackground.color,
-          foregroundColor: widget.preferences.readerBackground.foreground,
+          backgroundColor: _preferences.readerBackground.color,
+          foregroundColor: _preferences.readerBackground.foreground,
           surfaceTintColor: Colors.transparent,
           title: Text(
             widget.book.name,
@@ -2166,11 +2320,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             : Icons.check_box_outline_blank,
                       ),
                       const SizedBox(width: 10),
-                      Flexible(
-                        child: Text(
-                          AppLocalizations.of(context)!.stylusModeLabel,
-                        ),
-                      ),
+                      Flexible(child: Text(_modeLabel)),
                     ],
                   ),
                 ),
@@ -2281,8 +2431,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         'w': viewportSize.width,
                         'h': viewportSize.height,
                         'font': _preferredFontSize,
-                        'spacing': widget.preferences.readerLineSpacing,
-                        'family': widget.preferences.readerFontFamily,
+                        'spacing': _preferences.readerLineSpacing,
+                        'family': _preferences.readerFontFamily,
                         'horizontal': _usesHorizontalTextFlow,
                         'scale':
                             MediaQuery.textScalerOf(context).scale(16) / 16,
@@ -2337,9 +2487,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     }
                   }
                   final pdfViewerParams = PdfViewerParams(
+                    panEnabled: !_touchLocked,
+                    scaleEnabled: !_touchLocked,
                     limitRenderingCache: true,
                     maxImageBytesCachedOnMemory: 64 * 1024 * 1024,
-                    backgroundColor: widget.preferences.readerBackground.color,
+                    backgroundColor: _preferences.readerBackground.color,
                     layoutStrategy: _usesHorizontalPageFlow
                         ? const SequentialPagesLayout(
                             scrollDirection: Axis.horizontal,
@@ -2379,7 +2531,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           !pageHasInk &&
                           !pageHasText &&
                           !pageHasImages &&
-                          widget.preferences.stylusButtonTool.isEmpty)
+                          _preferences.stylusButtonTool.isEmpty)
                         return const [];
                       final area = pageRect.size;
                       return [
@@ -2438,11 +2590,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                               page: inkPage,
                                               points: activeInkPoints!,
                                               widthFactors: _inkWidths,
-                                              color: widget
-                                                  .preferences
+                                              color: _preferences
                                                   .readerMarkupColor,
-                                              width: widget
-                                                  .preferences
+                                              width: _preferences
                                                   .readerMarkupWidth,
                                             ),
                                     ),
@@ -2499,7 +2649,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     index: entry.key,
                                   ),
                                 ),
-                                if (_capturesMarkupPointers || stylusMode)
+                                if (_capturesMarkupPointers ||
+                                    _preferences.stylusButtonTool.isNotEmpty)
                                   Positioned.fill(
                                     child: _PenSurface(
                                       reader: this,
@@ -2530,6 +2681,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ];
                     },
                     textSelectionParams: PdfTextSelectionParams(
+                      enabled: activeTool != ReaderTool.pan,
                       onTextSelectionChange: (selection) async {
                         final requestId = ++_pdfSelectionRequestId;
                         _pendingTextMarkup = null;
@@ -2612,7 +2764,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             selectedText = '';
                             selectedPdfBoxes = [];
                           });
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          ScaffoldMessenger.of(context).showTimedNotice(
                             SnackBar(
                               content: Text(
                                 _appStrings(context)
@@ -2648,7 +2800,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       : widget.book.ext == 'cbz'
                       ? PageView.builder(
                           controller: comicController,
-                          physics: _capturesMarkupPointers
+                          physics: _touchLocked || _capturesMarkupPointers
                               ? const NeverScrollableScrollPhysics()
                               : null,
                           itemCount: comicPages.length,
@@ -2732,11 +2884,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                     page: inkPage,
                                                     points: activeInkPoints!,
                                                     widthFactors: _inkWidths,
-                                                    color: widget
-                                                        .preferences
+                                                    color: _preferences
                                                         .readerMarkupColor,
-                                                    width: widget
-                                                        .preferences
+                                                    width: _preferences
                                                         .readerMarkupWidth,
                                                   ),
                                           ),
@@ -2788,7 +2938,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                             .indexOf(annotation),
                                       ),
                                     ),
-                                    if (_capturesMarkupPointers || stylusMode)
+                                    if (_capturesMarkupPointers ||
+                                        _preferences
+                                            .stylusButtonTool
+                                            .isNotEmpty)
                                       Positioned.fill(
                                         child: _PenSurface(
                                           reader: this,
@@ -2840,7 +2993,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ? PageView.builder(
                           controller: comicController,
                           physics:
-                              _capturesMarkupPointers ||
+                              _touchLocked ||
+                                  _penPaging ||
+                                  _capturesMarkupPointers ||
                                   selectedTextAnnotationIndex != null
                               ? const NeverScrollableScrollPhysics()
                               : null,
@@ -2876,7 +3031,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               return Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  if (acceptsPointerInput)
+                                  if (acceptsPointerInput ||
+                                      activeTool == ReaderTool.pan)
                                     IgnorePointer(child: pageReader)
                                   else
                                     pageReader,
@@ -2901,11 +3057,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                   page: inkPage,
                                                   points: activeInkPoints!,
                                                   widthFactors: _inkWidths,
-                                                  color: widget
-                                                      .preferences
+                                                  color: _preferences
                                                       .readerMarkupColor,
-                                                  width: widget
-                                                      .preferences
+                                                  width: _preferences
                                                       .readerMarkupWidth,
                                                 ),
                                         ),
@@ -2956,7 +3110,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                           .indexOf(annotation),
                                     ),
                                   ),
-                                  if (_capturesMarkupPointers || stylusMode)
+                                  if (_capturesMarkupPointers ||
+                                      _preferences.stylusButtonTool.isNotEmpty)
                                     Positioned.fill(
                                       child: _PenSurface(
                                         reader: this,
@@ -3009,7 +3164,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           },
                           child: ListView(
                             controller: scroll,
-                            physics: _capturesMarkupPointers
+                            physics: _touchLocked || _capturesMarkupPointers
                                 ? const NeverScrollableScrollPhysics()
                                 : null,
                             padding: const EdgeInsets.fromLTRB(26, 28, 26, 100),
@@ -3022,18 +3177,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 style: TextStyle(
                                   fontSize: _readerFontSize + 8,
                                   fontFamily: _readerFontFamily,
-                                  color: widget
-                                      .preferences
-                                      .readerBackground
-                                      .foreground,
+                                  color:
+                                      _preferences.readerBackground.foreground,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                               const SizedBox(height: 26),
                               KeyedSubtree(
                                 key: _textBodyKey,
-                                child: _selectableTextRange(
-                                  TextRange(start: 0, end: text.length),
+                                child: IgnorePointer(
+                                  ignoring: activeTool == ReaderTool.pan,
+                                  child: _selectableTextRange(
+                                    TextRange(start: 0, end: text.length),
+                                  ),
                                 ),
                               ),
                             ],
@@ -3144,11 +3300,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                                 activeInkPoints!,
                                                             widthFactors:
                                                                 _inkWidths,
-                                                            color: widget
-                                                                .preferences
+                                                            color: _preferences
                                                                 .readerMarkupColor,
-                                                            width: widget
-                                                                .preferences
+                                                            width: _preferences
                                                                 .readerMarkupWidth,
                                                           ),
                                                     firstPage: firstPage,
@@ -3226,7 +3380,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 if (!_usesHorizontalTextFlow &&
-                                    (_capturesMarkupPointers || stylusMode))
+                                    (_capturesMarkupPointers ||
+                                        _preferences
+                                            .stylusButtonTool
+                                            .isNotEmpty))
                                   Positioned.fill(
                                     child: _PenSurface(
                                       reader: this,
@@ -3307,22 +3464,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 child: _objectActions(),
               ),
         bottomNavigationBar: ColoredBox(
-          color: widget.preferences.readerBackground.color,
+          color: _preferences.readerBackground.color,
           child: Theme(
             data: Theme.of(context).copyWith(
               iconTheme: IconThemeData(
-                color: widget.preferences.readerBackground.foreground,
+                color: _preferences.readerBackground.foreground,
               ),
               textButtonTheme: TextButtonThemeData(
                 style: TextButton.styleFrom(
-                  foregroundColor:
-                      widget.preferences.readerBackground.foreground,
+                  foregroundColor: _preferences.readerBackground.foreground,
                 ),
               ),
               iconButtonTheme: IconButtonThemeData(
                 style: IconButton.styleFrom(
-                  foregroundColor:
-                      widget.preferences.readerBackground.foreground,
+                  foregroundColor: _preferences.readerBackground.foreground,
                 ),
               ),
             ),
@@ -3358,15 +3513,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           if (_searchSelection.isNotEmpty)
                             _searchMenu(_searchSelection),
                           if (_canHighlightSelection &&
-                              activeTool != ReaderTool.textHighlight)
+                              !isTextMarkupTool(activeTool))
                             TextButton.icon(
-                              onPressed: _addingHighlight ? null : _addHighlight,
+                              onPressed: _addingHighlight
+                                  ? null
+                                  : _addHighlight,
                               onLongPress: _chooseHighlightColor,
                               icon: const Icon(Icons.highlight),
                               label: Text(strings.highlight),
                             ),
                           if (_canHighlightSelection &&
-                              activeTool != ReaderTool.textHighlight)
+                              !isTextMarkupTool(activeTool))
                             IconButton(
                               tooltip: strings.chooseHighlighterColor,
                               onPressed: _chooseHighlightColor,
@@ -3375,13 +3532,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 color: Color(_highlightColor ?? 0xffffeb3b),
                               ),
                             ),
-                          if (selectedText.isNotEmpty)
+                          if (selectedText.isNotEmpty &&
+                              !isTextMarkupTool(activeTool))
                             IconButton(
                               tooltip: strings.dictionaryLookup,
                               onPressed: _lookupTerm,
                               icon: const Icon(Icons.menu_book_outlined),
                             ),
-                          if (selectedText.isNotEmpty)
+                          if (selectedText.isNotEmpty &&
+                              !isTextMarkupTool(activeTool))
                             Tooltip(
                               message: AppLocalizations.of(context)!
                                   .createFlashcardFromSelection,
@@ -3402,7 +3561,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 tool != ReaderTool.eraser &&
                                 tool != ReaderTool.signature &&
                                 tool != ReaderTool.textCleaner &&
-                                widget.preferences.favoriteReaderTools.contains(
+                                _preferences.favoriteReaderTools.contains(
                                   tool.name,
                                 ))
                               IconButton(
@@ -3430,17 +3589,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                                 icon: Icon(tool.icon),
                               ),
-                          TextButton.icon(
-                            onPressed: _toggleStylusMode,
-                            icon: Icon(
-                              stylusMode ? Icons.edit_off : Icons.draw_outlined,
+                          if (!stylusMode)
+                            TextButton.icon(
+                              onPressed: _toggleStylusMode,
+                              icon: const Icon(Icons.draw_outlined),
+                              label: Text(_modeLabel),
                             ),
-                            label: Text(
-                              stylusMode
-                                  ? strings.finishWriting
-                                  : strings.stylusModeLabel,
-                            ),
-                          ),
                           IconButton(
                             tooltip: strings.stopReading,
                             onPressed: isSpeaking ? _stopSpeaking : null,
@@ -3518,7 +3672,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     final strings = _appStrings(context);
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showTimedNotice(
       SnackBar(
         content: Text(strings.browserPopupBlockedHint),
         action: SnackBarAction(
@@ -3538,12 +3692,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         fontSize: _readerFontSize,
         height: _lineSpacing,
         fontFamily: _readerFontFamily,
-        color: widget.preferences.readerBackground.foreground,
+        color: _preferences.readerBackground.foreground,
       ),
       children: _textSpans(range),
     ),
     selectionColor: isTextMarkupTool(activeTool)
-        ? Color(widget.preferences.readerMarkupColor).withValues(
+        ? Color(_preferences.readerMarkupColor).withValues(
             alpha: activeTool == ReaderTool.textHighlight ? .45 : .25,
           )
         : Theme.of(context).colorScheme.primary.withValues(alpha: .22),
@@ -3639,16 +3793,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         switch (activeTextTool) {
           case ReaderTool.textUnderline:
             decorations.add(TextDecoration.underline);
-            decorationColor = Color(widget.preferences.readerMarkupColor);
+            decorationColor = Color(_preferences.readerMarkupColor);
             break;
           case ReaderTool.textSquiggly:
             decorations.add(TextDecoration.underline);
-            decorationColor = Color(widget.preferences.readerMarkupColor);
+            decorationColor = Color(_preferences.readerMarkupColor);
             hasWavyDecoration = true;
             break;
           case ReaderTool.textStrike:
             decorations.add(TextDecoration.lineThrough);
-            decorationColor = Color(widget.preferences.readerMarkupColor);
+            decorationColor = Color(_preferences.readerMarkupColor);
             break;
           default:
             break;
@@ -3668,8 +3822,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             backgroundColor: isSearchMatch
                 ? searchColor
                 : activeHighlight
-                ? Color(widget.preferences.readerMarkupColor)
-                      .withValues(alpha: .5)
+                ? Color(_preferences.readerMarkupColor).withValues(alpha: .5)
                 : savedHighlight == null
                 ? null
                 : Color(savedHighlight.color),
@@ -3747,7 +3900,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         width: width,
         fontSize: 16,
         text: value,
-        color: widget.preferences.readerMarkupColor,
+        color: _preferences.readerMarkupColor,
       );
     } else {
       final isComic = widget.book.ext == 'cbz';
@@ -3765,7 +3918,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         width: width,
         fontSize: 18,
         text: value,
-        color: widget.preferences.readerMarkupColor,
+        color: _preferences.readerMarkupColor,
       );
     }
 
@@ -3785,7 +3938,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       selectedTextAnnotationIndex = null;
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.insertTextError(error)),
           ),
@@ -3870,7 +4023,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.editInsertedTextError(error),
@@ -4094,7 +4247,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.insertImageError(error),
@@ -4168,7 +4321,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (currentIndex >= 0) widget.book.markups[currentIndex] = original;
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.saveMarkupPropertiesError(error),
@@ -4187,7 +4340,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       rollback();
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(_appStrings(context).saveMarkupError(e))),
         );
       }
@@ -4646,7 +4799,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.insertTextError(error)),
           ),
@@ -4784,13 +4937,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(AppLocalizations.of(context)!.flashcardAdded)),
         );
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.flashcardSaveError(error),
@@ -4842,15 +4995,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (query.isEmpty) return;
     if (query.length > 80) {
       if (mounted)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(strings.dictionarySearchPrompt)));
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(content: Text(strings.dictionarySearchPrompt)),
+        );
       return;
     }
 
     if (!RegExp(r"^[A-Za-z][A-Za-z' -]*$").hasMatch(query)) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(strings.dictionaryEnglishInputInvalid)),
         );
       return;
@@ -4939,7 +5092,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
     } catch (e) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(strings.dictionaryLookupError(e))),
         );
     }
@@ -5030,7 +5183,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.ocrPageError(error)),
           ),
@@ -5430,7 +5583,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                 if (mounted)
                                                   ScaffoldMessenger.of(
                                                     context,
-                                                  ).showSnackBar(
+                                                  ).showTimedNotice(
                                                     SnackBar(
                                                       content: Text(
                                                         strings
@@ -5483,7 +5636,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (onlyPage != null) {
       for (final h in removal.whereType<BookHighlight>()) {
         final kept = h.pdfBoxes.where((b) => b.page != onlyPage).toList();
-        if (kept.isEmpty || !h.pdfBoxes.any((box) => box.page == onlyPage)) continue;
+        if (kept.isEmpty || !h.pdfBoxes.any((box) => box.page == onlyPage))
+          continue;
         final parts = <String>[];
         for (final page in kept.map((b) => b.page).toSet()) {
           final boxes = kept.where((b) => b.page == page).toList();
@@ -5499,11 +5653,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           } else {
             // Older highlights only have geometry. Recover their text before editing.
             try {
-              final content = await pdfController.pages[page - 1].loadStructuredText();
-              parts.add(pdfTextInBoxes(content.fullText, content.charRects, boxes));
+              final content = await pdfController.pages[page - 1]
+                  .loadStructuredText();
+              parts.add(
+                pdfTextInBoxes(content.fullText, content.charRects, boxes),
+              );
             } catch (error) {
               if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                ScaffoldMessenger.of(context).showTimedNotice(
                   SnackBar(content: Text(strings.saveHighlightError(error))),
                 );
               }
@@ -5586,7 +5743,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(strings.deleteMarkupError(error))),
         );
       }
@@ -5599,7 +5756,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     var restored = false;
     if (mounted) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      final notice = ScaffoldMessenger.of(context).showSnackBar(
+      final notice = ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
             _noteText(
@@ -5630,7 +5787,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 }
               } catch (error) {
                 if (mounted)
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  ScaffoldMessenger.of(context).showTimedNotice(
                     SnackBar(content: Text(strings.saveMarkupError(error))),
                   );
               }
@@ -5671,26 +5828,135 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  List<String> _speechChunks(String value) {
-    const limit = 2600;
-    final chunks = <String>[];
-    var remaining = value.trim();
-    while (remaining.isNotEmpty) {
-      if (remaining.length <= limit) {
-        chunks.add(remaining);
-        break;
+  Future<String?> _chooseSpeechStart() {
+    final chosen = selectedText.trim().isNotEmpty;
+    return showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(
+                  _noteText(context, 'Começar a leitura', 'Start reading'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              if (chosen)
+                ListTile(
+                  leading: const Icon(Icons.short_text),
+                  title: Text(
+                    _noteText(
+                      context,
+                      'Só o trecho selecionado',
+                      'Only the selected text',
+                    ),
+                  ),
+                  subtitle: Text(
+                    selectedText.trim(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.pop(sheet, 'selection'),
+                ),
+              if (chosen && widget.book.ext != 'cbz')
+                ListTile(
+                  leading: const Icon(Icons.play_arrow_outlined),
+                  title: Text(
+                    _noteText(
+                      context,
+                      'A partir da seleção',
+                      'From the selection',
+                    ),
+                  ),
+                  onTap: () => Navigator.pop(sheet, 'fromSelection'),
+                ),
+              ListTile(
+                leading: const Icon(Icons.my_location),
+                title: Text(
+                  _noteText(context, 'Da posição atual', 'From here'),
+                ),
+                onTap: () => Navigator.pop(sheet, 'current'),
+              ),
+              if (widget.book.ext != 'cbz')
+                ListTile(
+                  leading: const Icon(Icons.first_page),
+                  title: Text(
+                    _noteText(
+                      context,
+                      'Do início do livro',
+                      'From the beginning',
+                    ),
+                  ),
+                  onTap: () => Navigator.pop(sheet, 'start'),
+                ),
+              if (_readingPageCount > 1 && widget.book.ext != 'cbz')
+                ListTile(
+                  leading: const Icon(Icons.find_in_page_outlined),
+                  title: Text(
+                    _noteText(context, 'Escolher página', 'Choose a page'),
+                  ),
+                  onTap: () => Navigator.pop(sheet, 'page'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Stream<String> _speechContent(String start, int session) async* {
+    if (start == 'selection') {
+      yield selectedText.trim();
+    } else if (widget.book.ext == 'cbz') {
+      yield recognizedComicText.trim();
+    } else if (widget.book.ext == 'pdf') {
+      final quote = selectedText.trim();
+      final first = start == 'start'
+          ? 1
+          : start == 'fromSelection'
+          ? selectedPdfBoxes.firstOrNull?.page ?? _readingPageIndex + 1
+          : _readingPageIndex + 1;
+      final count = pdfController.pageCount;
+      for (
+        var p = first;
+        p <= count && mounted && session == _speechSession;
+        p++
+      ) {
+        String content;
+        try {
+          content =
+              (await pdfController.pages[p - 1].loadStructuredText().timeout(
+                const Duration(seconds: 12),
+              )).fullText;
+        } catch (error) {
+          debugPrint('PDF page $p: $error');
+          continue;
+        }
+        if (!mounted || session != _speechSession) return;
+        if (p == first && start == 'fromSelection') {
+          final prefix = selectedPdfBoxes.firstOrNull?.rangeText ?? quote;
+          final index = content.indexOf(prefix);
+          if (index >= 0) content = content.substring(index);
+        }
+        if (content.trim().isEmpty) continue;
+        if (p != pdfController.pageNumber) await _navigateToPage(p - 1);
+        yield content;
       }
-      var end = remaining.lastIndexOf(RegExp(r'[.!?;:\n]'), limit);
-      if (end < (limit * .55).round()) end = remaining.lastIndexOf(' ', limit);
-      if (end <= 0) end = limit;
-      chunks.add(remaining.substring(0, end + 1).trim());
-      remaining = remaining.substring(end + 1).trimLeft();
+    } else {
+      final offset = start == 'start'
+          ? 0
+          : start == 'fromSelection'
+          ? selectionStart ?? 0
+          : _visibleOffset();
+      yield text.substring(offset.clamp(0, text.length));
     }
-    return chunks;
   }
 
   Future<void> _stopSpeaking() async {
-    stopReadingRequested = true;
+    _speechSession++;
+    _releaseVoice();
     sleepTimer?.cancel();
     sleepTimer = null;
     currentSpeechChunk = null;
@@ -5710,7 +5976,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (isSpeaking) {
       if (isSpeechPaused) {
         final chunk = currentSpeechChunk;
-        if (chunk == null) return;
+        if (chunk == null) {
+          setState(() => isSpeechPaused = false);
+          _releaseVoice();
+          return;
+        }
         try {
           await tts.resume(chunk);
           if (mounted) setState(() => isSpeechPaused = false);
@@ -5722,7 +5992,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               isSpeechPaused = false;
               currentSpeechChunk = null;
             });
-            ScaffoldMessenger.of(context).showSnackBar(
+            ScaffoldMessenger.of(context).showTimedNotice(
               SnackBar(content: Text(strings.startReadAloudError(error))),
             );
           }
@@ -5730,11 +6000,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       } else {
         if (mounted) setState(() => isSpeechPaused = true);
         try {
-          await tts.pause();
+          if (currentSpeechChunk != null) await tts.pause();
         } catch (error) {
           if (mounted) {
             setState(() => isSpeechPaused = false);
-            ScaffoldMessenger.of(context).showSnackBar(
+            ScaffoldMessenger.of(context).showTimedNotice(
               SnackBar(content: Text(strings.startReadAloudError(error))),
             );
           }
@@ -5743,57 +6013,59 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
 
-    var content = selectedText.trim();
+    final start = await _chooseSpeechStart();
+    if (!mounted || start == null || isSpeaking) return;
+    if (start == 'page') {
+      if (!await _showPageJumpDialog(
+        strings,
+        _readingPageIndex + 1,
+        _readingPageCount,
+      ))
+        return;
+    }
+    if (!mounted) return;
+    final session = ++_speechSession;
+    final language = Localizations.localeOf(context).languageCode == 'pt'
+        ? 'pt-BR'
+        : 'en-US';
+    setState(() {
+      isSpeaking = true;
+      isSpeechPaused = false;
+    });
+    var spoken = false;
     try {
-      if (content.isEmpty && widget.book.ext == 'pdf') {
-        final pageNumber = (pdfController.pageNumber ?? 1).clamp(
-          1,
-          pdfController.pageCount,
-        );
-        content =
-            (await pdfController.pages[pageNumber - 1].loadStructuredText())
-                .fullText
-                .trim();
-      } else if (content.isEmpty && widget.book.ext == 'cbz') {
-        content = recognizedComicText.trim();
-      } else if (content.isEmpty) {
-        content = text.trim();
+      await tts.setSpeechRate(speechRate);
+      await for (final content in _speechContent(start, session)) {
+        for (final chunk in speechChunks(content)) {
+          if (!mounted || session != _speechSession) return;
+          if (isSpeechPaused) {
+            _waitingForVoice = Completer<void>();
+            await _waitingForVoice!.future;
+            if (!mounted || session != _speechSession) return;
+          }
+          currentSpeechChunk = chunk;
+          spoken = true;
+          await tts.speak(chunk, waitForCompletion: true, language: language);
+          if (session == _speechSession) currentSpeechChunk = null;
+        }
+        if (!mounted || session != _speechSession) return;
       }
-      if (content.isEmpty) {
+      if (!spoken && mounted && session == _speechSession) {
         final message = widget.book.ext == 'cbz'
             ? strings.ocrForReadAloudHint
             : strings.noReadableTextFound;
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(message)));
-        }
-        return;
-      }
-
-      stopReadingRequested = false;
-      currentSpeechChunk = null;
-      if (mounted) {
-        setState(() {
-          isSpeaking = true;
-          isSpeechPaused = false;
-        });
-      }
-      await tts.setSpeechRate(speechRate);
-      for (final chunk in _speechChunks(content)) {
-        if (stopReadingRequested) break;
-        currentSpeechChunk = chunk;
-        await tts.speak(chunk, waitForCompletion: true);
-        if (stopReadingRequested) break;
+        ScaffoldMessenger.of(context)
+            .showTimedNotice(SnackBar(content: Text(message)));
       }
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      if (mounted && session == _speechSession) {
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(strings.startReadAloudError(error))),
         );
       }
     } finally {
-      currentSpeechChunk = null;
-      if (mounted) {
+      if (session == _speechSession) currentSpeechChunk = null;
+      if (mounted && session == _speechSession) {
         setState(() {
           isSpeaking = false;
           isSpeechPaused = false;
@@ -5803,8 +6075,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _voiceSettings() async {
+    final original = speechRate;
     double value = speechRate;
-    await showDialog<void>(
+    final saved = await showDialog<bool>(
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, setDialog) => AlertDialog(
@@ -5815,10 +6088,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               Slider(
                 value: value,
                 min: .25,
-                max: .75,
-                divisions: 10,
+                max: 1.5,
+                divisions: 25,
                 label: '${(value * 100).round()}%',
                 onChanged: (v) => setDialog(() => value = v),
+                onChangeEnd: (v) {
+                  speechRate = v;
+                  unawaited(tts.setSpeechRate(v));
+                },
               ),
               Text(
                 AppLocalizations.of(context)!
@@ -5833,8 +6110,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
             FilledButton(
               onPressed: () {
-                setState(() => speechRate = value);
-                Navigator.pop(d);
+                Navigator.pop(d, true);
               },
               child: Text(AppLocalizations.of(context)!.saveButton),
             ),
@@ -5842,6 +6118,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
       ),
     );
+    if (!mounted) return;
+    final next = saved == true ? value : original;
+    if (speechRate != next) {
+      speechRate = next;
+      await tts.setSpeechRate(next);
+    }
   }
 
   Future<void> _sleepSettings() async {
@@ -5869,7 +6151,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     sleepTimer?.cancel();
     if (mins == 0) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(content: Text(AppLocalizations.of(context)!.timerDisabled)),
         );
       return;
@@ -5878,7 +6160,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _stopSpeaking();
     });
     if (mounted)
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
             AppLocalizations.of(context)!.voiceStopsInMinutes(mins),
@@ -5997,7 +6279,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (widget.book.ext == 'pdf') {
       if (!pdfController.isReady) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(strings.pdfLoading)));
+            .showTimedNotice(SnackBar(content: Text(strings.pdfLoading)));
         return;
       }
       setState(() {
@@ -6016,7 +6298,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
     if (text.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.bookHasNoText)));
+          .showTimedNotice(SnackBar(content: Text(strings.bookHasNoText)));
       return;
     }
     final matches = findTextOccurrences(text, value);
@@ -6027,7 +6309,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     });
     if (matches.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.noSearchMatches)));
+          .showTimedNotice(SnackBar(content: Text(strings.noSearchMatches)));
     } else {
       _goToTextMatch(0);
     }

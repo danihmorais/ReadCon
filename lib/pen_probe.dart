@@ -6,11 +6,25 @@ class PenHoverButton {
     this.onChange, {
     required this.onDrag,
     this.onWarning,
+    this.minimumPress = Duration.zero,
   });
 
   final bool Function() enabled;
   final void Function(bool) onChange;
   final bool Function(String phase, double x, double y) onDrag;
+  final Duration minimumPress;
+  Timer? _release;
+  bool _pressed = false;
+  bool get pressed => _pressed || _dragging;
+  void hold() {
+    if (minimumPress == Duration.zero || _pressed) return;
+    _pressed = true;
+    _release = Timer(minimumPress, () {
+      _pressed = false;
+      if (!_dragging) onChange(false);
+    });
+  }
+
   bool _dragging = false;
   bool _contact = false;
   bool get tracking => _dragging;
@@ -26,6 +40,9 @@ class PenHoverButton {
 
   void reset() {
     _contact = false;
+    _release?.cancel();
+    if (_pressed && !_dragging) onChange(false);
+    _pressed = false;
     _finish('cancel');
   }
 
@@ -38,7 +55,7 @@ class PenHoverButton {
     _clearTimers();
     if (!_dragging) return;
     _dragging = false;
-    onChange(false);
+    if (!_pressed) onChange(false);
     onDrag(phase, _x, _y);
   }
 
@@ -82,6 +99,7 @@ class PenHoverButton {
     if (!_dragging) {
       if (!enabled() || !onDrag('down', x, y)) return;
       _dragging = true;
+      hold();
       onChange(true);
     } else if ((x != _x || y != _y) && !onDrag('move', x, y)) {
       reset();

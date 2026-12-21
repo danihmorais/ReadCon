@@ -76,6 +76,8 @@
       if (read('reminderSetDay') === now.toDateString()) return
       now.setDate(now.getDate() - 1)
     }
+    const days = read('reminderDays') || '1234567'
+    if (!days.includes(String(now.getDay() || 7))) return
     const day = now.toDateString()
     const previous = read('lastReminder')
     if (previous === day) return
@@ -119,12 +121,10 @@
       return error.name === 'AbortError' ? 'cancel' : 'download'
     }
   }
-  async function pickAnkiBytes(filtered = true) {
-    // Document types skip the iOS camera/photo menu. Keep an unrestricted
-    // fallback for providers that don't recognize the APKG extension.
+  async function pickAnkiBytes() {
     const input = document.createElement('input')
     input.type = 'file'
-    if (filtered) input.accept = '.apkg,.zip,application/zip,application/octet-stream'
+    input.accept = '.apkg,.zip,application/zip,application/octet-stream'
     input.tabIndex = -1
     input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
     document.body.append(input)
@@ -159,7 +159,87 @@
     write('rating', String(count))
     return false
   }
-  window.readconDevice = {recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, reminder, tick}
+  let narration, rate = 1
+  function speakPart(job) {
+    clearTimeout(job.timer)
+    const utterance = new SpeechSynthesisUtterance(job.text.slice(job.offset))
+    const start = job.offset
+    job.utterance = utterance
+    utterance.rate = rate
+    utterance.lang = job.language
+    const current = () => narration === job && job.utterance === utterance
+    function finish(error) {
+      if (!current()) return
+      clearTimeout(job.timer)
+      narration = null
+      if (error) job.reject(new Error(error))
+      else job.resolve()
+    }
+    function watch() {
+      clearTimeout(job.timer)
+      job.timer = setTimeout(() => {
+        if (!current() || job.paused) return
+        if (job.retried) {
+          finish('speech-timeout')
+          speechSynthesis.cancel()
+          return
+        }
+        job.retried = true
+        restartVoice(job)
+      }, Math.max(15000, 4000 + 135 * utterance.text.length / rate))
+    }
+    utterance.onboundary = event => {
+      if (!current() || job.paused || !Number.isInteger(event.charIndex)) return
+      if (event.charIndex < utterance.text.length) job.offset = start + event.charIndex
+      watch()
+    }
+    utterance.onend = () => finish()
+    utterance.onerror = event => {
+      if (!current()) return
+      if (!job.retried && ['network','synthesis-failed','interrupted'].includes(event.error)) {
+        job.retried = true
+        restartVoice(job)
+      } else finish(event.error || 'speech-error')
+    }
+    try {
+      speechSynthesis.speak(utterance)
+      if (current()) watch()
+    } catch (error) { finish(error.message) }
+  }
+  function restartVoice(job) {
+    job.utterance = null
+    clearTimeout(job.timer)
+    speechSynthesis.cancel()
+    if (!job.paused) speakPart(job)
+  }
+  function controlVoice(action, value) {
+    if (action === 'rate') rate = Math.max(.25, Math.min(1.5, value))
+    const job = narration
+    if (!job) return
+    if (action === 'stop') {
+      narration = null
+      clearTimeout(job.timer)
+      speechSynthesis.cancel()
+      job.resolve()
+    } else if (action === 'pause') {
+      job.paused = true
+      restartVoice(job)
+    } else if (action === 'resume') {
+      job.paused = false
+      speakPart(job)
+    } else if (action === 'rate' && !job.paused) {
+      restartVoice(job)
+    }
+  }
+  function narrate(text, language) {
+    controlVoice('stop')
+    return new Promise((resolve, reject) => {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return reject(new Error('unavailable'))
+      narration = {text, language, offset: 0, resolve, reject}
+      speakPart(narration)
+    })
+  }
+  window.readconDevice = {narrate, controlVoice, recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, reminder, tick}
   setInterval(tick, 15000)
   document.addEventListener('visibilitychange', tick)
   window.addEventListener('load', tick)

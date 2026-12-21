@@ -123,18 +123,58 @@ class _PenSurfaceState extends State<_PenSurface> {
   @override
   Widget build(BuildContext context) {
     final reader = widget.reader;
-    // Leave the entire contact sequence to SelectableText or pdfrx.
-    // The cursor observes hover without entering the gesture arena.
-    if (isNativeTextSelectionTool(reader.activeTool)) {
+    if (!reader._capturesMarkupPointers) {
       return MouseRegion(
         opaque: false,
         hitTestBehavior: HitTestBehavior.translucent,
         onExit: (_) => _cursor(null),
         child: Listener(
+          key: _listener,
           behavior: HitTestBehavior.translucent,
           onPointerHover: (event) =>
               _cursor(reader._isStylus(event) ? event.localPosition : null),
-          onPointerDown: (_) => _cursor(null),
+          onPointerDown: (event) {
+            _cursor(null);
+            if (reader._penPaging &&
+                (event.kind == PointerDeviceKind.touch ||
+                    reader.activeTool == ReaderTool.pan) &&
+                !reader._isStylusButtonPressed(event)) {
+              reader.fingerPointerId = event.pointer;
+              reader.fingerDownPosition = event.localPosition;
+            }
+            if (reader._isStylusButtonPressed(event)) {
+              reader._pointerDown(event, widget.area, pageNumber: widget.page);
+            }
+          },
+          onPointerMove: (event) {
+            if (reader._isStylusButtonPressed(event) ||
+                reader._activeMarkupPointerId == event.pointer) {
+              reader._pointerMove(event, widget.area);
+            }
+          },
+          onPointerUp: (event) {
+            if (reader._penPaging && reader.fingerPointerId == event.pointer) {
+              final start = reader.fingerDownPosition;
+              reader.fingerPointerId = null;
+              reader.fingerDownPosition = null;
+              if (start != null &&
+                  reader.selectedText.isEmpty &&
+                  reader._pendingTextMarkup == null) {
+                final delta = event.localPosition - start;
+                if (delta.dx.abs() > 36 && delta.dx.abs() > delta.dy.abs()) {
+                  reader._turnPageByFinger(
+                    event.localPosition,
+                    widget.area,
+                    step: delta.dx < 0 ? 1 : -1,
+                  );
+                }
+              }
+            }
+            if (reader._activeMarkupPointerId == event.pointer) {
+              reader._pointerUp(event, widget.area, pageNumber: widget.page);
+            }
+          },
+          onPointerCancel: reader._pointerCancel,
           child: IgnorePointer(child: CustomPaint(painter: _PenCursor(hover))),
         ),
       );
@@ -185,7 +225,7 @@ class _PenSurfaceState extends State<_PenSurface> {
                       hover,
                       ready: ready,
                       action: readerToolFromName(
-                        reader.widget.preferences.stylusButtonTool,
+                        reader._preferences.stylusButtonTool,
                       )?.icon,
                     ),
                   ),

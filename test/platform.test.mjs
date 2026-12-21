@@ -115,8 +115,8 @@ test('armazenamento bloqueado não interrompe a revisão',async()=>{
  api.vibrate()
 })
 
-test('Anki abre documentos por padrão e permite cancelar, repetir e remover o filtro', async () => {
-  let current, file, filtered = true
+test('Anki abre documentos por padrão e permite cancelar e repetir com APKG e ZIP', async () => {
+  let current, file
   const {api} = browser({document: {
     addEventListener() {},
     body: {append(input) { current = input }},
@@ -128,8 +128,7 @@ test('Anki abre documentos por padrão e permite cancelar, repetir e remover o f
           assert.equal(current, this)
           assert.match(this.style.cssText, /opacity:0/)
           assert.equal(this.type, 'file')
-          if (filtered) assert.equal(this.accept, '.apkg,.zip,application/zip,application/octet-stream')
-          else assert.equal('accept' in this, false)
+          assert.equal(this.accept, '.apkg,.zip,application/zip,application/octet-stream')
           this.files = [file]
           if (file) this.onchange()
           else this.oncancel()
@@ -147,9 +146,8 @@ test('Anki abre documentos por padrão e permite cancelar, repetir e remover o f
     assert.deepEqual([...await api.pickAnkiBytes()], [...new TextEncoder().encode(name)])
     assert.equal(current, null)
   }
-  filtered = false
   file = new File(['PK'], 'TJSP.zip', {type: 'application/zip'})
-  assert.deepEqual([...await api.pickAnkiBytes(false)], [80, 75])
+  assert.deepEqual([...await api.pickAnkiBytes()], [80, 75])
   assert.equal(current, null)
 })
 
@@ -193,4 +191,41 @@ test('um novo lembrete perto da meia-noite não dispara retroativamente', async 
   await api.reminder('23:55')
   await api.tick()
   assert.equal(messages.length, 0)
+})
+
+test('lembrete respeita os dias da semana escolhidos', async () => {
+  const {api,at,messages}=browser()
+  api.write('reminderDays','3')
+  await api.reminder('09:59')
+  await api.tick()
+  assert.equal(messages.length,0)
+  at(2026,1,11,9,59)
+  await api.tick()
+  assert.equal(messages.length,1)
+})
+
+test('voz retoma na palavra atual a 150%, ignora eventos antigos e recupera uma trava',async () => {
+  const spoken = []
+  let watchdog
+  const {api}=browser({
+    SpeechSynthesisUtterance:class { constructor(text) {this.text=text} },
+    speechSynthesis:{speak: voice=>spoken.push(voice),cancel(){}},
+    setTimeout: fn => {watchdog=fn},clearTimeout(){},
+  })
+  const task=api.narrate('Um novo trecho','pt-BR')
+  spoken[0].onboundary({charIndex:3})
+  api.controlVoice('rate',1.5)
+  spoken[0].onend()
+  assert.equal(spoken[1].text,'novo trecho')
+  assert.equal(spoken[1].rate,1.5)
+  api.controlVoice('pause')
+  api.controlVoice('resume')
+  assert.equal(spoken[2].text,'novo trecho')
+  watchdog()
+  assert.equal(spoken.length,4)
+  spoken[3].onend()
+  await task
+  const stopped=api.narrate('Outro texto','pt-BR')
+  api.controlVoice('stop')
+  await stopped
 })

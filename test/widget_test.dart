@@ -125,7 +125,10 @@ void main() {
         await tester.ensureVisible(clear);
         await tester.tap(clear);
         await tester.pumpAndSettle();
-        expect(find.text('${strings.toolClearTextMarkups} (2)?'), findsOneWidget);
+        expect(
+          find.text('${strings.toolClearTextMarkups} (2)?'),
+          findsOneWidget,
+        );
         expect(book.highlights, hasLength(3));
         await tester.tap(find.text(strings.deleteButton));
         await tester.pumpAndSettle();
@@ -659,7 +662,27 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Appearance settings'), findsOneWidget);
-    expect(find.text('Reading appearance'), findsOneWidget);
+    expect(
+      find.text(lookupAppLocalizations(const Locale('en')).readingSample),
+      findsOneWidget,
+    );
+    final tools = find.text(
+      lookupAppLocalizations(const Locale('en')).markupTools,
+    );
+    await tester.scrollUntilVisible(
+      tools,
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byType(AppearanceSettingsSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(tools);
+    await tester.pumpAndSettle();
+    await tester.tap(tools);
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Toolbar shortcuts'),
       300,
@@ -967,6 +990,66 @@ void main() {
     expect(book.currentPage, 3);
   });
 
+  testWidgets(
+    'Phone lock blocks swipes, keeps the initial navigation bar and allows explicit pan',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      final book = Book(
+        name: 'Leitura.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(
+          tester,
+          utf8.encode('Estudar mais. ' * 600),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(
+            book: book,
+            onSave: () async {},
+            onMinute: () {},
+            preferences: const AppPreferences(
+              readerPageFlow: ReaderPageFlow.horizontal,
+              favoriteReaderTools: ['pan'],
+            ),
+          ),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(strings.nextPage), findsOneWidget);
+      await tester.ensureVisible(find.text('Desativar toque'));
+      await tester.tap(find.text('Desativar toque'));
+      await tester.pumpAndSettle();
+      expect(find.text('Concluir escrita'), findsNothing);
+      await tester.drag(find.byType(PageView), const Offset(-330, 0));
+      await tester.pumpAndSettle();
+      expect(book.currentPage, 1);
+      await tester.tap(find.byTooltip(strings.nextPage));
+      await tester.pumpAndSettle();
+      expect(book.currentPage, 2);
+      final pan = find.byTooltip(ReaderTool.pan.localizedLabel(strings));
+      await tester.ensureVisible(pan);
+      await tester.tap(pan);
+      await tester.pumpAndSettle();
+      expect(
+        (tester.state(find.byType(ReaderPage)) as dynamic).activeTool,
+        ReaderTool.pan,
+      );
+      await tester.drag(find.byType(PageView), const Offset(-330, 0));
+      await tester.pumpAndSettle();
+      expect(book.currentPage, 3);
+    },
+  );
+
   testWidgets('S Pen mode turns horizontal pages by finger without drawing', (
     tester,
   ) async {
@@ -1053,6 +1136,12 @@ void main() {
     await tester.tap(stylusModeButton);
     await tester.pumpAndSettle();
 
+    expect(
+      (tester.state(find.byType(ReaderPage)) as dynamic).activeTool,
+      ReaderTool.textHighlight,
+    );
+    await tester.tap(find.byTooltip(ReaderTool.ink.localizedLabel(strings)));
+    await tester.pumpAndSettle();
     final pageRect = tester.getRect(find.byType(PageView));
     final start = pageRect.center;
     final first = await tester.startGesture(
@@ -1143,6 +1232,15 @@ void main() {
     expect(book.inkStrokes, isEmpty);
     expect(book.markups, isEmpty);
 
+    expect(state.activeTool, ReaderTool.textHighlight);
+    await tester.tap(
+      find.byTooltip(
+        ReaderTool.ink.localizedLabel(
+          lookupAppLocalizations(const Locale('pt')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
     state.penHover.observe('pointerdown', 0, 1, .5, start.dx, start.dy);
     final normal = await tester.startGesture(
       start,
@@ -1316,6 +1414,11 @@ void main() {
 
     await tester.tap(find.byTooltip(strings.annotationTools));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(strings.toolSelectText),
+      160,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.tap(find.text(strings.toolSelectText));
     await tester.pumpAndSettle();
 
@@ -1824,11 +1927,13 @@ void main() {
       ],
     );
     // The apex is at the center of the reader, away from the diagonal.
-    book.markups.add(BookMarkup(
-      page: 0,
-      kind: 'polygon',
-      points: const [Offset(.25, .5), Offset(.75, .9)],
-    ));
+    book.markups.add(
+      BookMarkup(
+        page: 0,
+        kind: 'polygon',
+        points: const [Offset(.25, .5), Offset(.75, .9)],
+      ),
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
@@ -1837,6 +1942,16 @@ void main() {
     await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(ReaderTool.eraserSelect.localizedLabel(strings)),
+      160,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text(ReaderTool.eraserSelect.localizedLabel(strings)),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.text(ReaderTool.eraserSelect.localizedLabel(strings)),

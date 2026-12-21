@@ -10,7 +10,7 @@ class AppLocalizationsPt extends AppLocalizations {
   AppLocalizationsPt([String locale = 'pt']) : super(locale);
 
   @override
-  String get appearanceSettings => 'Personalizar aparência';
+  String get appearanceSettings => 'Aparência de leitura';
 
   @override
   String get appTheme => 'Tema do aplicativo';
@@ -37,7 +37,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get english => 'Inglês';
 
   @override
-  String get readerAppearance => 'Aparência da leitura';
+  String get readerAppearance => 'Aparência de leitura';
 
   @override
   String get readerPageFlow => 'Modo de navegação';
@@ -419,9 +419,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get write => 'Escrever';
-
-  @override
-  String get finishWriting => 'Concluir escrita';
 
   @override
   String get insertText => 'Inserir texto';
@@ -1151,16 +1148,16 @@ class AppLocalizationsPt extends AppLocalizations {
       'A pergunta fica na frente do cartão e a resposta no verso. O trecho selecionado aparece como resposta.';
 
   @override
-  String get decksTitle => 'Decks';
+  String get decksTitle => 'Baralhos';
 
   @override
-  String get createFlashcardDeck => 'Criar deck';
+  String get createFlashcardDeck => 'Criar baralho';
 
   @override
-  String get editFlashcardDeck => 'Editar deck';
+  String get editFlashcardDeck => 'Editar baralho';
 
   @override
-  String get deleteFlashcardDeck => 'Excluir deck';
+  String get deleteFlashcardDeck => 'Excluir baralho';
 
   @override
   String deleteFlashcardDeckConfirmation(Object deck, Object count) {
@@ -1168,7 +1165,7 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get deckName => 'Nome do deck';
+  String get deckName => 'Nome do baralho';
 
   @override
   String get deckDescription => 'Descrição';
@@ -1192,11 +1189,11 @@ class AppLocalizationsPt extends AppLocalizations {
   String get reviewsToday => 'Revisões hoje';
 
   @override
-  String get searchFlashcards => 'Buscar cartões, decks ou etiquetas';
+  String get searchFlashcards => 'Buscar cartões, baralhos ou etiquetas';
 
   @override
   String deckCount(Object count) {
-    return '$count decks';
+    return '$count baralhos';
   }
 
   @override
@@ -1206,14 +1203,14 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get noFlashcardDecks =>
-      'Nenhum deck ainda. Crie um deck para começar.';
+      'Nenhum baralho ainda. Crie um baralho para começar.';
 
   @override
   String get noMatchingFlashcards =>
-      'Nenhum cartão ou deck corresponde à busca.';
+      'Nenhum cartão ou baralho corresponde à busca.';
 
   @override
-  String get noFlashcardsInDeck => 'Este deck ainda não tem cartões.';
+  String get noFlashcardsInDeck => 'Este baralho ainda não tem cartões.';
 
   @override
   String reviewQueueCounts(Object due, Object newCount) {
@@ -1318,9 +1315,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get importAnkiPackage => 'Importar pacote Anki (.apkg)';
-
-  @override
-  String get importAnkiAllFiles => 'Importar Anki (todos os arquivos)';
 
   @override
   String get exportAnkiPackage => 'Exportar pacote Anki (.apkg)';
@@ -2269,13 +2263,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get searchFolders => 'Buscar pasta';
 
   @override
-  String get searchDecks => 'Buscar deck';
+  String get searchDecks => 'Buscar baralho';
 
   @override
   String get moveHere => 'Mover para aqui';
 
   @override
-  String get deckRemoved => 'Deck excluído';
+  String get deckRemoved => 'Baralho excluído';
 
   @override
   String get cardsRemoved => 'Cartões excluídos';
@@ -2293,7 +2287,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get clearSelected => 'Limpar seleção';
 
   @override
-  String get onlyDecks => 'Disponível apenas para decks';
+  String get onlyDecks => 'Disponível apenas para baralhos';
 
   @override
   String get simpleCard => 'Cartão simples';
@@ -2517,11 +2511,11 @@ class AppLocalizationsPt extends AppLocalizations {
   String get courseSections => 'Seções concluídas';
 
   @override
-  String get missingDeck => 'Deck ausente';
+  String get missingDeck => 'Baralho ausente';
 
   @override
   String get sectionEmpty =>
-      'Seção sem cartões disponíveis. Verifique o deck e a tag.';
+      'Seção sem cartões disponíveis. Verifique o baralho e a etiqueta.';
 
   @override
   String get catalogRemoved => 'Catálogo removido';

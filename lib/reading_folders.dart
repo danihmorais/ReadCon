@@ -52,7 +52,7 @@ extension _ReadingLibrary on _LibraryPageState {
         ..clear()
         ..addAll(before);
       paths.forEach((book, path) => book.folderPath = path);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      _messages.showTimedNotice(SnackBar(content: Text('$error')));
     } finally {
       if (mounted) _refreshFolders(() => _editingFolders = false);
     }
@@ -188,7 +188,7 @@ extension _ReadingLibrary on _LibraryPageState {
           ReadingFolders.relocate(p, path, target),
     };
     if (moved.any((p) => occupied.contains(p.toLowerCase()))) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+      _messages.showTimedNotice(SnackBar(content: Text(
         _noteText(context, 'Já existe uma pasta com esse nome no destino. Renomeie antes de mover.',
             'That folder name already exists at the destination. Rename it first.'),
       )));

@@ -50,7 +50,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
     } catch (error) {
       if (mounted) {
         setState(() => preferences = previous);
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
               _appStrings(context).appearanceSaveError(error.toString()),
@@ -125,15 +125,6 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
       0xff287342,
       0xff41478c,
     ];
-    const markupColors = <int>[
-      0xff185d9b,
-      0xff202020,
-      0xffc62828,
-      0xff2e7d32,
-      0xff6a1b9a,
-      0xffff9800,
-      0xffffeb3b,
-    ];
     final stylusTools = ReaderTool.values
         .where((tool) => stylusButtonToolNames.contains(tool.name))
         .toList();
@@ -143,7 +134,11 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
         child: Column(
           children: [
             AppBar(
-              title: Text(strings.appearanceSettings),
+              title: Text(
+                strings.appearanceSettings,
+                maxLines: 2,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               automaticallyImplyLeading: false,
               actions: [
                 if (saving)
@@ -165,132 +160,14 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                 children: [
-                  if (kIsWeb) const _DeviceSettings(),
-                  Text(strings.appTheme, style: heading),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<ThemeMode>(
-                    initialValue: preferences.themeMode,
-                    items: [
-                      DropdownMenuItem(
-                        value: ThemeMode.system,
-                        child: Text(strings.followSystem),
-                      ),
-                      DropdownMenuItem(
-                        value: ThemeMode.light,
-                        child: Text(strings.lightTheme),
-                      ),
-                      DropdownMenuItem(
-                        value: ThemeMode.dark,
-                        child: Text(strings.darkTheme),
-                      ),
-                    ],
-                    onChanged: saving
-                        ? null
-                        : (value) {
-                            if (value != null) {
-                              _update(preferences.copyWith(themeMode: value));
-                            }
-                          },
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(_noteText(context, 'Mostrar Notebook no menu', 'Show Notebook in navigation')),
-                    subtitle: const Text('Gemini Notebook'),
-                    value: preferences.showGemini,
-                    onChanged: saving ? null : (v) => _update(preferences.copyWith(showGemini: v)),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(strings.pureBlack),
-                    value: preferences.pureBlack,
-                    onChanged:
-                        saving || preferences.themeMode == ThemeMode.light
-                        ? null
-                        : (v) => _update(preferences.copyWith(pureBlack: v)),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    strings.accentColor,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Wrap(
-                    spacing: 12,
-                    children: accentColors.map((value) {
-                      final selected = preferences.accentColor == value;
-                      return Semantics(
-                        selected: selected,
-                        child: IconButton(
-                          tooltip: _swatchName(value, strings),
-                          onPressed: saving
-                              ? null
-                              : () => _update(
-                                  preferences.copyWith(accentColor: value),
-                                ),
-                          icon: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                width: 2,
-                                color: selected
-                                    ? Theme.of(context).colorScheme.onSurface
-                                    : Colors.transparent,
-                              ),
-                            ),
-                            child: CircleAvatar(
-                              backgroundColor: Color(value),
-                              child: selected
-                                  ? Icon(
-                                      Icons.check,
-                                      color: _inkFor(Color(value)),
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    strings.interfaceLanguage,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: preferences.languageCode,
-                    items: [
-                      DropdownMenuItem(
-                        value: 'system',
-                        child: Text(strings.systemLanguage),
-                      ),
-                      DropdownMenuItem(
-                        value: 'pt',
-                        child: Text(strings.portuguese),
-                      ),
-                      DropdownMenuItem(
-                        value: 'en',
-                        child: Text(strings.english),
-                      ),
-                    ],
-                    onChanged: saving
-                        ? null
-                        : (value) {
-                            if (value != null) {
-                              _update(
-                                preferences.copyWith(languageCode: value),
-                              );
-                            }
-                          },
-                  ),
-                  const Divider(height: 24),
-                  Text(strings.readerAppearance, style: heading),
-                  const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: preferences.readerBackground.color,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                     ),
                     child: Text(
                       strings.readingSample,
@@ -314,6 +191,11 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                     initialValue: preferences.readerFontFamily,
                     items: [
                       DropdownMenuItem(
@@ -344,8 +226,16 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                           },
                   ),
                   const SizedBox(height: 16),
-                  Text(strings.readerPageFlow),
+                  Text(
+                    strings.readerPageFlow,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
                   DropdownButtonFormField<ReaderPageFlow>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                     initialValue: preferences.readerPageFlow,
                     items: [
                       DropdownMenuItem(
@@ -422,150 +312,267 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     }).toList(),
                   ),
                   const Divider(height: 24),
-                  Text(strings.markupTools, style: heading),
-                  const SizedBox(height: 8),
-                  Text(
-                    strings.colorLabel,
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: markupColors.map((value) {
-                      final selected = preferences.readerMarkupColor == value;
-                      return Semantics(
-                        selected: selected,
-                        child: IconButton(
-                          tooltip: _swatchName(value, strings),
-                          onPressed: saving
-                              ? null
-                              : () => _update(
-                                  preferences.copyWith(
-                                    readerMarkupColor: value,
-                                  ),
-                                ),
-                          icon: Container(
-                            padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                width: 2,
-                                color: selected
-                                    ? Theme.of(context).colorScheme.onSurface
-                                    : Colors.transparent,
-                              ),
-                            ),
-                            child: CircleAvatar(
-                              backgroundColor: Color(value),
-                              child: selected
-                                  ? Icon(
-                                      Icons.check,
-                                      color: _inkFor(Color(value)),
-                                    )
-                                  : null,
-                            ),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.palette_outlined),
+                    title: Text(strings.appTheme),
+                    subtitle: Text(
+                      _noteText(
+                        context,
+                        'Tema, cores e idioma',
+                        'Theme, colors and language',
+                      ),
+                    ),
+                    children: [
+                      DropdownButtonFormField<ThemeMode>(
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        initialValue: preferences.themeMode,
+                        items: [
+                          DropdownMenuItem(
+                            value: ThemeMode.system,
+                            child: Text(strings.followSystem),
+                          ),
+                          DropdownMenuItem(
+                            value: ThemeMode.light,
+                            child: Text(strings.lightTheme),
+                          ),
+                          DropdownMenuItem(
+                            value: ThemeMode.dark,
+                            child: Text(strings.darkTheme),
+                          ),
+                        ],
+                        onChanged: saving
+                            ? null
+                            : (value) {
+                                if (value != null) {
+                                  _update(
+                                    preferences.copyWith(themeMode: value),
+                                  );
+                                }
+                              },
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          _noteText(
+                            context,
+                            'Mostrar Notebook no menu',
+                            'Show Notebook in navigation',
                           ),
                         ),
-                      );
-                    }).toList(),
-                  ),
-                  _slider(
-                    context,
-                    key: 'readerMarkupWidth',
-                    label: strings.markupStrokeWidth,
-                    value: preferences.readerMarkupWidth,
-                    minimum: 1,
-                    maximum: 40,
-                    divisions: 39,
-                    updatePreferences: (value) =>
-                        preferences.copyWith(readerMarkupWidth: value),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(strings.stylusButtonTool),
-                  DropdownButtonFormField<String>(
-                    initialValue: preferences.stylusButtonTool,
-                    items: stylusTools
-                        .map(
-                          (tool) => DropdownMenuItem(
-                            value: tool.name,
-                            child: Text(tool.localizedLabel(strings)),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: saving
-                        ? null
-                        : (value) {
-                            if (value != null) {
-                              _update(
-                                preferences.copyWith(stylusButtonTool: value),
-                              );
-                            }
-                          },
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(strings.favoriteTools, style: heading),
+                        subtitle: const Text('Gemini Notebook'),
+                        value: preferences.showGemini,
+                        onChanged: saving
+                            ? null
+                            : (v) =>
+                                  _update(preferences.copyWith(showGemini: v)),
                       ),
-                      IconButton(
-                        tooltip: strings.addFavoriteTool,
-                        onPressed: saving ? null : _addFavoriteTool,
-                        icon: const Icon(Icons.add),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(strings.pureBlack),
+                        value: preferences.pureBlack,
+                        onChanged:
+                            saving || preferences.themeMode == ThemeMode.light
+                            ? null
+                            : (v) =>
+                                  _update(preferences.copyWith(pureBlack: v)),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        strings.accentColor,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Wrap(
+                        spacing: 12,
+                        children: accentColors.map((value) {
+                          final selected = preferences.accentColor == value;
+                          return Semantics(
+                            selected: selected,
+                            child: IconButton(
+                              tooltip: _swatchName(value, strings),
+                              onPressed: saving
+                                  ? null
+                                  : () => _update(
+                                      preferences.copyWith(accentColor: value),
+                                    ),
+                              icon: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    width: 2,
+                                    color: selected
+                                        ? Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                                child: CircleAvatar(
+                                  backgroundColor: Color(value),
+                                  child: selected
+                                      ? Icon(
+                                          Icons.check,
+                                          color: _inkFor(Color(value)),
+                                        )
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        strings.interfaceLanguage,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        initialValue: preferences.languageCode,
+                        items: [
+                          DropdownMenuItem(
+                            value: 'system',
+                            child: Text(strings.systemLanguage),
+                          ),
+                          DropdownMenuItem(
+                            value: 'pt',
+                            child: Text(strings.portuguese),
+                          ),
+                          DropdownMenuItem(
+                            value: 'en',
+                            child: Text(strings.english),
+                          ),
+                        ],
+                        onChanged: saving
+                            ? null
+                            : (value) {
+                                if (value != null) {
+                                  _update(
+                                    preferences.copyWith(languageCode: value),
+                                  );
+                                }
+                              },
                       ),
                     ],
                   ),
-                  Text(strings.favoriteToolsHint),
-                  const SizedBox(height: 8),
-                  if (preferences.favoriteReaderTools.isEmpty)
-                    Text(strings.noFavoriteTools)
-                  else
-                    ReorderableListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      buildDefaultDragHandles: false,
-                      itemCount: preferences.favoriteReaderTools.length,
-                      onReorderItem: saving ? (_, _) {} : _reorderTools,
-                      itemBuilder: (context, index) {
-                        final name = preferences.favoriteReaderTools[index];
-                        final tool = ReaderTool.values
-                            .where((value) => value.name == name)
-                            .firstOrNull;
-                        if (tool == null ||
-                            tool == ReaderTool.text ||
-                            tool == ReaderTool.eraser ||
-                            tool == ReaderTool.signature) {
-                          return const SizedBox.shrink();
-                        }
-                        return ListTile(
-                          key: ValueKey(name),
-                          leading: ReorderableDragStartListener(
-                            index: index,
-                            enabled: !saving,
-                            child: const SizedBox.square(
-                              dimension: 44,
-                              child: Icon(Icons.drag_handle),
-                            ),
-                          ),
-                          title: Text(tool.localizedLabel(strings)),
-                          trailing: IconButton(
-                            tooltip: strings.removeFavoriteTool,
-                            onPressed: saving
-                                ? null
-                                : () {
-                                    final tools = [
-                                      ...preferences.favoriteReaderTools,
-                                    ]..remove(name);
-                                    _update(
-                                      preferences.copyWith(
-                                        favoriteReaderTools: tools,
-                                      ),
-                                    );
-                                  },
-                            icon: const Icon(Icons.remove_circle_outline),
-                          ),
-                        );
-                      },
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.draw_outlined),
+                    title: Text(strings.markupTools),
+                    subtitle: Text(
+                      _noteText(
+                        context,
+                        "Atalhos e botão da caneta",
+                        "Shortcuts and pen button",
+                      ),
                     ),
+                    children: [
+                      Text(strings.stylusButtonTool),
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        initialValue: preferences.stylusButtonTool,
+                        items: stylusTools
+                            .map(
+                              (tool) => DropdownMenuItem(
+                                value: tool.name,
+                                child: Text(tool.localizedLabel(strings)),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: saving
+                            ? null
+                            : (value) {
+                                if (value != null) {
+                                  _update(
+                                    preferences.copyWith(
+                                      stylusButtonTool: value,
+                                    ),
+                                  );
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(strings.favoriteTools, style: heading),
+                          ),
+                          IconButton(
+                            tooltip: strings.addFavoriteTool,
+                            onPressed: saving ? null : _addFavoriteTool,
+                            icon: const Icon(Icons.add),
+                          ),
+                        ],
+                      ),
+                      Text(strings.favoriteToolsHint),
+                      const SizedBox(height: 8),
+                      if (preferences.favoriteReaderTools.isEmpty)
+                        Text(strings.noFavoriteTools)
+                      else
+                        ReorderableListView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          buildDefaultDragHandles: false,
+                          itemCount: preferences.favoriteReaderTools.length,
+                          onReorderItem: saving ? (_, _) {} : _reorderTools,
+                          itemBuilder: (context, index) {
+                            final name = preferences.favoriteReaderTools[index];
+                            final tool = ReaderTool.values
+                                .where((value) => value.name == name)
+                                .firstOrNull;
+                            if (tool == null ||
+                                tool == ReaderTool.text ||
+                                tool == ReaderTool.eraser ||
+                                tool == ReaderTool.signature) {
+                              return const SizedBox.shrink();
+                            }
+                            return ListTile(
+                              key: ValueKey(name),
+                              leading: ReorderableDragStartListener(
+                                index: index,
+                                enabled: !saving,
+                                child: const SizedBox.square(
+                                  dimension: 44,
+                                  child: Icon(Icons.drag_handle),
+                                ),
+                              ),
+                              title: Text(tool.localizedLabel(strings)),
+                              trailing: IconButton(
+                                tooltip: strings.removeFavoriteTool,
+                                onPressed: saving
+                                    ? null
+                                    : () {
+                                        final tools = [
+                                          ...preferences.favoriteReaderTools,
+                                        ]..remove(name);
+                                        _update(
+                                          preferences.copyWith(
+                                            favoriteReaderTools: tools,
+                                          ),
+                                        );
+                                      },
+                                icon: const Icon(Icons.remove_circle_outline),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                  if (kIsWeb) const _DeviceSettings(),
                 ],
               ),
             ),

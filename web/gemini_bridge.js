@@ -30,7 +30,7 @@
     return {sub, email, headers, expires: Date.now() + result.expires_in * 1000 - 60000};
   }
 
-  window.readconGemini = (frame, config, link) => {
+  window.readconGemini = (frame, config, link, materials) => {
     const options = JSON.parse(config);
     if (!window.google?.accounts?.oauth2) window.readConAssets?.google().catch(() => {});
     frame.title = 'Gemini Notebook';
@@ -42,6 +42,7 @@
       const current = () => session?.sub === options.account && session.expires > Date.now() ? session : null;
       page.startGemini(options, {
         email: () => current()?.email,
+        materials: async () => active() && materials ? JSON.parse(await materials()) : [],
         async login(switching) {
           const next = await authorize(switching ? '' : options.account);
           if (!active()) return;

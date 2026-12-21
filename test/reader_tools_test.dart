@@ -8,6 +8,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
 void main() {
+  test('Speech chunks preserve text, skip punctuation and avoid splitting surrogate pairs', () {
+    final text = '${'a' * 139}📕 conteúdo. ' * 5;
+    final chunks = speechChunks(text).toList();
+    expect(
+      chunks.every((s) => s.length <= 140 && utf8.decode(utf8.encode(s)) == s),
+      isTrue,
+    );
+    expect(chunks.join().replaceAll(' ', ''), text.replaceAll(' ', ''));
+    expect(speechChunks('... ---'), isEmpty);
+  });
+
+  test(
+    'Study calendar starts on the next chosen weekday and includes an alarm',
+    () {
+      final calendar = studyCalendar('19:30', {
+        '1',
+        '3',
+      }, DateTime(2026, 12, 21, 20));
+      expect(calendar, contains('DTSTART:20261223T193000\r\n'));
+      expect(calendar, contains('RRULE:FREQ=WEEKLY;BYDAY=MO,WE'));
+      expect(calendar, contains('BEGIN:VALARM\r\nTRIGGER:PT0S'));
+    },
+  );
+
   test('findTextOccurrences finds all case-insensitive occurrences', () {
     expect(findTextOccurrences('Casa, casa e CASAMENTO', 'casa'), [0, 6, 13]);
   });
@@ -152,7 +176,12 @@ void main() {
     expect(factor(.5, 0), 1);
     expect(factor(.8, 0), greaterThan(factor(.2, 0)));
     expect(factor(.5, -.6), greaterThan(factor(.5, 0)));
-    final legacy = InkStroke.fromJson({'page': 1, 'points': [[0, 0]]});
+    final legacy = InkStroke.fromJson({
+      'page': 1,
+      'points': [
+        [0, 0],
+      ],
+    });
     expect(legacy.widthFactors, isEmpty);
     expect(legacy.toJson(), isNot(contains('widthFactors')));
     final stroke = InkStroke(
@@ -189,34 +218,37 @@ void main() {
     );
   });
 
-  test('S Pen barrel and stylus buttons are recognized from pen events only', () {
-    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 1), isFalse);
-    expect(
-      isStylusButtonPressed(PointerDeviceKind.stylus, kPrimaryStylusButton),
-      isTrue,
-    );
-    expect(
-      isStylusButtonPressed(PointerDeviceKind.stylus, kSecondaryStylusButton),
-      isTrue,
-    );
-    expect(
-      isStylusButtonPressed(
-        PointerDeviceKind.invertedStylus,
-        kPrimaryStylusButton,
-      ),
-      isTrue,
-    );
-    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 32), isFalse);
-    expect(isStylusButtonPressed(PointerDeviceKind.stylus, 64), isFalse);
-    expect(
-      isStylusButtonPressed(PointerDeviceKind.touch, kPrimaryStylusButton),
-      isFalse,
-    );
-    expect(
-      isStylusButtonPressed(PointerDeviceKind.mouse, kPrimaryStylusButton),
-      isFalse,
-    );
-  });
+  test(
+    'S Pen barrel and stylus buttons are recognized from pen events only',
+    () {
+      expect(isStylusButtonPressed(PointerDeviceKind.stylus, 1), isFalse);
+      expect(
+        isStylusButtonPressed(PointerDeviceKind.stylus, kPrimaryStylusButton),
+        isTrue,
+      );
+      expect(
+        isStylusButtonPressed(PointerDeviceKind.stylus, kSecondaryStylusButton),
+        isTrue,
+      );
+      expect(
+        isStylusButtonPressed(
+          PointerDeviceKind.invertedStylus,
+          kPrimaryStylusButton,
+        ),
+        isTrue,
+      );
+      expect(isStylusButtonPressed(PointerDeviceKind.stylus, 32), isFalse);
+      expect(isStylusButtonPressed(PointerDeviceKind.stylus, 64), isFalse);
+      expect(
+        isStylusButtonPressed(PointerDeviceKind.touch, kPrimaryStylusButton),
+        isFalse,
+      );
+      expect(
+        isStylusButtonPressed(PointerDeviceKind.mouse, kPrimaryStylusButton),
+        isFalse,
+      );
+    },
+  );
 
   test('Book persists its current reading page', () {
     final book = Book(

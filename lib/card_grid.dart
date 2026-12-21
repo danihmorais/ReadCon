@@ -37,7 +37,7 @@ void _undoCards(
       if (context.mounted) {
         refresh();
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(s.flashcardSaveError(e))));
+            .showTimedNotice(SnackBar(content: Text(s.flashcardSaveError(e))));
       }
     }
   });
@@ -215,10 +215,10 @@ class _GridState extends State<_Grid> {
           () => setState(() {}),
         );
       } else if (mounted && action == 'copy') {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              '${s.cardsCopied} · ${selected.length} · ${widget.deck.name}',
+              '${s.cardsCopied} · ${selected.length} · ${widget.deck._displayName(context)}',
             ),
           ),
         );
@@ -236,7 +236,7 @@ class _GridState extends State<_Grid> {
       });
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+            .showTimedNotice(SnackBar(content: Text('$e')));
       }
     } finally {
       if (mounted) setState(() => busy = false);

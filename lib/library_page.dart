@@ -69,7 +69,8 @@ class _ReadConAppState extends State<ReadConApp> {
       brightness: brightness,
     ),
     useMaterial3: true,
-    scaffoldBackgroundColor: preferences.pureBlack && brightness == Brightness.dark
+    scaffoldBackgroundColor:
+        preferences.pureBlack && brightness == Brightness.dark
         ? Colors.black
         : null,
   );
@@ -179,8 +180,15 @@ class _LibraryPageState extends State<LibraryPage> {
       _saveWorkspace();
     }
   }
+
   int? _secondTab;
   bool _reversePanes = false;
+  final _paneMessages = List.generate(
+    2,
+    (_) => GlobalKey<ScaffoldMessengerState>(),
+  );
+  ScaffoldMessengerState get _messages =>
+      _paneMessages[_activePane].currentState ?? ScaffoldMessenger.of(context);
   final _paneKeys = List.generate(2, (_) => GlobalKey<NavigatorState>());
   int _primary = 0;
   int _activePane = 0;
@@ -195,7 +203,8 @@ class _LibraryPageState extends State<LibraryPage> {
   bool? _usesWorkspace;
   bool _canSplit = false;
   bool get _split => _secondTab != null;
-  bool get _paneBusy => _paneKeys.any((key) => key.currentState?.canPop() == true);
+  bool get _paneBusy =>
+      _paneKeys.any((key) => key.currentState?.canPop() == true);
   int dailyGoal = 20;
   int minutes = 0;
   final Map<String, int> readingMinutesByDay = {};
@@ -246,18 +255,20 @@ class _LibraryPageState extends State<LibraryPage> {
   };
 
   Future<void> _saveReadingTimeOnly() {
-    return _localWrites.run(() async {
-      if (_libraryLoadFailed) return;
-      final prefs = await PreferencesStore.getInstance();
-      await prefs.writeBatch({
-        'minutes': minutes,
-        'readingDays': readingDays.toList(),
-        'readingMinutesByDay': jsonEncode(readingMinutesByDay),
-        ..._nextRevision(prefs),
-      });
-    }).catchError((Object error) {
-      debugPrint('Failed to save reading time: $error');
-    });
+    return _localWrites
+        .run(() async {
+          if (_libraryLoadFailed) return;
+          final prefs = await PreferencesStore.getInstance();
+          await prefs.writeBatch({
+            'minutes': minutes,
+            'readingDays': readingDays.toList(),
+            'readingMinutesByDay': jsonEncode(readingMinutesByDay),
+            ..._nextRevision(prefs),
+          });
+        })
+        .catchError((Object error) {
+          debugPrint('Failed to save reading time: $error');
+        });
   }
 
   Future<void> _recordLocalChange() async {
@@ -268,6 +279,7 @@ class _LibraryPageState extends State<LibraryPage> {
     _scheduleGoogleDriveSync(prefs);
     _scheduleOneDriveSync(prefs);
   }
+
   @override
   void initState() {
     super.initState();
@@ -402,6 +414,7 @@ class _LibraryPageState extends State<LibraryPage> {
       minutes = loadedMinutes;
       dailyGoal = loadedGoal;
       loading = false;
+      _cloudPrefs = drivePrefs;
       if (_canSplit && _loadWarning == null && drivePrefs != null) {
         _restoreWorkspace(drivePrefs);
       }
@@ -421,8 +434,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     if (!loadFailed && kIsWeb) consumeFiles(_receiveDeck);
     if (loadFailed || hasUnreadableRecords) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(_loadWarning!)));
+      _messages.showTimedNotice(SnackBar(content: Text(_loadWarning!)));
     }
   }
 
@@ -432,7 +444,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (_libraryLoadFailed) {
       debugPrint('Library save skipped because loading was incomplete.');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(
             content: Text(
               'A gravação foi bloqueada para proteger os dados que não puderam ser carregados.',
@@ -487,7 +499,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!mounted) return;
       if (!_split && !_paneBusy) _selectTab(1);
       final count = added.fold<int>(0, (n, deck) => n + deck.cards.length);
-      ScaffoldMessenger.of(context).showSnackBar(
+      _messages.showTimedNotice(
         SnackBar(
           content: Text(
             AppLocalizations.of(context)!.importedFlashcards(count),
@@ -496,7 +508,7 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(content: Text('Erro ao importar $name: $error')),
         );
       }
@@ -555,7 +567,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (!supportsLargeFiles &&
             (await file.length() ?? 0) > maximumOtherFormatBytes) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            _messages.showTimedNotice(
               SnackBar(
                 content: Text(
                   AppLocalizations.of(context)!.fileSizeLimit(file.name),
@@ -565,18 +577,18 @@ class _LibraryPageState extends State<LibraryPage> {
           }
           continue;
         }
-  
+
         final storageId = DocumentStorage.createId();
         var outputExt = ext;
         var outputName = file.name;
-  
+
         if (supportsLargeFiles) {
           await DocumentStorage.writeStream(storageId, file.readAsByteStream());
         } else {
           final bytes = await file.readAsBytes();
           if (bytes.length > maximumOtherFormatBytes) {
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
+              _messages.showTimedNotice(
                 SnackBar(
                   content: Text(
                     AppLocalizations.of(context)!.fileSizeLimit(file.name),
@@ -617,7 +629,7 @@ class _LibraryPageState extends State<LibraryPage> {
               outputName = file.name.replaceFirst(RegExp(r'\.[^.]+$'), '.epub');
             } catch (error) {
               if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                _messages.showTimedNotice(
                   SnackBar(
                     content: Text(
                       AppLocalizations.of(context)!
@@ -629,19 +641,24 @@ class _LibraryPageState extends State<LibraryPage> {
               continue;
             }
           }
-  
+
           await DocumentStorage.writeBytes(storageId, outputBytes);
         }
-  
+
         if (!mounted) return;
         setState(() {
           books.add(
-            Book(name: outputName, ext: outputExt, storageId: storageId, folderPath: _readingPath),
+            Book(
+              name: outputName,
+              ext: outputExt,
+              storageId: storageId,
+              folderPath: _readingPath,
+            ),
           );
         });
       } catch (error) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          _messages.showTimedNotice(
             SnackBar(
               content: Text('Não foi possível importar ${file.name}: $error'),
             ),
@@ -694,58 +711,52 @@ class _LibraryPageState extends State<LibraryPage> {
       return;
     }
     _activePane = index;
-    final rememberBook = _usesWorkspace == true && (tab == 0 || _secondTab == 0);
+    final rememberBook =
+        _usesWorkspace == true && (tab == 0 || _secondTab == 0);
     if (rememberBook) {
       _openBookId = b.storageId;
       _saveWorkspace();
     }
-    navigator.push(
-      MaterialPageRoute(
-        builder: (_) => ReaderPage(
-          book: b,
-          onSave: () async {
-            if (_libraryLoadFailed || !books.contains(b)) {
-              throw StateError('O livro não está disponível para gravação.');
-            }
-            await _save();
-          },
-          preferences: widget.preferences,
-          onPreferencesChanged: _updatePreferences,
-          flashcardDecks: flashcardDecks,
-          onAddFlashcard: _addFlashcard,
-          onMinute: () {
-            readingSessionChanged = true;
-            final day = _readingDateKey(DateTime.now());
-            setState(() {
-              minutes++;
-              readingMinutesByDay.update(
-                day,
-                (value) => value + 1,
-                ifAbsent: () => 1,
-              );
-              readingDays.add(day);
-            });
-            unawaited(_saveReadingTimeOnly());
-          },
-        ),
+    final route = MaterialPageRoute<void>(
+      builder: (_) => ReaderPage(
+        book: b,
+        onSave: () async {
+          if (_libraryLoadFailed || !books.contains(b)) {
+            throw StateError('O livro não está disponível para gravação.');
+          }
+          await _save();
+        },
+        preferences: widget.preferences,
+        onPreferencesChanged: _updatePreferences,
+        flashcardDecks: flashcardDecks,
+        onAddFlashcard: _addFlashcard,
+        onMinute: () {
+          readingSessionChanged = true;
+          final day = _readingDateKey(DateTime.now());
+          setState(() {
+            minutes++;
+            readingMinutesByDay.update(
+              day,
+              (value) => value + 1,
+              ifAbsent: () => 1,
+            );
+            readingDays.add(day);
+          });
+          unawaited(_saveReadingTimeOnly());
+        },
       ),
-    ).then((_) async {
+    );
+    navigator.push(route).then((_) async {
       if (!mounted) return;
       if (rememberBook) {
         _openBookId = null;
         _saveWorkspace();
       }
       setState(() {});
-      if (readingSessionChanged) {
-        try {
-          await _saveReadingTimeOnly();
-          final prefs = await PreferencesStore.getInstance();
-          _scheduleGoogleDriveSync(prefs);
-          _scheduleOneDriveSync(prefs);
-        } catch (error) {
-          debugPrint('Could not sync the completed reading session: $error');
-        }
-      }
+      await route.completed;
+      if (!mounted) return;
+      if (readingSessionChanged) await _saveReadingTimeOnly();
+      await _syncOnExit();
     });
   }
 
@@ -753,19 +764,151 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final platform = Theme.of(context).platform;
-    final desktop = platform == TargetPlatform.windows ||
+    final desktop =
+        platform == TargetPlatform.windows ||
         platform == TargetPlatform.macOS ||
         platform == TargetPlatform.linux;
-    _usesWorkspace ??= desktop ||
+    _usesWorkspace ??=
+        desktop ||
         (size.shortestSide >= 600 &&
             (platform == TargetPlatform.android ||
                 platform == TargetPlatform.iOS ||
                 hasTouchScreen));
-    _canSplit = _usesWorkspace! &&
+    _canSplit =
+        _usesWorkspace! &&
         (size.shortestSide >= 600 ||
             (desktop && size.width >= 664 && size.height >= 420));
     if (!_usesWorkspace!) return _home(context, tab);
     return _workspace(context);
+  }
+
+  Widget _cloudIcon() {
+    final statuses = [_driveStatus, _oneStatus];
+    if (statuses.contains(_DriveStatus.syncing)) {
+      return const SizedBox.square(
+        dimension: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+    if (statuses.any(
+      (s) => s == _DriveStatus.failed || s == _DriveStatus.reconnect,
+    )) {
+      return const Icon(Icons.cloud_off_outlined);
+    }
+    return Icon(
+      _cloudCurrent ? Icons.cloud_done_outlined : Icons.cloud_outlined,
+    );
+  }
+
+  bool get _cloudCurrent {
+    final prefs = _cloudPrefs;
+    if (prefs == null ||
+        _backupBlocked ||
+        _notebookKey.currentState?.saving == true ||
+        _notebookKey.currentState?.failed == true)
+      return false;
+    final linked = [
+      'readcon_google_drive',
+      'readcon_onedrive_app',
+    ].where((p) => prefs.getBool('${p}_linked') == true);
+    final revision = prefs.getInt('readcon_local_revision') ?? 0;
+    return linked.isNotEmpty &&
+        linked.every((p) => prefs.getInt('${p}_synced_revision') == revision);
+  }
+
+  PreferencesStore? _cloudPrefs;
+
+  Widget _cloudMenu(BuildContext context) => PopupMenuButton<String>(
+    icon: _cloudIcon(),
+    tooltip: _appStrings(context).backupSyncUpdates,
+    onSelected: (v) {
+      if (v == 'install') {
+        _showInstall();
+      } else if (v == 'backup') {
+        _backup();
+      } else if (v == 'restore') {
+        _restore();
+      } else if (v == 'drive-interval') {
+        _chooseDriveInterval();
+      } else if (v == 'drive-sync') {
+        _syncGoogleDrive();
+      } else if (v == 'onedrive-interval') {
+        _chooseDriveInterval(oneDrive: true);
+      } else if (v == 'onedrive-sync') {
+        _syncOneDrive();
+      } else if (v == 'feedback') {
+        _sendFeedback();
+      }
+    },
+    itemBuilder: (_) => [
+      if (MediaQuery.sizeOf(context).width >= 600 && _canInstall)
+        PopupMenuItem(
+          value: 'install',
+          child: Text(_appStrings(context).pwaInstall),
+        ),
+      PopupMenuItem(
+        value: 'backup',
+        child: Text(_appStrings(context).exportCopy),
+      ),
+      PopupMenuItem(
+        value: 'restore',
+        child: Text(_appStrings(context).restoreCopy),
+      ),
+      PopupMenuDivider(),
+      PopupMenuItem(
+        value: 'drive-sync',
+        child: Text(_appStrings(context).syncGoogleDrive),
+      ),
+      PopupMenuItem(
+        value: 'drive-interval',
+        child: Text(_appStrings(context).driveInterval),
+      ),
+      PopupMenuItem(
+        value: 'onedrive-sync',
+        child: Text(_appStrings(context).oneDriveSync),
+      ),
+      PopupMenuItem(
+        value: 'onedrive-interval',
+        child: Text(_appStrings(context).oneDriveInterval),
+      ),
+      if (MediaQuery.sizeOf(context).width >= 600)
+        PopupMenuItem(
+          value: 'feedback',
+          child: Text(_appStrings(context).sendFeedback),
+        ),
+    ],
+  );
+
+  List<Widget> _cloudActions(BuildContext context) => [
+    _cloudMenu(context),
+    IconButton(
+      tooltip: _appStrings(context).checkForUpdates,
+      onPressed: _checkForUpdates,
+      icon: Badge(
+        isLabelVisible: updateAvailable,
+        child: const Icon(Icons.system_update_alt),
+      ),
+    ),
+  ];
+
+  Future<void> _syncOnExit() async {
+    await _notebookWrites.checkpoint();
+    await _localWrites.checkpoint();
+    if (!mounted || _backupBlocked || _notebookKey.currentState?.failed == true)
+      return;
+    final prefs = await PreferencesStore.getInstance();
+    if (!mounted) return;
+    if (prefs.getBool('readcon_google_drive_linked') == true &&
+        prefs.getInt(DriveSchedule.key) != 0 &&
+        _driveStatus != _DriveStatus.reconnect) {
+      await _syncGoogleDrive(interactiveAuth: false);
+    }
+    if (mounted &&
+        prefs.getBool('readcon_onedrive_app_linked') == true &&
+        prefs.getInt(DriveSchedule.oneDriveKey) != 0 &&
+        _oneStatus != _DriveStatus.reconnect) {
+      await _syncOneDrive(interactiveAuth: false);
+    }
   }
 
   Widget _home(BuildContext context, int tab) => Scaffold(
@@ -797,66 +940,7 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
             actions: [
               ..._syncWarnings(),
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.cloud_outlined),
-                tooltip: _appStrings(context).backupSyncUpdates,
-                onSelected: (v) {
-                  if (v == 'install') {
-                    _showInstall();
-                  } else if (v == 'backup') {
-                    _backup();
-                  } else if (v == 'restore') {
-                    _restore();
-                  } else if (v == 'drive-interval') {
-                    _chooseDriveInterval();
-                  } else if (v == 'drive-sync') {
-                    _syncGoogleDrive();
-                  } else if (v == 'onedrive-interval') {
-                    _chooseDriveInterval(oneDrive: true);
-                  } else if (v == 'onedrive-sync') {
-                    _syncOneDrive();
-                  } else if (v == 'feedback') {
-                    _sendFeedback();
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (MediaQuery.sizeOf(context).width >= 600 && _canInstall)
-                    PopupMenuItem(
-                      value: 'install',
-                      child: Text(_appStrings(context).pwaInstall),
-                    ),
-                  PopupMenuItem(
-                    value: 'backup',
-                    child: Text(_appStrings(context).exportCopy),
-                  ),
-                  PopupMenuItem(
-                    value: 'restore',
-                    child: Text(_appStrings(context).restoreCopy),
-                  ),
-                  PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: 'drive-sync',
-                    child: Text(_appStrings(context).syncGoogleDrive),
-                  ),
-                  PopupMenuItem(
-                    value: 'drive-interval',
-                    child: Text(_appStrings(context).driveInterval),
-                  ),
-                  PopupMenuItem(
-                    value: 'onedrive-sync',
-                    child: Text(_appStrings(context).oneDriveSync),
-                  ),
-                  PopupMenuItem(
-                    value: 'onedrive-interval',
-                    child: Text(_appStrings(context).oneDriveInterval),
-                  ),
-                  if (MediaQuery.sizeOf(context).width >= 600)
-                    PopupMenuItem(
-                      value: 'feedback',
-                      child: Text(_appStrings(context).sendFeedback),
-                    ),
-                ],
-              ),
+              _cloudMenu(context),
 
               if (MediaQuery.sizeOf(context).width < 600)
                 PopupMenuButton<String>(
@@ -903,10 +987,13 @@ class _LibraryPageState extends State<LibraryPage> {
                       child: Text(_appStrings(menuContext).sendFeedback),
                     ),
                     const PopupMenuDivider(),
-                    PopupMenuItem(
-                      value: 'appearance',
-                      child: Text(_appStrings(menuContext).appearanceSettings),
-                    ),
+                    if (tab != 2)
+                      PopupMenuItem(
+                        value: 'appearance',
+                        child: Text(
+                          _appStrings(menuContext).appearanceSettings,
+                        ),
+                      ),
                     PopupMenuItem(
                       value: 'goal',
                       child: Text(_appStrings(menuContext).dailyGoal),
@@ -932,11 +1019,12 @@ class _LibraryPageState extends State<LibraryPage> {
                     icon: const Icon(Icons.insights_outlined),
                   ),
                 ],
-                IconButton(
-                  tooltip: _appStrings(context).appearanceSettings,
-                  onPressed: _openAppearanceSettings,
-                  icon: const Icon(Icons.tune),
-                ),
+                if (tab != 2)
+                  IconButton(
+                    tooltip: _appStrings(context).appearanceSettings,
+                    onPressed: _openAppearanceSettings,
+                    icon: const Icon(Icons.tune),
+                  ),
                 if (_split || !desktopBars(context))
                   IconButton(
                     tooltip: _appStrings(context).dailyGoal,
@@ -956,10 +1044,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 _sidebar(),
                 const VerticalDivider(width: 1),
               ],
-              Expanded(
-                key: ValueKey(tab),
-                child: _selectedTab(context, tab),
-              ),
+              Expanded(key: ValueKey(tab), child: _selectedTab(context, tab)),
             ],
           ),
         ),
@@ -1068,13 +1153,15 @@ class _LibraryPageState extends State<LibraryPage> {
       ? FlashcardsPage(
           decks: flashcardDecks,
           onSave: _save,
-          warnings: _syncWarnings(),
+          warnings: _cloudActions(context),
         )
       : tab == 4
       ? _gemini(context)
       : tab == 3
       ? NotebooksPage(
           key: _notebookKey,
+          cloudActions: _cloudActions(context),
+          onExitPage: _syncOnExit,
           writes: _notebookWrites,
           preferences: widget.preferences,
           books: books,
@@ -1089,6 +1176,44 @@ class _LibraryPageState extends State<LibraryPage> {
         )
       : _discover();
 
+  Future<String> _studyMaterials() async {
+    final materials = <Map<String, String>>[];
+    void add(String name, Iterable<String> parts) {
+      final text = parts.where((part) => part.trim().isNotEmpty).join('\n');
+      if (text.isNotEmpty) materials.add({'name': name, 'text': text});
+    }
+
+    for (final book in books) {
+      add(book.name, [
+        book.note,
+        for (final h in book.highlights) ...[h.quote, h.note],
+        for (final m in book.markups)
+          if (!m.hidden) m.text,
+        for (final note in book.textAnnotations) note.text,
+      ]);
+    }
+    await _notebookWrites.checkpoint();
+    final prefs = await PreferencesStore.getInstance();
+    try {
+      final raw = _NotebooksPageState.expanded(prefs);
+      if (raw != null) {
+        final root = _NoteNode.read(jsonDecode(raw), onInvalid: () {});
+        for (final notebook in root.children) {
+          for (final section in notebook.children) {
+            for (final page in section.children) {
+              add('${notebook.name} › ${section.name} › ${page.name}', [
+                page.content,
+              ]);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Cadernos: $e');
+    }
+    return jsonEncode(materials);
+  }
+
   Widget _gemini(BuildContext context) {
     if (!kIsWeb) return const Center(child: Text('Gemini Notebook · PWA'));
     final account = widget.preferences.geminiAccount;
@@ -1098,19 +1223,25 @@ class _LibraryPageState extends State<LibraryPage> {
       key: ValueKey((account, language, dark)),
       tagName: 'iframe',
       onElementCreated: (frame) {
-        mountGemini(frame, jsonEncode({
-          'account': account,
-          'language': language,
-          'dark': dark,
-        }), (id) async {
-          if (!mounted || tab != 4 || widget.preferences.geminiAccount != account) return false;
-          try {
-            await _updatePreferences(widget.preferences.copyWith(geminiAccount: id));
-            return true;
-          } catch (_) {
-            return false;
-          }
-        });
+        mountGemini(
+          frame,
+          jsonEncode({'account': account, 'language': language, 'dark': dark}),
+          (id) async {
+            if (!mounted ||
+                tab != 4 ||
+                widget.preferences.geminiAccount != account)
+              return false;
+            try {
+              await _updatePreferences(
+                widget.preferences.copyWith(geminiAccount: id),
+              );
+              return true;
+            } catch (_) {
+              return false;
+            }
+          },
+          _studyMaterials,
+        );
       },
     );
   }
@@ -1126,7 +1257,8 @@ class _LibraryPageState extends State<LibraryPage> {
           for (final (i, entry) in [
             (Icons.menu_book_outlined, strings.library),
             (Icons.style_outlined, strings.flashcardLibraryTitle),
-            if (widget.preferences.showGemini) (Icons.auto_awesome_outlined, 'Notebook'),
+            if (widget.preferences.showGemini)
+              (Icons.auto_awesome_outlined, 'Notebook'),
             (Icons.explore_outlined, strings.discover),
             (
               Icons.auto_stories_outlined,
@@ -1215,9 +1347,13 @@ class _LibraryPageState extends State<LibraryPage> {
     final strings = _appStrings(context);
     final collections = books.map((b) => b.collection).toSet().toList()..sort();
     final current = collections.contains(_collection) ? _collection : null;
-    final recursive = searchQuery.isNotEmpty || _bookStatus != 0 || current != null;
-    final children = _readingFolders.where((path) =>
-        ReadingFolders.parent(path) == _readingPath).toList()..sort();
+    final recursive =
+        searchQuery.isNotEmpty || _bookStatus != 0 || current != null;
+    final children =
+        _readingFolders
+            .where((path) => ReadingFolders.parent(path) == _readingPath)
+            .toList()
+          ..sort();
     final visible = books.where((b) {
       if (b.folderPath != _readingPath &&
           !(recursive && ReadingFolders.inside(b.folderPath, _readingPath))) {
@@ -1259,19 +1395,21 @@ class _LibraryPageState extends State<LibraryPage> {
                     )
                   : '${_noteText(context, "Último backup", "Last backup")} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
             ),
-            subtitle: Text(
-              [
-                if (_annotationCount - _backedUpCount >= 20)
-                  _noteText(
-                    context,
-                    'Salve uma cópia das novas anotações',
-                    'Back up your new annotations',
+            subtitle: _annotationCount - _backedUpCount < 20 && _audioBytes == 0
+                ? null
+                : Text(
+                    [
+                      if (_annotationCount - _backedUpCount >= 20)
+                        _noteText(
+                          context,
+                          'Salve uma cópia das novas anotações',
+                          'Back up your new annotations',
+                        ),
+                      if (_audioBytes > 0)
+                        '${_noteText(context, "Áudio", "Audio")} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB',
+                    ].join(' · '),
                   ),
-                if (_audioBytes > 0)
-                  '${_noteText(context, "Áudio", "Audio")} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB',
-              ].join(' · '),
-            ),
-            onTap: _backup,
+            titleAlignment: ListTileTitleAlignment.center,
           ),
         if (updateAvailable) ...[
           _updateAvailableCard(),
@@ -1443,54 +1581,62 @@ class _LibraryPageState extends State<LibraryPage> {
         if (books.isEmpty && children.isEmpty)
           _empty()
         else if (visible.isEmpty && (children.isEmpty || recursive))
-          Text(recursive ? strings.emptyBookSearch : _noteText(context, 'Pasta vazia', 'Empty folder')),
+          Text(
+            recursive
+                ? strings.emptyBookSearch
+                : _noteText(context, 'Pasta vazia', 'Empty folder'),
+          ),
         ...visible.map(
-            (b) => Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              child: ListTile(
-                leading: Container(
-                  width: 48,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    _icon(b.ext),
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+          (b) => Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ListTile(
+              leading: Container(
+                width: 48,
+                height: 58,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                title: Text(
-                  b.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                child: Icon(
+                  _icon(b.ext),
+                  color: Theme.of(context).colorScheme.primary,
                 ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _appStrings(context).readProgress(
-                        b.ext.toUpperCase(),
-                        (b.progress * 100).round(),
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    LinearProgressIndicator(value: b.progress, minHeight: 3),
-                    if (b.folderPath != _readingPath)
-                      Text(b.folderPath, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
-                isThreeLine: true,
-                trailing: IconButton(
-                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                  icon: const Icon(Icons.more_vert),
-                  onPressed: () => _bookMenu(b),
-                ),
-                onTap: () => _open(b),
               ),
+              title: Text(
+                b.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _appStrings(context).readProgress(
+                      b.ext.toUpperCase(),
+                      (b.progress * 100).round(),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  LinearProgressIndicator(value: b.progress, minHeight: 3),
+                  if (b.folderPath != _readingPath)
+                    Text(
+                      b.folderPath,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+              isThreeLine: true,
+              trailing: IconButton(
+                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                icon: const Icon(Icons.more_vert),
+                onPressed: () => _bookMenu(b),
+              ),
+              onTap: () => _open(b),
             ),
           ),
+        ),
       ],
     );
   }
@@ -1549,8 +1695,9 @@ class _LibraryPageState extends State<LibraryPage> {
       restore();
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(s.catalogSaveFailure)));
+        _messages.showTimedNotice(
+          SnackBar(content: Text(s.catalogSaveFailure)),
+        );
       }
       return;
     }
@@ -1563,8 +1710,9 @@ class _LibraryPageState extends State<LibraryPage> {
       } catch (e) {
         if (mounted) {
           setState(() => catalogs.remove(url));
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(s.catalogSaveFailure)));
+          _messages.showTimedNotice(
+            SnackBar(content: Text(s.catalogSaveFailure)),
+          );
         }
       }
     });
@@ -1683,14 +1831,14 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       await _save();
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.articleSavedOffline),
           ),
         );
     } catch (e) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.articleSaveError(e)),
           ),
@@ -1791,7 +1939,7 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     } catch (e) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.catalogOpenError(e)),
           ),
@@ -1803,17 +1951,18 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final opened = await openLibraryLink(uri);
       if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.catalogOpenError('Unable to open link'),
+              AppLocalizations.of(context)!
+                  .catalogOpenError('Unable to open link'),
             ),
           ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.catalogOpenError(e)),
           ),
@@ -1908,13 +2057,18 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       setState(() {
         books.add(
-          Book(name: '$title.$extension', ext: extension, storageId: storageId, folderPath: _readingPath),
+          Book(
+            name: '$title.$extension',
+            ext: extension,
+            storageId: storageId,
+            folderPath: _readingPath,
+          ),
         );
       });
       await _save();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!.downloadBookError(error),
@@ -2004,6 +2158,7 @@ class _LibraryPageState extends State<LibraryPage> {
         remap(version);
       }
     }
+
     remap(data);
     const root = _NotebooksPageState.storageKey;
     const prefix = _NotebooksPageState.pagePrefix;
@@ -2019,6 +2174,7 @@ class _LibraryPageState extends State<LibraryPage> {
             collect(child);
           }
         }
+
         collect(jsonDecode(previous));
       } on FormatException {
         // A valid backup can replace a damaged index.
@@ -2076,7 +2232,7 @@ class _LibraryPageState extends State<LibraryPage> {
         restored.add(Book.fromJson(payload));
       }
       if (repaired > 0 && mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(
             content: Text(
               _noteText(
@@ -2098,7 +2254,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _backup() async {
     if (_backupBlocked) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      _messages.showTimedNotice(
         const SnackBar(
           content: Text(
             'A exportação foi bloqueada porque a biblioteca não foi carregada integralmente.',
@@ -2166,7 +2322,7 @@ class _LibraryPageState extends State<LibraryPage> {
       await _applyCloudBackup(data, checkpoint, local: true);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.restoreError(error)),
           ),
@@ -2430,7 +2586,9 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _chooseDriveInterval({bool oneDrive = false}) async {
     final prefix = oneDrive ? 'readcon_onedrive_app' : 'readcon_google_drive';
     final schedule = oneDrive ? _oneSchedule : _driveSchedule;
-    final intervalKey = oneDrive ? DriveSchedule.oneDriveKey : DriveSchedule.key;
+    final intervalKey = oneDrive
+        ? DriveSchedule.oneDriveKey
+        : DriveSchedule.key;
     final prefs = await PreferencesStore.getInstance();
     if (!mounted) return;
     final strings = _appStrings(context);
@@ -2496,7 +2654,7 @@ class _LibraryPageState extends State<LibraryPage> {
           _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
         } catch (error) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
+          _messages.showTimedNotice(
             SnackBar(
               content: Text(
                 oneDrive
@@ -2512,7 +2670,8 @@ class _LibraryPageState extends State<LibraryPage> {
     await prefs.setInt(intervalKey, selected);
     if (!mounted) return;
     schedule.cancel();
-    if (selected == 0 && (oneDrive ? _oneStatus : _driveStatus) == _DriveStatus.reconnect) {
+    if (selected == 0 &&
+        (oneDrive ? _oneStatus : _driveStatus) == _DriveStatus.reconnect) {
       _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
     }
     if (oneDrive) {
@@ -2529,7 +2688,9 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!mounted ||
         _backupBlocked ||
         _driveStatus == _DriveStatus.reconnect ||
-        !(prefs.getBool('readcon_google_drive_linked') ?? false)) return;
+        !(prefs.getBool('readcon_google_drive_linked') ?? false))
+      return;
+    if (mounted) setState(() {});
     _driveSchedule.schedule(
       prefs.getInt(DriveSchedule.key),
       () => unawaited(_syncGoogleDrive(interactiveAuth: false)),
@@ -2556,7 +2717,9 @@ class _LibraryPageState extends State<LibraryPage> {
     });
     final done = status == _DriveStatus.done;
     if (done) {
-      final key = oneDrive ? 'readcon_onedrive_app_last_success' : 'readcon_google_drive_last_success';
+      final key = oneDrive
+          ? 'readcon_onedrive_app_last_success'
+          : 'readcon_google_drive_last_success';
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       unawaited(
         PreferencesStore.getInstance()
@@ -2567,7 +2730,11 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     }
     if (!done && status != _DriveStatus.syncing) return;
-    final description = label ?? (oneDrive ? _appStrings(context).oneDriveWorking : _appStrings(context).driveWorking);
+    final description =
+        label ??
+        (oneDrive
+            ? _appStrings(context).oneDriveWorking
+            : _appStrings(context).driveWorking);
     final entry = OverlayEntry(
       builder: (context) => Positioned(
         right: 16,
@@ -2619,8 +2786,12 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _scheduleOneDriveSync(PreferencesStore prefs, {bool startup = false}) {
-    if (!mounted || _backupBlocked || _oneStatus == _DriveStatus.reconnect ||
-        prefs.getBool('readcon_onedrive_app_linked') != true) return;
+    if (!mounted ||
+        _backupBlocked ||
+        _oneStatus == _DriveStatus.reconnect ||
+        prefs.getBool('readcon_onedrive_app_linked') != true)
+      return;
+    if (mounted) setState(() {});
     _oneSchedule.schedule(
       prefs.getInt(DriveSchedule.oneDriveKey),
       () => unawaited(_syncOneDrive(interactiveAuth: false)),
@@ -2655,7 +2826,9 @@ class _LibraryPageState extends State<LibraryPage> {
         request.headers['Content-Type'] = contentType;
         request.bodyBytes = body;
       }
-      final streamed = await client.send(request).timeout(const Duration(minutes: 2));
+      final streamed = await client
+          .send(request)
+          .timeout(const Duration(minutes: 2));
       final response = await http.Response.fromStream(streamed)
           .timeout(const Duration(minutes: 2));
       if (response.statusCode == 401) {
@@ -2867,7 +3040,8 @@ class _LibraryPageState extends State<LibraryPage> {
       context: context,
       builder: (_) => PwaUpdateDialog(
         onReady: () {
-          if (mounted && !updateAvailable) setState(() => updateAvailable = true);
+          if (mounted && !updateAvailable)
+            setState(() => updateAvailable = true);
         },
       ),
     );
@@ -2911,14 +3085,14 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       final activated = await activatePwaUpdate();
       if (!activated && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(content: Text(_appStrings(context).updateCheckFailed)),
         );
       }
     } catch (error) {
       debugPrint('ReadCon update activation failed: $error');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        _messages.showTimedNotice(
           SnackBar(content: Text(_appStrings(context).updateCheckFailed)),
         );
       }
@@ -3157,7 +3331,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
                         if (!mounted || !dialogContext.mounted) return;
                         Navigator.pop(dialogContext);
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        _messages.showTimedNotice(
                           SnackBar(
                             content: Text(
                               AppLocalizations.of(context)!.feedbackSent,
@@ -3203,7 +3377,11 @@ class _LibraryPageState extends State<LibraryPage> {
     const message =
         'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
     // A page may still be producing editor updates while a download is in flight.
-    bool canApply() => mounted && !_split && !_paneBusy && (local || tab != 3) &&
+    bool canApply() =>
+        mounted &&
+        !_split &&
+        !_paneBusy &&
+        (local || tab != 3) &&
         _localWrites.isCurrent(checkpoint) &&
         (ModalRoute.of(context)?.isCurrent ?? true);
     if (!canApply()) throw StateError(message);
@@ -3232,9 +3410,11 @@ class _LibraryPageState extends State<LibraryPage> {
     final restoredMinutes = (data['minutes'] as num?)?.toInt() ?? 0;
     final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
     final days = List<String>.from(data['readingDays'] as List? ?? []);
-    final folderNames = (data['readingFolders'] as List? ?? []).whereType<String>();
+    final folderNames = (data['readingFolders'] as List? ?? [])
+        .whereType<String>();
     final restoredCatalogs = (data['catalogs'] as List? ?? [])
-        .map((value) => value.toString()).toList();
+        .map((value) => value.toString())
+        .toList();
     final preferences = data['preferences'] is Map
         ? AppPreferences.fromJson(
             Map<String, dynamic>.from(data['preferences'] as Map),
@@ -3373,7 +3553,8 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       if (!interactiveAuth &&
           (prefs.getInt(DriveSchedule.key) == 0 ||
-              prefs.getBool('readcon_google_drive_linked') != true)) return;
+              prefs.getBool('readcon_google_drive_linked') != true))
+        return;
       if (interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
       final token = await getGoogleDriveToken(
         clientId,
@@ -3407,7 +3588,9 @@ class _LibraryPageState extends State<LibraryPage> {
                 books.isNotEmpty ||
                 prefs.getString(_NotebooksPageState.storageKey) != null ||
                 flashcardDecks.any(
-                  (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
+                  (deck) =>
+                      (!deck.inbox && deck.name != 'Default') ||
+                      deck.cards.isNotEmpty,
                 ) ||
                 _readingFolders.isNotEmpty ||
                 catalogs.isNotEmpty ||
@@ -3539,8 +3722,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 details.contains('invalid client')
             ? AppLocalizations.of(context)!.driveContactSupport
             : AppLocalizations.of(context)!.driveSyncError(e);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+        _messages.showTimedNotice(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted && _driveStatus == _DriveStatus.syncing) {
@@ -3592,7 +3774,8 @@ class _LibraryPageState extends State<LibraryPage> {
       '/v1.0/me/drive/special/approot',
     );
     final response = await _oneDriveRequest('GET', uri, token: token);
-    if (response.statusCode != 200) throw Exception('OneDrive app folder unavailable');
+    if (response.statusCode != 200)
+      throw Exception('OneDrive app folder unavailable');
     final folder = jsonDecode(response.text);
     if (folder is! Map || folder['id'] is! String || folder['folder'] is! Map) {
       throw const FormatException('Invalid OneDrive app folder');
@@ -3748,8 +3931,10 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       final prefs = await PreferencesStore.getInstance();
       if (!mounted) return;
-      if (!interactiveAuth && (prefs.getInt(DriveSchedule.oneDriveKey) == 0 ||
-          prefs.getBool('readcon_onedrive_app_linked') != true)) return;
+      if (!interactiveAuth &&
+          (prefs.getInt(DriveSchedule.oneDriveKey) == 0 ||
+              prefs.getBool('readcon_onedrive_app_linked') != true))
+        return;
       final token = await _getOneDriveAccessToken(
         interactiveAuth: interactiveAuth && !retry,
       );
@@ -3783,7 +3968,9 @@ class _LibraryPageState extends State<LibraryPage> {
                 books.isNotEmpty ||
                 prefs.getString(_NotebooksPageState.storageKey) != null ||
                 flashcardDecks.any(
-                  (deck) => (!deck.inbox && deck.name != 'Default') || deck.cards.isNotEmpty,
+                  (deck) =>
+                      (!deck.inbox && deck.name != 'Default') ||
+                      deck.cards.isNotEmpty,
                 ) ||
                 _readingFolders.isNotEmpty ||
                 catalogs.isNotEmpty ||
@@ -3837,9 +4024,12 @@ class _LibraryPageState extends State<LibraryPage> {
         if (url == null || url.scheme != 'https' || url.host.isEmpty) {
           throw const FormatException('Invalid OneDrive download URL');
         }
-        final response = await http.get(url).timeout(const Duration(seconds: 60));
+        final response = await http
+            .get(url)
+            .timeout(const Duration(seconds: 60));
         if (!mounted) return;
-        if (response.statusCode != 200) throw Exception('OneDrive download failed');
+        if (response.statusCode != 200)
+          throw Exception('OneDrive download failed');
         final decoded = jsonDecode(utf8.decode(response.bodyBytes));
         if (decoded is! Map) {
           throw const FormatException('A cópia do OneDrive é inválida.');
@@ -3911,7 +4101,8 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (error) {
       if (!mounted) return;
       final details = error.toString().toLowerCase();
-      final reconnect = details.contains('readcon_onedrive_login_required') ||
+      final reconnect =
+          details.contains('readcon_onedrive_login_required') ||
           details.contains('readcon_onedrive_auth_required') ||
           details.contains('interaction_required') ||
           details.contains('login_required');
@@ -3925,7 +4116,7 @@ class _LibraryPageState extends State<LibraryPage> {
         final message = microsoftOneDriveWebClientId.trim().isEmpty
             ? strings.oneDriveClientMissing
             : strings.oneDriveSyncError;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        _messages.showTimedNotice(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted && _oneStatus == _DriveStatus.syncing) {
@@ -3937,7 +4128,13 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _assignCollection(Book book) async {
     final strings = _appStrings(context);
     var name = book.collection;
-    final names = books.map((b) => b.collection).where((n) => n.isNotEmpty).toSet().toList()..sort();
+    final names =
+        books
+            .map((b) => b.collection)
+            .where((n) => n.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
     final next = await showDialog<String>(
       barrierDismissible: false,
       context: context,
@@ -3981,7 +4178,7 @@ class _LibraryPageState extends State<LibraryPage> {
       book.collection = old;
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        _messages.showTimedNotice(SnackBar(content: Text('$e')));
       }
     }
   }
@@ -3995,8 +4192,14 @@ class _LibraryPageState extends State<LibraryPage> {
           ListTile(
             enabled: !_libraryLoadFailed && !_editingFolders,
             leading: const Icon(Icons.drive_file_move_outline),
-            title: Text(_noteText(context, 'Mover para pasta', 'Move to folder')),
-            subtitle: Text(b.folderPath.isEmpty ? _appStrings(context).rootFolder : b.folderPath),
+            title: Text(
+              _noteText(context, 'Mover para pasta', 'Move to folder'),
+            ),
+            subtitle: Text(
+              b.folderPath.isEmpty
+                  ? _appStrings(context).rootFolder
+                  : b.folderPath,
+            ),
             onTap: () {
               Navigator.pop(c);
               _moveReadingBook(b);
@@ -4038,8 +4241,10 @@ class _LibraryPageState extends State<LibraryPage> {
                 await _save();
               } catch (error) {
                 if (mounted) {
-                  setState(() => books.insert(math.min(index, books.length), b));
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  setState(
+                    () => books.insert(math.min(index, books.length), b),
+                  );
+                  _messages.showTimedNotice(
                     SnackBar(content: Text('Falha ao remover livro: $error')),
                   );
                 }

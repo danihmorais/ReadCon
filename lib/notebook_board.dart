@@ -246,7 +246,7 @@ class _NotebookBoardState extends State<_NotebookBoard> {
                     setState(() {
                       if (item != _BoardTool.move && !hinted) {
                         hinted = true;
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        ScaffoldMessenger.of(context).showTimedNotice(
                           SnackBar(
                             content: Text(
                               t(

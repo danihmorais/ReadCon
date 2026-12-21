@@ -6,6 +6,7 @@ export function installPen(canvas, enabled) {
     previous,
     contact = false;
   const hits = new Map();
+  let pressedUntil = 0;
   function finish(cancel) {
     tip.hidden = true;
     if (!active) return;
@@ -38,7 +39,7 @@ export function installPen(canvas, enabled) {
     if (!e.buttons) contact = false;
     const shortcut = mouse
       ? held
-      : e.buttons === 2 || (!contact && e.pressure === 0 && e.buttons === 1 && e.button === -1);
+      : (e.buttons & 2) !== 0 || (!contact && e.pressure === 0 && e.buttons === 1 && e.button === -1);
     if (!shortcut) {
       finish(false);
       return;
@@ -52,6 +53,7 @@ export function installPen(canvas, enabled) {
     }
     e.stopImmediatePropagation();
     if (e.cancelable) e.preventDefault();
+    if (!active) pressedUntil = Date.now() + 2000;
     active = board;
     tip.hidden = false;
     tip.style.left = e.clientX + 'px';
@@ -86,7 +88,7 @@ export function installPen(canvas, enabled) {
   window.addEventListener(
     'contextmenu',
     (e) => {
-      if (active) e.preventDefault();
+      if (active || Date.now() < pressedUntil) e.preventDefault();
     },
     true,
   );

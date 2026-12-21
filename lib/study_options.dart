@@ -93,7 +93,7 @@ Future<Map<String, Object?>?> studySettings(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(deck.name),
+            Text(deck._displayName(context)),
             if (invalid != null)
               Text(
                 '${s.invalidSetting} · $invalid',

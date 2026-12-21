@@ -419,9 +419,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get write => 'Write';
 
   @override
-  String get finishWriting => 'Finish writing';
-
-  @override
   String get insertText => 'Insert text';
 
   @override
@@ -1309,9 +1306,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importAnkiPackage => 'Import Anki package (.apkg)';
-
-  @override
-  String get importAnkiAllFiles => 'Import Anki (all files)';
 
   @override
   String get exportAnkiPackage => 'Export Anki package (.apkg)';

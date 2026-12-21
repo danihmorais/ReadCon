@@ -10,9 +10,11 @@ extension type _Device(JSObject _) implements JSObject {
   external String read(String key);
   external bool write(String key, String value);
   external void vibrate();
+  external JSPromise<JSAny?> narrate(String text, String language);
+  external void controlVoice(String action, double value);
   external bool recordReview(bool finished);
   external JSPromise<JSString> share(String name, String csv);
-  external JSPromise<JSUint8Array?> pickAnkiBytes(bool filtered);
+  external JSPromise<JSUint8Array?> pickAnkiBytes();
   external void consume(JSFunction handler);
   external String permission();
   external JSPromise<JSString> reminder(String time);
@@ -36,10 +38,10 @@ Future<String> shareCsv(String name, String csv) async {
   return (await device.share(name, csv).toDart).toDart;
 }
 
-Future<Uint8List?> pickAnkiBytes(bool filtered) async {
+Future<Uint8List?> pickAnkiBytes() async {
   final device = _device;
   if (device == null) throw StateError('File picker unavailable');
-  return (await device.pickAnkiBytes(filtered).toDart)?.toDart;
+  return (await device.pickAnkiBytes().toDart)?.toDart;
 }
 
 void consumeFiles(Future<void> Function(String, Uint8List) receive) {
@@ -85,7 +87,7 @@ void Function() observePenHover(PenHoverButton shortcut) {
   ];
   final listener = ((_BrowserPointer event) {
     if (event.type == 'contextmenu') {
-      if (shortcut.tracking) event.preventDefault();
+      if (shortcut.pressed) event.preventDefault();
       return;
     }
     final mouse = event.type.startsWith('mouse');
@@ -117,3 +119,10 @@ void Function() observePenHover(PenHoverButton shortcut) {
 external int? get _maxTouchPoints;
 
 bool get hasTouchScreen => (_maxTouchPoints ?? 0) > 0;
+
+Future<void> narrateText(String text, String language) async {
+  await _device!.narrate(text, language).toDart;
+}
+
+void controlVoice(String action, [double value = 0]) =>
+    _device?.controlVoice(action, value);

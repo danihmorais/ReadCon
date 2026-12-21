@@ -1,12 +1,17 @@
-import 'pdf_vectors_stub.dart' if (dart.library.js_interop) 'pdf_vectors_web.dart';
+import 'pdf_vectors_stub.dart'
+    if (dart.library.js_interop) 'pdf_vectors_web.dart';
 import 'notebook_stub.dart' if (dart.library.js_interop) 'notebook_web.dart';
 import 'pen_probe.dart';
 import 'device_stub.dart' if (dart.library.js_interop) 'device_web.dart';
-import 'card_voices_stub.dart' if (dart.library.js_interop) 'card_voices_web.dart';
-import 'card_render_stub.dart' if (dart.library.js_interop) 'card_render_web.dart';
+import 'card_voices_stub.dart'
+    if (dart.library.js_interop) 'card_voices_web.dart';
+import 'card_render_stub.dart'
+    if (dart.library.js_interop) 'card_render_web.dart';
+
 import 'package:html/parser.dart' as html;
 import 'package:html/dom.dart' as dom;
 import 'package:fsrs/fsrs.dart' as fs;
+
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
@@ -15,7 +20,11 @@ import 'dart:ui' as ui;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
-    show DragStartBehavior, EagerGestureRecognizer, kPrimaryStylusButton, kSecondaryStylusButton;
+    show
+        DragStartBehavior,
+        EagerGestureRecognizer,
+        kPrimaryStylusButton,
+        kSecondaryStylusButton;
 import 'package:flutter/services.dart' as keys;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
@@ -35,7 +44,8 @@ import 'reader_search_window_stub.dart'
     as reader_search_window;
 
 import 'anki_sqlite_native.dart'
-    if (dart.library.js_interop) 'anki_sqlite_web.dart' as anki_sqlite;
+    if (dart.library.js_interop) 'anki_sqlite_web.dart'
+    as anki_sqlite;
 
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart' as xml;
@@ -48,6 +58,7 @@ import 'package:typed_data/typed_buffers.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:unseal/unseal.dart' as unseal;
+
 import 'opds_catalog.dart';
 import 'serial_tasks.dart';
 import 'drive_schedule.dart';
@@ -167,8 +178,12 @@ class ReadConTts {
   }
 
   Future<void> setSpeechRate(double rate) async {
+    if (kIsWeb) {
+      controlVoice('rate', rate);
+      return;
+    }
     await _ensureConfigured();
-    await _pluginTts.setSpeechRate(rate.clamp(0.0, 1.0).toDouble());
+    await _pluginTts.setSpeechRate(rate.clamp(0.0, 1.5).toDouble());
   }
 
   Future<void> awaitSpeakCompletion(bool _) async {
@@ -176,7 +191,15 @@ class ReadConTts {
     await _pluginTts.awaitSpeakCompletion(false);
   }
 
-  Future<void> speak(String text, {bool waitForCompletion = false}) async {
+  Future<void> speak(
+    String text, {
+    bool waitForCompletion = false,
+    String language = 'pt-BR',
+  }) async {
+    if (kIsWeb) {
+      await narrateText(text, language);
+      return;
+    }
     await _ensureConfigured();
     if (text.trim().isEmpty) return;
     final completion = Completer<void>();
@@ -198,12 +221,20 @@ class ReadConTts {
   }
 
   Future<void> pause() async {
+    if (kIsWeb) {
+      controlVoice('pause');
+      return;
+    }
     await _ensureConfigured();
     _isPaused = true;
     await _pluginTts.pause();
   }
 
   Future<void> resume(String currentText) async {
+    if (kIsWeb) {
+      controlVoice('resume');
+      return;
+    }
     await _ensureConfigured();
     if (currentText.trim().isEmpty) return;
     final status = await _pluginTts.speak(currentText, focus: true);
@@ -211,6 +242,10 @@ class ReadConTts {
   }
 
   Future<void> stop() async {
+    if (kIsWeb) {
+      controlVoice('stop');
+      return;
+    }
     await _ensureConfigured();
     _isPaused = false;
     await _pluginTts.stop();

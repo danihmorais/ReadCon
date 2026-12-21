@@ -134,7 +134,7 @@ class _CardEditor extends StatelessWidget {
                   refresh();
                 } catch (e) {
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    ScaffoldMessenger.of(context).showTimedNotice(
                       SnackBar(
                         content: Text(_appStrings(context).captureFailed),
                       ),
