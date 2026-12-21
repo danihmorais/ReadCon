@@ -126,3 +126,22 @@ Future<void> narrateText(String text, String language) async {
 
 void controlVoice(String action, [double value = 0]) =>
     _device?.controlVoice(action, value);
+
+@JS('readconPush')
+external _BulletinPush? get _push;
+
+extension type _BulletinPush(JSObject _) implements JSObject {
+  external JSPromise<JSString> configure(bool enabled);
+}
+
+bool bulletinPushAvailable() => _push != null;
+
+Future<String> setBulletinPush(bool enabled) async {
+  try {
+    final push = _push;
+    if (push != null) return (await push.configure(enabled).toDart).toDart;
+  } catch (_) {
+    return 'error';
+  }
+  return 'unsupported';
+}

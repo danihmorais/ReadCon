@@ -79,3 +79,32 @@ O [site](docs/index.html) é estático. Use `python3 -m http.server 8000 --direc
 ## Licença
 
 O código e os materiais originais seguem a [Licença de Uso Não Comercial do ReadCon](LICENSE).
+
+## Quadro de avisos e notificações
+
+O quadro funciona offline em **Neste dispositivo**. Para publicar uma novidade, insira um registro no início de `_bulletins` em `lib/device_settings.dart` com ID único e estável. A atualização do app distribui a lista. O alerta interno é opcional e considera o primeiro ID. O lembrete de estudo é independente.
+
+### Ativação do Firebase Cloud Messaging
+
+Sem a variável pública `READCON_PUSH_CONFIG`, a compilação omite o SDK de mensagens e a opção remota fica indisponível. Nenhuma credencial de servidor deve ir para o cliente.
+
+1. Cadastre o app Web no Firebase e gere a chave pública Web Push em Cloud Messaging. Consulte o [guia de configuração do FCM](https://firebase.google.com/docs/cloud-messaging/web/get-started).
+2. Provisione o serviço de inscrições e envio. O endpoint HTTPS deve aceitar POST JSON com `{"fid":"identificador","enabled":true}` e responder 2xx após gravar a inscrição. Com `false`, exclua o registro de forma idempotente. Restrinja CORS à origem do app, valide as entradas, limite requisições e proteja o envio com autenticação administrativa. Remova registros inválidos e inativos. Mantenha a conta de serviço apenas no servidor.
+3. Em Settings → Secrets and variables → Actions → Variables, defina `READCON_PUSH_CONFIG` com os valores públicos do app e do serviço.
+
+```json
+{
+  "apiKey": "chave-web",
+  "appId": "id-do-app",
+  "projectId": "id-do-projeto",
+  "messagingSenderId": "id-do-remetente",
+  "vapidKey": "chave-publica-web-push",
+  "endpoint": "https://example.org/inscricoes"
+}
+```
+
+4. Execute o deploy. Teste primeiro em uma instalação de homologação. Autorize as notificações no app instalado e envie ao FID uma mensagem somente de dados com `data` igual a `{"type":"bulletin","body":"Novo aviso no ReadCon"}`. O worker existente mostra até 240 caracteres e abre o app ao tocar. O push não altera a lista do quadro. Verifique a entrega com o app em primeiro e segundo plano, o cancelamento offline e a exclusão da inscrição ao reabrir com conexão.
+
+## Indexação do site
+
+Após publicar, envie [sitemap.xml](https://danihmorais.github.io/ReadCon/sitemap.xml) ao Search Console e ao Bing Webmaster Tools. O controle de rastreadores por robots.txt é feito na raiz de danihmorais.github.io, fora deste projeto.

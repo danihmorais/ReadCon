@@ -1,6 +1,8 @@
 """Prepare the release before generating the offline manifest."""
 from hashlib import sha256
 from pathlib import Path
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -16,6 +18,20 @@ scripts = re.findall(pattern, html)
 if not scripts or scripts[0] != "feature_assets.js" or scripts[-1] != "readcon_pwa.js":
     raise SystemExit("Unexpected ReadCon bridge order")
 bundle = "\n;\n".join((root / name).read_text(encoding="utf-8") for name in scripts)
+push_config = os.environ.get("READCON_PUSH_CONFIG", "").strip()
+if push_config:
+    settings = json.loads(push_config)
+    allowed = {"apiKey", "appId", "projectId", "messagingSenderId", "vapidKey", "endpoint"}
+    if set(settings) != allowed or not all(
+        isinstance(value, str) and value.strip() for value in settings.values()
+    ) or not settings["endpoint"].startswith("https://"):
+        raise SystemExit("Configuração pública de notificações inválida")
+    push = subprocess.run(
+        ["node_modules/.bin/esbuild", "tool/push.mjs", "--bundle", "--format=iife",
+         "--define:READCON_PUSH_CONFIG=" + json.dumps(settings)],
+        text=True, capture_output=True, check=True,
+    ).stdout
+    bundle += "\n;\n" + push
 # Preserve public JS interop names and script order. Do not tree-shake or
 # rewrite expressions. Hash only the bytes that will actually be published.
 bundle = subprocess.run(

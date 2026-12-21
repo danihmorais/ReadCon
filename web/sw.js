@@ -87,7 +87,8 @@ self.addEventListener('fetch', (event) => {
   if (!url.pathname.startsWith(scope.pathname)) return;
   const shell = request.mode === 'navigate' &&
     (url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html');
-  const key = shell ? './index.html' : request;
+  const icon = url.pathname.startsWith(scope.pathname + 'icons/') && url.search === '?v=2';
+  const key = shell ? './index.html' : icon ? url.pathname : request;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME).catch(() => null);
     // Keep index, bridges and Flutter bootstrap on the same release until
@@ -112,7 +113,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('notificationclick', event => {
-  if (event.notification.tag !== 'readcon-study') return;
+  if (!['readcon-study', 'readcon-bulletin'].includes(event.notification.tag)) return;
   event.notification.close();
   event.waitUntil((async () => {
     const tabs = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
@@ -123,5 +124,25 @@ self.addEventListener('notificationclick', event => {
         (url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html');
     });
     return app ? app.focus() : self.clients.openWindow(self.registration.scope);
+  })());
+});
+
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    const scope = self.registration.scope;
+    const storage = await caches.open('readcon-consent-' + scope);
+    if (!await storage.match(new URL('push-consent', scope).href)) return;
+    let data;
+    try {
+      data = event.data?.json()?.data;
+    } catch {
+      return;
+    }
+    if (data?.type !== 'bulletin' || typeof data.body !== 'string' || !data.body.trim()) return;
+    await self.registration.showNotification('ReadCon', {
+      body: data.body.trim().slice(0, 240),
+      tag: 'readcon-bulletin',
+      icon: new URL('icons/readcon-192.png', scope).href
+    });
   })());
 });

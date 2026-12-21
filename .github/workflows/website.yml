@@ -112,6 +112,8 @@ jobs:
           fi
 
       - run: python3 tool/prepare_app.py
+        env:
+          READCON_PUSH_CONFIG: ${{ vars.READCON_PUSH_CONFIG }}
 
       - name: Gerar manifesto de cache offline
         run: |
