@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui';
@@ -11,6 +12,50 @@ import 'package:readcon/main.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
+
+  testWidgets('PDF waits for idle and flushes on demand', (tester) async {
+    final queue = PdfSaveQueue();
+    var writes = 0;
+    for (var i = 0; i < 4; i++) {
+      unawaited(queue.schedule(() async { writes++; }));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(writes, 0);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(writes, 1);
+    unawaited(queue.schedule(() async { writes++; }));
+    await queue.finish();
+    expect(writes, 2);
+    await tester.pump(const Duration(seconds: 6));
+    expect(writes, 2);
+    final book = Book(name: 'Test', storageId: 'source', ext: 'pdf',
+      pdfOutputDirty: true, pdfOutputStorageId: 'stale');
+    expect(Book.fromJson(book.toJson()).pdfOutputDirty, isTrue);
+    expect(Book.fromJson(book.toJson()..remove('pdfOutputDirty')).pdfOutputDirty, isFalse);
+  });
+
+  test('PDF batches isolate failures and resume after a failed save', () async {
+    final queue = PdfSaveQueue(delay: const Duration(milliseconds: 5));
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final writes = <int>[];
+    final first = queue.schedule(() async { writes.add(0); });
+    final joined = queue.schedule(() async {
+      writes.add(1);
+      started.complete();
+      await release.future;
+    });
+    await started.future;
+    final second = queue.schedule(() async {
+      writes.add(2);
+      throw StateError('disk full');
+    });
+    final failure = expectLater(second, throwsStateError);
+    release.complete();
+    await Future.wait([first, joined, failure]);
+    await queue.schedule(() async { writes.add(3); });
+    expect(writes, [1, 2, 3]);
+  });
 
   test('portable and referenced backups preserve chunk boundaries', () async {
     final source = Uint8List(3 * DocumentStorage.chunkSize + 17);

@@ -3,6 +3,7 @@ void mountNotebook(
   String config,
   void Function(String) receive,
 ) {}
+void flushNotebook(Object frame) {}
 void enableNotebook(Object frame, bool enabled) {}
 
 void mountGemini(

@@ -8,10 +8,23 @@ const source = file => readFileSync(new URL('../tool/notebook/'+file+'.js', impo
 function paper() {
   const element = () => ({
     isConnected:true, children:[], style:{}, dataset:{}, classList:{toggle(){}},
-    append(child){ this.children.push(child) },
+    get firstChild(){ return this.children[0] ?? null },
+    get nextSibling(){ return this.parent.children[this.parent.children.indexOf(this)+1] ?? null },
+    append(child){ this.insertBefore(child,null) },
+    insertBefore(child,next){
+      child.remove()
+      child.parent=this
+      this.children.splice(next ? this.children.indexOf(next) : this.children.length,0,child)
+    },
+    replaceWith(child){ this.parent.insertBefore(child,this); this.remove() },
+    removeAttribute(){},
+    remove(){
+      if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this),1)
+      this.parent=null
+    },
     querySelectorAll(){return []},
     replaceChildren(){this.children=[]},
-    remove(){}, setPointerCapture(){}, setAttribute(){}, addEventListener(){},
+    setPointerCapture(){}, setAttribute(){}, addEventListener(){},
     getBoundingClientRect(){return {left:0,top:0,width:400,height:400}},
   })
   const viewport = element()
@@ -23,7 +36,11 @@ function paper() {
     transact(fn){fn();marks.draw()},
   }
   const observer = class {observe(){}}
+  const frames = new Map()
+  let sequence=0
   const context = {
+    requestAnimationFrame(fn){ frames.set(++sequence,fn); return sequence },
+    cancelAnimationFrame(id){ frames.delete(id) },
     doc, ResizeObserver:observer, MutationObserver:observer,
     window:{getSelection(){}}, crypto,
     document:{createElementNS:element, querySelector:()=>viewport, elementFromPoint:()=>({closest:()=>viewport.children[0].children.findLast(g=>g.dataset.mark)})},
@@ -38,7 +55,7 @@ function paper() {
     api.select(tool)
     points.forEach(([x,y],i)=>send(i===0?'pointerdown':i===points.length-1?'pointerup':'pointermove',x,y))
   }
-  return {api,marks,send,drag}
+  return {api,marks,send,drag,frames}
 }
 
 test('paper erases crossings including the release and ignores a second pointer cancellation',()=>{
@@ -133,11 +150,13 @@ test('empty recordings are rejected before storage and release the recorder',asy
 })
 
 test('switching tools cancels a pending stroke instead of committing the wrong gesture',()=>{
-  const {api,marks,send}=paper()
+  const {api,marks,send,frames}=paper()
   api.select('brush')
   send('pointerdown',30,40)
   send('pointermove',70,80)
+  assert.equal(frames.size,1)
   api.select('text')
+  assert.equal(frames.size,0)
   send('pointerup',90,100)
   assert.equal(marks.size,0)
   assert.equal(api.layer.children.length,0)

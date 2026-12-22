@@ -11,6 +11,10 @@ void mountNotebook(Object frame, String config, void Function(String) receive) {
   );
 }
 
+@JS('readconNotebookFlush')
+external void _flushNotebook(JSObject frame);
+void flushNotebook(Object frame) => _flushNotebook(frame as JSObject);
+
 @JS('readconNotebookEnabled')
 external void _enabled(JSObject frame, JSBoolean enabled);
 void enableNotebook(Object frame, bool enabled) =>

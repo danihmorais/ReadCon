@@ -21,6 +21,10 @@ runs:
       run: flutter pub get
     - shell: bash
       run: flutter gen-l10n
+    - shell: bash
+      run: |
+        dart compile js -O2 --no-source-maps tool/archive_worker.dart -o "$RUNNER_TEMP/archive_worker.js"
+        cp "$RUNNER_TEMP/archive_worker.js" web/archive_worker.js
     - name: Preparar editor local dos Cadernos
       working-directory: tool/notebook
       shell: bash

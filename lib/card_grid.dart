@@ -47,9 +47,10 @@ List<BookFlashcard> gridCards(
   FlashcardDeck deck,
   String filter,
   int column,
-  bool ascending,
-) {
-  final cache = <String, String>{};
+  bool ascending, {
+  Map<String, String>? textCache,
+}) {
+  final cache = textCache ?? <String, String>{};
   String clean(String raw) => cache.putIfAbsent(raw, () => cardListText(raw));
   final terms = filter.toLowerCase().split(RegExp(r'\s+'));
   final list = deck.cards.where((c) {
@@ -107,6 +108,9 @@ class _Grid extends StatefulWidget {
 }
 
 class _GridState extends State<_Grid> {
+  final _textCache = <String, String>{};
+  String _clean(String raw) =>
+      _textCache.putIfAbsent(raw, () => cardListText(raw));
   final selected = <BookFlashcard>{};
   String query = '';
   int sort = 0;
@@ -246,7 +250,17 @@ class _GridState extends State<_Grid> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final rows = gridCards(widget.deck, query, sort, asc);
+      // Bound stale entries left by edits and deletions.
+      if (_textCache.length > widget.deck.cards.length * 2 + 32) {
+        _textCache.clear();
+      }
+      final rows = gridCards(
+        widget.deck,
+        query,
+        sort,
+        asc,
+        textCache: _textCache,
+      );
       final s = AppLocalizations.of(context)!;
       final titles = [
         s.cardSideA,
@@ -406,7 +420,7 @@ class _GridState extends State<_Grid> {
                             onChanged: (_) => toggle(c),
                           ),
                           title: Text(
-                            cardListText(c.front),
+                            _clean(c.front),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -414,7 +428,7 @@ class _GridState extends State<_Grid> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                cardListText(c.back),
+                                _clean(c.back),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -437,8 +451,8 @@ class _GridState extends State<_Grid> {
                               onChanged: (_) => toggle(c),
                             ),
                             for (final cell in [
-                              cardListText(c.front),
-                              cardListText(c.back),
+                              _clean(c.front),
+                              _clean(c.back),
                               c.tags.join(', '),
                               due,
                               grade,

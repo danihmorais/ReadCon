@@ -26,7 +26,8 @@ class PreferencesStore {
     final records = await store.find(
       database,
       finder: Finder(filter: Filter.custom(
-        (record) => !record.key.toString().startsWith('readcon_notebook_page_'),
+        (record) => !record.key.toString().startsWith('readcon_notebook_page_') &&
+            !record.key.toString().startsWith('readcon_notebook_version_'),
       )),
     );
     final values = <String, Object?>{

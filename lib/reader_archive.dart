@@ -1,0 +1,191 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:html/parser.dart' as html;
+import 'package:html/dom.dart' as dom;
+import 'package:xml/xml.dart' as xml;
+
+import 'document_storage.dart';
+
+int compareComicPaths(String a, String b) {
+  final parts = RegExp(r'\d+|\D+');
+  final left = parts.allMatches(a.toLowerCase()).iterator;
+  final right = parts.allMatches(b.toLowerCase()).iterator;
+  while (left.moveNext()) {
+    if (!right.moveNext()) return 1;
+    final x = left.current[0]!, y = right.current[0]!;
+    final i = int.tryParse(x), j = int.tryParse(y);
+    final order = i != null && j != null ? i.compareTo(j) : x.compareTo(y);
+    if (order != 0) return order;
+  }
+  return right.moveNext() ? -1 : a.compareTo(b);
+}
+
+String readerHtmlText(String source) {
+  final body = html.parse(source).body;
+  if (body == null) return '';
+  for (final node in body.querySelectorAll('style,script')) {
+    node.remove();
+  }
+  for (final node in body.querySelectorAll(
+    'p,div,li,h1,h2,h3,h4,h5,h6,br,tr',
+  )) {
+    node.append(dom.Text(' '));
+  }
+  return body.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+String epubReadingText(Archive archive) {
+  String read(String path) {
+    final file = archive.findFile(path);
+    if (file == null) throw FormatException('EPUB: $path');
+    return utf8.decode(file.content, allowMalformed: true);
+  }
+
+  return epubChapters(
+    archive.files.where((f) => f.isFile).map((f) => f.name),
+    read,
+  ).map((p) => readerHtmlText(read(p))).join('\n');
+}
+
+List<String> epubChapters(
+  Iterable<String> names,
+  String Function(String) read,
+) {
+  Iterable<xml.XmlElement> elements(xml.XmlDocument doc, String name) => doc
+      .descendants
+      .whereType<xml.XmlElement>()
+      .where((e) => e.name.local == name);
+  final chapters = <String>[];
+  if (names.contains('META-INF/container.xml')) {
+    final container = xml.XmlDocument.parse(read('META-INF/container.xml'));
+    final path = elements(
+      container,
+      'rootfile',
+    ).first.getAttribute('full-path')!;
+    final package = xml.XmlDocument.parse(read(path));
+    final base = Uri(path: path);
+    final items = {
+      for (final e in elements(package, 'item')) e.getAttribute('id'): e,
+    };
+    for (final ref in elements(package, 'itemref')) {
+      final item = items[ref.getAttribute('idref')];
+      final href = item?.getAttribute('href');
+      if (href == null) throw const FormatException('EPUB: spine');
+      chapters.add(base.resolve(href).pathSegments.join('/'));
+    }
+  }
+  if (chapters.isEmpty) {
+    chapters.addAll(
+      names.where(RegExp(r'\.x?html?$', caseSensitive: false).hasMatch),
+    );
+  }
+  return chapters;
+}
+
+// The central directory is enough to list pages. Leave ZIP64, prefixed
+// archives and non-standard trailers to the full compatibility decoder.
+class ReaderArchive {
+  ReaderArchive(this.id);
+  final String id;
+  final _headers = <String, ZipFileHeader>{};
+  Archive? _full;
+  late int _length;
+  late int _directory;
+  Iterable<String> get names =>
+      _full?.files.where((f) => f.isFile).map((f) => f.name) ?? _headers.keys;
+
+  Future<Uint8List> _range(int start, int size) async {
+    if (start < 0 || size < 0 || start > _length - size) {
+      throw const FormatException('ZIP: invalid range');
+    }
+    final bytes = Uint8List(size);
+    if (await DocumentStorage.readRange(id, bytes, start, size) != size) {
+      throw const FormatException('ZIP: incomplete');
+    }
+    return bytes;
+  }
+
+  Future<void> open() async {
+    _length = await DocumentStorage.length(id);
+    if (!await _index()) {
+      _headers.clear();
+      _full = ZipDecoder().decodeBytes(await DocumentStorage.readAll(id));
+    }
+  }
+
+  Future<bool> _index() async {
+    final start = math.max(0, _length - 65557);
+    final tail = ByteData.sublistView(await _range(start, _length - start));
+    for (var i = tail.lengthInBytes - 22; i >= 0; i--) {
+      if (tail.getUint32(i, Endian.little) != ZipDirectory.eocdSignature ||
+          i + 22 + tail.getUint16(i + 20, Endian.little) != tail.lengthInBytes) {
+        continue;
+      }
+      final count = tail.getUint16(i + 10, Endian.little);
+      final size = tail.getUint32(i + 12, Endian.little);
+      _directory = tail.getUint32(i + 16, Endian.little);
+      if (_directory + size != start + i || count == 65535) return false;
+      final stream = InputMemoryStream(await _range(_directory, size));
+      for (var n = 0; n < count; n++) {
+        if (stream.length < 46 ||
+            stream.readUint32() != ZipFileHeader.signature) {
+          return false;
+        }
+        final header = ZipFileHeader()..read(stream);
+        if (!header.filename.endsWith('/')) _headers[header.filename] = header;
+      }
+      return stream.isEOS;
+    }
+    return false;
+  }
+
+  Future<Uint8List> bytes(String name) async {
+    if (_full != null) return _full!.findFile(name)!.content;
+    final header = _headers[name];
+    if (header == null) throw FormatException('ZIP: $name');
+    final offset = header.localHeaderOffset;
+    final local = ByteData.sublistView(await _range(offset, 30));
+    final length =
+        30 +
+        local.getUint16(26, Endian.little) +
+        local.getUint16(28, Endian.little) +
+        header.compressedSize;
+    if (offset + length > _directory) throw FormatException('ZIP: $name');
+    final data = await _range(offset, length);
+    final file = ZipFile(header)..read(InputMemoryStream(data), verify: true);
+    return file.getStream().toUint8List();
+  }
+
+  List<String> comics() =>
+      names
+          .where(
+            RegExp(r'\.(png|jpe?g|webp|gif)$', caseSensitive: false).hasMatch,
+          )
+          .toList()
+        ..sort(compareComicPaths);
+
+  Future<String> epub() async {
+    Future<String> read(String path) async =>
+        utf8.decode(await bytes(path), allowMalformed: true);
+    const container = 'META-INF/container.xml';
+    final metadata = <String, String>{};
+    if (names.contains(container)) {
+      final source = metadata[container] = await read(container);
+      final path = xml.XmlDocument.parse(source).descendants
+          .whereType<xml.XmlElement>()
+          .firstWhere((e) => e.name.local == 'rootfile')
+          .getAttribute('full-path')!;
+      metadata[path] = await read(path);
+    }
+    final chapters = epubChapters(names, (path) => metadata[path]!);
+    final result = StringBuffer();
+    for (var i = 0; i < chapters.length; i++) {
+      if (i > 0) result.writeln();
+      result.write(readerHtmlText(await read(chapters[i])));
+    }
+    return result.toString();
+  }
+}

@@ -93,19 +93,27 @@ Stream<List<int>> restoreDocument(Object? value, LoadBlock? load) async* {
     throw const FormatException('Referência de documento inválida.');
   }
   var remaining = value['length'] as int;
-  for (final hash in value['blocks'] as List) {
-    if (hash is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash)) {
-      throw const FormatException('Identificador de bloco inválido.');
+  final hashes = value['blocks'] as List;
+  final valid = RegExp(r'^[a-f0-9]{64}$');
+  if (hashes.any((hash) => hash is! String || !valid.hasMatch(hash))) {
+    throw const FormatException('Identificador de bloco inválido.');
+  }
+  // At most three responses in memory. Preserve manifest order even if
+  // the network completes requests out of order.
+  for (var i = 0; i < hashes.length; i += 3) {
+    final batch = hashes.skip(i).take(3).cast<String>().toList();
+    final responses = await Future.wait(batch.map((hash) => Future.sync(() => load(hash))));
+    for (var j = 0; j < batch.length; j++) {
+      final payload = jsonDecode(responses[j]);
+      final bytes = base64Decode(payload['data'] as String);
+      if (bytes.isEmpty ||
+          bytes.length > remaining ||
+          sha256.convert(bytes).toString() != batch[j]) {
+        throw const FormatException('Bloco de documento corrompido.');
+      }
+      remaining -= bytes.length;
+      yield bytes;
     }
-    final payload = jsonDecode(await load(hash));
-    final bytes = base64Decode(payload['data'] as String);
-    if (bytes.isEmpty ||
-        bytes.length > remaining ||
-        sha256.convert(bytes).toString() != hash) {
-      throw const FormatException('Bloco de documento corrompido.');
-    }
-    remaining -= bytes.length;
-    yield bytes;
   }
   if (remaining != 0) throw const FormatException('Documento incompleto.');
 }

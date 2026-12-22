@@ -44,7 +44,7 @@ class StudyFilter {
           dates[(b.deck.id, b.cardId)]!,
         ),
       );
-      return due.take(limit).toList();
+      return due.followedBy(fresh).take(limit).toList();
     }
     return [...due, ...fresh];
   }

@@ -19,6 +19,8 @@ window.readconNotebook = (frame, config, notify) => {
   frame.src = url.href;
 };
 
+window.readconNotebookFlush = frame => frame.contentWindow?.readconFlush?.();
+
 window.readconNotebookEnabled = (frame, enabled) => {
   if (!enabled) {
     frame.contentWindow?.getSelection()?.removeAllRanges();

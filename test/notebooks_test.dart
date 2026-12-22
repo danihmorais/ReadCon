@@ -6,6 +6,45 @@ import 'package:readcon/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('New pages copy the size of their own section', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final saved = <String, String?>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NotebooksPage(
+            persist: (batch) async {
+              saved.addAll(batch);
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    for (final label in ['New notebook', 'New section']) {
+      await tap(find.text(label));
+      await tester.enterText(find.byType(TextFormField), label);
+      await tap(find.text('Save'));
+    }
+    await tap(find.byType(PopupMenuButton<String>));
+    await tap(find.text('New page size'));
+    await tap(find.text('A4 · 210 × 297 mm'));
+    await tap(find.text('New page'));
+    await tap(find.text('Save'));
+    final tree = jsonDecode(saved['readcon_notebooks_v1']!);
+    final book = tree['children'].single;
+    final section = book['children'].single;
+    expect(book['sheetSize'], isNull);
+    expect(section['sheetSize'], 'a4');
+    final id = section['children'].single['pageRef'];
+    expect(jsonDecode(saved['readcon_notebook_page_$id']!)['sheetSize'], 'a4');
+  });
+
   testWidgets(
     'Unreadable pages survive migration and healthy siblings still open',
     (tester) async {
@@ -78,10 +117,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 310));
       await tester.pumpAndSettle();
       expect(writes.single.values.whereType<String>().join(), contains('Two'));
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save version'));
+      await tester.pumpAndSettle();
+      final history = writes.last.keys.singleWhere((key) => key.startsWith('readcon_notebook_version_'));
+      expect(writes.last[history], contains('Two'));
+      expect(writes.last['readcon_notebooks_v1'], contains('versionRefs'));
       await tester.enterText(find.byType(TextFormField), 'Three');
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(writes.last.values.whereType<String>().join(), contains('Three'));
+      expect(writes.last.containsKey(history), isFalse);
+      expect(writes.last.values.whereType<String>().join(), isNot(contains('Two')));
     },
   );
   testWidgets('Notebook hierarchy, text and tasks survive reopening on paper', (
@@ -177,6 +225,13 @@ void main() {
       await tester.enterText(find.byType(TextFormField), 'Three sides');
       await menu('Save version');
       await tester.enterText(find.byType(TextFormField), 'Revised');
+      await tester.pump(const Duration(seconds: 1));
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(find.text('Revised'), findsOneWidget);
       await menu('Version history');
       await tap(find.textContaining('· Triangle'));
       await tap(find.text('Restore'));

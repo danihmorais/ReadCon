@@ -189,19 +189,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ReaderTool? activeTool;
   final GlobalKey _snapshotBoundaryKey = GlobalKey();
   final GlobalKey _selectedPdfImageKey = GlobalKey();
-  Future<void>? _pdfRebuildInFlight;
-  bool _pdfRebuildRequested = false;
   Timer? _pdfProgressSaveTimer;
   bool _restoringPdfPage = false;
   final tts = ReadConTts();
   late String text;
-  late List<ArchiveFile> comicPages;
+  late List<String> comicPages;
+  ArchiveClient? _archive;
+  final _comicImages = <String, Future<Uint8List>>{};
+
+  Future<Uint8List> _comicBytes(String name) {
+    final bytes = _comicImages.remove(name) ?? _archive!.bytes(name);
+    _comicImages[name] = bytes;
+    if (_comicImages.length > 3) _comicImages.remove(_comicImages.keys.first);
+    return bytes;
+  }
   bool _documentLoading = true;
   Object? _documentLoadError;
   int _pdfFileSize = 0;
   Uint8List? _loadedPdfBytes;
   final scroll = ScrollController();
   late final PageController comicController;
+  Future<void>? _observedPdfSave;
   late PdfViewerController pdfController;
   late PdfTextSearcher pdfTextSearcher;
   String activeSearchQuery = '';
@@ -370,7 +378,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _loadDocument() async {
     try {
       final isPdf = widget.book.ext == 'pdf';
-      final loadedBytes = isPdf
+      final ext = widget.book.ext;
+      if (ext == 'epub' || ext == 'cbz') {
+        _archive = ArchiveClient(widget.book.storageId);
+      }
+      final loadedBytes = isPdf || _archive != null
           ? Uint8List(0)
           : await DocumentStorage.readAll(widget.book.storageId);
       final loadedPdfBytes = isPdf && kIsWeb
@@ -379,30 +391,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final loadedPdfFileSize = isPdf
           ? await DocumentStorage.length(widget.book.storageId)
           : 0;
-      var loadedText = isPdf || widget.book.ext == 'cbz' || widget.book.ext == 'epub'
+      var loadedText = isPdf || _archive != null
           ? ''
           : utf8.decode(loadedBytes, allowMalformed: true);
-      var loadedComicPages = <ArchiveFile>[];
-
-      if (widget.book.ext == 'epub' || widget.book.ext == 'cbz') {
-        final archive = ZipDecoder().decodeBytes(loadedBytes);
-        if (widget.book.ext == 'cbz') {
-          loadedComicPages =
-              archive.files
-                  .where(
-                    (file) =>
-                        file.isFile &&
-                        RegExp(
-                          r'\.(png|jpe?g|webp|gif)$',
-                          caseSensitive: false,
-                        ).hasMatch(file.name),
-                  )
-                  .toList()
-                ..sort((a, b) => compareComicPaths(a.name, b.name));
-        } else {
-          loadedText = epubReadingText(archive);
+      var loadedComicPages = <String>[];
+      if (ext == 'cbz') {
+        loadedComicPages = await _archive!.comics();
+      } else if (ext == 'epub') {
+        try {
+          loadedText = await _archive!.epub();
+        } finally {
+          _archive?.dispose();
+          _archive = null;
         }
       }
+      if (!mounted) return;
 
       var loadedComicPageIndex = 0;
       if (widget.book.ext == 'cbz' && loadedComicPages.isNotEmpty) {
@@ -498,6 +501,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _pdfQueues[widget.book]?.flush();
+    _archive?.dispose();
     _stopPenHover();
     _shortcutSurface = null;
     penHover.reset();
@@ -1138,7 +1143,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
     if (index < 0) return;
     _inkIndex.invalidate();
-    final removed = widget.book.inkStrokes.removeAt(index);
+    final items = widget.book.inkStrokes;
+    final removed = items.removeAt(index);
     try {
       if (widget.book.ext == 'pdf') {
         await _rebuildPdf();
@@ -1148,7 +1154,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (mounted) setState(() {});
     } catch (error) {
       _inkIndex.invalidate();
-      widget.book.inkStrokes.insert(index, removed);
+      items.insert(math.min(index, items.length), removed);
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -1431,7 +1437,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
       final pieces = splitInkPages(stroke);
       _inkIndex.invalidate();
-      widget.book.inkStrokes.addAll(pieces);
+      final items = widget.book.inkStrokes;
+      items.addAll(pieces);
       activeInkPoints = null;
       inkPointerId = null;
       setState(() {});
@@ -1445,7 +1452,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         } catch (error, stackTrace) {
           debugPrint('Saving handwriting failed: $error\n$stackTrace');
           _inkIndex.invalidate();
-          widget.book.inkStrokes.removeWhere(pieces.contains);
+          items.removeWhere(pieces.contains);
           if (mounted) {
             setState(() {});
             ScaffoldMessenger.of(context).showTimedNotice(
@@ -2607,6 +2614,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     paging: _usesHorizontalPageFlow ? const PdfPaging() : null,
                     onPageChanged: _handlePdfPageChanged,
                     onViewerReady: (document, controller) {
+                      if (mounted && widget.book.pdfOutputDirty) _schedulePdfOutput();
                       unawaited(
                         _restorePdfReadingPosition(document, controller),
                       );
@@ -2931,13 +2939,23 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   _capturesMarkupPointers;
                               final pageReader = InteractiveViewer(
                                 child: Center(
-                                  child: Image.memory(
-                                    _imageBytes(comicPages[index], () {
-                                      final bytes = comicPages[index].content as List<int>;
-                                      return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
-                                    }),
-                                    gaplessPlayback: true,
-                                    fit: BoxFit.contain,
+                                  child: FutureBuilder<Uint8List>(
+                                    key: ValueKey(comicPages[index]),
+                                    future: _comicBytes(comicPages[index]),
+                                    builder: (context, snapshot) {
+                                      if (snapshot.hasError) {
+                                        return IconButton(
+                                          icon: const Icon(Icons.refresh),
+                                          onPressed: () => setState(() {
+                                            _comicImages.remove(comicPages[index]);
+                                          }),
+                                        );
+                                      }
+                                      if (!snapshot.hasData) {
+                                        return const CircularProgressIndicator();
+                                      }
+                                      return Image.memory(snapshot.requireData, fit: BoxFit.contain);
+                                    },
                                   ),
                                 ),
                               );
@@ -4068,8 +4086,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
 
     final inserted = _fitText(annotation);
-    widget.book.textAnnotations.add(inserted);
-    selectedTextAnnotationIndex = widget.book.textAnnotations.length - 1;
+    final items = widget.book.textAnnotations;
+    items.add(inserted);
+    selectedTextAnnotationIndex = items.length - 1;
     insertTextMode = false;
     setState(() {});
     try {
@@ -4079,7 +4098,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         await widget.onSave();
       }
     } catch (error) {
-      widget.book.textAnnotations.remove(inserted);
+      items.remove(inserted);
       selectedTextAnnotationIndex = null;
       if (mounted) {
         setState(() {});
@@ -4153,7 +4172,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (accepted != true || !mounted || text.isEmpty) return;
 
     final updated = _fitText(original.copyWith(text: text, fontSize: fontSize));
-    widget.book.textAnnotations[index] = updated;
+    final items = widget.book.textAnnotations;
+    items[index] = updated;
     setState(() {});
     try {
       if (widget.book.ext == 'pdf') {
@@ -4162,9 +4182,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         await widget.onSave();
       }
     } catch (error) {
-      if (index < widget.book.textAnnotations.length &&
-          identical(widget.book.textAnnotations[index], updated)) {
-        widget.book.textAnnotations[index] = original;
+      if (index < items.length &&
+          identical(items[index], updated)) {
+        items[index] = original;
       }
       if (mounted) {
         setState(() {});
@@ -4361,12 +4381,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final changed = _imageTransformChanged;
     _imageTransformStart = null;
     _imageTransformChanged = false;
+    final items = widget.book.images;
     if (!changed || original == null) return;
     try {
       await _rebuildPdf();
     } catch (error) {
-      if (index < widget.book.images.length) {
-        widget.book.images[index] = original;
+      if (index < items.length) {
+        items[index] = original;
       }
       if (mounted) {
         setState(() {});
@@ -5268,10 +5289,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           RegExp(
             r'\.(png|jpe?g|webp)$',
             caseSensitive: false,
-          ).firstMatch(entry.name)?.group(1) ??
+          ).firstMatch(entry)?.group(1) ??
           'png';
       final recognizedText = await recognizeComicImage(
-        Uint8List.fromList(entry.content as List<int>),
+        await _comicBytes(entry),
         language,
         fileExtension: extension,
       );
