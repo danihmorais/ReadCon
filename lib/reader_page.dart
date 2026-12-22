@@ -189,8 +189,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ReaderTool? activeTool;
   final GlobalKey _snapshotBoundaryKey = GlobalKey();
   final GlobalKey _selectedPdfImageKey = GlobalKey();
-  Future<void>? _pdfRebuildInFlight;
-  bool _pdfRebuildRequested = false;
   Timer? _pdfProgressSaveTimer;
   bool _restoringPdfPage = false;
   final tts = ReadConTts();
@@ -1138,7 +1136,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
     if (index < 0) return;
     _inkIndex.invalidate();
-    final removed = widget.book.inkStrokes.removeAt(index);
+    final items = widget.book.inkStrokes;
+    final removed = items.removeAt(index);
     try {
       if (widget.book.ext == 'pdf') {
         await _rebuildPdf();
@@ -1148,7 +1147,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (mounted) setState(() {});
     } catch (error) {
       _inkIndex.invalidate();
-      widget.book.inkStrokes.insert(index, removed);
+      items.insert(math.min(index, items.length), removed);
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -1431,7 +1430,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
       final pieces = splitInkPages(stroke);
       _inkIndex.invalidate();
-      widget.book.inkStrokes.addAll(pieces);
+      final items = widget.book.inkStrokes;
+      items.addAll(pieces);
       activeInkPoints = null;
       inkPointerId = null;
       setState(() {});
@@ -1445,7 +1445,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         } catch (error, stackTrace) {
           debugPrint('Saving handwriting failed: $error\n$stackTrace');
           _inkIndex.invalidate();
-          widget.book.inkStrokes.removeWhere(pieces.contains);
+          items.removeWhere(pieces.contains);
           if (mounted) {
             setState(() {});
             ScaffoldMessenger.of(context).showTimedNotice(
@@ -4068,8 +4068,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
 
     final inserted = _fitText(annotation);
-    widget.book.textAnnotations.add(inserted);
-    selectedTextAnnotationIndex = widget.book.textAnnotations.length - 1;
+    final items = widget.book.textAnnotations;
+    items.add(inserted);
+    selectedTextAnnotationIndex = items.length - 1;
     insertTextMode = false;
     setState(() {});
     try {
@@ -4079,7 +4080,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         await widget.onSave();
       }
     } catch (error) {
-      widget.book.textAnnotations.remove(inserted);
+      items.remove(inserted);
       selectedTextAnnotationIndex = null;
       if (mounted) {
         setState(() {});
@@ -4153,7 +4154,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (accepted != true || !mounted || text.isEmpty) return;
 
     final updated = _fitText(original.copyWith(text: text, fontSize: fontSize));
-    widget.book.textAnnotations[index] = updated;
+    final items = widget.book.textAnnotations;
+    items[index] = updated;
     setState(() {});
     try {
       if (widget.book.ext == 'pdf') {
@@ -4162,9 +4164,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         await widget.onSave();
       }
     } catch (error) {
-      if (index < widget.book.textAnnotations.length &&
-          identical(widget.book.textAnnotations[index], updated)) {
-        widget.book.textAnnotations[index] = original;
+      if (index < items.length &&
+          identical(items[index], updated)) {
+        items[index] = original;
       }
       if (mounted) {
         setState(() {});
@@ -4361,12 +4363,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final changed = _imageTransformChanged;
     _imageTransformStart = null;
     _imageTransformChanged = false;
+    final items = widget.book.images;
     if (!changed || original == null) return;
     try {
       await _rebuildPdf();
     } catch (error) {
-      if (index < widget.book.images.length) {
-        widget.book.images[index] = original;
+      if (index < items.length) {
+        items[index] = original;
       }
       if (mounted) {
         setState(() {});

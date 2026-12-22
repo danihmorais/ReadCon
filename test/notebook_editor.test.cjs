@@ -45,7 +45,9 @@ async function notebook(t, options = {}) {
   await p.goto('https://test.invalid/app/');
   const mount = async (language = 'pt') => {
     await p.evaluate((lang) => {
-      document.querySelector('iframe')?.remove();
+      const previous = document.querySelector('iframe');
+      if (previous) window.readconNotebookFlush(previous);
+      previous?.remove();
       const iframe = document.createElement('iframe');
 
       const config = {
@@ -61,12 +63,22 @@ async function notebook(t, options = {}) {
         board: true,
         ink: [{points:[[0.1,0.2],[0.3,0.4]],width:3,color:0xff123456}],
         eraser: true,
+        fileDelta: true,
         rich: window.saved?.rich,
       };
       window.readconNotebook(
         iframe,
         JSON.stringify(config),
-        (result) => (window.saved = JSON.parse(result)),
+        (result) => {
+          const data = JSON.parse(result);
+          if (!data.rich) return;
+          const files = { ...window.saved?.rich.files };
+          for (const id of data.removedFiles) delete files[id];
+          window.transfers ??= [];
+          window.transfers.push(Object.keys(data.rich.files).length);
+          data.rich.files = Object.assign(files, data.rich.files);
+          window.saved = data;
+        },
       );
       document.body.append(iframe);
     }, language);
@@ -189,6 +201,8 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   );
   assert.equal(await editor().evaluate((e) => e.doc.getBlocksByFlavour('affine:note').length), 1);
   assert.equal(await p.evaluate(() => window.saved.rich.paper), 'grid');
+  assert.equal(await p.evaluate(() => window.transfers.reduce((a, b) => a + b)), 1);
+  assert.equal(await p.evaluate(() => Object.keys(window.saved.rich.files).length), 1);
   assert.match(await p.evaluate(() => window.saved.text), /Aula de hoje: New Record/);
   assert.equal(await frame.locator('affine-edgeless-root').count(),0);
   await p.evaluate(() => { window.saved = null; });
@@ -367,5 +381,78 @@ test('Ink drawn on a wide page can still be reached and erased at automatic widt
   assert.ok(x > 0 && x < 390);
   await p.mouse.click(x, box.y + box.height / 2);
   await ink.waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+});
+
+test('Lasso group moves from the gap, undo cancels a pending stroke and clipped ink stays reachable', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const choose = async key => {
+    await frame.getByRole('button', { name: 'Ferramentas', exact: true }).click();
+    await frame.getByRole('dialog').locator('button[value="'+key+'"]').click();
+  };
+  const drag = async points => {
+    await p.mouse.move(...points[0]);
+    await p.mouse.down();
+    for (const point of points.slice(1)) await p.mouse.move(...point);
+    await p.mouse.up();
+  };
+  await choose('brush');
+  await drag([[70,200],[160,200]]);
+  const marks = frame.locator('.paper-marks g[data-mark]');
+  await marks.first().evaluate(el => window.firstMark = el);
+  await drag([[70,260],[160,260]]);
+  assert.ok(await marks.first().evaluate(el => el === window.firstMark));
+  await choose('lasso');
+  await drag([[50,170],[180,170],[180,280],[50,280],[50,170]]);
+  const before = await marks.first().boundingBox();
+  await drag([[120,230],[170,260]]);
+  assert.equal((await marks.first().boundingBox()).x, before.x + 50);
+  assert.equal((await marks.last().boundingBox()).x, before.x + 50);
+  await choose('brush');
+  await p.mouse.move(60,310);
+  await p.mouse.down();
+  await p.mouse.move(220,360);
+  await marks.first().evaluate(el => el.ownerDocument.querySelector('affine-paragraph').doc.undo());
+  await p.mouse.up();
+  assert.equal(await marks.count(), 2);
+  assert.equal((await marks.first().boundingBox()).x, before.x);
+  await drag([[180,300],[90,320],[-50,350]]);
+  const coords = await marks.last().locator('polyline').evaluate(el =>
+    Array.from(el.points, pt => pt.x));
+  assert.equal(Math.min(...coords), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('Eraser follows the rendered outline of every shape and undo restores it', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const choose = async key => {
+    await frame.getByRole('button', { name: 'Ferramentas', exact: true }).click();
+    await frame.getByRole('dialog').locator('button[value="'+key+'"]').click();
+  };
+  const marks = frame.locator('.paper-marks g[data-mark]');
+  for (const [kind, x, y] of [
+    ['rect', 90, 270], ['ellipse', 160, 200], ['diamond', 230, 270],
+    ['triangle', 160, 340], ['connector', 160, 270],
+  ]) {
+    await choose(kind);
+    await p.mouse.move(90, 200);
+    await p.mouse.down();
+    await p.mouse.move(230, 340, { steps: 4 });
+    await p.mouse.up();
+    assert.equal(await marks.count(), 1, kind);
+    await choose('eraser');
+    if (kind !== 'connector') {
+      await p.mouse.click(160, 270);
+      assert.equal(await marks.count(), 1, kind + ' hollow center');
+    }
+    await p.mouse.click(x, y);
+    assert.equal(await marks.count(), 0, kind);
+    await frame.getByTitle('Desfazer').first().click();
+    assert.equal(await marks.count(), 1, kind + ' undo');
+    await frame.getByTitle('Refazer').first().click();
+    assert.equal(await marks.count(), 0, kind + ' redo');
+  }
   assert.deepEqual(errors, []);
 });

@@ -57,6 +57,7 @@ extension _NotebookActions on _NotebooksPageState {
             'name': node.name,
             'blocks': node.blocks,
             'rich': node.rich,
+            'fileDelta': true,
             'lang': Localizations.localeOf(context).languageCode,
             'theme': colors.brightness.name,
             'surface': hex(colors.surface),
@@ -86,7 +87,17 @@ extension _NotebookActions on _NotebooksPageState {
             }
             final now = DateTime.now();
             final rich = data['rich'] as Map<String, dynamic>;
+            final removed = data['removedFiles'] as List?;
+            final files = rich['files'] as Map;
+            if (removed != null) {
+              final merged = Map<String, dynamic>.from(node.rich?['files'] as Map? ?? {});
+              for (final key in removed) {
+                merged.remove(key);
+              }
+              rich['files'] = merged..addAll(Map<String, dynamic>.from(files));
+            }
             final changed =
+                (removed != null && (files.isNotEmpty || removed.isNotEmpty)) ||
                 node.rich?['data'] != rich['data'] ||
                 node.rich?['paper'] != rich['paper'];
             if (!changed) return;

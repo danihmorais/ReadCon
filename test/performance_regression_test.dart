@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui';
@@ -11,6 +12,29 @@ import 'package:readcon/main.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
+
+  test('PDF batches isolate failures and resume after a failed save', () async {
+    final queue = PdfSaveQueue();
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final writes = <int>[];
+    final first = queue.schedule(() async { writes.add(0); });
+    final joined = queue.schedule(() async {
+      writes.add(1);
+      started.complete();
+      await release.future;
+    });
+    await started.future;
+    final second = queue.schedule(() async {
+      writes.add(2);
+      throw StateError('disk full');
+    });
+    final failure = expectLater(second, throwsStateError);
+    release.complete();
+    await Future.wait([first, joined, failure]);
+    await queue.schedule(() async { writes.add(3); });
+    expect(writes, [1, 2, 3]);
+  });
 
   test('portable and referenced backups preserve chunk boundaries', () async {
     final source = Uint8List(3 * DocumentStorage.chunkSize + 17);

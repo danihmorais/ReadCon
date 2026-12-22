@@ -3005,7 +3005,7 @@ class _LibraryPageState extends State<LibraryPage> {
       ..['audioHash'] = hash;
   }
 
-  Future<BackupInventory> _blobNames(String token, [String? folder]) async {
+  Future<BackupInventory> _blobNames(String token, [String? folder, Map<String, String>? downloads]) async {
     final inventory = BackupInventory();
     final pages = <String>{};
     String? next;
@@ -3025,7 +3025,8 @@ class _LibraryPageState extends State<LibraryPage> {
         next = data['nextPageToken'] as String?;
       } else {
         final uri = next == null ? Uri.https('graph.microsoft.com',
-          '/v1.0/me/drive/items/$folder/children', {r'$select': 'id,name,file,eTag', r'$top': '200'})
+          '/v1.0/me/drive/items/$folder/children', {r'$select': downloads == null ? 'id,name,file,eTag'
+              : 'id,name,file,eTag,@microsoft.graph.downloadUrl', r'$top': '200'})
             : Uri.parse(next);
         if (uri.origin != 'https://graph.microsoft.com' || uri.userInfo.isNotEmpty) {
           throw const FormatException('Paginação inválida');
@@ -3034,7 +3035,10 @@ class _LibraryPageState extends State<LibraryPage> {
         if (response.statusCode != 200) throw Exception(response.text);
         final data = jsonDecode(response.text) as Map;
         for (final file in data['value'] as List) {
-          if (file['file'] != null) inventory.add(file as Map);
+          if (file['file'] == null) continue;
+          inventory.add(file as Map);
+          final url = file['@microsoft.graph.downloadUrl'];
+          if (url is String) downloads?[file['name'] as String] = url;
         }
         next = data['@odata.nextLink'] as String?;
       }
@@ -3121,9 +3125,44 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<String> _getBlob(String name, String token, String? folder) async {
+  // Keep the listing (including temporary URLs) local to one restore.
+  LoadBlock _blobReader(String token, [String? folder]) {
+    final downloads = <String, String>{};
+    Future<void>? listing;
+    Future<void> list() async {
+      try {
+        final inventory = await _blobNames(token, folder, downloads);
+        if (folder == null) {
+          for (final entry in inventory.files.entries) {
+            downloads.putIfAbsent(entry.value, () => entry.key);
+          }
+        }
+      } catch (_) {
+        // Providers may reject listing or the optional URL field.
+        downloads.clear();
+      }
+    }
+
+    return (name) async {
+      await (listing ??= list());
+      final cached = downloads[name];
+      if (cached != null) {
+        try {
+          return await _getBlob(name, token, folder, cached: cached);
+        } catch (_) {
+          // Refresh an expired link or a file replaced during the restore.
+          downloads.remove(name);
+        }
+      }
+      return _getBlob(name, token, folder);
+    };
+  }
+
+  Future<String> _getBlob(String name, String token, String? folder, {String? cached}) async {
     if (folder == null) {
-      final file = await _findGoogleDriveBackup(token, name: name);
+      final file = cached == null
+          ? await _findGoogleDriveBackup(token, name: name)
+          : {'id': cached};
       if (file == null)
         throw const FormatException('Arquivo ausente no Google Drive');
       final response = await _googleDriveRequest(
@@ -3139,7 +3178,9 @@ class _LibraryPageState extends State<LibraryPage> {
         );
       return response.text;
     } else {
-      final file = await _findOneDriveBackup(token, folder, name: name);
+      final file = cached == null
+          ? await _findOneDriveBackup(token, folder, name: name)
+          : {'@microsoft.graph.downloadUrl': cached};
       final url = Uri.tryParse(
         file?['@microsoft.graph.downloadUrl']?.toString() ?? '',
       );
@@ -3157,14 +3198,10 @@ class _LibraryPageState extends State<LibraryPage> {
   CloudWriter _blockWriter(String token, BackupInventory inventory, [String? folder]) =>
       (hash, read) => _putBlob('ReadCon-block-$hash.json', read, token, folder, inventory);
 
-  LoadBlock _blockReader(String token, [String? folder]) =>
-      (hash) => _getBlob('ReadCon-block-$hash.json', token, folder);
-
   Future<void> _resolveCloudAudio(
     Map<String, dynamic> data,
-    String token, {
-    String? folder,
-  }) async {
+    LoadBlock read,
+  ) async {
     if (data['schema'] != 3 && data['schema'] != 4) return;
     for (final book in data['books'] as List) {
       for (final note in book['audioNotes'] as List? ?? []) {
@@ -3172,7 +3209,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (hash is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash))
           throw const FormatException('Referência de áudio inválida');
         final name = 'ReadCon-audio-$hash.json';
-        final payload = await _getBlob(name, token, folder);
+        final payload = await read(name);
         note['data'] = verifiedAudioData(payload, hash);
       }
     }
@@ -3891,14 +3928,15 @@ class _LibraryPageState extends State<LibraryPage> {
         final data = StudySchema.migrate(
           jsonDecode(response.text) as Map<String, dynamic>,
         );
-        await _resolveCloudAudio(data, token);
+        final read = _blobReader(token);
+        await _resolveCloudAudio(data, read);
         if (!mounted) return;
         if (data['schema'] != 2 || data['books'] is! List)
           throw FormatException(
             AppLocalizations.of(context)!.driveBackupIncompatible,
           );
         await _applyCloudBackup(
-          data, checkpoint, loadBlock: _blockReader(token),
+          data, checkpoint, loadBlock: (hash) => read('ReadCon-block-$hash.json'),
         );
       } else {
         final inventory = await _blobNames(token);
@@ -4290,7 +4328,8 @@ class _LibraryPageState extends State<LibraryPage> {
           throw const FormatException('A cópia do OneDrive é inválida.');
         }
         final data = StudySchema.migrate(Map<String, dynamic>.from(decoded));
-        await _resolveCloudAudio(data, token, folder: folderId);
+        final read = _blobReader(token, folderId);
+        await _resolveCloudAudio(data, read);
         if (!mounted) return;
         if (data['schema'] != 2 || data['books'] is! List) {
           throw FormatException(
@@ -4299,7 +4338,7 @@ class _LibraryPageState extends State<LibraryPage> {
         }
 
         await _applyCloudBackup(
-          data, checkpoint, loadBlock: _blockReader(token, folderId),
+          data, checkpoint, loadBlock: (hash) => read('ReadCon-block-$hash.json'),
         );
       } else {
         final inventory = await _blobNames(token, folderId);

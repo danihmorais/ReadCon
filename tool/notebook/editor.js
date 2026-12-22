@@ -122,7 +122,11 @@ window.readconStart = async (config, notify) => {
   root.dataset.theme = config.theme;
   let paper = config.rich?.paper ?? 'plain';
   root.dataset.paper = paper;
+  let timer;
+  let sent = new Map(assets.files);
   const save = () => {
+    clearTimeout(timer);
+    timer = undefined;
     try {
       notify({
         title: doc.root.title.toString(),
@@ -131,15 +135,27 @@ window.readconStart = async (config, notify) => {
           bodyIndex: true,
           paper,
           data: encode(Y.encodeStateAsUpdate(doc.spaceDoc)),
-          files: Object.fromEntries(assets.files),
+          files: Object.fromEntries(config.fileDelta
+            ? [...assets.files].filter(([id, file]) => sent.get(id) !== file)
+            : assets.files),
         },
+        removedFiles: config.fileDelta
+          ? [...sent.keys()].filter(id => !assets.files.has(id))
+          : undefined,
       });
+      sent = new Map(assets.files);
     } catch (error) {
       console.error(error);
       notify({ error: true });
     }
   };
-  doc.spaceDoc.on('update', save);
+  // Bound the delay during continuous typing. Flush before the host changes pages.
+  const flush = () => { if (timer !== undefined) save(); };
+  window.readconFlush = flush;
+  window.addEventListener('pagehide', flush);
+  window.addEventListener('blur', flush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  doc.spaceDoc.on('update', () => { timer ??= setTimeout(save, 120); });
   const toolbar = $('#actions');
   function action(label, fn, active) {
     const control = document.createElement('button');

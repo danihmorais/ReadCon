@@ -108,8 +108,11 @@ Iterable<PdfHighlightBox> unmarkedPdfBoxes(
 ) sync* {
   final occupied = {
     for (final mark in markups)
-      if (mark.kind == kind && (mark.text == quote || boxes.any((box) =>
-          box.page == mark.page && box.rangeText == mark.text)))
+      if (mark.kind == kind &&
+          (mark.text == quote ||
+              boxes.any(
+                (box) => box.page == mark.page && box.rangeText == mark.text,
+              )))
         for (final quad in mark.quads)
           (mark.page, quad.points.first, quad.points[2]),
   };
@@ -155,6 +158,43 @@ extension ReaderPdfStorage on Book {
   }
 }
 
+// Reopening a book while its old reader is saving must not race the last write.
+final _pdfQueues = Expando<PdfSaveQueue>();
+
+class PdfSaveQueue {
+  Completer<void>? _pending;
+  Future<void> Function()? _write;
+  bool _running = false;
+
+  Future<void> schedule(Future<void> Function() write) {
+    _write = write;
+    final batch = _pending ??= Completer<void>();
+    if (!_running) unawaited(_drain());
+    return batch.future;
+  }
+
+  Future<void> _drain() async {
+    _running = true;
+    // Bound the wait even during continuous input.
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    while (_pending != null) {
+      final batch = _pending!;
+      _pending = null;
+      final write = _write!;
+      _write = null;
+      try {
+        await write();
+        batch.complete();
+      } catch (error, stack) {
+        batch.completeError(error, stack);
+      }
+      // Let callers roll back a failed edit before taking the next snapshot.
+      await Future<void>.delayed(Duration.zero);
+    }
+    _running = false;
+  }
+}
+
 extension _ReaderPdfTools on _ReaderPageState {
   double _exportScale(double width, double height) {
     final scale = annotationRasterScale(width, height);
@@ -180,8 +220,9 @@ extension _ReaderPdfTools on _ReaderPageState {
     final renderObject = _snapshotBoundaryKey.currentContext
         ?.findRenderObject();
     if (renderObject is! RenderRepaintBoundary) {
-      ScaffoldMessenger.of(context)
-          .showTimedNotice(SnackBar(content: Text(strings.snapshotPageNotReady)));
+      ScaffoldMessenger.of(
+        context,
+      ).showTimedNotice(SnackBar(content: Text(strings.snapshotPageNotReady)));
       return;
     }
     ui.Image? image;
@@ -213,9 +254,9 @@ extension _ReaderPdfTools on _ReaderPageState {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showTimedNotice(SnackBar(content: Text(strings.snapshotError(error))));
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(content: Text(strings.snapshotError(error))),
+        );
       }
     } finally {
       image?.dispose();
@@ -223,11 +264,11 @@ extension _ReaderPdfTools on _ReaderPageState {
   }
 
   Future<_PdfRaster> _inkPng(
+    AppLocalizations strings,
     List<InkStroke> strokes,
     double pageWidth,
     double pageHeight,
   ) async {
-    final strings = _appStrings(context);
     final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
@@ -257,11 +298,11 @@ extension _ReaderPdfTools on _ReaderPageState {
   }
 
   Future<_PdfRaster> _textAnnotationsPng(
+    AppLocalizations strings,
     List<BookTextAnnotation> annotations,
     double pageWidth,
     double pageHeight,
   ) async {
-    final strings = _appStrings(context);
     final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
@@ -310,11 +351,11 @@ extension _ReaderPdfTools on _ReaderPageState {
   }
 
   Future<_PdfRaster> _imageOnPagePng(
+    AppLocalizations strings,
     BookImage image,
     double pageWidth,
     double pageHeight,
   ) async {
-    final strings = _appStrings(context);
     final codec = await ui.instantiateImageCodec(base64Decode(image.data));
     final frame = await codec.getNextFrame();
     final scale = _exportScale(pageWidth, pageHeight);
@@ -362,12 +403,12 @@ extension _ReaderPdfTools on _ReaderPageState {
   }
 
   Future<_PdfRaster> _markupPng(
+    AppLocalizations strings,
     List<BookMarkup> markups,
     int page,
     double pageWidth,
     double pageHeight,
   ) async {
-    final strings = _appStrings(context);
     final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder)..scale(scale);
@@ -393,12 +434,12 @@ extension _ReaderPdfTools on _ReaderPageState {
   }
 
   Future<_PdfRaster> _highlightPng(
+    AppLocalizations strings,
     List<PdfHighlightBox> boxes,
     int color,
     double pageWidth,
     double pageHeight,
   ) async {
-    final strings = _appStrings(context);
     final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
@@ -428,33 +469,24 @@ extension _ReaderPdfTools on _ReaderPageState {
     }
   }
 
-  Future<void> _rebuildPdf() {
-    _pdfRebuildRequested = true;
-    return _pdfRebuildInFlight ??= _drainPdfRebuildQueue();
+  Future<void> _rebuildPdf() async {
+    final reader = widget;
+    final strings = _appStrings(context);
+    final pages = [
+      for (final p in pdfController.pages) Size(p.width, p.height),
+    ];
+    final queue = _pdfQueues[reader.book] ??= PdfSaveQueue();
+    await queue.schedule(() => _rebuildPdfOnce(reader, strings, pages));
   }
 
-  Future<void> _drainPdfRebuildQueue() async {
-    try {
-      while (_pdfRebuildRequested) {
-        _pdfRebuildRequested = false;
-        await _rebuildPdfOnce();
-        if (_pdfRebuildRequested) {
-          await WidgetsBinding.instance.endOfFrame;
-        }
-      }
-    } finally {
-      _pdfRebuildInFlight = null;
-      if (_pdfRebuildRequested) unawaited(_rebuildPdf());
-    }
-  }
-
-  Future<void> _rebuildPdfOnce() async {
-    if (!mounted) return;
-    final source = await widget.book.readPdfSource();
-
-    final ink = List.of(widget.book.inkStrokes),
-        marks = widget.book.markups.where((m) => !m.hidden).toList(),
-        texts = List.of(widget.book.textAnnotations);
+  Future<void> _rebuildPdfOnce(
+    ReaderPage reader,
+    AppLocalizations strings,
+    List<Size> pages,
+  ) async {
+    final ink = List.of(reader.book.inkStrokes),
+        marks = reader.book.markups.where((m) => !m.hidden).toList(),
+        texts = List.of(reader.book.textAnnotations);
     final shapes = marks
         .where(
           (m) =>
@@ -464,9 +496,25 @@ extension _ReaderPdfTools on _ReaderPageState {
               m.quads.isEmpty,
         )
         .toSet();
-    final typed = widget.book.images.isNotEmpty ? <BookTextAnnotation>{} : texts
-        .where((a) => a.rotation == 0 && a.text.runes.every((c) => c <= 255))
-        .toSet();
+    final typed = reader.book.images.isNotEmpty
+        ? <BookTextAnnotation>{}
+        : texts
+              .where(
+                (a) => a.rotation == 0 && a.text.runes.every((c) => c <= 255),
+              )
+              .toSet();
+    final images = List.of(reader.book.images);
+
+    final groups = <String, List<PdfHighlightBox>>{};
+    final colors = <String, int>{};
+    for (final mark in reader.book.highlights) {
+      for (final box in mark.pdfBoxes) {
+        final key = '${box.page}:${mark.color}';
+        groups.putIfAbsent(key, () => []).add(box);
+        colors[key] = mark.color;
+      }
+    }
+    final source = await reader.book.readPdfSource();
     var input = source;
     var vector = false;
     if (kIsWeb && (ink.isNotEmpty || shapes.isNotEmpty || typed.isNotEmpty)) {
@@ -486,27 +534,15 @@ extension _ReaderPdfTools on _ReaderPageState {
     }
     final remainingMarks = marks.where((m) => !vector || !shapes.contains(m));
     final remainingText = texts.where((a) => !vector || !typed.contains(a));
-    if (!mounted) return;
     final pdf = pdfm.Pdf();
     final output = pdfm.MemorySink();
-    final images = List.of(widget.book.images);
-
-    final groups = <String, List<PdfHighlightBox>>{};
-    final colors = <String, int>{};
-    for (final mark in widget.book.highlights) {
-      for (final box in mark.pdfBoxes) {
-        final key = '${box.page}:${mark.color}';
-        groups.putIfAbsent(key, () => []).add(box);
-        colors[key] = mark.color;
-      }
-    }
     try {
       if (vector &&
           groups.isEmpty &&
           remainingMarks.isEmpty &&
           remainingText.isEmpty &&
           images.isEmpty) {
-        await widget.book.savePdfOutput(input, widget.onSave);
+        await reader.book.savePdfOutput(input, reader.onSave);
         if (mounted) _setReaderState(() {});
         return;
       }
@@ -518,6 +554,7 @@ extension _ReaderPdfTools on _ReaderPageState {
           if (boxes.isEmpty) continue;
           final first = boxes.first;
           final png = await _highlightPng(
+            strings,
             boxes,
             colors[entry.key]!,
             first.pageWidth,
@@ -532,13 +569,18 @@ extension _ReaderPdfTools on _ReaderPageState {
         final inkByPage = <int, List<InkStroke>>{};
         if (!vector)
           for (final stroke in ink) {
-            if (stroke.page >= 1 && stroke.page <= pdfController.pages.length) {
+            if (stroke.page >= 1 && stroke.page <= pages.length) {
               inkByPage.putIfAbsent(stroke.page, () => []).add(stroke);
             }
           }
         for (final entry in inkByPage.entries) {
-          final page = pdfController.pages[entry.key - 1];
-          final png = await _inkPng(entry.value, page.width, page.height);
+          final page = pages[entry.key - 1];
+          final png = await _inkPng(
+            strings,
+            entry.value,
+            page.width,
+            page.height,
+          );
           await editor.addImageStamp(
             pdfm.MemorySource(png.bytes),
             bounds: png.bounds,
@@ -547,13 +589,14 @@ extension _ReaderPdfTools on _ReaderPageState {
         }
         final markupsByPage = <int, List<BookMarkup>>{};
         for (final markup in remainingMarks) {
-          if (markup.page >= 1 && markup.page <= pdfController.pages.length) {
+          if (markup.page >= 1 && markup.page <= pages.length) {
             markupsByPage.putIfAbsent(markup.page, () => []).add(markup);
           }
         }
         for (final entry in markupsByPage.entries) {
-          final page = pdfController.pages[entry.key - 1];
+          final page = pages[entry.key - 1];
           final png = await _markupPng(
+            strings,
             entry.value,
             entry.key,
             page.width,
@@ -578,8 +621,13 @@ extension _ReaderPdfTools on _ReaderPageState {
               pages: pdfm.PdfPages.single(image.page - 1),
             );
           } else {
-            final page = pdfController.pages[image.page - 1];
-            final png = await _imageOnPagePng(image, page.width, page.height);
+            final page = pages[image.page - 1];
+            final png = await _imageOnPagePng(
+              strings,
+              image,
+              page.width,
+              page.height,
+            );
             await editor.addImageStamp(
               pdfm.MemorySource(png.bytes),
               bounds: png.bounds,
@@ -589,14 +637,14 @@ extension _ReaderPdfTools on _ReaderPageState {
         }
         final textByPage = <int, List<BookTextAnnotation>>{};
         for (final annotation in remainingText) {
-          if (annotation.page >= 1 &&
-              annotation.page <= pdfController.pages.length) {
+          if (annotation.page >= 1 && annotation.page <= pages.length) {
             textByPage.putIfAbsent(annotation.page, () => []).add(annotation);
           }
         }
         for (final entry in textByPage.entries) {
-          final page = pdfController.pages[entry.key - 1];
+          final page = pages[entry.key - 1];
           final png = await _textAnnotationsPng(
+            strings,
             entry.value,
             page.width,
             page.height,
@@ -608,7 +656,7 @@ extension _ReaderPdfTools on _ReaderPageState {
           );
         }
       });
-      await widget.book.savePdfOutput(output.takeBytes(), widget.onSave);
+      await reader.book.savePdfOutput(output.takeBytes(), reader.onSave);
       if (mounted) _setReaderState(() {});
     } finally {
       await pdf.dispose();
@@ -669,13 +717,14 @@ extension _ReaderPdfTools on _ReaderPageState {
       height: height,
       data: base64Encode(imageBytes),
     );
-    widget.book.images.add(image);
+    final images = widget.book.images;
+    images.add(image);
     selectedImageIndex = widget.book.images.length - 1;
     _setReaderState(() {});
     try {
       await _rebuildPdf();
     } catch (e) {
-      widget.book.images.remove(image);
+      images.remove(image);
       selectedImageIndex = null;
       if (mounted)
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -687,15 +736,20 @@ extension _ReaderPdfTools on _ReaderPageState {
   }
 }
 
-
-String pdfTextInBoxes(String text, List<PdfRect> rects, List<PdfHighlightBox> boxes) {
+String pdfTextInBoxes(
+  String text,
+  List<PdfRect> rects,
+  List<PdfHighlightBox> boxes,
+) {
   final indices = <int>[];
   for (var i = 0; i < math.min(rects.length, text.length); i++) {
     final r = rects[i];
     if (r.isEmpty) continue;
     final x = (r.left + r.right) / 2;
     final y = (r.top + r.bottom) / 2;
-    if (boxes.any((b) => x >= b.left && x <= b.right && y >= b.bottom && y <= b.top)) {
+    if (boxes.any(
+      (b) => x >= b.left && x <= b.right && y >= b.bottom && y <= b.top,
+    )) {
       indices.add(i);
     }
   }

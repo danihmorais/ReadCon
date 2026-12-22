@@ -182,6 +182,10 @@ void main() {
     final filter = StudyFilter({d.id}, '', 2);
     final saved = StudyFilter.read(jsonDecode(jsonEncode(filter)));
     expect(saved.select([d], now).map((t) => t.card!.front), ['2', '1']);
+    expect(StudyFilter({d.id}, '', 5).select([d], now).map((t) => t.card!.front),
+        ['2', '1', '0', 'new']);
+    d.cards.removeWhere((card) => !card.isNew);
+    expect(saved.select([d], now).single.card!.front, 'new');
   });
   test('daily goals count distinct cards and allow today to be pending', () {
     final now = DateTime(2026, 5, 10, 12);

@@ -1017,7 +1017,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
   Future<void> _saveMarkup(BookMarkup markup) => _saveMarkups([markup]);
 
   Future<void> _saveMarkups(List<BookMarkup> items) async {
-    final operations = PdfMarkupOperations(widget.book.markups);
+    final annotations = widget.book.markups;
+    final operations = PdfMarkupOperations(annotations);
     for (final item in items) {
       operations.addAnnotation(item);
     }
@@ -1025,7 +1026,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       await _persistReaderChanges();
       if (mounted) _setReaderState(() {});
     } catch (error) {
-      widget.book.markups.removeWhere(items.contains);
+      annotations.removeWhere(items.contains);
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -1255,7 +1256,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
       return;
     }
     final previous = markup;
-    final operations = PdfMarkupOperations(widget.book.markups);
+    final annotations = widget.book.markups;
+    final operations = PdfMarkupOperations(annotations);
     widget.book.markups[index] = markup.copyWith(replies: replies);
     operations.setContents(markup.id, contents);
     operations.setAuthor(markup.id, author);
@@ -1277,7 +1279,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
       await _persistReaderChanges();
       if (mounted) _setReaderState(() {});
     } catch (error) {
-      widget.book.markups[index] = previous;
+      final current = annotations.indexWhere((item) => item.id == previous.id);
+      if (current >= 0) annotations[current] = previous;
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -1414,18 +1417,28 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
     }
     if (added.isEmpty) return;
-    final operations = PdfMarkupOperations(widget.book.markups);
+    final annotations = widget.book.markups;
+    final operations = PdfMarkupOperations(annotations);
     for (final item in added) {
       operations.addAnnotation(item);
     }
     try {
       _pdfSelectionRequestId++;
       _setReaderState(_clearTextSelection);
-      await pdfController.textSelectionDelegate.clearTextSelection();
-      await _persistReaderChanges();
+      // Persistence must not depend on a selection controller being alive.
+      await Future.wait([
+        _persistReaderChanges(),
+        () async {
+          try {
+            await pdfController.textSelectionDelegate.clearTextSelection();
+          } catch (error) {
+            debugPrint('Could not clear PDF selection: $error');
+          }
+        }(),
+      ]);
       if (mounted) _setReaderState(() {});
     } catch (error) {
-      widget.book.markups.removeWhere(added.contains);
+      annotations.removeWhere(added.contains);
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -1511,7 +1524,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
       pdfBoxes: widget.book.ext == 'pdf' ? pdfBoxes : [],
     );
     final request = _pdfSelectionRequestId;
-    widget.book.highlights.add(highlight);
+    final highlights = widget.book.highlights;
+    highlights.add(highlight);
     try {
       await _persistReaderChanges();
       if (mounted) {
@@ -1549,7 +1563,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         );
       }
     } catch (error) {
-      widget.book.highlights.remove(highlight);
+      highlights.remove(highlight);
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(

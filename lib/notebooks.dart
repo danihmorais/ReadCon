@@ -283,12 +283,18 @@ class _NotebooksPageState extends State<NotebooksPage>
   final known = <_NoteNode>{};
   void scheduleSave() {
     dirty.add(page);
-    if (!saving) setState(() => saving = true);
+    if (!_disposing && !saving) setState(() => saving = true);
     pending?.cancel();
     pending = Timer(const Duration(milliseconds: 800), flush);
   }
 
+  bool _disposing = false;
+  void _flushEditor() {
+    if (editorFrame != null) flushNotebook(editorFrame!);
+  }
+
   void flush() {
+    _flushEditor();
     if (pending != null) save(rebuild: false);
   }
 
@@ -307,6 +313,7 @@ class _NotebooksPageState extends State<NotebooksPage>
   bool menuOpen = false;
 
   void setMenuOpen(bool open) {
+    if (open) _flushEditor();
     menuOpen = open;
     if (editorFrame != null) {
       enableNotebook(
@@ -361,6 +368,7 @@ class _NotebooksPageState extends State<NotebooksPage>
 
   @override
   void dispose() {
+    _disposing = true;
     WidgetsBinding.instance.removeObserver(this);
     flush();
     if (path.length == 4 && !failed) unawaited(widget.onExitPage?.call());
@@ -482,6 +490,7 @@ class _NotebooksPageState extends State<NotebooksPage>
   }
 
   void navigate(List<_NoteNode> next) {
+    _flushEditor();
     final leaving = path.length == 4 && page != next.last;
     FocusScope.of(context).unfocus();
     path

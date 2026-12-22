@@ -163,31 +163,63 @@ export function paperTools(doc, style, t, expandPage) {
     }
     return group;
   }
+  const rendered = new Map();
+  let frame;
+  function clearPreview() {
+    cancelAnimationFrame(frame);
+    frame = undefined;
+    preview?.remove();
+    preview = null;
+  }
   function draw() {
     if (!layer?.isConnected) return;
-    layer.replaceChildren();
-    // The document can shrink independently of the ink (rotation, width
-    // change, or deleting text). Keep the full drawing reachable by scroll.
+    clearPreview();
+    for (const [id, item] of rendered) {
+      if (!marks.has(id)) {
+        item.g.remove();
+        rendered.delete(id);
+      }
+    }
     let right = 0, bottom = 0;
     const selection = new Set(selected);
+    let next = layer.firstChild;
     for (const [id, mark] of marks) {
-      const g = shape(mark);
-      g.dataset.mark = id;
-      if (selection.has(id)) g.style.opacity = '.6';
-      layer.append(g);
-      const map = mark.kind === 'map';
-      const sticky = mark.kind.startsWith('sticky-');
-      const radius = (mark.width || 1) / 2;
-      for (const [x, y] of mark.points) {
-        right = Math.max(right, x + (map ? 203 : sticky ? 58 : radius));
-        bottom = Math.max(bottom, y + (map ? 78 : sticky ? 22 : radius));
-        if (map || sticky) break;
+      let item = rendered.get(id);
+      if (item?.mark !== mark) {
+        const g = shape(mark);
+        g.dataset.mark = id;
+        if (item) {
+          if (next === item.g) next = g;
+          item.g.replaceWith(g);
+        }
+        item = { g, mark, right: 0, bottom: 0 };
+        rendered.set(id, item);
+        const map = mark.kind === 'map';
+        const sticky = mark.kind.startsWith('sticky-');
+        const radius = (mark.width || 1) / 2;
+        for (const [x, y] of mark.points) {
+          item.right = Math.max(item.right, x + (map ? 203 : sticky ? 58 : radius));
+          item.bottom = Math.max(item.bottom, y + (map ? 78 : sticky ? 22 : radius));
+          if (map || sticky) break;
+        }
       }
+      const { g } = item;
+      if (g !== next) layer.insertBefore(g, next);
+      next = g.nextSibling;
+      g.style.opacity = selection.has(id) ? '.6' : '';
+      g.style.display = '';
+      g.removeAttribute('transform');
+      right = Math.max(right, item.right);
+      bottom = Math.max(bottom, item.bottom);
     }
     layer.style.minWidth = right ? Math.ceil(right) + 'px' : '';
     layer.style.minHeight = bottom ? Math.ceil(bottom) + 'px' : '';
   }
-  marks.observe(draw);
+  marks.observe(() => {
+    active = null;
+    selected = selected.filter(id => marks.has(id));
+    draw();
+  });
   function fit(block) {
     const size = sizes.get(block.model.id);
     block.style.width = size ? size[0] + 'px' : '';
@@ -303,7 +335,6 @@ export function paperTools(doc, style, t, expandPage) {
   function select(key) {
     if (active && key !== tool) {
       active = null;
-      preview = null;
       draw();
     }
     pan = null;
@@ -397,7 +428,10 @@ export function paperTools(doc, style, t, expandPage) {
       });
     const point = (e) => {
       const box = layer.getBoundingClientRect();
-      return [e.clientX - box.left, e.clientY - box.top];
+      return [
+        Math.max(0, Math.min(e.clientX - box.left, box.width)),
+        Math.max(0, Math.min(e.clientY - box.top, box.height)),
+      ];
     };
     const hit = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-mark]');
     layer.onpointerdown = (e) => {
@@ -406,7 +440,13 @@ export function paperTools(doc, style, t, expandPage) {
       e.stopPropagation();
       layer.setPointerCapture(e.pointerId);
       const id = hit(e)?.dataset.mark;
-      if (tool === 'default' && !selected.includes(id)) selected = id ? [id] : [];
+      if (tool === 'default' && !selected.includes(id)) {
+        const [x, y] = point(e);
+        const { left, right, top, bottom } = selectionBounds();
+        // A lasso group can be dragged from the gap between its strokes.
+        if (id || selected.length < 2 || x < left || x > right || y < top || y > bottom)
+          selected = id ? [id] : [];
+      }
       if (tool === 'default' || tool === 'lasso') select(tool);
       active = { pointer: e.pointerId, kind: tool, points: [point(e)], ...style() };
       if (tool === 'eraser') erase(e);
@@ -424,8 +464,7 @@ export function paperTools(doc, style, t, expandPage) {
         }
       }
     }
-    function shift(dx,dy) {
-      const box = layer.getBoundingClientRect();
+    function selectionBounds() {
       let left=Infinity, top=Infinity, right=-Infinity, bottom=-Infinity;
       for (const id of selected) {
         const mark=marks.get(id);
@@ -435,6 +474,11 @@ export function paperTools(doc, style, t, expandPage) {
           top=Math.min(top,y); bottom=Math.max(bottom,y);
         }
       }
+      return { left, right, top, bottom };
+    }
+    function shift(dx,dy) {
+      const box = layer.getBoundingClientRect();
+      const { left, right, top, bottom } = selectionBounds();
       return [Math.max(-left,Math.min(dx,box.width-right)),Math.max(-top,Math.min(dy,box.height-bottom))];
     }
     layer.onpointermove = (e) => {
@@ -442,7 +486,8 @@ export function paperTools(doc, style, t, expandPage) {
       const [a, b] = point(e),
         [x, y] = active.points[0];
       if (tool === 'eraser') return erase(e);
-      active.points.push([a, b]);
+      if (tool === 'brush' || tool === 'lasso') active.points.push([a, b]);
+      else active.points[1] = [a, b];
       if (tool === 'default') {
         const [dx,dy] = shift(a-x,b-y);
         for (const g of layer.children)
@@ -450,9 +495,18 @@ export function paperTools(doc, style, t, expandPage) {
             g.setAttribute('transform', 'translate(' + dx + ' ' + dy + ')');
         return;
       }
-      preview?.remove();
-      preview = shape(active);
-      layer.append(preview);
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        if (!active) return;
+        if (preview && (tool === 'brush' || tool === 'lasso')) {
+          preview.firstChild.setAttribute('points', active.points);
+        } else {
+          preview?.remove();
+          preview = shape(active);
+          layer.append(preview);
+        }
+      });
     };
     layer.onpointercancel = layer.onlostpointercapture = (e) => {
       if (active?.pointer !== e.pointerId) return;
@@ -464,7 +518,7 @@ export function paperTools(doc, style, t, expandPage) {
       if (tool === 'eraser') erase(e);
       const mark = active;
       active = null;
-      preview?.remove();
+      clearPreview();
       const [a, b] = point(e),
         [x, y] = mark.points[0];
       if (tool === 'ellipse' && (x === a || y === b)) return;
@@ -518,7 +572,6 @@ export function paperTools(doc, style, t, expandPage) {
       if (pan?.id === pointerId) pan = null;
       if (!active || active.pointer !== pointerId) return;
       active = null;
-      preview = null;
       draw();
     },
     get layer() {
