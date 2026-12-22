@@ -104,7 +104,7 @@ O ReadCon salva `ReadCon-backup.json` na pasta de aplicativo do OneDrive, locali
 2. Em **Autenticação**, mantenha a plataforma **SPA** com `https://danihmorais.github.io/ReadCon/app/` para o fluxo direto. Adicione a plataforma **Web** com `https://danihmorais.github.io/ReadCon/app/onedrive-callback.html` para o Worker.
 3. Em **Permissões de API**, use a permissão delegada do Microsoft Graph `Files.ReadWrite.AppFolder` (prévia). Remova `Files.ReadWrite` do registro dedicado ao ReadCon e revogue o consentimento amplo anterior nas contas que já o concederam. O novo fluxo solicita também `offline_access`. Políticas da organização podem exigir aprovação.
 4. Confira o ID público do aplicativo em **GitHub → Settings → Secrets and variables → Actions → Variables → MICROSOFT_OAUTH_WEB_CLIENT_ID**. Após o merge, publique o Worker seguindo o [guia de ativação do OneDrive](../cloudflare/drive-worker/README.md#onedrive). Sem a configuração Microsoft no Worker, o navegador usa MSAL e pode pedir nova autorização ao reabrir.
-5. Aguarde a publicação da PWA. Se mudar o ID público, execute também **ReadCon PWA — Deploy**. Em caso de conflito, escolha a versão desejada na sincronização manual.
+5. Aguarde a publicação da PWA. Se mudar o ID público, execute também **ReadCon CI — PWA**. Em caso de conflito, escolha a versão desejada na sincronização manual.
 
 As notas de áudio ficam em arquivos separados no IndexedDB. A primeira gravação após a atualização migra as notas antigas. A exportação manual em JSON inclui os áudios. O Google Drive e o OneDrive usam arquivos de áudio separados e verificam a integridade antes de restaurar a biblioteca. Atualize os outros dispositivos antes de sincronizar uma biblioteca com áudios. Versões anteriores não leem o novo formato de nuvem. Excluir uma nota não apaga o arquivo de áudio remoto, que pode ser compartilhado por outros registros.
 
@@ -143,7 +143,7 @@ Como o ReadCon é publicado como PWA estático no GitHub Pages, as credenciais d
 3. Configure a chave privada baixada nas configurações do GitHub App: `npx wrangler secret put GITHUB_APP_PRIVATE_KEY`. Cole o conteúdo integral do arquivo PEM quando solicitado. Nunca coloque esse arquivo no repositório.
 4. Publique o Worker: `npx wrangler deploy`.
 5. Copie a URL publicada e cadastre-a como Repository Variable `READCON_FEEDBACK_ENDPOINT`, acrescentando `/feedback` ao final. Exemplo: `https://readcon-feedback.<conta>.workers.dev/feedback`.
-6. Execute o workflow **ReadCon PWA — Deploy** para publicar a versão que contém o formulário.
+6. Execute o workflow **ReadCon CI — PWA** para publicar a versão que contém o formulário.
 
 O Worker valida PNG/JPG/WebP de até 7 MB, limita envios por endereço de origem, cria uma issue e, quando há imagem, cria um artefato HTML incorporado à issue. O artefato contém a imagem e pode ser visualizado pela seção Artifacts da issue. O token de instalação é gerado temporariamente pelo Worker; a chave privada nunca é enviada ao navegador.
 
