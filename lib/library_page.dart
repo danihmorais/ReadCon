@@ -77,7 +77,6 @@ class _ReadConAppState extends State<ReadConApp> {
     if (mounted) setState(() => preferences = value);
   }
 
-  // Only the accent and pure-black setting affect these two themes.
   final _themes = <Brightness, ThemeData>{};
   (int, bool)? _themeKey;
 

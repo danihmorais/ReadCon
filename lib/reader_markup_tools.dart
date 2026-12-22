@@ -1622,7 +1622,6 @@ class InkPageIndex {
     return _pages[number] ?? const [];
   }
 
-  // Clamp outside points to edge cells, including overscroll and wide ink.
   Iterable<int> _keys(Rect rect, Size size) sync* {
     int cell(double value, double extent) =>
         (16 * value / extent).clamp(0, 15).floor();

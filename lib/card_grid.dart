@@ -250,7 +250,6 @@ class _GridState extends State<_Grid> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      // Bound stale entries left by edits and deletions.
       if (_textCache.length > widget.deck.cards.length * 2 + 32) {
         _textCache.clear();
       }

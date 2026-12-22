@@ -148,7 +148,6 @@ class PreferencesStore {
           if (before[i] != after[i]) changes[_row(key, i)] = after[i];
         }
       } else {
-        // Compact on structural changes and full library replacement.
         for (var i = 0; i < before.length; i++) {
           final row = _row(key, i);
           if (_values.containsKey(row)) changes[row] = null;
