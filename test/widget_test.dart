@@ -789,6 +789,9 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
     );
@@ -801,6 +804,22 @@ void main() {
     expect(find.text(strings.inkAndSelection), findsOneWidget);
     expect(find.text(ReaderTool.ink.localizedLabel(strings)), findsOneWidget);
     expect(ReaderTool.eraserSelect.localizedLabel(strings), strings.toolEraser);
+    final position = Scrollable.of(
+      tester.element(find.text(strings.inkAndSelection)),
+    ).position;
+    Future<void> reveal(String label) async {
+      final target = find.text(label);
+      for (var step = 0; step < 60 && target.evaluate().isEmpty; step++) {
+        if (position.extentAfter <= 0) break;
+        position.jumpTo(position.pixels + position.viewportDimension / 3);
+        await tester.pumpAndSettle();
+      }
+      expect(target, findsOneWidget);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+    }
+
+    await reveal(strings.toolEraser);
     expect(find.byIcon(ReaderTool.eraserSelect.icon), findsWidgets);
     expect(
       find.text(strings.toolClearTextMarkups),
@@ -810,24 +829,12 @@ void main() {
       find.text(ReaderTool.eraserSelect.localizedLabel(strings)),
       findsOneWidget,
     );
-    await tester.scrollUntilVisible(
-      find.text(strings.drawingAndShapes),
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
+    await reveal(strings.drawingAndShapes);
     expect(find.text(strings.drawingAndShapes), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text(ReaderTool.audio.localizedLabel(strings)),
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
+    await reveal(ReaderTool.audio.localizedLabel(strings));
     expect(find.text('Tirar foto'), findsNothing);
     expect(find.text(ReaderTool.audio.localizedLabel(strings)), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text(ReaderTool.redaction.localizedLabel(strings)),
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
+    await reveal(ReaderTool.redaction.localizedLabel(strings));
     expect(
       find.text(ReaderTool.redaction.localizedLabel(strings)),
       findsOneWidget,

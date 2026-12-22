@@ -64,10 +64,10 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (prefs?.getBool('readcon_onedrive_app_linked') == true) 'OneDrive',
     ];
     final sync = prefs == null
-        ? _noteText(context, 'Sincronização desconhecida', 'Sync status unknown')
+        ? _appStrings(context).uiSyncStatusUnknown
         : providers.isEmpty
-        ? _noteText(context, 'Somente neste aparelho', 'Only on this device')
-        : "${_noteText(context, 'Sincronização configurada', 'Sync configured')} · ${providers.join(' / ')}";
+        ? _appStrings(context).uiOnlyOnThisDevice
+        : "${_appStrings(context).uiSyncConfigured} · ${providers.join(' / ')}";
     var prompting = false;
     Future<void> exit(BuildContext sheet, {bool close = true}) async {
       if (prompting || _audioBusy || !_isRecordingAudio) return;
@@ -77,21 +77,17 @@ extension _ReaderAudioTools on _ReaderPageState {
         builder: (c) => AlertDialog(
           title: Text(
             close
-                ? _noteText(
-                    c,
-                    'Salvar ou descartar a gravação?',
-                    'Save or discard the recording?',
-                  )
-                : _noteText(c, 'Descartar a gravação?', 'Discard recording?'),
+                ? _appStrings(c).uiSaveOrDiscardTheRecordingPrompt
+                : _appStrings(c).uiDiscardRecordingPrompt,
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: Text(_noteText(c, 'Continuar gravando', 'Keep recording')),
+              child: Text(_appStrings(c).uiKeepRecording),
             ),
             TextButton(
               onPressed: () => Navigator.pop(c, 'discard'),
-              child: Text(_noteText(c, 'Descartar', 'Discard')),
+              child: Text(_appStrings(c).uiDiscard),
             ),
             if (close)
               FilledButton(
@@ -188,11 +184,7 @@ extension _ReaderAudioTools on _ReaderPageState {
                                       onLongPress: () async {
                                         final v = await _readerInput(
                                           sheetContext,
-                                          _noteText(
-                                            context,
-                                            'Renomear',
-                                            'Rename',
-                                          ),
+                                          _appStrings(context).uiRename,
                                           initial: note.name,
                                         );
                                         if (v == null ||
@@ -477,11 +469,11 @@ extension _ReaderAudioTools on _ReaderPageState {
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(c, false),
-                    child: Text(_noteText(c, 'Descartar gravação', 'Discard recording')),
+                    child: Text(_appStrings(c).uiDiscardRecording),
                   ),
                   FilledButton(
                     onPressed: () => Navigator.pop(c, true),
-                    child: Text(_noteText(c, 'Tentar novamente', 'Retry')),
+                    child: Text(_appStrings(c).uiRetry),
                   ),
                 ],
               ),

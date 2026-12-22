@@ -42,3 +42,13 @@ test('condições da meta e dos cartões dependem da data local e da próxima re
   assert.equal(studyMessage({...plan,cards:true},at),'')
   assert.match(studyMessage(plan,at),/estudar/)
 })
+
+test('study alerts honor English and keep Portuguese for existing schedules', () => {
+  const at = utc('2026-12-21T12:00')
+  const english = parseStudy({...plan, language:'en'},at)
+  assert.match(studyMessage(english,at),/Time to study/)
+  assert.match(studyMessage({...english,goal:true},at),/reading/)
+  assert.match(studyMessage({...english,cards:true,review:0},at),/review/)
+  assert.match(studyMessage({...english,cards:true,review:0,goal:true},at),/reading goal/)
+  assert.match(studyMessage(parseStudy(plan,at),at),/Hora de estudar/)
+})

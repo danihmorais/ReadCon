@@ -319,3 +319,16 @@ test('native pause followed by end restarts at the last boundary at the new rate
     await done
   }
 })
+
+test('local reminders follow the device language after switching', async () => {
+  const {api,at,messages} = browser()
+  api.write('language','en')
+  await api.reminder('10:00')
+  at(2026,1,10,10,0)
+  await api.tick()
+  assert.equal(messages[0][1].body,'Time to review your cards.')
+  api.write('language','pt')
+  at(2026,1,11,10,0)
+  await api.tick()
+  assert.equal(messages[1][1].body,'Hora de revisar seus cartões.')
+})

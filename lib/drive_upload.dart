@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'l10n/active_messages.dart';
+
 // 5 MiB is a multiple of Google Drive's 256 KiB and OneDrive's 320 KiB.
 // This controls individual requests, never the total size of the backup.
 const driveChunkSize = 5 * 1024 * 1024;
@@ -26,7 +28,7 @@ Future<Map<String, dynamic>> uploadDriveChunks(
       if (end != bytes.length ||
           result is! Map<String, dynamic> ||
           result['id'] is! String) {
-        throw const FormatException('Confirmação de backup inválida.');
+        throw FormatException(appMessages.invalidUploadAck);
       }
       return result;
     }
@@ -43,14 +45,14 @@ Future<Map<String, dynamic>> uploadDriveChunks(
         next = int.tryParse((ranges.first as String).split('-').first);
       }
     } else {
-      throw Exception('Falha no envio do backup (HTTP ${response.status}).');
+      throw Exception(appMessages.backupUploadFailure(response.status));
     }
     if (next == null || next <= start || next > end || next >= bytes.length) {
-      throw const FormatException(
-        'O servidor não confirmou o avanço do envio.',
+      throw FormatException(
+        appMessages.missingUploadAck,
       );
     }
     start = next;
   }
-  throw const FormatException('Backup vazio.');
+  throw FormatException(appMessages.emptyBackup);
 }

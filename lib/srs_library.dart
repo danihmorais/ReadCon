@@ -158,16 +158,17 @@ class _StudyLibraryState extends State<_StudyLibrary> {
   }
 
   Future<void> studySection(String id, StudyCourse course, int index) async {
+    final progressError = _appStrings(context).uiProgressNotSaved;
     final queue = course.sections[index].queue(widget.decks);
     if (queue.isEmpty && index == course.position) {
       final skip = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(_appStrings(ctx).sectionEmpty),
-          content: const Text('A seção está indisponível. Deseja pulá-la e avançar no curso?'),
+          content: Text(_appStrings(ctx).skipSectionPrompt),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_appStrings(ctx).cancel)),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Pular seção')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(_appStrings(ctx).uiSkipSection)),
           ],
         ),
       );
@@ -194,7 +195,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
           'courses',
           records('courses')..[id] = course.toJson(),
         )) {
-          throw StateError('Progresso não salvo');
+          throw StateError(progressError);
         }
       },
       finish: () async {
@@ -204,7 +205,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
           return;
         }
         if (!await write('courses', records('courses')..[id] = next.toJson())) {
-          throw StateError('Progresso não salvo');
+          throw StateError(progressError);
         }
       },
     );

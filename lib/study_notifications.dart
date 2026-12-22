@@ -3,7 +3,15 @@ part of 'main.dart';
 String _studyClock(int minutes) =>
     '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
 
-const _studyDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+List<String> _studyDays(BuildContext context) => [
+  _appStrings(context).uiMon,
+  _appStrings(context).uiTue,
+  _appStrings(context).uiWed,
+  _appStrings(context).uiThu,
+  _appStrings(context).uiFri,
+  _appStrings(context).uiSat,
+  _appStrings(context).uiSun,
+];
 
 Map<String, dynamic>? _studyPlan() {
   try {
@@ -15,20 +23,30 @@ Map<String, dynamic>? _studyPlan() {
   return null;
 }
 
-String _studySummary(Map<String, dynamic> plan) {
+String _studySummary(BuildContext context, Map<String, dynamic> plan) {
   final start = _studyClock(plan['start'] as int);
   final frequency = plan['interval'] == 0
-      ? 'Às $start'
-      : '$start – ${_studyClock(plan['end'] as int)} · a cada ${plan['interval']} min';
+      ? _appStrings(context).reminderAt(start)
+      : _appStrings(context).reminderInterval(
+          start,
+          _studyClock(plan['end'] as int),
+          plan['interval'],
+        );
   final selected = plan['days'] as String;
+  final weekdays = _studyDays(context);
   final days = selected == '1234567'
-      ? 'Todos os dias'
-      : selected.split('').map((d) => _studyDays[int.parse(d) - 1]).join(', ');
+      ? _appStrings(context).uiEveryDay
+      : selected.split('').map((d) => weekdays[int.parse(d) - 1]).join(', ');
   final until = DateTime.fromMillisecondsSinceEpoch(
     (plan['pause'] as int) * 1000,
   );
   if (until.isAfter(DateTime.now())) {
-    return 'Pausado até ${until.day}/${until.month} às ${_studyClock(until.hour * 60 + until.minute)}\n$frequency';
+    return _appStrings(context).reminderPaused(
+      until.day,
+      until.month,
+      _studyClock(until.hour * 60 + until.minute),
+      frequency,
+    );
   }
   return '$days\n$frequency';
 }
@@ -103,25 +121,23 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
   Widget build(BuildContext context) {
     final repeat = custom || interval != 0;
     final error = days.isEmpty
-        ? 'Escolha pelo menos um dia.'
+        ? _appStrings(context).uiChooseAtLeastOneDay
         : repeat && (interval < 15 || interval > 720)
-        ? 'Use um intervalo de 15 a 720 minutos.'
+        ? _appStrings(context).reminderIntervalError
         : repeat && start + interval > end
-        ? 'Escolha um fim que permita ao menos duas notificações no mesmo dia.'
+        ? _appStrings(context).reminderEndError
         : null;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return AlertDialog(
       scrollable: true,
-      title: const Text('Lembretes de estudo'),
+      title: Text(_appStrings(context).uiStudyReminders),
       content: SizedBox(
         width: 400,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Mesmo com o app fechado, no horário local deste aparelho.',
-            ),
+            Text(_appStrings(context).reminderTimeZoneHint),
             const SizedBox(height: 12),
             Wrap(
               spacing: 6,
@@ -130,7 +146,7 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
                   ChoiceChip(
                     label: Text(
                       value == 0
-                          ? 'Uma vez ao dia'
+                          ? _appStrings(context).uiOnceADay
                           : value == 30
                           ? '30 min'
                           : '${value ~/ 60} h',
@@ -142,7 +158,7 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
                     }),
                   ),
                 ChoiceChip(
-                  label: const Text('Personalizar'),
+                  label: Text(_appStrings(context).uiCustomize),
                   selected: custom,
                   onSelected: (_) => setState(() {
                     custom = true;
@@ -156,8 +172,8 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
                 controller: minutes,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Intervalo em minutos',
+                decoration: InputDecoration(
+                  labelText: _appStrings(context).uiIntervalInMinutes,
                 ),
                 onChanged: (v) =>
                     setState(() => interval = int.tryParse(v) ?? -1),
@@ -167,24 +183,28 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
                 TextButton(
                   onPressed: () => pick(true),
                   child: Text(
-                    '${repeat ? 'Início' : 'Horário'} · ${_studyClock(start)}',
+                    '${repeat ? _appStrings(context).uiStart : _appStrings(context).uiTime} · ${_studyClock(start)}',
                   ),
                 ),
                 if (repeat)
                   TextButton(
                     onPressed: () => pick(false),
-                    child: Text('Fim · ${_studyClock(end)}'),
+                    child: Text(
+                      _appStrings(context).reminderEnd(_studyClock(end)),
+                    ),
                   ),
               ],
             ),
             if (repeat && error == null)
               Text(
-                'Até ${1 + (end - start) ~/ interval} lembretes por dia escolhido.',
+                _appStrings(
+                  context,
+                ).uiUpToRemindersPerSelectedDay(1 + (end - start) ~/ interval),
               ),
             Wrap(
               spacing: 6,
               children: [
-                for (final (i, label) in _studyDays.indexed)
+                for (final (i, label) in _studyDays(context).indexed)
                   FilterChip(
                     label: Text(label),
                     selected: days.contains('${i + 1}'),
@@ -200,28 +220,28 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
               ],
             ),
             const SizedBox(height: 12),
-            const Text('Quando avisar'),
+            Text(_appStrings(context).uiWhenToNotify),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Há flashcards para revisar'),
+              title: Text(_appStrings(context).uiFlashcardsAreDueForReview),
               value: cards,
               onChanged: (v) => setState(() => cards = v == true),
             ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Falta cumprir a meta de leitura'),
+              title: Text(_appStrings(context).uiReadingGoalHasNotBeenMet),
               value: goal,
               onChanged: (v) => setState(() => goal = v == true),
             ),
             Text(
               cards || goal
-                  ? 'Você será avisado se pelo menos uma condição estiver pendente.'
-                  : 'Sem filtros, você recebe um lembrete em cada horário.',
+                  ? _appStrings(context).reminderFilterHint
+                  : _appStrings(context).reminderNoFilters,
             ),
             if (pause > now)
               TextButton(
                 onPressed: () => setState(() => pause = 0),
-                child: const Text('Retomar ao salvar'),
+                child: Text(_appStrings(context).uiResumeOnSave),
               ),
             if (error != null)
               Text(
@@ -234,7 +254,7 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(_appStrings(context).cancel),
         ),
         FilledButton(
           onPressed: error != null
@@ -248,7 +268,11 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
                   'cards': cards,
                   'pause': pause > now ? pause : 0,
                 }),
-          child: Text(widget.plan == null ? 'Ativar' : 'Salvar'),
+          child: Text(
+            widget.plan == null
+                ? _appStrings(context).uiEnable
+                : _appStrings(context).saveButton,
+          ),
         ),
       ],
     );

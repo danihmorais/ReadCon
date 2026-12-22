@@ -51,7 +51,7 @@ Use Flutter stable com Dart 3.14.3 ou superior compatível, Node.js 22, npm, Pyt
 
 ```sh
 flutter pub get
-flutter gen-l10n
+python3 tool/localize.py
 (cd tool/notebook && npm ci --ignore-scripts && node build.mjs)
 npm install
 mkdir -p web/msal web/tesseract
@@ -62,6 +62,8 @@ flutter pub run pdf_manipulator:setup web
 python3 tool/generate_pwa_icons.py
 flutter run -d chrome
 ```
+
+Edite as traduções em `lib/l10n/app_pt.arb` e `lib/l10n/app_en.arb`. Execute `python3 tool/localize.py` e versione também os três arquivos Dart atualizados. O Flutter gera os arquivos em `build/l10n`. O script copia o resultado para `lib/l10n`, removendo somente os comentários automáticos sem descrição. Descrições personalizadas e diretivas são preservadas.
 
 Para validar as mudanças, execute os comandos abaixo. O [workflow de CI](.github/workflows/ci.yml) inclui os testes adicionais com navegador e a compilação de produção.
 

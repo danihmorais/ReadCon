@@ -31,10 +31,7 @@ extension _NotebookActions on _NotebooksPageState {
         child: TextButton.icon(
           icon: const Icon(Icons.refresh),
           label: Text(
-            t(
-              'Falha ao abrir o editor. Tentar novamente',
-              'Editor failed. Retry',
-            ),
+            _appStrings(context).uiEditorFailedRetry,
           ),
           onPressed: () {
             editorFailed = false;
@@ -130,7 +127,7 @@ extension _NotebookActions on _NotebooksPageState {
         InputChip(
           avatar: const Icon(Icons.menu_book, size: 18),
           label: Text(
-            book?.name ?? t('Livro indisponível', 'Book unavailable'),
+            book?.name ?? _appStrings(context).uiBookUnavailable,
           ),
           onPressed: book == null ? null : () => widget.onBook?.call(book),
           onDeleted: () {
@@ -180,7 +177,7 @@ extension _NotebookActions on _NotebooksPageState {
     String Function(T) label,
   ) async {
     if (items.isEmpty) {
-      message(t('Nenhum item disponível', 'No items available'));
+      message(_appStrings(context).uiNoItemsAvailable);
       return null;
     }
     return showDialog<T>(
@@ -200,7 +197,7 @@ extension _NotebookActions on _NotebooksPageState {
 
   Future<void> makeCard() async {
     final deck = await choose(
-      t('Escolher baralho', 'Choose deck'),
+      _appStrings(context).uiChooseDeck,
       widget.decks.where((d) => !d.folder && !d.archived).toList(),
       (d) => d.pathIn(widget.decks),
     );
@@ -214,7 +211,7 @@ extension _NotebookActions on _NotebooksPageState {
       barrierDismissible: false,
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(t('Criar flashcard', 'Create flashcard')),
+        title: Text(_appStrings(context).flashcardCreateButton),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -223,14 +220,14 @@ extension _NotebookActions on _NotebooksPageState {
                 initialValue: front,
                 maxLines: 3,
                 minLines: 1,
-                decoration: InputDecoration(labelText: t('Frente', 'Front')),
+                decoration: InputDecoration(labelText: _appStrings(context).cardSideA),
                 onChanged: (v) => front = v,
               ),
               TextFormField(
                 initialValue: back,
                 maxLines: 7,
                 minLines: 2,
-                decoration: InputDecoration(labelText: t('Verso', 'Back')),
+                decoration: InputDecoration(labelText: _appStrings(context).cardSideB),
                 onChanged: (v) => back = v,
               ),
             ],
@@ -239,7 +236,7 @@ extension _NotebookActions on _NotebooksPageState {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(t('Cancelar', 'Cancel')),
+            child: Text(_appStrings(context).cancel),
           ),
           FilledButton(
             onPressed: () {
@@ -247,7 +244,7 @@ extension _NotebookActions on _NotebooksPageState {
                 Navigator.pop(ctx, true);
               }
             },
-            child: Text(t('Criar', 'Create')),
+            child: Text(_appStrings(context).createButton),
           ),
         ],
       ),
@@ -265,10 +262,7 @@ extension _NotebookActions on _NotebooksPageState {
       final destination = widget.decks.where((d) => d.cards.contains(card)).firstOrNull ?? deck;
       final name = destination.pathIn(widget.decks);
       message(
-        t(
-          'Cartão criado em $name',
-          'Card added to $name',
-        ),
+        _appStrings(context).uiCardAddedTo(name),
       );
     }
   }
@@ -326,47 +320,41 @@ extension _NotebookActions on _NotebooksPageState {
     if (!mounted || revision != expected) return;
     if (failed) {
       message(
-        t(
-          'Falha ao salvar a importação. Tente novamente.',
-          'Import could not be saved. Retry.',
-        ),
+        _appStrings(context).uiImportCouldNotBeSavedRetry,
       );
       return;
     }
     message(
-      t('Cadernos importados como cópias', 'Notebooks imported as copies'),
+      _appStrings(context).uiNotebooksImportedAsCopies,
     );
   }
 
   Widget actionsMenu() {
     final actions = <String, String>{
       if (path.length == 1)
-        'import': t('Importar cadernos', 'Import notebooks'),
+        'import': _appStrings(context).uiImportNotebooks,
       if (path.length == 3)
-        'template': t('Página com modelo', 'Page from template'),
+        'template': _appStrings(context).uiPageFromTemplate,
       if (path.length == 3)
-        'size': t('Tamanho das novas páginas', 'New page size'),
+        'size': _appStrings(context).uiNewPageSize,
       if (path.length == 3 && widget.books.isNotEmpty)
-        'highlights': t(
-          'Página de destaques do livro',
-          'Page from book highlights',
-        ),
+        'highlights': _appStrings(context).uiPageFromBookHighlights,
       if (path.length == 4) ...{
-        'markdown': t('Exportar página em Markdown', 'Export page as Markdown'),
-        'link': t('Vincular página', 'Link page'),
-        'book': t('Vincular livro', 'Link book'),
+        'markdown': _appStrings(context).uiExportPageAsMarkdown,
+        'link': _appStrings(context).uiLinkPage,
+        'book': _appStrings(context).uiLinkBook,
         if (widget.onCard != null)
-          'card': t('Criar flashcard', 'Create flashcard'),
-        'snapshot': t('Salvar versão', 'Save version'),
-        'history': t('Histórico de versões', 'Version history'),
-        'move': t('Mover para seção', 'Move to section'),
-        'copy': t('Duplicar página', 'Duplicate page'),
+          'card': _appStrings(context).flashcardCreateButton,
+        'snapshot': _appStrings(context).uiSaveVersion,
+        'history': _appStrings(context).uiVersionHistory,
+        'move': _appStrings(context).uiMoveToSection,
+        'copy': _appStrings(context).uiDuplicatePage,
       },
-      if (path.length > 1) 'rename': t('Renomear', 'Rename'),
+      if (path.length > 1) 'rename': _appStrings(context).uiRename,
       'export': path.length == 1
-          ? t('Exportar cadernos', 'Export notebooks')
-          : t('Exportar caderno', 'Export notebook'),
-      if (path.length > 1) 'delete': t('Excluir', 'Delete'),
+          ? _appStrings(context).uiExportNotebooks
+          : _appStrings(context).uiExportNotebook,
+      if (path.length > 1) 'delete': _appStrings(context).deleteButton,
     };
     return PopupMenuButton<String>(
       onOpened: () {
@@ -437,10 +425,10 @@ extension _NotebookActions on _NotebooksPageState {
             case 'size':
               final section = page;
               final sizes = {
-                'auto': t('Automático', 'Automatic'),
+                'auto': _appStrings(context).readerPageFlowAutomatic,
                 'a4': 'A4 · 210 × 297 mm',
                 'a5': 'A5 · 148 × 210 mm',
-                'letter': t('Carta', 'Letter') + ' · 216 × 279 mm',
+                'letter': _appStrings(context).uiLetter + ' · 216 × 279 mm',
               };
               final size = await choose(
                 title,
@@ -471,10 +459,7 @@ extension _NotebookActions on _NotebooksPageState {
               }
               if (child.blocks.isEmpty) {
                 message(
-                  t(
-                    'Este livro ainda não tem destaques ou notas.',
-                    'No highlights or notes in this book yet.',
-                  ),
+                  _appStrings(context).uiNoHighlightsOrNotesInThisBook,
                 );
                 return;
               }
@@ -482,21 +467,21 @@ extension _NotebookActions on _NotebooksPageState {
               navigate([...path, child]);
             case 'template':
               final templates = {
-                t('Método Cornell', 'Cornell notes'): [
-                  t('Perguntas', 'Questions'),
-                  t('Anotações', 'Notes'),
-                  t('Resumo', 'Summary'),
+                _appStrings(context).uiCornellNotes: [
+                  _appStrings(context).uiQuestions,
+                  _appStrings(context).uiNotes,
+                  _appStrings(context).uiSummary,
                 ],
-                t('Leitura', 'Reading'): [
-                  t('Referência', 'Source'),
-                  t('Ideias principais', 'Key ideas'),
-                  t('Citações', 'Quotes'),
-                  t('Revisão', 'Review'),
+                _appStrings(context).uiReading: [
+                  _appStrings(context).uiSource,
+                  _appStrings(context).uiKeyIdeas,
+                  _appStrings(context).uiQuotes,
+                  _appStrings(context).uiReview,
                 ],
-                t('Reunião', 'Meeting'): [
-                  t('Pauta', 'Agenda'),
-                  t('Decisões', 'Decisions'),
-                  t('Próximos passos', 'Next steps'),
+                _appStrings(context).uiMeeting: [
+                  _appStrings(context).uiAgenda,
+                  _appStrings(context).uiDecisions,
+                  _appStrings(context).uiNextSteps,
                 ],
               };
               final picked = await choose(
@@ -537,30 +522,30 @@ extension _NotebookActions on _NotebooksPageState {
               final expected = revision + 1;
               await save();
               if (mounted && !failed && revision == expected) {
-                message(t('Versão salva', 'Version saved'));
+                message(_appStrings(context).uiVersionSaved);
               }
             case 'history':
               final selected = await choose(title, page.versions, (v) {
                 final text = v['rich'] != null
                     ? v['text'] as String? ?? ''
                     : (v['blocks'] as List).map((b) => b['text']).join(' ');
-                return "${DateTime.fromMillisecondsSinceEpoch(v['time']).toString().split('.').first} · ${v['name']}\n${text.characters.take(80)} · ${text.length} ${t('caracteres', 'characters')}";
+                return "${DateTime.fromMillisecondsSinceEpoch(v['time']).toString().split('.').first} · ${v['name']}\n${text.characters.take(80)} · ${text.length} ${_appStrings(context).uiCharacters}";
               });
               if (selected == null || !mounted) return;
               final restore = await showDialog<bool>(
                 context: context,
                 builder: (c) => AlertDialog(
                   title: Text(
-                    t('Restaurar esta versão?', 'Restore this version?'),
+                    _appStrings(context).uiRestoreThisVersionPrompt,
                   ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(c),
-                      child: Text(t('Cancelar', 'Cancel')),
+                      child: Text(_appStrings(context).cancel),
                     ),
                     FilledButton(
                       onPressed: () => Navigator.pop(c, true),
-                      child: Text(t('Restaurar', 'Restore')),
+                      child: Text(_appStrings(context).restoreButton),
                     ),
                   ],
                 ),
@@ -595,10 +580,7 @@ extension _NotebookActions on _NotebooksPageState {
           debugPrint('Notebook action failed: $error');
           if (mounted) {
             message(
-              t(
-                'Não foi possível concluir a ação',
-                'Could not complete the action',
-              ),
+              _appStrings(context).uiCouldNotCompleteTheAction,
             );
           }
         } finally {

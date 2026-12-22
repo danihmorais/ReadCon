@@ -95,9 +95,9 @@ extension _TabletWorkspace on _LibraryPageState {
   }
 
   String _paneName(int index) => switch (index) {
-    0 => _noteText(context, 'Leitor', 'Reader'),
-    1 => _noteText(context, 'Flashcards', 'Flashcards'),
-    _ => _noteText(context, 'Cadernos', 'Notebooks'),
+    0 => _appStrings(context).uiReader,
+    1 => _appStrings(context).flashcardLibraryTitle,
+    _ => _appStrings(context).uiNotebooks,
   };
 
   Future<void> _choosePane() async {
@@ -105,7 +105,7 @@ extension _TabletWorkspace on _LibraryPageState {
     final selected = await showDialog<int>(
       context: context,
       builder: (dialog) => SimpleDialog(
-        title: Text(_noteText(context, 'Dividir tela', 'Split screen')),
+        title: Text(_appStrings(context).uiSplitScreen),
         children: [
           for (final (index, icon) in const [
             (0, Icons.menu_book_outlined),
@@ -139,11 +139,7 @@ extension _TabletWorkspace on _LibraryPageState {
     _messages.showTimedNotice(
       SnackBar(
         content: Text(
-          _noteText(
-            context,
-            'Volte à tela inicial do painel que deseja fechar.',
-            'Go back to the start of the pane you want to close.',
-          ),
+          _appStrings(context).returnToStartHint,
         ),
       ),
     );
@@ -213,11 +209,7 @@ extension _TabletWorkspace on _LibraryPageState {
                   children: [
                     _expandButton(first),
                     IconButton(
-                      tooltip: _noteText(
-                        context,
-                        'Trocar posições',
-                        'Swap panes',
-                      ),
+                      tooltip: _appStrings(context).uiSwapPanes,
                       icon: Icon(wide ? Icons.swap_horiz : Icons.swap_vert),
                       onPressed: () => _updateWorkspace(
                         () => _reversePanes = !_reversePanes,
@@ -251,7 +243,7 @@ extension _TabletWorkspace on _LibraryPageState {
         key: ValueKey('close-${_area(id)}'),
         icon: const Icon(Icons.close, size: 18),
         label: Text(
-          _noteText(context, 'Fechar $name', 'Close $name'),
+          _appStrings(context).closePane(name),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -454,7 +446,7 @@ class _ResizablePanesState extends State<_ResizablePanes> {
     }
 
     return Semantics(
-      label: _noteText(context, 'Ajustar divisória', 'Resize panes'),
+      label: _appStrings(context).uiResizePanes,
       value: '$percent% / ${100 - percent}%',
       onIncrease: () => step(32),
       onDecrease: () => step(-32),

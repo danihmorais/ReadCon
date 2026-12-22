@@ -4,12 +4,13 @@ Future<FlashcardMedia?> recordCardAudio(
   BuildContext context,
   String side,
 ) async {
+  final strings = _appStrings(context);
   final recorder = AudioRecorder();
   String? path;
   Timer? limit;
   try {
     if (!await recorder.hasPermission()) {
-      throw StateError('Permita o acesso ao microfone');
+      throw StateError(strings.uiAllowMicrophoneAccess);
     }
     if (!context.mounted) return null;
     await recorder.start(
@@ -32,17 +33,17 @@ Future<FlashcardMedia?> recordCardAudio(
           }
         });
         return AlertDialog(
-          title: const Text('Gravando áudio · até 90 s'),
+          title: Text(_appStrings(ctx).uiRecordingAudioUpTo90S),
           content: const LinearProgressIndicator(),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Descartar'),
+              child: Text(_appStrings(ctx).uiDiscard),
             ),
             FilledButton.icon(
               icon: const Icon(Icons.stop),
               onPressed: () => Navigator.pop(ctx, true),
-              label: const Text('Concluir'),
+              label: Text(_appStrings(ctx).uiDone),
             ),
           ],
         );

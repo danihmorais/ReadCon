@@ -322,11 +322,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     leading: const Icon(Icons.palette_outlined),
                     title: Text(strings.appTheme),
                     subtitle: Text(
-                      _noteText(
-                        context,
-                        'Tema, cores e idioma',
-                        'Theme, colors and language',
-                      ),
+                      _appStrings(context).uiThemeColorsAndLanguage,
                     ),
                     children: [
                       DropdownButtonFormField<ThemeMode>(
@@ -364,11 +360,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(
-                            _noteText(
-                              context,
-                              'Mostrar Notebook no menu',
-                              'Show Notebook in navigation',
-                            ),
+                            _appStrings(context).uiShowNotebookInNavigation,
                           ),
                           subtitle: const Text('Gemini Notebook'),
                           value: preferences.showGemini,
@@ -477,11 +469,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     leading: const Icon(Icons.draw_outlined),
                     title: Text(strings.markupTools),
                     subtitle: Text(
-                      _noteText(
-                        context,
-                        "Atalhos e botão da caneta",
-                        "Shortcuts and pen button",
-                      ),
+                      _appStrings(context).uiShortcutsAndPenButton,
                     ),
                     children: [
                       Text(strings.stylusButtonTool),

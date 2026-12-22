@@ -1620,6 +1620,815 @@ abstract class AppLocalizations {
   String get pdfMeasureOnly;
 
   String get calibratedScale;
+
+  String awardsProgress(Object earned, Object total);
+
+  String closePane(Object name);
+
+  String get deviceSettingsSummary;
+
+  String exportFailureDetails(Object error);
+
+  String get fixedBookLayoutHint;
+
+  String folderDeleteConfirmation(Object path, Object destination);
+
+  String get folderDestinationConflict;
+
+  String get freehandMarkerHint;
+
+  String importValidRowsPrompt(Object value1);
+
+  String invalidClozeCount(Object value1);
+
+  String get libraryExportBlocked;
+
+  String get libraryLoadBlocked;
+
+  String get librarySaveBlocked;
+
+  String get librarySyncBlocked;
+
+  String get linkedSectionsWarning;
+
+  String get localVoiceUnavailable;
+
+  String get notebookDeleteWarning;
+
+  String get notificationPermissionHint;
+
+  String get ocrBeforeSearch;
+
+  String get ocrSearchTitle;
+
+  String get pdfLayerResolutionReduced;
+
+  String get popupLinksHint;
+
+  String get positiveIntegerRequired;
+
+  String get readerTouchDisabled;
+
+  String reminderAt(Object start);
+
+  String get reminderBulletinBody;
+
+  String get reminderBulletinTitle;
+
+  String get reminderCancelPending;
+
+  String reminderEnd(Object value1);
+
+  String get reminderEndError;
+
+  String get reminderFilterHint;
+
+  String reminderInterval(Object start, Object end, Object interval);
+
+  String get reminderIntervalError;
+
+  String get reminderIosHint;
+
+  String get reminderNoFilters;
+
+  String reminderPaused(
+    Object day,
+    Object month,
+    Object time,
+    Object frequency,
+  );
+
+  String get reminderSaveFailed;
+
+  String get reminderSetupHint;
+
+  String get reminderTimeZoneHint;
+
+  String resumeReviewPrompt(Object pending, Object current);
+
+  String get returnToStartHint;
+
+  String get reviewVibrationHint;
+
+  String get selectPassageHint;
+
+  String get skipSectionPrompt;
+
+  String get splitBulletinBody;
+
+  String get splitBulletinTitle;
+
+  String get studyShortcutHint;
+
+  String studyStatsSummary(Object progress, Object goal, Object streak);
+
+  String get ui100000Reviews;
+
+  String get ui10000Reviews;
+
+  String get ui30DaysInARow;
+
+  String get ui365DaysInARow;
+
+  String get ui7DaysInARow;
+
+  String get uiAbout;
+
+  String get uiAboutTheEditor;
+
+  String uiActivityInDays(Object year, Object days);
+
+  String get uiAddNote;
+
+  String get uiAddSection;
+
+  String get uiAdvanced;
+
+  String get uiAgenda;
+
+  String get uiAllowMicrophoneAccess;
+
+  String uiAnswer(Object value1);
+
+  String get uiApply;
+
+  String get uiAutomatic;
+
+  String get uiAutomaticLocalVoice;
+
+  String get uiBackUpYourNewAnnotations;
+
+  String get uiBlockDeleted;
+
+  String get uiBookUnavailable;
+
+  String get uiBookmarks;
+
+  String get uiBulletinBoard;
+
+  String get uiCaptureAPageRegion;
+
+  String uiCardAddedTo(Object name);
+
+  String get uiCardEditor;
+
+  String get uiCharacters;
+
+  String get uiChooseAPage;
+
+  String get uiChooseAUniqueKey;
+
+  String get uiChooseAnImageFile;
+
+  String get uiChooseAtLeastOneDay;
+
+  String get uiChooseDeck;
+
+  String get uiChoosePosition;
+
+  String get uiCoral;
+
+  String get uiCornellNotes;
+
+  String get uiCorrect;
+
+  String get uiCouldNotCompleteTheAction;
+
+  String uiCouldNotImport(Object file, Object error);
+
+  String get uiCouldNotOpenGitHub;
+
+  String get uiCouldNotReadAloudCheckTheLocal;
+
+  String uiCouldNotReadPage(Object value1);
+
+  String uiCouldNotRemoveBook(Object error);
+
+  String get uiCouldNotSaveTryAgain;
+
+  String get uiCourseName;
+
+  String get uiCreateCourse;
+
+  String get uiCustomize;
+
+  String get uiDarkerColorsIndicateMoreReviews;
+
+  String get uiDecisions;
+
+  String get uiDeleteBlock;
+
+  String get uiDeleteNotebook;
+
+  String get uiDeletePage;
+
+  String uiDeletePrompt(Object value1);
+
+  String get uiDeleteSection;
+
+  String get uiDisableTouch;
+
+  String get uiDiscard;
+
+  String get uiDiscardRecording;
+
+  String get uiDiscardRecordingPrompt;
+
+  String get uiDone;
+
+  String get uiDownloadRequested;
+
+  String get uiDragAcrossItemsToErase;
+
+  String get uiDragOnThePageToDraw;
+
+  String get uiDragToMeasure;
+
+  String get uiDragToNavigate;
+
+  String get uiDrawATranslucentStroke;
+
+  String get uiDuplicate;
+
+  String get uiDuplicatePage;
+
+  String get uiEditSchedule;
+
+  String get uiEditorFailedRetry;
+
+  String get uiEmptyFolder;
+
+  String get uiEnable;
+
+  String get uiEnterAName;
+
+  String get uiEnterATopic;
+
+  String get uiEraserSize;
+
+  String uiErrorImporting(Object name, Object error);
+
+  String uiErrorSavingSession(Object value1);
+
+  String get uiEveryDay;
+
+  String get uiExportCancelled;
+
+  String get uiExportFailed;
+
+  String get uiExportMarkdown;
+
+  String get uiExportNotebook;
+
+  String get uiExportNotebooks;
+
+  String get uiExportPageAsMarkdown;
+
+  String get uiExportRawData;
+
+  String get uiExportValidCardsOnly;
+
+  String get uiFavorite;
+
+  String uiField(Object name);
+
+  String get uiFieldUnavailable;
+
+  String get uiFileExported;
+
+  String get uiFindAndExportAnnotations;
+
+  String get uiFlashcardsAreDueForReview;
+
+  String get uiFolderAlreadyExists;
+
+  String get uiFolderName;
+
+  String get uiFolders;
+
+  String get drawingLayoutHint;
+
+  String get uiFor1Hour;
+
+  String get uiFor24Hours;
+
+  String get uiFor7Days;
+
+  String uiFreeSpaceOnPrompt(Object provider);
+
+  String get uiFri;
+
+  String get uiFromTheBeginning;
+
+  String get uiFromTheSelection;
+
+  String get uiGoBackAndFix;
+
+  String get uiHandwriting;
+
+  String get uiHeading;
+
+  String get uiHide;
+
+  String get uiHighlightAPassageWithoutANote;
+
+  String get uiImportCouldNotBeSavedRetry;
+
+  String get uiImportNotebooks;
+
+  String get uiImportValidCards;
+
+  String get uiInbox;
+
+  String get uiIntervalInMinutes;
+
+  String get uiInvalidName;
+
+  String uiInvalidRows(Object value1);
+
+  String get uiItemDeleted;
+
+  String uiItemsDeleted(Object count);
+
+  String get uiKeepOnPage;
+
+  String get uiKeepRecording;
+
+  String get uiKeyIdeas;
+
+  String get uiLastBackup;
+
+  String get uiLetter;
+
+  String get uiLilac;
+
+  String get uiLinkBook;
+
+  String get uiLinkPage;
+
+  String get uiLocalStorageUnavailable;
+
+  String get uiLocalVoice;
+
+  String get uiLock;
+
+  String get uiMarkerWidth;
+
+  String get uiMeeting;
+
+  String get uiMon;
+
+  String get uiMoveDown;
+
+  String get uiMoveToFolder;
+
+  String get uiMoveToSection;
+
+  String get uiMoveUp;
+
+  String get uiName;
+
+  String get uiNewNotebook;
+
+  String get uiNewPage;
+
+  String get uiNewPageSize;
+
+  String get uiNewSection;
+
+  String get uiNextMonth;
+
+  String get uiNextSteps;
+
+  String get uiNoActiveCardsInThisSection;
+
+  String get uiNoBackupRecorded;
+
+  String get uiNoHighlightsOrNotesInThisBook;
+
+  String get uiNoItemsAvailable;
+
+  String get uiNoResultsOnRecognizedPages;
+
+  String get uiNotebook;
+
+  String get uiNotebooks;
+
+  String get uiNotebooksImportedAsCopies;
+
+  String get uiNotes;
+
+  String get uiOff;
+
+  String get uiOnceADay;
+
+  String get uiOnlyOnThisDevice;
+
+  String get uiOnlyTheSelectedText;
+
+  String get uiOpenFailedRetry;
+
+  String get uiOpenLinksInASeparateWindow;
+
+  String get uiOptionalTag;
+
+  String get uiPDFOnly;
+
+  String get uiPage;
+
+  String get uiPageFromBookHighlights;
+
+  String get uiPageFromTemplate;
+
+  String uiPageNumber(Object value1);
+
+  String get uiParentFolder;
+
+  String get uiPending;
+
+  String get uiPreviousMonth;
+
+  String get uiProgressNotSaved;
+
+  String get uiQuestions;
+
+  String get uiQuotes;
+
+  String get uiReadAloudOnReveal;
+
+  String get uiReader;
+
+  String get uiReading;
+
+  String get uiReadingGoalHasNotBeenMet;
+
+  String get uiRecordOrListenOnThisPage;
+
+  String get uiRecordingAudioUpTo90S;
+
+  String get uiRefreshVoices;
+
+  String get uiRemoveContentInACopy;
+
+  String get uiRename;
+
+  String uiRepairedStrokes(Object repaired);
+
+  String get uiResizePanes;
+
+  String get uiRestoreThisVersionPrompt;
+
+  String get uiResumeOnSave;
+
+  String get uiRetry;
+
+  String get uiReview;
+
+  String get uiReviewCalendar;
+
+  String get uiReviewFlashcardsInReadCon;
+
+  String get uiReviewInProgress;
+
+  String uiReviews(Object date, Object count);
+
+  String get uiSat;
+
+  String get uiSaveFailedRetry;
+
+  String get uiSaveOrDiscardTheRecordingPrompt;
+
+  String get saveAudioBeforeLeaving;
+
+  String get uiSaveVersion;
+
+  String get uiSavingLocally;
+
+  String get uiSearchForTheSelection;
+
+  String get uiSearchNamesAndContent;
+
+  String uiSearchingPDFFound(Object count);
+
+  String get uiSection;
+
+  String get lassoSelectionHint;
+
+  String get uiSelectAPassage;
+
+  String get uiSelectAll;
+
+  String get uiSelectThePassageAgain;
+
+  String get uiSetAReferenceDistance;
+
+  String get uiShortcutsAndPenButton;
+
+  String get uiShow;
+
+  String get uiShowNotebookInNavigation;
+
+  String get uiSidebar;
+
+  String get uiSkipPage;
+
+  String get uiSkipSection;
+
+  String get unreadableBooksWarning;
+
+  String get uiSource;
+
+  String get uiSourceCode;
+
+  String get uiSpace;
+
+  String uiSpeed(Object value1);
+
+  String get uiSplit;
+
+  String get uiSplitScreen;
+
+  String get uiStart;
+
+  String get uiStartReading;
+
+  String get uiStrokes;
+
+  String get uiStudyReminders;
+
+  String get uiSummary;
+
+  String get uiSun;
+
+  String get uiSwapPanes;
+
+  String get uiSyncConfigured;
+
+  String get uiSyncStatusUnknown;
+
+  String get uiTTSFields;
+
+  String get uiTapAWordToStartReading;
+
+  String get uiTapDirectlyOnAWord;
+
+  String get uiTapTheImageAndEnterACaption;
+
+  String get uiTapToEditDuplicateOrDelete;
+
+  String get uiTapToInsertAndDragToMove;
+
+  String get uiTask;
+
+  String get uiTeal;
+
+  String get uiThemeColorsAndLanguage;
+
+  String get uiThirdPartyLicenses;
+
+  String get uiThu;
+
+  String get uiTime;
+
+  String get uiTimeToStudy;
+
+  String get uiToggleThePageBookmark;
+
+  String uiTopic(Object value1);
+
+  String get uiTouchEnabled;
+
+  String get uiTraceTheOutline;
+
+  String get uiTue;
+
+  String get uiUnableToOpenLink;
+
+  String uiUnavailable(Object value1);
+
+  String get uiUnlock;
+
+  String uiUnreadableItemsPreserved(Object invalid);
+
+  String uiUpToRemindersPerSelectedDay(Object value1);
+
+  String get uiUseCurrentFilters;
+
+  String get uiVersionHistory;
+
+  String get uiVersionSaved;
+
+  String get uiVibrateWhenReviewingFlashcards;
+
+  String get uiViewAnnouncements;
+
+  String get uiWed;
+
+  String get uiWhatToRead;
+
+  String get uiWhenToNotify;
+
+  String get undoPageHandwriting;
+
+  String get unreadableRecordsPreserved;
+
+  String get unreadableRecordsWarning;
+
+  String unusedBackupFilesWarning(Object count);
+
+  String ankiArchiveInvalid(Object value1);
+
+  String get ankiDatabaseMissing;
+
+  String ankiMissingFile(Object value1);
+
+  String ankiVersionUnsupported(Object value1);
+
+  String get ankiWal;
+
+  String backupUploadFailure(Object value1);
+
+  String get badAudioReference;
+
+  String get badReviewState;
+
+  String get bookWriteUnavailable;
+
+  String get browserCameraRequired;
+
+  String get changedBackup;
+
+  String get chooseCardFormat;
+
+  String get closedLibrary;
+
+  String get corruptAudio;
+
+  String get corruptBlock;
+
+  String get documentLimit;
+
+  String get documentReadFailure;
+
+  String get documentSyncChange;
+
+  String get driveFileDownloadFailed;
+
+  String get driveFileMissing;
+
+  String get duplicatePageId;
+
+  String get emptyAnkiPackage;
+
+  String get emptyBackup;
+
+  String get emptyDocument;
+
+  String get emptyExtract;
+
+  String failedWrite(Object value1);
+
+  String get fileOver8Mb;
+
+  String incompleteAnkiModel(Object value1, Object value2);
+
+  String get incompleteDocument;
+
+  String get incompleteStorage;
+
+  String invalidAnkiDatabase(Object value1);
+
+  String get invalidAnkiMedia;
+
+  String get invalidAppearance;
+
+  String get invalidBlockId;
+
+  String get invalidBook;
+
+  String get invalidCardPackage;
+
+  String invalidClozeDetail(Object value1, Object value2);
+
+  String get invalidDeckRecord;
+
+  String get invalidDocumentBlock;
+
+  String get invalidDocumentReference;
+
+  String get invalidJsonCatalog;
+
+  String get invalidOneDriveAppFolder;
+
+  String get invalidOneDriveResponse;
+
+  String get invalidOneDriveUrl;
+
+  String get invalidPagination;
+
+  String get invalidProtobufEncoding;
+
+  String get invalidProtobufField;
+
+  String get invalidProtobufLength;
+
+  String get invalidProtobufValue;
+
+  String get invalidReadRange;
+
+  String get invalidUploadAck;
+
+  String get libraryBusy;
+
+  String get libraryWriteUnavailable;
+
+  String get localContentsChanged;
+
+  String get missingAnkiMetadata;
+
+  String get missingAttachment;
+
+  String get missingAudio;
+
+  String get missingEditorData;
+
+  String get missingLibraryDocument;
+
+  String get missingNotebookVersion;
+
+  String get missingPdfMatch;
+
+  String get missingRecording;
+
+  String get missingStudyMigration;
+
+  String get missingUploadAck;
+
+  String get missingVersionDate;
+
+  String get noAnkiCards;
+
+  String get noAnkiText;
+
+  String get noCardsFound;
+
+  String get noPackageDecks;
+
+  String get notOpds;
+
+  String get notebookReadConflict;
+
+  String get notebookRetry;
+
+  String get ocrWebOnly;
+
+  String get oneDriveAppFolderMissing;
+
+  String get oneDriveBadCopy;
+
+  String get oneDriveDownloadFailure;
+
+  String get oneDriveFileDownloadFailed;
+
+  String get oneDriveFileMissing;
+
+  String get pendingPdf;
+
+  String recordingReadError(Object value1);
+
+  String get redactionUnconfirmed;
+
+  String get reopenToEdit;
+
+  String get reopenToRead;
+
+  String get saveNotebooksFirst;
+
+  String get savedReviewCardMismatch;
+
+  String get savedReviewDeckMismatch;
+
+  String get syncOneDriveWeb;
+
+  String systemSpeechError(Object value1);
+
+  String get unavailableLibrary;
+
+  String get unbalancedAnkiTemplate;
+
+  String get unclosedAnkiCondition;
+
+  String get unclosedQuote;
+
+  String get unsupportedFormat;
+
+  String get unsupportedStudySchema;
+
+  String get generalDeckName;
+
+  String get untitledDeck;
+
+  String get preparingSearch;
 }
 
 class _AppLocalizationsDelegate

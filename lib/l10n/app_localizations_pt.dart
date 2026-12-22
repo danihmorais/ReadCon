@@ -2596,4 +2596,1378 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get calibratedScale => 'Escala calibrada';
+
+  @override
+  String awardsProgress(Object earned, Object total) {
+    return '$earned de $total';
+  }
+
+  @override
+  String closePane(Object name) {
+    return 'Fechar $name';
+  }
+
+  @override
+  String get deviceSettingsSummary => 'Lembretes de estudo, vibração e atalhos';
+
+  @override
+  String exportFailureDetails(Object error) {
+    return 'Falha ao exportar. $error';
+  }
+
+  @override
+  String get fixedBookLayoutHint =>
+      'O layout deste livro fica fixo enquanto houver desenhos.';
+
+  @override
+  String folderDeleteConfirmation(Object path, Object destination) {
+    return 'Excluir “$path”? Documentos e subpastas serão movidos para “$destination”. Nenhum arquivo será apagado.';
+  }
+
+  @override
+  String get folderDestinationConflict =>
+      'Já existe uma pasta com esse nome no destino. Renomeie antes de mover.';
+
+  @override
+  String get freehandMarkerHint =>
+      'Sem texto selecionável. Use o marcador livre.';
+
+  @override
+  String importValidRowsPrompt(Object value1) {
+    return 'Linhas $value1. Importar apenas os cartões válidos?';
+  }
+
+  @override
+  String invalidClozeCount(Object value1) {
+    return 'Cartões sem lacuna válida: $value1';
+  }
+
+  @override
+  String get libraryExportBlocked =>
+      'A exportação foi bloqueada porque a biblioteca não foi carregada integralmente.';
+
+  @override
+  String get libraryLoadBlocked =>
+      'Não foi possível carregar toda a biblioteca. As gravações foram bloqueadas para evitar perda de dados.';
+
+  @override
+  String get librarySaveBlocked =>
+      'A gravação foi bloqueada para proteger os dados que não puderam ser carregados.';
+
+  @override
+  String get librarySyncBlocked =>
+      'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.';
+
+  @override
+  String get linkedSectionsWarning =>
+      '\nSeções de cursos vinculadas a este baralho ficarão indisponíveis e poderão ser puladas.';
+
+  @override
+  String get localVoiceUnavailable =>
+      'Voz local indisponível. Instale uma voz no dispositivo ou escolha outro idioma.';
+
+  @override
+  String get notebookDeleteWarning =>
+      'Todo o conteúdo será excluído deste dispositivo.';
+
+  @override
+  String get notificationPermissionHint =>
+      'Permita notificações nas configurações do navegador.';
+
+  @override
+  String get ocrBeforeSearch => 'Use o OCR nas páginas que deseja pesquisar.';
+
+  @override
+  String get ocrSearchTitle => 'Pesquisar nas páginas com OCR desta sessão';
+
+  @override
+  String get pdfLayerResolutionReduced =>
+      'Página grande. A resolução das camadas de imagem foi reduzida para economizar memória.';
+
+  @override
+  String get popupLinksHint =>
+      'Para links de anotações e catálogos. Se a janela for bloqueada, o navegador abre o link normalmente.';
+
+  @override
+  String get positiveIntegerRequired =>
+      'Informe um número inteiro maior que zero.';
+
+  @override
+  String get readerTouchDisabled =>
+      'Toque bloqueado. Use as setas para mudar de página.';
+
+  @override
+  String reminderAt(Object start) {
+    return 'Às $start';
+  }
+
+  @override
+  String get reminderBulletinBody =>
+      'Em Neste dispositivo, abra Lembretes de estudo. Escolha os dias, o intervalo e se quer receber avisos só quando houver revisões ou a meta estiver pendente.';
+
+  @override
+  String get reminderBulletinTitle => 'Lembretes mesmo com o app fechado';
+
+  @override
+  String get reminderCancelPending =>
+      'Desativado aqui. O cancelamento será repetido ao reconectar.';
+
+  @override
+  String reminderEnd(Object value1) {
+    return 'Fim · $value1';
+  }
+
+  @override
+  String get reminderEndError =>
+      'Escolha um fim que permita ao menos duas notificações no mesmo dia.';
+
+  @override
+  String get reminderFilterHint =>
+      'Você será avisado se pelo menos uma condição estiver pendente.';
+
+  @override
+  String reminderInterval(Object start, Object end, Object interval) {
+    return '$start – $end · a cada $interval min';
+  }
+
+  @override
+  String get reminderIntervalError => 'Use um intervalo de 15 a 720 minutos.';
+
+  @override
+  String get reminderIosHint => 'No iPhone, abra o app pela Tela de Início.';
+
+  @override
+  String get reminderNoFilters =>
+      'Sem filtros, você recebe um lembrete em cada horário.';
+
+  @override
+  String reminderPaused(
+    Object day,
+    Object month,
+    Object time,
+    Object frequency,
+  ) {
+    return 'Pausado até $day/$month às $time\n$frequency';
+  }
+
+  @override
+  String get reminderSaveFailed =>
+      'Não foi possível salvar. Confira sua conexão e tente de novo.';
+
+  @override
+  String get reminderSetupHint =>
+      'Escolha a frequência e os dias, mesmo com o app fechado.';
+
+  @override
+  String get reminderTimeZoneHint =>
+      'Mesmo com o app fechado, no horário local deste aparelho.';
+
+  @override
+  String resumeReviewPrompt(Object pending, Object current) {
+    return 'Retomar $pending cartões pendentes ou iniciar uma nova fila com os filtros atuais ($current)?';
+  }
+
+  @override
+  String get returnToStartHint =>
+      'Volte à tela inicial do painel que deseja fechar.';
+
+  @override
+  String get reviewVibrationHint =>
+      'Uma vibração curta ao avaliar sua resposta, se o aparelho permitir.';
+
+  @override
+  String get selectPassageHint => 'Selecione para grifar com nota ou pesquisar';
+
+  @override
+  String get skipSectionPrompt =>
+      'A seção está indisponível. Deseja pulá-la e avançar no curso?';
+
+  @override
+  String get splitBulletinBody =>
+      'No tablet ou computador, use a tela dividida para escrever um resumo enquanto consulta o PDF.';
+
+  @override
+  String get splitBulletinTitle => 'Apostila e caderno lado a lado';
+
+  @override
+  String get studyShortcutHint =>
+      'Digite um caractere por ação. Deixe vazio para usar espaço.';
+
+  @override
+  String studyStatsSummary(Object progress, Object goal, Object streak) {
+    return '$progress$goal cartões hoje · $streak dias seguidos';
+  }
+
+  @override
+  String get ui100000Reviews => '100 mil revisões';
+
+  @override
+  String get ui10000Reviews => '10 mil revisões';
+
+  @override
+  String get ui30DaysInARow => '30 dias seguidos';
+
+  @override
+  String get ui365DaysInARow => '365 dias seguidos';
+
+  @override
+  String get ui7DaysInARow => '7 dias seguidos';
+
+  @override
+  String get uiAbout => 'Sobre';
+
+  @override
+  String get uiAboutTheEditor => 'Sobre o editor';
+
+  @override
+  String uiActivityInDays(Object year, Object days) {
+    return 'Atividade em $year · $days dias';
+  }
+
+  @override
+  String get uiAddNote => 'Adicionar nota';
+
+  @override
+  String get uiAddSection => 'Adicionar seção';
+
+  @override
+  String get uiAdvanced => 'Avançado';
+
+  @override
+  String get uiAgenda => 'Pauta';
+
+  @override
+  String get uiAllowMicrophoneAccess => 'Permita o acesso ao microfone';
+
+  @override
+  String uiAnswer(Object value1) {
+    return 'Resposta: $value1';
+  }
+
+  @override
+  String get uiApply => 'Aplicar';
+
+  @override
+  String get uiAutomatic => 'Automática';
+
+  @override
+  String get uiAutomaticLocalVoice => 'Automático (voz local)';
+
+  @override
+  String get uiBackUpYourNewAnnotations =>
+      'Salve uma cópia das novas anotações';
+
+  @override
+  String get uiBlockDeleted => 'Bloco excluído';
+
+  @override
+  String get uiBookUnavailable => 'Livro indisponível';
+
+  @override
+  String get uiBookmarks => 'Favoritos';
+
+  @override
+  String get uiBulletinBoard => 'Quadro de avisos';
+
+  @override
+  String get uiCaptureAPageRegion => 'Capture uma região da página';
+
+  @override
+  String uiCardAddedTo(Object name) {
+    return 'Cartão criado em $name';
+  }
+
+  @override
+  String get uiCardEditor => 'Editor de cartões';
+
+  @override
+  String get uiCharacters => 'caracteres';
+
+  @override
+  String get uiChooseAPage => 'Escolher página';
+
+  @override
+  String get uiChooseAUniqueKey => 'Escolha uma tecla única';
+
+  @override
+  String get uiChooseAnImageFile => 'Escolha um arquivo de imagem';
+
+  @override
+  String get uiChooseAtLeastOneDay => 'Escolha pelo menos um dia.';
+
+  @override
+  String get uiChooseDeck => 'Escolher baralho';
+
+  @override
+  String get uiChoosePosition => 'Escolher posição';
+
+  @override
+  String get uiCoral => 'Coral';
+
+  @override
+  String get uiCornellNotes => 'Método Cornell';
+
+  @override
+  String get uiCorrect => '✓ Correto';
+
+  @override
+  String get uiCouldNotCompleteTheAction => 'Não foi possível concluir a ação';
+
+  @override
+  String uiCouldNotImport(Object file, Object error) {
+    return 'Não foi possível importar $file: $error';
+  }
+
+  @override
+  String get uiCouldNotOpenGitHub => 'Não foi possível abrir o GitHub.';
+
+  @override
+  String get uiCouldNotReadAloudCheckTheLocal =>
+      'Não foi possível falar. Confira a voz local em Configurar estudo.';
+
+  @override
+  String uiCouldNotReadPage(Object value1) {
+    return 'Falha ao ler a página $value1';
+  }
+
+  @override
+  String uiCouldNotRemoveBook(Object error) {
+    return 'Falha ao remover livro: $error';
+  }
+
+  @override
+  String get uiCouldNotSaveTryAgain => 'Falha ao salvar. Tente novamente.';
+
+  @override
+  String get uiCourseName => 'Nome do curso';
+
+  @override
+  String get uiCreateCourse => 'Criar curso';
+
+  @override
+  String get uiCustomize => 'Personalizar';
+
+  @override
+  String get uiDarkerColorsIndicateMoreReviews =>
+      'Quanto mais escuro, mais revisões.';
+
+  @override
+  String get uiDecisions => 'Decisões';
+
+  @override
+  String get uiDeleteBlock => 'Excluir bloco';
+
+  @override
+  String get uiDeleteNotebook => 'Excluir caderno';
+
+  @override
+  String get uiDeletePage => 'Excluir página';
+
+  @override
+  String uiDeletePrompt(Object value1) {
+    return 'Excluir “$value1”?';
+  }
+
+  @override
+  String get uiDeleteSection => 'Excluir seção';
+
+  @override
+  String get uiDisableTouch => 'Desativar toque';
+
+  @override
+  String get uiDiscard => 'Descartar';
+
+  @override
+  String get uiDiscardRecording => 'Descartar gravação';
+
+  @override
+  String get uiDiscardRecordingPrompt => 'Descartar a gravação?';
+
+  @override
+  String get uiDone => 'Concluir';
+
+  @override
+  String get uiDownloadRequested => 'Download solicitado';
+
+  @override
+  String get uiDragAcrossItemsToErase => 'Arraste sobre os itens para apagar';
+
+  @override
+  String get uiDragOnThePageToDraw => 'Arraste sobre a página para desenhar';
+
+  @override
+  String get uiDragToMeasure => 'Arraste para medir';
+
+  @override
+  String get uiDragToNavigate => 'Arraste para navegar';
+
+  @override
+  String get uiDrawATranslucentStroke => 'Desenhe um traço translúcido';
+
+  @override
+  String get uiDuplicate => 'Duplicar';
+
+  @override
+  String get uiDuplicatePage => 'Duplicar página';
+
+  @override
+  String get uiEditSchedule => 'Editar horários';
+
+  @override
+  String get uiEditorFailedRetry => 'Falha ao abrir o editor. Tentar novamente';
+
+  @override
+  String get uiEmptyFolder => 'Pasta vazia';
+
+  @override
+  String get uiEnable => 'Ativar';
+
+  @override
+  String get uiEnterAName => 'Informe o nome';
+
+  @override
+  String get uiEnterATopic => 'Informe o tópico';
+
+  @override
+  String get uiEraserSize => 'Tamanho da borracha';
+
+  @override
+  String uiErrorImporting(Object name, Object error) {
+    return 'Erro ao importar $name: $error';
+  }
+
+  @override
+  String uiErrorSavingSession(Object value1) {
+    return 'Erro ao salvar sessão: $value1';
+  }
+
+  @override
+  String get uiEveryDay => 'Todos os dias';
+
+  @override
+  String get uiExportCancelled => 'Exportação cancelada';
+
+  @override
+  String get uiExportFailed => 'Falha ao exportar';
+
+  @override
+  String get uiExportMarkdown => 'Exportar Markdown';
+
+  @override
+  String get uiExportNotebook => 'Exportar caderno';
+
+  @override
+  String get uiExportNotebooks => 'Exportar cadernos';
+
+  @override
+  String get uiExportPageAsMarkdown => 'Exportar página em Markdown';
+
+  @override
+  String get uiExportRawData => 'Exportar dados brutos';
+
+  @override
+  String get uiExportValidCardsOnly => 'Exportar somente os válidos';
+
+  @override
+  String get uiFavorite => 'Favorito';
+
+  @override
+  String uiField(Object name) {
+    return 'Campo · $name';
+  }
+
+  @override
+  String get uiFieldUnavailable => 'Campo indisponível';
+
+  @override
+  String get uiFileExported => 'Arquivo exportado';
+
+  @override
+  String get uiFindAndExportAnnotations => 'Busque e exporte anotações';
+
+  @override
+  String get uiFlashcardsAreDueForReview => 'Há flashcards para revisar';
+
+  @override
+  String get uiFolderAlreadyExists => 'Esta pasta já existe';
+
+  @override
+  String get uiFolderName => 'Nome da pasta';
+
+  @override
+  String get uiFolders => 'Pastas';
+
+  @override
+  String get drawingLayoutHint =>
+      'Fonte e layout fixos para manter os desenhos alinhados ao texto.';
+
+  @override
+  String get uiFor1Hour => 'Por 1 hora';
+
+  @override
+  String get uiFor24Hours => 'Por 24 horas';
+
+  @override
+  String get uiFor7Days => 'Por 7 dias';
+
+  @override
+  String uiFreeSpaceOnPrompt(Object provider) {
+    return 'Liberar espaço no $provider?';
+  }
+
+  @override
+  String get uiFri => 'Sex';
+
+  @override
+  String get uiFromTheBeginning => 'Do início do livro';
+
+  @override
+  String get uiFromTheSelection => 'A partir da seleção';
+
+  @override
+  String get uiGoBackAndFix => 'Voltar para corrigir';
+
+  @override
+  String get uiHandwriting => 'Escrita à mão';
+
+  @override
+  String get uiHeading => 'Título';
+
+  @override
+  String get uiHide => 'Ocultar';
+
+  @override
+  String get uiHighlightAPassageWithoutANote =>
+      'Realce o trecho sem adicionar nota';
+
+  @override
+  String get uiImportCouldNotBeSavedRetry =>
+      'Falha ao salvar a importação. Tente novamente.';
+
+  @override
+  String get uiImportNotebooks => 'Importar cadernos';
+
+  @override
+  String get uiImportValidCards => 'Importar válidos';
+
+  @override
+  String get uiInbox => 'Caixa de entrada';
+
+  @override
+  String get uiIntervalInMinutes => 'Intervalo em minutos';
+
+  @override
+  String get uiInvalidName => 'Nome inválido';
+
+  @override
+  String uiInvalidRows(Object value1) {
+    return 'Linhas inválidas: $value1';
+  }
+
+  @override
+  String get uiItemDeleted => 'Item excluído';
+
+  @override
+  String uiItemsDeleted(Object count) {
+    return 'Itens excluídos: $count';
+  }
+
+  @override
+  String get uiKeepOnPage => 'Manter na página';
+
+  @override
+  String get uiKeepRecording => 'Continuar gravando';
+
+  @override
+  String get uiKeyIdeas => 'Ideias principais';
+
+  @override
+  String get uiLastBackup => 'Último backup';
+
+  @override
+  String get uiLetter => 'Carta';
+
+  @override
+  String get uiLilac => 'Lilás';
+
+  @override
+  String get uiLinkBook => 'Vincular livro';
+
+  @override
+  String get uiLinkPage => 'Vincular página';
+
+  @override
+  String get uiLocalStorageUnavailable => 'Armazenamento local indisponível.';
+
+  @override
+  String get uiLocalVoice => 'Voz local';
+
+  @override
+  String get uiLock => 'Bloquear';
+
+  @override
+  String get uiMarkerWidth => 'Largura do marcador';
+
+  @override
+  String get uiMeeting => 'Reunião';
+
+  @override
+  String get uiMon => 'Seg';
+
+  @override
+  String get uiMoveDown => 'Descer';
+
+  @override
+  String get uiMoveToFolder => 'Mover para pasta';
+
+  @override
+  String get uiMoveToSection => 'Mover para seção';
+
+  @override
+  String get uiMoveUp => 'Subir';
+
+  @override
+  String get uiName => 'Nome';
+
+  @override
+  String get uiNewNotebook => 'Novo caderno';
+
+  @override
+  String get uiNewPage => 'Nova página';
+
+  @override
+  String get uiNewPageSize => 'Tamanho das novas páginas';
+
+  @override
+  String get uiNewSection => 'Nova seção';
+
+  @override
+  String get uiNextMonth => 'Próximo mês';
+
+  @override
+  String get uiNextSteps => 'Próximos passos';
+
+  @override
+  String get uiNoActiveCardsInThisSection => 'Sem cartões ativos nessa seção';
+
+  @override
+  String get uiNoBackupRecorded => 'Sem backup registrado';
+
+  @override
+  String get uiNoHighlightsOrNotesInThisBook =>
+      'Este livro ainda não tem destaques ou notas.';
+
+  @override
+  String get uiNoItemsAvailable => 'Nenhum item disponível';
+
+  @override
+  String get uiNoResultsOnRecognizedPages =>
+      'Nenhum resultado nas páginas reconhecidas.';
+
+  @override
+  String get uiNotebook => 'Caderno';
+
+  @override
+  String get uiNotebooks => 'Cadernos';
+
+  @override
+  String get uiNotebooksImportedAsCopies => 'Cadernos importados como cópias';
+
+  @override
+  String get uiNotes => 'Anotações';
+
+  @override
+  String get uiOff => 'Desativada';
+
+  @override
+  String get uiOnceADay => 'Uma vez ao dia';
+
+  @override
+  String get uiOnlyOnThisDevice => 'Somente neste aparelho';
+
+  @override
+  String get uiOnlyTheSelectedText => 'Só o trecho selecionado';
+
+  @override
+  String get uiOpenFailedRetry => 'Falha ao abrir. Tentar novamente';
+
+  @override
+  String get uiOpenLinksInASeparateWindow => 'Links em janela separada';
+
+  @override
+  String get uiOptionalTag => 'Tag opcional';
+
+  @override
+  String get uiPDFOnly => 'Somente PDF';
+
+  @override
+  String get uiPage => 'Página';
+
+  @override
+  String get uiPageFromBookHighlights => 'Página de destaques do livro';
+
+  @override
+  String get uiPageFromTemplate => 'Página com modelo';
+
+  @override
+  String uiPageNumber(Object value1) {
+    return 'Página $value1';
+  }
+
+  @override
+  String get uiParentFolder => 'Pasta anterior';
+
+  @override
+  String get uiPending => 'Pendente';
+
+  @override
+  String get uiPreviousMonth => 'Mês anterior';
+
+  @override
+  String get uiProgressNotSaved => 'Progresso não salvo';
+
+  @override
+  String get uiQuestions => 'Perguntas';
+
+  @override
+  String get uiQuotes => 'Citações';
+
+  @override
+  String get uiReadAloudOnReveal => 'Leitura ao revelar';
+
+  @override
+  String get uiReader => 'Leitor';
+
+  @override
+  String get uiReading => 'Leitura';
+
+  @override
+  String get uiReadingGoalHasNotBeenMet => 'Falta cumprir a meta de leitura';
+
+  @override
+  String get uiRecordOrListenOnThisPage => 'Grave ou ouça nesta página';
+
+  @override
+  String get uiRecordingAudioUpTo90S => 'Gravando áudio · até 90 s';
+
+  @override
+  String get uiRefreshVoices => 'Atualizar vozes';
+
+  @override
+  String get uiRemoveContentInACopy => 'Remova conteúdo em uma cópia';
+
+  @override
+  String get uiRename => 'Renomear';
+
+  @override
+  String uiRepairedStrokes(Object repaired) {
+    return 'Traços reparados: $repaired';
+  }
+
+  @override
+  String get uiResizePanes => 'Ajustar divisória';
+
+  @override
+  String get uiRestoreThisVersionPrompt => 'Restaurar esta versão?';
+
+  @override
+  String get uiResumeOnSave => 'Retomar ao salvar';
+
+  @override
+  String get uiRetry => 'Tentar novamente';
+
+  @override
+  String get uiReview => 'Revisão';
+
+  @override
+  String get uiReviewCalendar => 'Calendário de revisões';
+
+  @override
+  String get uiReviewFlashcardsInReadCon => 'Revisar flashcards no ReadCon';
+
+  @override
+  String get uiReviewInProgress => 'Revisão em andamento';
+
+  @override
+  String uiReviews(Object date, Object count) {
+    return '$date · $count revisões';
+  }
+
+  @override
+  String get uiSat => 'Sáb';
+
+  @override
+  String get uiSaveFailedRetry => 'Falha ao salvar. Tentar novamente';
+
+  @override
+  String get uiSaveOrDiscardTheRecordingPrompt =>
+      'Salvar ou descartar a gravação?';
+
+  @override
+  String get saveAudioBeforeLeaving => 'Salve o áudio e aguarde a conclusão.';
+
+  @override
+  String get uiSaveVersion => 'Salvar versão';
+
+  @override
+  String get uiSavingLocally => 'Salvando no aparelho';
+
+  @override
+  String get uiSearchForTheSelection => 'Pesquise o trecho selecionado';
+
+  @override
+  String get uiSearchNamesAndContent => 'Buscar por nome ou conteúdo';
+
+  @override
+  String uiSearchingPDFFound(Object count) {
+    return 'Pesquisando PDF · $count encontrados';
+  }
+
+  @override
+  String get uiSection => 'Seção';
+
+  @override
+  String get lassoSelectionHint =>
+      'Selecione uma marcação com um retângulo. A escrita do modo caneta fica separada.';
+
+  @override
+  String get uiSelectAPassage => 'Selecione um trecho de texto';
+
+  @override
+  String get uiSelectAll => 'Selecionar tudo';
+
+  @override
+  String get uiSelectThePassageAgain => 'Selecione novamente o trecho.';
+
+  @override
+  String get uiSetAReferenceDistance => 'Defina uma distância de referência';
+
+  @override
+  String get uiShortcutsAndPenButton => 'Atalhos e botão da caneta';
+
+  @override
+  String get uiShow => 'Mostrar';
+
+  @override
+  String get uiShowNotebookInNavigation => 'Mostrar Notebook no menu';
+
+  @override
+  String get uiSidebar => 'Barra lateral';
+
+  @override
+  String get uiSkipPage => 'Pular página';
+
+  @override
+  String get uiSkipSection => 'Pular seção';
+
+  @override
+  String get unreadableBooksWarning =>
+      'Alguns livros não puderam ser lidos. Os registros originais foram preservados. A exportação e a sincronização estão bloqueadas até a recuperação dos livros.';
+
+  @override
+  String get uiSource => 'Referência';
+
+  @override
+  String get uiSourceCode => 'Código-fonte';
+
+  @override
+  String get uiSpace => 'Espaço';
+
+  @override
+  String uiSpeed(Object value1) {
+    return 'Velocidade · $value1%';
+  }
+
+  @override
+  String get uiSplit => 'Dividir';
+
+  @override
+  String get uiSplitScreen => 'Dividir tela';
+
+  @override
+  String get uiStart => 'Início';
+
+  @override
+  String get uiStartReading => 'Começar a leitura';
+
+  @override
+  String get uiStrokes => 'traços';
+
+  @override
+  String get uiStudyReminders => 'Lembretes de estudo';
+
+  @override
+  String get uiSummary => 'Resumo';
+
+  @override
+  String get uiSun => 'Dom';
+
+  @override
+  String get uiSwapPanes => 'Trocar posições';
+
+  @override
+  String get uiSyncConfigured => 'Sincronização configurada';
+
+  @override
+  String get uiSyncStatusUnknown => 'Sincronização desconhecida';
+
+  @override
+  String get uiTTSFields => 'Campos do tipo TTS';
+
+  @override
+  String get uiTapAWordToStartReading =>
+      'Toque na palavra para começar a leitura';
+
+  @override
+  String get uiTapDirectlyOnAWord =>
+      'Toque diretamente em uma palavra do texto.';
+
+  @override
+  String get uiTapTheImageAndEnterACaption =>
+      'Toque na imagem e escreva a legenda';
+
+  @override
+  String get uiTapToEditDuplicateOrDelete =>
+      'Toque para editar, duplicar ou apagar';
+
+  @override
+  String get uiTapToInsertAndDragToMove =>
+      'Toque para inserir e arraste para mover';
+
+  @override
+  String get uiTask => 'Tarefa';
+
+  @override
+  String get uiTeal => 'Turquesa';
+
+  @override
+  String get uiThemeColorsAndLanguage => 'Tema, cores e idioma';
+
+  @override
+  String get uiThirdPartyLicenses => 'Licenças de terceiros';
+
+  @override
+  String get uiThu => 'Qui';
+
+  @override
+  String get uiTime => 'Horário';
+
+  @override
+  String get uiTimeToStudy => 'Hora de estudar';
+
+  @override
+  String get uiToggleThePageBookmark => 'Marque ou desmarque a página';
+
+  @override
+  String uiTopic(Object value1) {
+    return 'Tópico $value1';
+  }
+
+  @override
+  String get uiTouchEnabled => 'Toque ativado.';
+
+  @override
+  String get uiTraceTheOutline => 'Trace o contorno da figura';
+
+  @override
+  String get uiTue => 'Ter';
+
+  @override
+  String get uiUnableToOpenLink => 'Não foi possível abrir o link';
+
+  @override
+  String uiUnavailable(Object value1) {
+    return '$value1 indisponível';
+  }
+
+  @override
+  String get uiUnlock => 'Desbloquear';
+
+  @override
+  String uiUnreadableItemsPreserved(Object invalid) {
+    return 'Itens ilegíveis preservados: $invalid';
+  }
+
+  @override
+  String uiUpToRemindersPerSelectedDay(Object value1) {
+    return 'Até $value1 lembretes por dia escolhido.';
+  }
+
+  @override
+  String get uiUseCurrentFilters => 'Usar filtros atuais';
+
+  @override
+  String get uiVersionHistory => 'Histórico de versões';
+
+  @override
+  String get uiVersionSaved => 'Versão salva';
+
+  @override
+  String get uiVibrateWhenReviewingFlashcards => 'Vibrar ao revisar flashcards';
+
+  @override
+  String get uiViewAnnouncements => 'Ver avisos';
+
+  @override
+  String get uiWed => 'Qua';
+
+  @override
+  String get uiWhatToRead => 'O que ler';
+
+  @override
+  String get uiWhenToNotify => 'Quando avisar';
+
+  @override
+  String get undoPageHandwriting =>
+      'Desfazer escrita do modo caneta nesta página';
+
+  @override
+  String get unreadableRecordsPreserved =>
+      'Alguns registros não puderam ser lidos e foram preservados sem alterações.';
+
+  @override
+  String get unreadableRecordsWarning =>
+      'Alguns registros não puderam ser lidos e foram preservados sem alterações. Exporte uma cópia de segurança antes de tentar recuperá-los.';
+
+  @override
+  String unusedBackupFilesWarning(Object count) {
+    return 'O backup atual não usa $count arquivos de documentos ou áudio identificados há pelo menos 7 dias. A exclusão pode ser permanente. Se outro aparelho estiver sincronizando, cancele.';
+  }
+
+  @override
+  String ankiArchiveInvalid(Object value1) {
+    return 'O pacote Anki não é um arquivo ZIP válido: $value1';
+  }
+
+  @override
+  String get ankiDatabaseMissing =>
+      'O SQLite não gerou o banco de dados da coleção Anki.';
+
+  @override
+  String ankiMissingFile(Object value1) {
+    return 'O arquivo $value1 não está no pacote Anki.';
+  }
+
+  @override
+  String ankiVersionUnsupported(Object value1) {
+    return 'Versão do pacote Anki incompatível: $value1';
+  }
+
+  @override
+  String get ankiWal =>
+      'O pacote contém um arquivo WAL separado. Exporte o baralho novamente pelo Anki.';
+
+  @override
+  String backupUploadFailure(Object value1) {
+    return 'Falha no envio do backup (HTTP $value1).';
+  }
+
+  @override
+  String get badAudioReference => 'Referência de áudio inválida';
+
+  @override
+  String get badReviewState => 'Estado de revisão inválido';
+
+  @override
+  String get bookWriteUnavailable =>
+      'O livro não está disponível para gravação.';
+
+  @override
+  String get browserCameraRequired => 'Requer câmera no navegador';
+
+  @override
+  String get changedBackup =>
+      'O backup mudou durante o envio. Sincronize novamente.';
+
+  @override
+  String get chooseCardFormat => 'Escolha APKG ou CSV.';
+
+  @override
+  String get closedLibrary => 'Biblioteca fechada.';
+
+  @override
+  String get corruptAudio => 'Áudio corrompido';
+
+  @override
+  String get corruptBlock => 'Bloco de documento corrompido.';
+
+  @override
+  String get documentLimit => 'O arquivo excede o limite de tamanho permitido.';
+
+  @override
+  String get documentReadFailure =>
+      'Não foi possível ler o documento completo.';
+
+  @override
+  String get documentSyncChange => 'O documento mudou durante a sincronização.';
+
+  @override
+  String get driveFileDownloadFailed =>
+      'Falha ao baixar arquivo do Google Drive';
+
+  @override
+  String get driveFileMissing => 'Arquivo ausente no Google Drive';
+
+  @override
+  String get duplicatePageId => 'Identificador de página duplicado';
+
+  @override
+  String get emptyAnkiPackage => 'O pacote Anki está vazio.';
+
+  @override
+  String get emptyBackup => 'Backup vazio.';
+
+  @override
+  String get emptyDocument => 'Documento vazio.';
+
+  @override
+  String get emptyExtract => 'Nenhum texto encontrado.';
+
+  @override
+  String failedWrite(Object value1) {
+    return 'Falha ao gravar $value1';
+  }
+
+  @override
+  String get fileOver8Mb => 'Arquivo maior que 8 MB.';
+
+  @override
+  String incompleteAnkiModel(Object value1, Object value2) {
+    return 'Modelo Anki incompleto: $value1, cartão $value2';
+  }
+
+  @override
+  String get incompleteDocument => 'Documento incompleto.';
+
+  @override
+  String get incompleteStorage =>
+      'O armazenamento do documento está incompleto.';
+
+  @override
+  String invalidAnkiDatabase(Object value1) {
+    return 'Banco de dados da coleção Anki inválido: $value1';
+  }
+
+  @override
+  String get invalidAnkiMedia => 'Mapa de mídia do Anki inválido.';
+
+  @override
+  String get invalidAppearance => 'Preferências de aparência inválidas.';
+
+  @override
+  String get invalidBlockId => 'Identificador de bloco inválido.';
+
+  @override
+  String get invalidBook => 'Registro de livro inválido.';
+
+  @override
+  String get invalidCardPackage =>
+      'Formato de pacote de flashcards incompatível.';
+
+  @override
+  String invalidClozeDetail(Object value1, Object value2) {
+    return 'Cloze inválido em $value1: $value2';
+  }
+
+  @override
+  String get invalidDeckRecord => 'Registro de baralho inválido.';
+
+  @override
+  String get invalidDocumentBlock =>
+      'O bloco do documento está ausente ou é inválido.';
+
+  @override
+  String get invalidDocumentReference => 'Referência de documento inválida.';
+
+  @override
+  String get invalidJsonCatalog => 'Catálogo OPDS em JSON inválido.';
+
+  @override
+  String get invalidOneDriveAppFolder =>
+      'Pasta do aplicativo inválida no OneDrive';
+
+  @override
+  String get invalidOneDriveResponse => 'Resposta inválida do OneDrive.';
+
+  @override
+  String get invalidOneDriveUrl => 'Endereço de download do OneDrive inválido';
+
+  @override
+  String get invalidPagination => 'Paginação inválida';
+
+  @override
+  String get invalidProtobufEncoding =>
+      'Codificação de campo protobuf incompatível.';
+
+  @override
+  String get invalidProtobufField => 'Campo protobuf inválido.';
+
+  @override
+  String get invalidProtobufLength => 'Tamanho protobuf inválido.';
+
+  @override
+  String get invalidProtobufValue => 'Inteiro variável protobuf inválido.';
+
+  @override
+  String get invalidReadRange =>
+      'A posição e o tamanho da leitura devem ser positivos.';
+
+  @override
+  String get invalidUploadAck => 'Confirmação de backup inválida.';
+
+  @override
+  String get libraryBusy =>
+      'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
+
+  @override
+  String get libraryWriteUnavailable =>
+      'Biblioteca indisponível para gravação.';
+
+  @override
+  String get localContentsChanged => 'Conteúdo local alterado.';
+
+  @override
+  String get missingAnkiMetadata => 'Metadados da coleção Anki ausentes.';
+
+  @override
+  String get missingAttachment => 'Anexo ausente';
+
+  @override
+  String get missingAudio => 'Áudio ausente';
+
+  @override
+  String get missingEditorData => 'Dados do editor ausentes';
+
+  @override
+  String get missingLibraryDocument =>
+      'O documento não foi encontrado na biblioteca.';
+
+  @override
+  String get missingNotebookVersion => 'Versão do caderno ausente';
+
+  @override
+  String get missingPdfMatch => 'Nenhum texto correspondente no PDF';
+
+  @override
+  String get missingRecording => 'O arquivo da gravação não foi encontrado.';
+
+  @override
+  String get missingStudyMigration => 'Migração de estudo ausente';
+
+  @override
+  String get missingUploadAck => 'O servidor não confirmou o avanço do envio.';
+
+  @override
+  String get missingVersionDate => 'Data da versão ausente';
+
+  @override
+  String get noAnkiCards => 'O pacote Anki não contém cartões.';
+
+  @override
+  String get noAnkiText => 'Nenhum cartão de texto Anki válido encontrado.';
+
+  @override
+  String get noCardsFound => 'Nenhum cartão encontrado.';
+
+  @override
+  String get noPackageDecks => 'O pacote não contém baralhos.';
+
+  @override
+  String get notOpds => 'O documento JSON não é um catálogo OPDS.';
+
+  @override
+  String get notebookReadConflict => 'Cadernos alterados durante a leitura.';
+
+  @override
+  String get notebookRetry => 'Os cadernos foram alterados. Tente novamente.';
+
+  @override
+  String get ocrWebOnly =>
+      'O OCR de quadrinhos está disponível apenas no ReadCon Web.';
+
+  @override
+  String get oneDriveAppFolderMissing =>
+      'Pasta do aplicativo indisponível no OneDrive';
+
+  @override
+  String get oneDriveBadCopy => 'A cópia do OneDrive é inválida.';
+
+  @override
+  String get oneDriveDownloadFailure => 'Falha no download do OneDrive';
+
+  @override
+  String get oneDriveFileDownloadFailed =>
+      'Falha ao baixar arquivo do OneDrive';
+
+  @override
+  String get oneDriveFileMissing => 'Arquivo ausente no OneDrive';
+
+  @override
+  String get pendingPdf => 'PDF pendente';
+
+  @override
+  String recordingReadError(Object value1) {
+    return 'Não foi possível ler o áudio gravado (HTTP $value1).';
+  }
+
+  @override
+  String get redactionUnconfirmed =>
+      'O mecanismo de PDF não confirmou todas as áreas de ocultação.';
+
+  @override
+  String get reopenToEdit =>
+      'Cadernos alterados em outra aba. Reabra antes de editar.';
+
+  @override
+  String get reopenToRead =>
+      'Cadernos alterados em outra aba. Reabra antes de ler.';
+
+  @override
+  String get saveNotebooksFirst =>
+      'Salve as alterações pendentes em Cadernos e tente novamente.';
+
+  @override
+  String get savedReviewCardMismatch =>
+      'Cartão incompatível com a revisão salva.';
+
+  @override
+  String get savedReviewDeckMismatch =>
+      'Baralho incompatível com a revisão salva.';
+
+  @override
+  String get syncOneDriveWeb =>
+      'A sincronização com OneDrive está disponível na versão Web.';
+
+  @override
+  String systemSpeechError(Object value1) {
+    return 'Falha na síntese de voz do sistema: $value1';
+  }
+
+  @override
+  String get unavailableLibrary => 'Biblioteca indisponível.';
+
+  @override
+  String get unbalancedAnkiTemplate =>
+      'Modelo Anki com delimitadores incompatíveis';
+
+  @override
+  String get unclosedAnkiCondition => 'Condição sem fechamento no modelo Anki';
+
+  @override
+  String get unclosedQuote => 'Campo sem aspas de fechamento.';
+
+  @override
+  String get unsupportedFormat => 'Formato incompatível.';
+
+  @override
+  String get unsupportedStudySchema => 'Formato de estudo incompatível';
+
+  @override
+  String get generalDeckName => 'Geral';
+
+  @override
+  String get untitledDeck => 'Baralho';
+
+  @override
+  String get preparingSearch => 'Preparando a pesquisa…';
 }

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:sembast_web/sembast_web.dart';
 
+import 'l10n/active_messages.dart';
+
 class PreferencesStore {
   PreferencesStore._(this._database, this._values);
 
@@ -54,12 +56,12 @@ class PreferencesStore {
     final root = _values['readcon_notebooks_v1'];
     final rows = await _database.transaction((txn) async {
       if (await _store.record('readcon_notebooks_v1').get(txn) != root) {
-        throw StateError('Cadernos alterados em outra aba. Reabra antes de ler.');
+        throw StateError(appMessages.reopenToRead);
       }
       return _store.records(missing).get(txn);
     });
     if (root != _values['readcon_notebooks_v1']) {
-      throw StateError('Cadernos alterados durante a leitura.');
+      throw StateError(appMessages.notebookReadConflict);
     }
     for (var i = 0; i < missing.length; i++) {
       if (rows[i] != null) _values[missing[i]] = rows[i];
@@ -86,11 +88,11 @@ class PreferencesStore {
     final cards = current['cards'] as List;
     final original = source['cards'] as List;
     if (source['id'] != current['id'] || cards.length != original.length) {
-      throw StateError('Baralho incompatível com a revisão salva.');
+      throw StateError(appMessages.savedReviewDeckMismatch);
     }
     for (var i = 0; i < cards.length; i++) {
       if (cards[i]['id'] != original[i]['id']) {
-        throw StateError('Cartão incompatível com a revisão salva.');
+        throw StateError(appMessages.savedReviewCardMismatch);
       }
       cards[i]['media'] = original[i]['media'] ?? [];
     }
@@ -157,7 +159,7 @@ class PreferencesStore {
     await _database.transaction((txn) async {
       if (batch.containsKey(root) &&
           await _store.record(root).get(txn) != expected) {
-        throw StateError('Cadernos alterados em outra aba. Reabra antes de editar.');
+        throw StateError(appMessages.reopenToEdit);
       }
       for (final e in changes.entries) {
         final record = _store.record(e.key);

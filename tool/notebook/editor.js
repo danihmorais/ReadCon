@@ -14,6 +14,11 @@ import { installPen } from './pen.js';
 
 const $ = (selector) => document.querySelector(selector);
 const root = document.documentElement;
+if (location.hash === '#en') {
+  root.lang = 'en';
+  document.title = 'ReadCon · Notebooks';
+  $('.preparing')?.setAttribute('aria-label', 'Preparing page');
+}
 const decode = (data) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 function encode(bytes) {
   const chunks = [];

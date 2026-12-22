@@ -11,6 +11,10 @@ void main() {
     final saved = <String, String?>{};
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+
         home: Scaffold(
           body: NotebooksPage(
             persist: (batch) async {
@@ -66,7 +70,12 @@ void main() {
         'readcon_notebooks_v1': jsonEncode(tree),
       });
       await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: NotebooksPage())),
+        const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: NotebooksPage()),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Export raw data'), findsOneWidget);
@@ -90,6 +99,10 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+
           home: Scaffold(
             body: NotebooksPage(
               persist: (data) async {
@@ -121,7 +134,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save version'));
       await tester.pumpAndSettle();
-      final history = writes.last.keys.singleWhere((key) => key.startsWith('readcon_notebook_version_'));
+      final history = writes.last.keys.singleWhere(
+        (key) => key.startsWith('readcon_notebook_version_'),
+      );
       expect(writes.last[history], contains('Two'));
       expect(writes.last['readcon_notebooks_v1'], contains('versionRefs'));
       await tester.enterText(find.byType(TextFormField), 'Three');
@@ -129,7 +144,10 @@ void main() {
       await tester.pump();
       expect(writes.last.values.whereType<String>().join(), contains('Three'));
       expect(writes.last.containsKey(history), isFalse);
-      expect(writes.last.values.whereType<String>().join(), isNot(contains('Two')));
+      expect(
+        writes.last.values.whereType<String>().join(),
+        isNot(contains('Two')),
+      );
     },
   );
   testWidgets('Notebook hierarchy, text and tasks survive reopening on paper', (
@@ -140,7 +158,12 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     Future<void> open() async {
       await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: NotebooksPage())),
+        const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: NotebooksPage()),
+        ),
       );
       await tester.pumpAndSettle();
     }
@@ -188,6 +211,10 @@ void main() {
       Book? opened;
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+
           home: Scaffold(
             body: NotebooksPage(
               books: [source],

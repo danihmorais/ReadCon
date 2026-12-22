@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'l10n/active_messages.dart';
+
 class PreferencesStore {
   PreferencesStore._(this._preferences);
 
@@ -63,7 +65,7 @@ class PreferencesStore {
         List<String> l => _preferences.setStringList(key, l),
         _ => throw ArgumentError.value(value),
       });
-      if (!ok) throw StateError('Falha ao gravar $key');
+      if (!ok) throw StateError(appMessages.failedWrite(key));
     }
     try {
       for (final e in batch.entries) {

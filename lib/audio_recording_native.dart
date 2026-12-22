@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'l10n/active_messages.dart';
+
 class RecordedAudio {
   const RecordedAudio(this.bytes, this.mimeType);
 
@@ -14,7 +16,7 @@ String createAudioRecordingPath() =>
 Future<RecordedAudio> readAudioRecording(String path) async {
   final file = File(path);
   if (!await file.exists()) {
-    throw const FormatException('The recording file was not found.');
+    throw FormatException(appMessages.missingRecording);
   }
   return RecordedAudio(await file.readAsBytes(), 'audio/mp4');
 }

@@ -53,7 +53,7 @@ class _ReadConAppState extends State<ReadConApp> {
       if (json != null) {
         final decoded = jsonDecode(json);
         if (decoded is! Map) {
-          throw FormatException('Invalid appearance preferences.');
+          throw FormatException(appMessages.invalidAppearance);
         }
         loaded = AppPreferences.fromJson(Map<String, dynamic>.from(decoded));
       }
@@ -139,6 +139,14 @@ enum _DriveStatus { idle, syncing, done, reconnect, failed }
 class _DriveAuthorizationExpired implements Exception {}
 
 class _LibraryPageState extends State<LibraryPage> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    useAppMessages(_appStrings(context));
+    final language = Localizations.localeOf(context).languageCode;
+    if (deviceValue('language') != language) saveDeviceValue('language', language);
+  }
+
   final List<Book> books = [];
   final Set<String> _readingFolders = {};
   String _readingPath = '';
@@ -282,7 +290,8 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _libraryLoadFailed = false;
   bool get _backupBlocked =>
       _libraryLoadFailed || _unreadableBookEntries.isNotEmpty;
-  String? _loadWarning;
+  String Function(AppLocalizations)? _warningText;
+  String? get _loadWarning => _warningText?.call(_appStrings(context));
   String searchQuery = '';
 
   int get _todayMinutes =>
@@ -452,7 +461,7 @@ class _LibraryPageState extends State<LibraryPage> {
         try {
           final decoded = jsonDecode(item);
           if (decoded is! Map) {
-            throw const FormatException('Invalid book record.');
+            throw FormatException(appMessages.invalidBook);
           }
           final book = Book.fromJson(Map<String, dynamic>.from(decoded));
           final position = prefs.getString('readcon_position:${book.storageId}');
@@ -507,12 +516,12 @@ class _LibraryPageState extends State<LibraryPage> {
         ..clear()
         ..addAll(unreadableDecks);
       _libraryLoadFailed = loadFailed;
-      _loadWarning = loadFailed
-          ? 'Não foi possível carregar toda a biblioteca. As gravações foram bloqueadas para evitar perda de dados.'
+      _warningText = loadFailed
+          ? (s) => s.libraryLoadBlocked
           : unreadableBooks.isNotEmpty
-          ? 'Alguns livros não puderam ser lidos. Os registros originais foram preservados. A exportação e a sincronização estão bloqueadas até a recuperação dos livros.'
+          ? (s) => s.unreadableBooksWarning
           : hasUnreadableRecords
-          ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações. Exporte uma cópia de segurança antes de tentar recuperá-los.'
+          ? (s) => s.unreadableRecordsWarning
           : null;
       minutes = loadedMinutes;
       dailyGoal = loadedGoal;
@@ -545,7 +554,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _saveBook(Book book, {bool positionOnly = false}) => _localWrites.run(() async {
     final index = books.indexOf(book);
     if (_libraryLoadFailed || index < 0) {
-      throw StateError('O livro não está disponível para gravação.');
+      throw StateError(appMessages.bookWriteUnavailable);
     }
     final prefs = await PreferencesStore.getInstance();
     // Damaged rows may be interleaved with valid books until compaction.
@@ -577,7 +586,7 @@ class _LibraryPageState extends State<LibraryPage> {
   });
 
   Future<void> _saveDecks([FlashcardDeck? changed]) => _localWrites.run(() async {
-    if (_libraryLoadFailed) throw StateError('Biblioteca indisponível.');
+    if (_libraryLoadFailed) throw StateError(appMessages.unavailableLibrary);
     final prefs = await PreferencesStore.getInstance();
     final index = changed == null ? -1 : flashcardDecks.indexOf(changed);
 
@@ -617,12 +626,12 @@ class _LibraryPageState extends State<LibraryPage> {
         _messages.showTimedNotice(
           SnackBar(
             content: Text(
-              'A gravação foi bloqueada para proteger os dados que não puderam ser carregados.',
+              _appStrings(context).librarySaveBlocked,
             ),
           ),
         );
       }
-      throw StateError('Biblioteca indisponível para gravação.');
+      throw StateError(appMessages.libraryWriteUnavailable);
     }
     final p = await PreferencesStore.getInstance();
     for (final note in books.expand((b) => b.audioNotes).toList()) {
@@ -689,7 +698,7 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (error) {
       if (mounted) {
         _messages.showTimedNotice(
-          SnackBar(content: Text('Erro ao importar $name: $error')),
+          SnackBar(content: Text(_appStrings(context).uiErrorImporting(name, error))),
         );
       }
     }
@@ -794,7 +803,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (mounted) {
           _messages.showTimedNotice(
             SnackBar(
-              content: Text('Não foi possível importar ${file.name}: $error'),
+              content: Text(_appStrings(context).uiCouldNotImport(file.name, error)),
             ),
           );
         }
@@ -809,14 +818,14 @@ class _LibraryPageState extends State<LibraryPage> {
     final parsed = await unseal.Unseal.read(bytes);
     final extracted = parsed.files.html.map((entry) => entry.plainText)
         .where((value) => value.trim().isNotEmpty).join('\n\n');
-    if (extracted.isEmpty) throw const FormatException('Nenhum texto encontrado.');
+    if (extracted.isEmpty) throw FormatException(appMessages.emptyExtract);
     return ('epub', _makeEpub(name.replaceFirst(RegExp(r'\.[^.]+$'), ''), extracted));
   }
 
   Future<void> _commitImport(Book book) async {
     try {
       await _localWrites.run(() async {
-        if (!mounted) throw StateError('Biblioteca fechada.');
+        if (!mounted) throw StateError(appMessages.closedLibrary);
         await _saveNow(scheduleSync: false, imported: book);
         books.add(book);
       });
@@ -1319,13 +1328,13 @@ class _LibraryPageState extends State<LibraryPage> {
               NavigationDestination(
                 icon: const Icon(Icons.auto_stories_outlined),
                 selectedIcon: const Icon(Icons.auto_stories),
-                label: _noteText(context, 'Cadernos', 'Notebooks'),
+                label: _appStrings(context).uiNotebooks,
               ),
               if (_canSplit && !loading && tab != 2 && tab != 4)
                 NavigationDestination(
                   icon: const Icon(Icons.vertical_split_outlined),
-                  label: _noteText(context, 'Dividir', 'Split'),
-                  tooltip: _noteText(context, 'Dividir tela', 'Split screen'),
+                  label: _appStrings(context).uiSplit,
+                  tooltip: _appStrings(context).uiSplitScreen,
                 ),
             ],
           ),
@@ -1467,7 +1476,7 @@ class _LibraryPageState extends State<LibraryPage> {
             (Icons.explore_outlined, strings.discover),
             (
               Icons.auto_stories_outlined,
-              _noteText(context, 'Cadernos', 'Notebooks'),
+              _appStrings(context).uiNotebooks,
             ),
           ].indexed)
             ListTile(
@@ -1485,7 +1494,7 @@ class _LibraryPageState extends State<LibraryPage> {
           if (_canSplit && !loading && tab != 2 && tab != 4)
             ListTile(
               leading: const Icon(Icons.vertical_split_outlined),
-              title: Text(_noteText(context, 'Dividir tela', 'Split screen')),
+              title: Text(_appStrings(context).uiSplitScreen),
               onTap: _choosePane,
             ),
           const Divider(),
@@ -1594,25 +1603,17 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
             title: Text(
               _lastBackup == 0
-                  ? _noteText(
-                      context,
-                      'Sem backup registrado',
-                      'No backup recorded',
-                    )
-                  : '${_noteText(context, "Último backup", "Last backup")} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
+                  ? _appStrings(context).uiNoBackupRecorded
+                  : '${_appStrings(context).uiLastBackup} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
             ),
             subtitle: !pendingBackup && _audioBytes == 0
                 ? null
                 : Text(
                     [
                       if (pendingBackup)
-                        _noteText(
-                          context,
-                          'Salve uma cópia das novas anotações',
-                          'Back up your new annotations',
-                        ),
+                        _appStrings(context).uiBackUpYourNewAnnotations,
                       if (_audioBytes > 0)
-                        '${_noteText(context, "Áudio", "Audio")} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB',
+                        '${_appStrings(context).fieldAudio} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB',
                     ].join(' · '),
                   ),
             titleAlignment: ListTileTitleAlignment.center,
@@ -1786,7 +1787,7 @@ class _LibraryPageState extends State<LibraryPage> {
           Text(
             recursive
                 ? strings.emptyBookSearch
-                : _noteText(context, 'Pasta vazia', 'Empty folder'),
+                : _appStrings(context).uiEmptyFolder,
           ),
         ...visible.map(
           (b) => Card(
@@ -2089,6 +2090,7 @@ class _LibraryPageState extends State<LibraryPage> {
         bodyBytes: response.bodyBytes,
         contentType: response.headers['content-type'] ?? '',
         fallbackBookTitle: AppLocalizations.of(context)!.bookSingular,
+        nextPageTitle: _appStrings(context).nextPage,
       );
       await showModalBottomSheet<void>(
         context: context,
@@ -2147,7 +2149,7 @@ class _LibraryPageState extends State<LibraryPage> {
           SnackBar(
             content: Text(
               AppLocalizations.of(context)!
-                  .catalogOpenError('Unable to open link'),
+                  .catalogOpenError(_appStrings(context).uiUnableToOpenLink),
             ),
           ),
         );
@@ -2171,7 +2173,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final client = http.Client();
     try {
       var extension = OpdsCatalogParser.bookExtension(uri, mediaType);
-      if (extension == null) throw const FormatException('Formato incompatível.');
+      if (extension == null) throw FormatException(appMessages.unsupportedFormat);
       final request = http.Request('GET', uri);
       final response = await client
           .send(request)
@@ -2196,7 +2198,7 @@ class _LibraryPageState extends State<LibraryPage> {
         final bytes = BytesBuilder(copy: false);
         await for (final chunk in response.stream) {
           if (bytes.length + chunk.length > maximumOtherFormatBytes) {
-            throw const FormatException('Arquivo maior que 8 MB.');
+            throw FormatException(appMessages.fileOver8Mb);
           }
           bytes.add(chunk);
         }
@@ -2235,7 +2237,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final state = _notebookKey.currentState;
     if (state != null && (state.failed || state.saving || state.pending != null ||
         state.dirty.isNotEmpty || state.audioBusy || state.editorFailed)) {
-      throw StateError('Salve as alterações pendentes em Cadernos e tente novamente.');
+      throw StateError(appMessages.saveNotebooksFirst);
     }
   }
 
@@ -2268,7 +2270,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     _checkNotebookExport();
     if (prefs.getString(_NotebooksPageState.storageKey) != notebookRevision) {
-      throw StateError('Os cadernos foram alterados. Tente novamente.');
+      throw StateError(appMessages.notebookRetry);
     }
     return {
       'schema': saveBlock != null && bookPayloads.isNotEmpty ? 4 : 2,
@@ -2377,7 +2379,7 @@ class _LibraryPageState extends State<LibraryPage> {
           if (note is! Map ||
               note['data'] is! String ||
               (note['data'] as String).isEmpty)
-            throw const FormatException('Áudio ausente');
+            throw FormatException(appMessages.missingAudio);
           note.remove('blobId');
         }
         for (final stroke in payload['inkStrokes'] as List? ?? []) {
@@ -2389,11 +2391,7 @@ class _LibraryPageState extends State<LibraryPage> {
         _messages.showTimedNotice(
           SnackBar(
             content: Text(
-              _noteText(
-                context,
-                'Traços reparados: $repaired',
-                'Repaired strokes: $repaired',
-              ),
+              _appStrings(context).uiRepairedStrokes(repaired),
             ),
           ),
         );
@@ -2409,9 +2407,9 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _backup() async {
     if (_backupBlocked) {
       _messages.showTimedNotice(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'A exportação foi bloqueada porque a biblioteca não foi carregada integralmente.',
+            _appStrings(context).libraryExportBlocked,
           ),
         ),
       );
@@ -2422,7 +2420,7 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       payload = jsonEncode(await _backupPayload());
     } catch (error) {
-      if (mounted) _messages.showTimedNotice(SnackBar(content: Text('Falha ao exportar. $error')));
+      if (mounted) _messages.showTimedNotice(SnackBar(content: Text(_appStrings(context).exportFailureDetails(error))));
       return;
     }
     final saved = await FilePicker.saveFile(
@@ -2510,7 +2508,7 @@ class _LibraryPageState extends State<LibraryPage> {
             decoration: InputDecoration(
               suffixText: AppLocalizations.of(context)!.minutesSuffix,
               errorText: invalid
-                  ? 'Informe um número inteiro maior que zero.'
+                  ? _appStrings(context).positiveIntegerRequired
                   : null,
             ),
           ),
@@ -3017,7 +3015,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final pages = <String>{};
     String? next;
     do {
-      if (next != null && !pages.add(next)) throw const FormatException('Paginação inválida');
+      if (next != null && !pages.add(next)) throw FormatException(appMessages.invalidPagination);
       if (folder == null) {
         final data = await _googleDriveJson('GET', Uri.https('www.googleapis.com', '/drive/v3/files', {
           'spaces': 'appDataFolder',
@@ -3036,7 +3034,7 @@ class _LibraryPageState extends State<LibraryPage> {
               : 'id,name,file,eTag,@microsoft.graph.downloadUrl', r'$top': '200'})
             : Uri.parse(next);
         if (uri.origin != 'https://graph.microsoft.com' || uri.userInfo.isNotEmpty) {
-          throw const FormatException('Paginação inválida');
+          throw FormatException(appMessages.invalidPagination);
         }
         final response = await _oneDriveRequest('GET', uri, token: token);
         if (response.statusCode != 200) throw Exception(response.text);
@@ -3076,15 +3074,13 @@ class _LibraryPageState extends State<LibraryPage> {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(_noteText(ctx, 'Liberar espaço no $provider?', 'Free space on $provider?')),
-          content: Text(_noteText(ctx,
-            'O backup atual não usa $count arquivos de documentos ou áudio identificados há pelo menos 7 dias. A exclusão pode ser permanente. Se outro aparelho estiver sincronizando, cancele.',
-            'The current backup does not use $count document or audio files flagged at least 7 days ago. Deletion may be permanent. Cancel if another device is syncing.')),
+          title: Text(_appStrings(ctx).uiFreeSpaceOnPrompt(provider)),
+          content: Text(_appStrings(ctx).unusedBackupFilesWarning(count)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false),
-              child: Text(_noteText(ctx, 'Cancelar', 'Cancel'))),
+              child: Text(_appStrings(ctx).cancel)),
             TextButton(onPressed: () => Navigator.pop(ctx, true),
-              child: Text(_noteText(ctx, 'Excluir', 'Delete'))),
+              child: Text(_appStrings(ctx).deleteButton)),
           ],
         ),
       );
@@ -3171,7 +3167,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ? await _findGoogleDriveBackup(token, name: name)
           : {'id': cached};
       if (file == null)
-        throw const FormatException('Arquivo ausente no Google Drive');
+        throw FormatException(appMessages.driveFileMissing);
       final response = await _googleDriveRequest(
         'GET',
         Uri.https('www.googleapis.com', '/drive/v3/files/${file['id']}', {
@@ -3180,8 +3176,8 @@ class _LibraryPageState extends State<LibraryPage> {
         token: token,
       );
       if (response.statusCode != 200)
-        throw const FormatException(
-          'Falha ao baixar arquivo do Google Drive',
+        throw FormatException(
+          appMessages.driveFileDownloadFailed,
         );
       return response.text;
     } else {
@@ -3192,12 +3188,12 @@ class _LibraryPageState extends State<LibraryPage> {
         file?['@microsoft.graph.downloadUrl']?.toString() ?? '',
       );
       if (url == null || url.scheme != 'https' || url.host.isEmpty)
-        throw const FormatException('Arquivo ausente no OneDrive');
+        throw FormatException(appMessages.oneDriveFileMissing);
       final response = await http
           .get(url)
           .timeout(const Duration(minutes: 1));
       if (response.statusCode != 200)
-        throw const FormatException('Falha ao baixar arquivo do OneDrive');
+        throw FormatException(appMessages.oneDriveFileDownloadFailed);
       return utf8.decode(response.bodyBytes);
     }
   }
@@ -3214,7 +3210,7 @@ class _LibraryPageState extends State<LibraryPage> {
       for (final note in book['audioNotes'] as List? ?? []) {
         final hash = note['audioHash'];
         if (hash is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash))
-          throw const FormatException('Referência de áudio inválida');
+          throw FormatException(appMessages.badAudioReference);
         final name = 'ReadCon-audio-$hash.json';
         final payload = await read(name);
         note['data'] = verifiedAudioData(payload, hash);
@@ -3640,8 +3636,8 @@ class _LibraryPageState extends State<LibraryPage> {
     bool local = false,
     LoadBlock? loadBlock,
   }) async {
-    const message =
-        'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
+    final message =
+        appMessages.libraryBusy;
     // A page may still be producing editor updates while a download is in flight.
     bool canApply() =>
         mounted &&
@@ -3756,8 +3752,8 @@ class _LibraryPageState extends State<LibraryPage> {
         ..clear()
         ..addAll(restoredUnreadableDecks);
       _libraryLoadFailed = false;
-      _loadWarning = restoredUnreadableDecks.isNotEmpty
-          ? 'Alguns registros não puderam ser lidos e foram preservados sem alterações.'
+      _warningText = restoredUnreadableDecks.isNotEmpty
+          ? (s) => s.unreadableRecordsPreserved
           : null;
       minutes = restoredMinutes;
       dailyGoal = remoteGoal > 0 ? remoteGoal : 20;
@@ -3821,7 +3817,7 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       if (_backupBlocked) {
         throw StateError(
-          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
+          _appStrings(context).librarySyncBlocked,
         );
       }
       final prefs = await PreferencesStore.getInstance();
@@ -3967,7 +3963,7 @@ class _LibraryPageState extends State<LibraryPage> {
             await _syncGoogleDriveNow(true, retry: true);
             return;
           }
-          throw StateError('O backup mudou durante o envio. Sincronize novamente.');
+          throw StateError(appMessages.changedBackup);
         }
         final uploaded = await _uploadGoogleDriveBackup(
           token,
@@ -4075,10 +4071,10 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     final response = await _oneDriveRequest('GET', uri, token: token);
     if (response.statusCode != 200)
-      throw Exception('OneDrive app folder unavailable');
+      throw Exception(appMessages.oneDriveAppFolderMissing);
     final folder = jsonDecode(response.text);
     if (folder is! Map || folder['id'] is! String || folder['folder'] is! Map) {
-      throw const FormatException('Invalid OneDrive app folder');
+      throw FormatException(appMessages.invalidOneDriveAppFolder);
     }
     return folder['id'] as String;
   }
@@ -4103,7 +4099,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     final decoded = jsonDecode(response.text);
     if (decoded is! Map) {
-      throw const FormatException('Resposta inválida do OneDrive.');
+      throw FormatException(appMessages.invalidOneDriveResponse);
     }
     return Map<String, dynamic>.from(decoded);
   }
@@ -4190,7 +4186,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     final decoded = jsonDecode(response.text);
     if (decoded is! Map) {
-      throw const FormatException('Resposta inválida do OneDrive.');
+      throw FormatException(appMessages.invalidOneDriveResponse);
     }
     return Map<String, dynamic>.from(decoded);
   }
@@ -4226,7 +4222,7 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       if (_backupBlocked) {
         throw StateError(
-          'A sincronização foi bloqueada porque a biblioteca não foi carregada integralmente.',
+          _appStrings(context).librarySyncBlocked,
         );
       }
       final prefs = await PreferencesStore.getInstance();
@@ -4322,17 +4318,17 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteData!['@microsoft.graph.downloadUrl']?.toString() ?? '',
         );
         if (url == null || url.scheme != 'https' || url.host.isEmpty) {
-          throw const FormatException('Invalid OneDrive download URL');
+          throw FormatException(appMessages.invalidOneDriveUrl);
         }
         final response = await http
             .get(url)
             .timeout(const Duration(seconds: 60));
         if (!mounted) return;
         if (response.statusCode != 200)
-          throw Exception('OneDrive download failed');
+          throw Exception(appMessages.oneDriveDownloadFailure);
         final decoded = jsonDecode(utf8.decode(response.bodyBytes));
         if (decoded is! Map) {
-          throw const FormatException('A cópia do OneDrive é inválida.');
+          throw FormatException(appMessages.oneDriveBadCopy);
         }
         final data = StudySchema.migrate(Map<String, dynamic>.from(decoded));
         final read = _blobReader(token, folderId);
@@ -4499,7 +4495,7 @@ class _LibraryPageState extends State<LibraryPage> {
             enabled: !_libraryLoadFailed && !_editingFolders,
             leading: const Icon(Icons.drive_file_move_outline),
             title: Text(
-              _noteText(context, 'Mover para pasta', 'Move to folder'),
+              _appStrings(context).uiMoveToFolder,
             ),
             subtitle: Text(
               b.folderPath.isEmpty
@@ -4551,7 +4547,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     () => books.insert(math.min(index, books.length), b),
                   );
                   _messages.showTimedNotice(
-                    SnackBar(content: Text('Falha ao remover livro: $error')),
+                    SnackBar(content: Text(_appStrings(context).uiCouldNotRemoveBook(error))),
                   );
                 }
                 return;
@@ -4599,7 +4595,7 @@ Future<void> _editBookNote(BuildContext context, Book book, Future<void> Functio
             onChanged: (value) => draft = value,
             decoration: InputDecoration(
               hintText: _appStrings(ctx).noteInputHint,
-              errorText: failed ? 'Falha ao salvar. Tente novamente.' : null,
+              errorText: failed ? _appStrings(context).uiCouldNotSaveTryAgain : null,
             ),
           ),
           actions: [

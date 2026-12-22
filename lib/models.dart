@@ -558,7 +558,7 @@ class FlashcardDeck {
     settings: json['settings'] == null ? {} : Map<String, Object?>.from(json['settings'] as Map),
     type: json['type']?.toString() ?? 'basic',
     id: json['id']?.toString(),
-    name: json['name']?.toString() ?? 'Deck',
+    name: json['name']?.toString() ?? appMessages.untitledDeck,
     description: json['description']?.toString() ?? '',
     frontTemplate: json['frontTemplate']?.toString() ?? '{{Front}}',
     backTemplate:
@@ -611,7 +611,7 @@ String verifiedAudioData(String payload, String expectedHash) {
   final data = jsonDecode(payload)['data'];
   if (data is! String ||
       sha256.convert(base64Decode(data)).toString() != expectedHash) {
-    throw const FormatException('Áudio corrompido');
+    throw FormatException(appMessages.corruptAudio);
   }
   return data;
 }

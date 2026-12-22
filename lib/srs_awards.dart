@@ -1,19 +1,20 @@
 part of 'main.dart';
 
-const _awards = {
-  'r1': 'Primeira revisão',
-  'r10000': '10 mil revisões',
-  'r100000': '100 mil revisões',
-  's7': '7 dias seguidos',
-  's30': '30 dias seguidos',
-  's365': '365 dias seguidos',
+const _awardIds = ['r1', 'r10000', 'r100000', 's7', 's30', 's365'];
+Map<String, String> _awards(BuildContext context) => {
+  'r1': _appStrings(context).firstStudyTitle,
+  'r10000': _appStrings(context).ui10000Reviews,
+  'r100000': _appStrings(context).ui100000Reviews,
+  's7': _appStrings(context).ui7DaysInARow,
+  's30': _appStrings(context).ui30DaysInARow,
+  's365': _appStrings(context).ui365DaysInARow,
 };
 
 Map<String, dynamic> studyAwards(FlashcardDeck deck, DateTime now) {
   final earned = Map<String, dynamic>.from(
     deck.settings['awards'] as Map? ?? {},
   );
-  if (_awards.keys.every(earned.containsKey)) return earned;
+  if (_awardIds.every(earned.containsKey)) return earned;
   final stats = StudyStats([deck], now);
   int reviews = 0, streak = 0;
   DateTime? previous;
@@ -23,7 +24,7 @@ Map<String, dynamic> studyAwards(FlashcardDeck deck, DateTime now) {
         ? streak + 1
         : 1;
     previous = day;
-    for (final id in _awards.keys) {
+    for (final id in _awardIds) {
       final count = id.startsWith('s') ? streak : reviews;
       if (count >= int.parse(id.substring(1))) {
         earned.putIfAbsent(id, () => day.toIso8601String().split('T').first);
@@ -40,7 +41,7 @@ class _AwardsPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       actions: _infoActions(context),
-      title: const Text('Conquistas'),
+      title: Text(_appStrings(context).awardsTitle),
     ),
     body: ListView(
       children: [
@@ -51,9 +52,12 @@ class _AwardsPage extends StatelessWidget {
               return ExpansionTile(
                 title: Text(deck.pathIn(decks)),
                 initiallyExpanded: decks.length == 1,
-                subtitle: Text('${earned.length} de ${_awards.length}'),
+                subtitle: Text(
+                  _appStrings(context)
+                      .awardsProgress(earned.length, _awardIds.length),
+                ),
                 children: [
-                  for (final entry in _awards.entries)
+                  for (final entry in _awards(context).entries)
                     ListTile(
                       leading: Icon(
                         earned.containsKey(entry.key)
@@ -61,7 +65,9 @@ class _AwardsPage extends StatelessWidget {
                             : Icons.lock_outline,
                       ),
                       title: Text(entry.value),
-                      subtitle: Text(earned[entry.key] ?? 'Pendente'),
+                      subtitle: Text(
+                        earned[entry.key] ?? _appStrings(context).uiPending,
+                      ),
                     ),
                 ],
               );

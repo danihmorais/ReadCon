@@ -4,7 +4,14 @@
     try { return localStorage.getItem(prefix + key) || '' }
     catch { return '' }
   }
+  const t = (pt, en) => read('language') === 'en' ? en : pt
   function write(key, value) {
+    if (key === 'language' && document.documentElement) {
+      document.documentElement.lang = value === 'en' ? 'en' : 'pt-BR'
+      if (read(key) !== value && read('studyPlan')) {
+        queueMicrotask(() => window.readconPush?.refresh?.())
+      }
+    }
     try { localStorage.setItem(prefix + key, value); return true }
     catch { return false }
   }
@@ -17,7 +24,7 @@
     if (id === 'readcon-tabs') { box.style.top = 'max(20px,env(safe-area-inset-top))'; box.style.bottom = 'auto' }
     box.textContent = text
     const close = document.createElement('button')
-    close.textContent = 'Fechar'
+    close.textContent = t('Fechar', 'Close')
     close.style.cssText = 'margin:8px;padding:8px 12px;border:0;border-radius:8px;cursor:pointer'
     close.onclick = () => box.remove()
     box.append(close)
@@ -34,7 +41,7 @@
       if (data.type === 'hello') send({type:'present', from:id, to:data.from})
       if (data.type === 'present' && data.to === id && !warned) {
         warned = true
-        notice('readcon-tabs','ReadCon já está aberto em outra aba. Para evitar conflitos, edite a biblioteca em apenas uma delas.')
+        notice('readcon-tabs',t('ReadCon já está aberto em outra aba. Para evitar conflitos, edite a biblioteca em apenas uma delas.', 'ReadCon is open in another tab. To avoid conflicts, edit the library in only one tab.'))
       }
     }
     try {
@@ -82,7 +89,7 @@
     const previous = read('lastReminder')
     if (previous === day) return
     if (!write('lastReminder', day)) return
-    const body = 'Hora de revisar seus cartões.'
+    const body = t('Hora de revisar seus cartões.', 'Time to review your cards.')
     if (permission() === 'granted') {
       const options = { body, tag: 'readcon-study', icon: new URL('icons/readcon-192.png', document.baseURI).href }
       try {
@@ -147,7 +154,7 @@
         pending = pending.then(async () => {
           const file = await handle.getFile()
           await handler(file.name, new Uint8Array(await file.arrayBuffer()))
-        }).catch(() => notice('readcon-file', 'Não foi possível abrir o arquivo. Tente importar pelo menu de cartões.'))
+        }).catch(() => notice('readcon-file', t('Não foi possível abrir o arquivo. Tente importar pelo menu de cartões.', 'Could not open the file. Try importing it from the cards menu.')))
       }
       return pending
     })

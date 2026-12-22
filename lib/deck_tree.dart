@@ -4,10 +4,10 @@ extension DeckTree on FlashcardDeck {
   bool get folder => type == 'folder';
   String _displayName(BuildContext context) {
     if (inbox && name == 'Inbox') {
-      return _noteText(context, 'Caixa de entrada', name);
+      return _appStrings(context).uiInbox;
     }
     if (!folder && parentId == null && name == 'Default') {
-      return _noteText(context, 'Padrão', name);
+      return _appStrings(context).systemFont;
     }
     return name;
   }
@@ -620,7 +620,7 @@ List<FlashcardDeck> importDeckPaths(
     }
     if (deck.folder) continue;
     deck
-      ..name = unique(parent, branch ? 'Geral' : parts.lastOrNull ?? 'Deck')
+      ..name = unique(parent, branch ? appMessages.generalDeckName : parts.lastOrNull ?? appMessages.untitledDeck)
       ..parentId = parent;
     added.add(deck);
   }

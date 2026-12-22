@@ -40,10 +40,13 @@
   <div id="loading" role="status" aria-live="polite">
     <div id="loading-content">
       <img src="icons/readcon-84.png" srcset="icons/readcon-180.png 2x" width="84" height="84" fetchpriority="high" alt="">
-      <span>Carregando ReadCon…</span>
+      <span>ReadCon</span>
     </div>
   </div>
   <script>
+    try {
+      if (localStorage.getItem('readcon.device.language') === 'en') document.documentElement.lang = 'en';
+    } catch {}
     window.addEventListener('flutter-first-frame', () => {
       document.getElementById('loading').hidden = true;
     });

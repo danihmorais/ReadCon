@@ -1,5 +1,7 @@
 import 'dart:js_interop';
 
+import 'l10n/active_messages.dart';
+
 @JS('window.open')
 external _ExternalSearchWindow? _openExternalSearchWindow(
   JSString url,
@@ -41,8 +43,8 @@ dynamic openExternalSearchWindow() {
   if (window == null) return null;
 
   window.opener = null;
-  window.document.title = 'ReadCon - Search'.toJS;
-  window.document.body?.textContent = 'Preparing your search…'.toJS;
+  window.document.title = 'ReadCon - ${appMessages.search}'.toJS;
+  window.document.body?.textContent = appMessages.preparingSearch.toJS;
   return window;
 }
 

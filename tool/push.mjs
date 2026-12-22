@@ -28,6 +28,7 @@ async function post(fid, enabled, bulletin, plan, modern) {
     data.bulletin = bulletin
     data.study = plan && {
       ...plan,
+      language:read('language') === 'en' ? 'en' : 'pt',
       zone:Intl.DateTimeFormat().resolvedOptions().timeZone,
       completed:plan.goal ? read('goalCompleted') : '',
       review:plan.cards ? Number(read('nextReview') || -1) : -1
@@ -146,7 +147,7 @@ function studyProgress(completed, review) {
   },1500)
 }
 
-window.readconPush = {configure,study,progress:studyProgress}
+window.readconPush = {configure,study,progress:studyProgress,refresh}
 window.addEventListener?.('online',refresh)
 let lastZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 window.document?.addEventListener('visibilitychange',() => {
