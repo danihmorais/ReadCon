@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sembast_web/sembast_web.dart';
 
 class PreferencesStore {
@@ -71,11 +73,37 @@ class PreferencesStore {
     books[index] = value;
   }
 
+  // Reviews never change card media. Keep the last full row as the media
+  // source until an edit, reordering or library replacement compacts it.
+  static String _review(int index) => 'readcon_review:$index';
+
+  String _withReview(String base, int index) {
+    final delta = getString(_review(index));
+    if (delta == null) return base;
+    final source = jsonDecode(base) as Map;
+    final current = jsonDecode(delta) as Map;
+    final cards = current['cards'] as List;
+    final original = source['cards'] as List;
+    if (source['id'] != current['id'] || cards.length != original.length) {
+      throw StateError('Baralho incompatível com a revisão salva.');
+    }
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i]['id'] != original[i]['id']) {
+        throw StateError('Cartão incompatível com a revisão salva.');
+      }
+      cards[i]['media'] = original[i]['media'] ?? [];
+    }
+    return jsonEncode(current);
+  }
+
   String? getString(String key) => _values[key] as String?;
   int? getInt(String key) => (_values[key] as num?)?.toInt();
   bool? getBool(String key) => _values[key] as bool?;
   List<String>? getStringList(String key) {
     final value = _values[key];
+    if (key == 'flashcard_decks' && value is List) {
+      return [for (var i = 0; i < value.length; i++) _withReview(value[i].toString(), i)];
+    }
     return value is List ? value.map((item) => item.toString()).toList() : null;
   }
 
@@ -107,8 +135,13 @@ class PreferencesStore {
       final before = _values[key];
       final after = batch[key];
       if (before is! List) continue;
+      if (key == 'flashcard_decks') {
+        for (var i = 0; i < before.length; i++) {
+          if (_values.containsKey(_review(i))) changes[_review(i)] = null;
+        }
+      }
       if (after is List && before.length == after.length &&
-          !batch.containsKey('readcon_document_storage_version')) {
+          !batch.containsKey(root)) {
         changes.remove(key);
         for (var i = 0; i < after.length; i++) {
           if (before[i] != after[i]) changes[_row(key, i)] = after[i];

@@ -18,9 +18,10 @@ test('Gemini Notebook uses independent OAuth, linked identity, pagination and so
   await page.route('**/*', route => {
     const req = route.request();
     const url = new URL(req.url());
+    if (url.pathname === '/popup') return route.fulfill({json:{access_token:'temporary',expires_in:3600}});
     if (url.hostname === 'test.invalid') {
       if (url.pathname === '/') return route.fulfill({contentType:'text/html',body:
-        '<meta name="google-signin-client_id" content="demo"><script src="gemini_bridge.js"></script><body style="margin:0;height:100vh"></body>'});
+        '<meta name="google-signin-client_id" content="demo"><script src="google_drive_bridge.js"></script><script src="gemini_bridge.js"></script><body style="margin:0;height:100vh"></body>'});
       return route.fulfill({path:'web' + url.pathname});
     }
     if (url.hostname === 'openidconnect.googleapis.com') return route.fulfill({json:{sub,email:'user@example.com'}});
@@ -40,10 +41,11 @@ test('Gemini Notebook uses independent OAuth, linked identity, pagination and so
   });
   await page.goto('https://test.invalid/');
   await page.evaluate(() => {
+    window.readConDriveWorker = location.origin;
     window.google = {accounts:{oauth2:{
-      initTokenClient(config) {
+      initCodeClient(config) {
         window.options = config;
-        return {requestAccessToken:() => config.callback({access_token:'temporary',expires_in:3600})};
+        return {requestCode:() => config.callback({state:config.state, code:'temporary',expires_in:3600})};
       },
       hasGrantedAllScopes:() => true,
     }}};
@@ -110,17 +112,20 @@ test('A failed account switch preserves the previous Notebook session', async ()
   const {runInNewContext} = await import('node:vm');
   let sub = '123';
   const window = {google:{accounts:{oauth2:{
-    initTokenClient: config => ({
-      requestAccessToken: () => config.callback({access_token:sub,expires_in:3600}),
+    initCodeClient: config => ({
+      requestCode: () => config.callback({state:config.state, code:sub,expires_in:3600}),
     }),
     hasGrantedAllScopes: () => true,
   }}}};
   let token;
   const fetch = async (url, {headers}) => {
+    if (url.endsWith('/popup')) return {ok:true,json:async () => ({access_token:sub,expires_in:3600})};
     token = headers.Authorization;
     return {ok:true,json:async () => url.includes('userinfo') ? {sub,email:sub + '@example.com'} : {}};
   };
   const document = {baseURI:'https://test.invalid/',querySelector:() => ({content:'demo'})};
+  runInNewContext(await readFile('web/google_drive_bridge.js','utf8'), {window,crypto,fetch,AbortSignal,setTimeout,clearTimeout});
+  window.readConDriveWorker = 'https://worker.test';
   runInNewContext(await readFile('web/gemini_bridge.js','utf8'), {
     window,document,fetch,URL,setTimeout,clearTimeout,
   });

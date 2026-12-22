@@ -5,6 +5,7 @@ class FlashcardsPage extends StatefulWidget {
     super.key,
     required this.decks,
     required this.onSave,
+    this.onReview,
     this.folder,
     this.warnings = const [],
     this.frame,
@@ -14,6 +15,7 @@ class FlashcardsPage extends StatefulWidget {
   final Widget Function(Widget body, Widget? menu)? frame;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
+  final Future<void> Function(FlashcardDeck)? onReview;
 
   @override
   State<FlashcardsPage> createState() => _FlashcardsPageState();
@@ -38,6 +40,14 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   void didUpdateWidget(FlashcardsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _invalidateStats();
+  }
+
+  Future<void> _persistReview(FlashcardDeck deck) async {
+    try {
+      await (widget.onReview?.call(deck) ?? widget.onSave());
+    } finally {
+      _stats[deck] = null;
+    }
   }
 
   Future<void> _persist() async {
@@ -143,6 +153,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       scopeQueue(decks, DateTime.now()),
       widget.folder == null ? 'library' : 'folder.${widget.folder!.id}',
       _persist,
+      onReview: _persistReview,
     );
     if (mounted) setState(_invalidateStats);
   }
@@ -228,6 +239,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             ? FlashcardsPage(
                 decks: widget.decks,
                 onSave: _persist,
+                onReview: _persistReview,
                 warnings: widget.warnings,
                 folder: deck,
               )
@@ -235,6 +247,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 deck: deck,
                 decks: widget.decks,
                 onSave: _persist,
+                onReview: _persistReview,
               ),
       ),
     );
@@ -947,7 +960,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 await Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => _StudyLibrary(widget.decks, _persist),
+                    builder: (_) => _StudyLibrary(widget.decks, _persist, _persistReview),
                   ),
                 );
                 if (mounted) setState(_invalidateStats);
@@ -993,6 +1006,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                             builder: (_) => FlashcardsPage(
                               decks: widget.decks,
                               onSave: _persist,
+                              onReview: _persistReview,
                               warnings: widget.warnings,
                               folder: ancestor,
                             ),
@@ -1394,10 +1408,12 @@ class FlashcardDeckPage extends StatefulWidget {
     required this.deck,
     this.decks = const [],
     required this.onSave,
+    this.onReview,
   });
   final FlashcardDeck deck;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
+  final Future<void> Function(FlashcardDeck)? onReview;
 
   @override
   State<FlashcardDeckPage> createState() => _FlashcardDeckPageState();
@@ -1535,6 +1551,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       [for (final id in deck.session(DateTime.now())) StudyTarget(deck, id)],
       'deck.${deck.id}',
       widget.onSave,
+      onReview: widget.onReview,
     );
     if (mounted) setState(() {});
   }

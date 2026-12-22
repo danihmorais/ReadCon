@@ -1,9 +1,23 @@
+import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:readcon/preferences_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
 void main() {
+  test('compact local review states round-trip without changing export', () {
+    final card = BookFlashcard(front: 'a', back: 'b');
+    final deck = FlashcardDeck(name: 'Test', cards: [card]);
+    for (final rating in FlashcardRating.values) {
+      card.scheduleReview(rating, DateTime.now());
+    }
+    final portable = jsonEncode(deck.toJson());
+    final local = encodeLocalDeck(deck);
+    expect(local.length, lessThan(portable.length));
+    expect(FlashcardDeck.fromJson(jsonDecode(local)).toJson(), jsonDecode(portable));
+    expect(jsonEncode(deck.toJson()), portable);
+  });
+
   test('v1 and unversioned backups migrate once without changing payloads', () {
     for (final version in [null, 1]) {
       final source = {

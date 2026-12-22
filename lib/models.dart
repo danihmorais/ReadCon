@@ -462,8 +462,8 @@ class ReviewLog {
       ReviewLog(
         cardId: json['cardId'] as String?,
         durationMs: json['durationMs'] as int?,
-        before: json['before'] as Map<String, dynamic>?,
-        after: json['after'] as Map<String, dynamic>?,
+        before: _expandReview(json['before']),
+        after: _expandReview(json['after']),
         rating: FlashcardRating.values.firstWhere(
           (rating) => rating.name == json['rating'],
           orElse: () => FlashcardRating.good,

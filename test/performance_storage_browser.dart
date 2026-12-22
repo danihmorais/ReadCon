@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:readcon/document_backup.dart';
@@ -7,6 +8,28 @@ import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
 
 void main() {
+  test('web review rows preserve media, then compact on replacement', () async {
+    final name = 'review-test-${DateTime.now().microsecondsSinceEpoch}';
+    final db = await databaseFactoryWeb.openDatabase(name);
+    addTearDown(() async {
+      await db.close();
+      await databaseFactoryWeb.deleteDatabase(name);
+    });
+    final first = await PreferencesStore.fromDatabase(db);
+    const base = '{"id":"d","cards":[{"id":"c","media":["image"]}]}';
+    const review = '{"id":"d","cards":[{"id":"c","reviewCount":3}]}';
+    await first.setStringList('flashcard_decks', [base]);
+    await first.writeBatch({'readcon_review:0': review, 'revision': 3});
+    final second = await PreferencesStore.fromDatabase(db);
+    final card = jsonDecode(second.getStringList('flashcard_decks')!.single)['cards'][0];
+    expect(card['media'], ['image']);
+    expect(card['reviewCount'], 3);
+    await second.setStringList('flashcard_decks', [base]);
+    final last = await PreferencesStore.fromDatabase(db);
+    expect(last.getStringList('flashcard_decks'), [base]);
+    expect(last.getString('readcon_review:0'), isNull);
+  });
+
   test('IndexedDB retains backup hashes only for the current file', () async {
     final id = DocumentStorage.createId();
     addTearDown(() => DocumentStorage.delete(id));

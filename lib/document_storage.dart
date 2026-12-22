@@ -28,6 +28,7 @@ class DocumentStorage {
       _databaseFuture ??= _openDatabase();
 
   static void useFactoryForTesting(IdbFactory idbFactory) {
+    _chunks.clear();
     _factoryOverrideForTesting = idbFactory;
     _databaseFuture = null;
   }
@@ -109,7 +110,7 @@ class DocumentStorage {
     int? maxBytes,
   }) async {
     await delete(id);
-    final builder = BytesBuilder(copy: false);
+    final builder = BytesBuilder(copy: true);
     var totalLength = 0;
     var chunkIndex = 0;
 
@@ -142,7 +143,9 @@ class DocumentStorage {
             );
           }
           builder.add(
-            Uint8List.fromList(incoming.sublist(offset, offset + count)),
+            incoming is Uint8List
+                ? Uint8List.sublistView(incoming, offset, offset + count)
+                : incoming.sublist(offset, offset + count),
           );
           offset += count;
           if (builder.length == chunkSize) await persistChunk();
@@ -167,6 +170,8 @@ class DocumentStorage {
     }
   }
 
+  static final _chunks = <String, Uint8List>{};
+
   static Future<int> readRange(
     String id,
     Uint8List target,
@@ -190,16 +195,19 @@ class DocumentStorage {
       final absolutePosition = position + copied;
       final chunkIndex = absolutePosition ~/ chunkSize;
       final offsetInChunk = absolutePosition % chunkSize;
-      final database = await _database;
-      final transaction = database.transaction(
-        _chunksStoreName,
-        idbModeReadOnly,
-      );
-      final chunkValue = await transaction
-          .objectStore(_chunksStoreName)
-          .getObject(_chunkKey(id, chunkIndex));
-      await transaction.completed;
-      final chunk = _asBytes(chunkValue);
+      final key = _chunkKey(id, chunkIndex);
+      var chunk = _chunks.remove(key);
+      if (chunk == null) {
+        final database = await _database;
+        final transaction = database.transaction(_chunksStoreName, idbModeReadOnly);
+        final value = await transaction.objectStore(_chunksStoreName).getObject(key);
+        await transaction.completed;
+        chunk = _asBytes(value);
+      }
+      if (const bool.fromEnvironment('dart.library.io') && requestedSize < chunkSize) {
+        _chunks[key] = chunk;
+        if (_chunks.length > 6) _chunks.remove(_chunks.keys.first);
+      }
       final count = math.min(
         bytesToRead - copied,
         chunk.length - offsetInChunk,
@@ -268,6 +276,7 @@ class DocumentStorage {
     );
     await deleteTransaction.objectStore(_metadataStoreName).delete(id);
     await deleteTransaction.completed;
+    _chunks.removeWhere((key, _) => key.startsWith('$id:'));
   }
 
   static Future<void> _deleteChunks(String id, int chunkCount) async {

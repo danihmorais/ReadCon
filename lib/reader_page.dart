@@ -55,6 +55,7 @@ class ReaderPage extends StatefulWidget {
     super.key,
     required this.book,
     required this.onSave,
+    this.onPosition,
     this.preferences = const AppPreferences(),
     this.onPreferencesChanged = _ignoreAppearancePreferenceChange,
     this.flashcardDecks = const [],
@@ -64,6 +65,7 @@ class ReaderPage extends StatefulWidget {
   });
   final Book book;
   final Future<void> Function() onSave;
+  final Future<void> Function()? onPosition;
   final AppPreferences preferences;
   final Future<void> Function(AppPreferences) onPreferencesChanged;
   final List<FlashcardDeck> flashcardDecks;
@@ -572,7 +574,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
     }
     unawaited(
-      widget.onSave().then<void>(
+      (widget.onPosition ?? widget.onSave)().then<void>(
         (_) {},
         onError: (Object error) =>
             debugPrint('Could not save reading position: $error'),
@@ -600,7 +602,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _persistPdfReadingPosition() {
     unawaited(
-      widget.onSave().then<void>(
+      (widget.onPosition ?? widget.onSave)().then<void>(
         (_) {},
         onError: (Object error) =>
             debugPrint('Could not save PDF reading position: $error'),
@@ -632,7 +634,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (!mounted) return;
       widget.book.currentPage = targetPage;
       widget.book.progress = targetPage / pageCount;
-      await widget.onSave();
+      await (widget.onPosition ?? widget.onSave)();
     } finally {
       _restoringPdfPage = false;
       if (mounted) setState(() {});
@@ -1062,7 +1064,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       widget.book.currentPage = target + 1;
       widget.book.progress = (target + 1) / pageCount;
       _isRestoringTextPage = false;
-      unawaited(widget.onSave());
+      unawaited((widget.onPosition ?? widget.onSave)());
       if (mounted) setState(() {});
     });
   }
@@ -1073,7 +1075,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     comicPageIndex = page;
     widget.book.currentPage = page + 1;
     widget.book.progress = (page + 1) / pageCount;
-    unawaited(widget.onSave());
+    unawaited((widget.onPosition ?? widget.onSave)());
     if (mounted) setState(() {});
   }
 
@@ -2930,9 +2932,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               final pageReader = InteractiveViewer(
                                 child: Center(
                                   child: Image.memory(
-                                    Uint8List.fromList(
-                                      comicPages[index].content as List<int>,
-                                    ),
+                                    _imageBytes(comicPages[index], () {
+                                      final bytes = comicPages[index].content as List<int>;
+                                      return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+                                    }),
+                                    gaplessPlayback: true,
                                     fit: BoxFit.contain,
                                   ),
                                 ),
@@ -3098,7 +3102,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               widget.book.currentPage = index + 1;
                               widget.book.progress =
                                   (index + 1) / comicPages.length;
-                              widget.onSave();
+                              (widget.onPosition ?? widget.onSave)();
                             }
                           },
                         )
@@ -3268,7 +3272,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     1;
                               }
                               if (notification is ScrollEndNotification)
-                                widget.onSave();
+                                (widget.onPosition ?? widget.onSave)();
                             }
                             return false;
                           },
@@ -4239,7 +4243,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               fit: StackFit.expand,
               children: [
                 Image.memory(
-                  base64Decode(image.data),
+                  _imageBytes(image.data, () => base64Decode(image.data)),
                   fit: BoxFit.fill,
                   gaplessPlayback: true,
                 ),

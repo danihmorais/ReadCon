@@ -20,11 +20,12 @@ function browser() {
   const state = { now: 0, granted: true };
   function reload() {
     const window = { google: { accounts: { oauth2: {
-      initTokenClient(config) {
+      initCodeClient(config) {
         requests.push(config);
         return {
-          requestAccessToken: () => config.callback({
-            access_token: 'token-' + requests.length,
+          requestCode: () => config.callback({
+            state: state.mismatch ? 'wrong' : config.state,
+            code: 'token-' + requests.length,
             expires_in: '3600',
           }),
         };
@@ -33,9 +34,10 @@ function browser() {
         scope === 'https://www.googleapis.com/auth/drive.appdata',
     } } } };
     vm.runInNewContext(bridge, {
-      window, sessionStorage, localStorage, Date: { now: () => state.now },
-      AbortSignal, fetch: async () => ({ ok: true, json: async () => ({ sub: 'account' }) }),
+      window, sessionStorage, localStorage, crypto, setTimeout, clearTimeout, Date: { now: () => state.now },
+      AbortSignal, fetch: async url => url.endsWith('/popup') ? {ok:state.granted,json:async () => ({access_token:'token-'+requests.length,expires_in:3600})} : ({ ok: true, json: async () => ({ sub: 'account' }) }),
     });
+    window.readConDriveWorker = 'https://worker.test';
     return window;
   }
   return { reload, requests, state };
@@ -48,7 +50,7 @@ test('PWA reload restores a valid Drive token without opening Google', async () 
   assert.equal(await reload().readConDriveToken('id', false), 'token-1');
   assert.equal(await reload().readConDriveToken('id', true), 'token-1');
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].prompt, 'select_account');
+  assert.equal(requests[0].select_account, true);
 });
 
 test('expired tokens require user action and reuse the account hint', async () => {
@@ -59,7 +61,7 @@ test('expired tokens require user action and reuse the account hint', async () =
   assert.equal(requests.length, 1);
   assert.equal(await reload().readConDriveToken('id', true), 'token-2');
   assert.equal(requests[1].login_hint, 'account');
-  assert.equal(requests[1].prompt, '');
+  assert.equal(requests[1].select_account, undefined);
 });
 
 test('a rejected token or a different client cannot reuse a session', async () => {
@@ -75,6 +77,13 @@ test('a rejected token or a different client cannot reuse a session', async () =
 test('partial grants are never cached', async () => {
   const { reload, state } = browser();
   state.granted = false;
+  await assert.rejects(reload().readConDriveToken('id', true), /access_denied/);
+  assert.equal(await reload().readConDriveToken('id', false), '');
+});
+
+test('a mismatched popup state never creates a Drive session', async () => {
+  const { reload, state } = browser();
+  state.mismatch = true;
   await assert.rejects(reload().readConDriveToken('id', true), /access_denied/);
   assert.equal(await reload().readConDriveToken('id', false), '');
 });

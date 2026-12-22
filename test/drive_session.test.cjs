@@ -14,10 +14,10 @@ test('Drive reuses a session and never prompts on automatic sync', async () => {
     removeItem: key => session.delete(key),
   };
   const oauth2 = {
-    initTokenClient: options => ({
-      requestAccessToken() {
+    initCodeClient: options => ({
+      requestCode() {
         prompts++;
-        options.callback({access_token: 'token-' + prompts, expires_in: 3600});
+        options.callback({state: options.state, code: 'token-' + prompts, expires_in: 3600});
       },
     }),
     hasGrantedAllScopes: () => true,
@@ -25,9 +25,10 @@ test('Drive reuses a session and never prompts on automatic sync', async () => {
   function open() {
     const window = {google: {accounts: {oauth2}}};
     vm.runInNewContext(bridge, {
-      window, Date: {now: () => now}, sessionStorage: storage,
-      localStorage: storage, AbortSignal, fetch: async () => ({ok: false}),
+      window, crypto, setTimeout, clearTimeout, Date: {now: () => now}, sessionStorage: storage,
+      localStorage: storage, AbortSignal, fetch: async () => ({ok:true,json:async () => ({access_token:'token-'+prompts,expires_in:3600})}),
     });
+    window.readConDriveWorker = 'https://worker.test';
     return window;
   }
   let app = open();

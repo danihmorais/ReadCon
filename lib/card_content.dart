@@ -1,5 +1,19 @@
 part of 'main.dart';
 
+// Media and archive entries have immutable content. Keep only the most
+// recent byte buffers, so paging through a large archive cannot pin it all.
+final _imageBuffers = <Object, Uint8List>{};
+Uint8List _imageBytes(Object owner, Uint8List Function() decode) {
+  final bytes = _imageBuffers.remove(owner) ?? decode();
+  _imageBuffers[owner] = bytes;
+  while (_imageBuffers.length > 1 &&
+      (_imageBuffers.length > 32 ||
+       _imageBuffers.values.fold<int>(0, (n, b) => n + b.length) > 24 * 1024 * 1024)) {
+    _imageBuffers.remove(_imageBuffers.keys.first);
+  }
+  return bytes;
+}
+
 void insertMarkup(
   TextEditingController c,
   String open,
@@ -313,7 +327,8 @@ class CardContent extends StatelessWidget {
           spans.add(
             WidgetSpan(
               child: Image.memory(
-                base64Decode(item.data),
+                _imageBytes(item, () => base64Decode(item.data)),
+                gaplessPlayback: true,
                 height: 150,
                 fit: BoxFit.contain,
                 errorBuilder: (_, _, _) => const Icon(Icons.broken_image),

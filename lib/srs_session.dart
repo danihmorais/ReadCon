@@ -89,6 +89,7 @@ Future<bool?> launchStudy(
   List<StudyTarget> queue,
   String id,
   Future<void> Function() save, {
+  Future<void> Function(FlashcardDeck)? onReview,
   Future<void> Function()? finish,
   Future<void> Function()? undoFinish,
 }) async {
@@ -142,6 +143,7 @@ Future<bool?> launchStudy(
       builder: (_) => StudyPage(
         deck: run.queue.firstOrNull?.deck ?? decks.first,
         onSave: save,
+        onReview: onReview,
         onFinish: finish,
         undoFinish: undoFinish,
         run: run,
