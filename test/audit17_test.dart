@@ -67,6 +67,9 @@ void main() {
             config BLOB, PRIMARY KEY (ntid, ord)
           ) WITHOUT ROWID;
           CREATE UNIQUE INDEX idx_templates_name_ntid ON templates(name, ntid);
+          -- Unused metadata left behind by deleted note types.
+          INSERT INTO fields VALUES (-1, 0, 'Orphan');
+          INSERT INTO templates VALUES (-1, 0, 'Orphan', x'ff');
           UPDATE cards SET ord = 1;
           INSERT INTO revlog SELECT 1000,id,0,0,1,1,2500,0,4 FROM cards;
         """);
