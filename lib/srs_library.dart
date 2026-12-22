@@ -51,7 +51,8 @@ class StudyFilter {
 }
 
 class _StudyLibrary extends StatefulWidget {
-  const _StudyLibrary(this.decks, this.save);
+  const _StudyLibrary(this.decks, this.save, this.onReview);
+  final Future<void> Function(FlashcardDeck)? onReview;
   final List<FlashcardDeck> decks;
   final Future<void> Function() save;
   @override
@@ -187,6 +188,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
       queue,
       'course.$id.$index',
       widget.save,
+      onReview: widget.onReview,
       undoFinish: () async {
         if (!await write(
           'courses',
@@ -248,6 +250,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
       filter.select(widget.decks, DateTime.now()),
       'mix.${sha1.convert(utf8.encode(jsonEncode(filter)))}',
       widget.save,
+      onReview: widget.onReview,
     );
     if (mounted) setState(() {});
   }

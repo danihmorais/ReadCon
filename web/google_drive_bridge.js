@@ -1,3 +1,34 @@
+// GIS popup codes are redeemed only by the configured backend. Never
+// send the client secret or a refresh token to this browser.
+window.readConGoogleCode = async (clientId, purpose, scope, hint) => {
+  const endpoint = window.readConDriveWorker;
+  if (!endpoint || !endpoint.startsWith('https://')) throw Error('config');
+  const state = crypto.randomUUID();
+  let timer;
+  const result = await new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(Error('authorization_timeout')), 120000);
+    window.google.accounts.oauth2.initCodeClient({
+      client_id: clientId, ux_mode: 'popup', state,
+      scope: (purpose === 'notebook' ? 'openid email ' : 'openid ') + scope,
+      include_granted_scopes: false,
+      ...(hint ? {login_hint: hint} : {select_account: true}),
+      callback: resolve,
+      error_callback: error => reject(Error(error.type)),
+    }).requestCode();
+  }).finally(() => clearTimeout(timer));
+  if (result.error || !result.code || result.state !== state) throw Error('access_denied');
+  const response = await fetch(endpoint + '/popup', {
+    method: 'POST', cache: 'no-store', redirect: 'error',
+    headers: {'Content-Type': 'application/json', 'X-Requested-With': 'ReadCon'},
+    body: JSON.stringify({code: result.code, purpose}),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw Error('access_denied');
+  const token = await response.json();
+  if (!token.access_token || !(token.expires_in > 60)) throw Error('access_denied');
+  return token;
+};
+
 function readConDriveReturn() {
   try {
     const saved = JSON.parse(sessionStorage.getItem('readcon.oauth.return'));
@@ -421,21 +452,7 @@ function createDriveBridge(microsoft) {
     let hint;
     try { hint = localStorage.getItem(hintKey); } catch {}
     if (!window.google?.accounts?.oauth2) await window.readConAssets.google();
-    const oauth = window.google.accounts.oauth2;
-    const response = await new Promise((resolve, reject) => {
-      const client = oauth.initTokenClient({
-        client_id: clientId,
-        scope: 'openid ' + scope,
-        ...(hint ? { login_hint: hint } : {}),
-        prompt: hint ? '' : 'select_account',
-        callback: result => result.error ? reject(new Error(result.error)) : resolve(result),
-        error_callback: error => reject(new Error(error.type)),
-      });
-      client.requestAccessToken();
-    });
-    if (!response.access_token || !oauth.hasGrantedAllScopes(response, scope)) {
-      throw new Error('access_denied');
-    }
+    const response = await window.readConGoogleCode(clientId, 'drive', scope, hint);
     const token = response.access_token;
     const expiresAt = Date.now() + Number(response.expires_in) * 1000;
     if (Number.isFinite(expiresAt) && expiresAt > Date.now() + 60000) {

@@ -58,6 +58,7 @@ class StudyPage extends StatefulWidget {
     super.key,
     required this.deck,
     required this.onSave,
+    this.onReview,
     this.onFinish,
     this.undoFinish,
     this.voices = installedVoices,
@@ -70,6 +71,7 @@ class StudyPage extends StatefulWidget {
   final Future<void> Function(String?)? checkpoint;
   final FlashcardDeck deck;
   final Future<void> Function() onSave;
+  final Future<void> Function(FlashcardDeck)? onReview;
 
   @override
   State<StudyPage> createState() => _StudyPageState();
@@ -235,7 +237,7 @@ class _StudyPageState extends State<StudyPage> {
       if (finishing) {
         await widget.onFinish!();
       } else {
-        await widget.onSave();
+        await (widget.onReview?.call(deck) ?? widget.onSave());
       }
       if (!mounted) return;
       vibrateReview();
@@ -270,7 +272,11 @@ class _StudyPageState extends State<StudyPage> {
                 deck.cards[cardIndex] = before;
                 deck.settings = old;
                 try {
-                  await (finishing ? widget.undoFinish! : widget.onSave)();
+                  if (finishing) {
+                    await widget.undoFinish!();
+                  } else {
+                    await (widget.onReview?.call(deck) ?? widget.onSave());
+                  }
                   if (!mounted) return;
                   if (repeat) run.queue.removeLast();
                   run.queue.insert(0, target);
@@ -373,7 +379,8 @@ class _StudyPageState extends State<StudyPage> {
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Image.memory(
-                base64Decode(item.data),
+                _imageBytes(item, () => base64Decode(item.data)),
+                gaplessPlayback: true,
                 height: 160,
                 fit: BoxFit.contain,
               ),

@@ -27,15 +27,16 @@ test('Drive survives Chromium restarts and drops expired or rejected tokens', as
     await page.evaluate(() => {
       window.prompts = 0;
       window.google = {accounts: {oauth2: {
-        initTokenClient: options => ({
-          requestAccessToken() {
+        initCodeClient: options => ({
+          requestCode() {
             window.prompts++;
-            options.callback({access_token: 'test-token', expires_in: 3600});
+            options.callback({state: options.state, code: 'test-token', expires_in: 3600});
           },
         }),
         hasGrantedAllScopes: () => true,
       }}};
-      window.fetch = async () => ({ok: false});
+      window.readConDriveWorker = 'https://worker.test';
+      window.fetch = async () => ({ok:true,json:async () => ({access_token:'test-token',expires_in:3600})});
     });
     return page;
   }

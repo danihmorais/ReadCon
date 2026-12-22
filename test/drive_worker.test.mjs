@@ -301,9 +301,9 @@ for (const microsoft of [true, false]) {
         return 'ok';
       };
       window.google = {accounts: {oauth2: {
-        initTokenClient: options => ({
-          requestAccessToken() {
-            if (attempts++ && navigator.userActivation.isActive) options.callback({access_token: 'ok'});
+        initCodeClient: options => ({
+          requestCode() {
+            if (attempts++ && navigator.userActivation.isActive) options.callback({state: options.state, code: 'ok'});
             else options.error_callback({type: 'popup_failed_to_open'});
           },
         }),
@@ -311,7 +311,7 @@ for (const microsoft of [true, false]) {
       }}};
     });
     await page.addScriptTag({content: file('web/google_drive_bridge.js')});
-    await page.addScriptTag({content: 'window.result = createDriveBridge(' + microsoft + ').acquire("client", true)'});
+    await page.addScriptTag({content: 'const sdk = createDriveBridge(' + microsoft + '); window.readConDriveWorker="https://worker.test"; window.fetch=async()=>({ok:true,json:async()=>({access_token:"ok",expires_in:3600})}); window.result = sdk.acquire("client", true)'});
     await page.getByText(/Continuar com/).click({timeout: 4000});
     assert.equal(await page.evaluate(() => window.result), 'ok');
     assert.equal(await page.locator('dialog').count(), 0);
@@ -329,4 +329,31 @@ test('OAuth callbacks bypass the offline shell cache', () => {
       respondWith() { assert.fail('callback intercepted by service worker'); },
     });
   }
+});
+
+test('popup binds the origin and scope and never returns refresh credentials', async t => {
+  const env = {APP_URL: origin + '/app/', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret'};
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (url, {body}) => {
+    calls++;
+    assert.equal(url, 'https://oauth2.googleapis.com/token');
+    assert.equal(body.get('redirect_uri'), origin);
+    assert.equal(body.get('code'), 'single-use');
+    assert.equal(body.get('client_secret'), 'secret');
+    return Response.json({
+      scope:'openid https://www.googleapis.com/auth/notebook',
+      access_token:'temporary', expires_in:3600, refresh_token:'private',
+    });
+  });
+  const send = (purpose, from = origin, header = 'ReadCon') => worker.fetch(
+    new Request(endpoint + '/popup', {
+      method:'POST', headers:{Origin:from,'Content-Type':'application/json','X-Requested-With':header},
+      body:JSON.stringify({purpose, code:'single-use'}),
+    }), env);
+  assert.equal((await send('notebook', 'https://other.test')).status, 403);
+  assert.equal((await send('notebook', origin, '')).status, 403);
+  assert.equal((await send('unknown')).status, 400);
+  assert.equal(calls, 0);
+  assert.equal((await send('drive')).status, 403);
+  assert.deepEqual(await (await send('notebook')).json(), {access_token:'temporary',expires_in:3600});
 });

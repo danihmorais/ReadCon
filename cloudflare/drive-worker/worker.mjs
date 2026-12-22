@@ -36,7 +36,7 @@ async function handle(request, env) {
   const route = new URL(request.url).pathname;
   const headers = {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Requested-With',
     'Access-Control-Allow-Methods': route === '/ratings' ? 'GET, POST' : 'POST',
     'Access-Control-Max-Age': '3600',
     'Cache-Control': 'no-store',
@@ -52,12 +52,32 @@ async function handle(request, env) {
   if (microsoft && path === '/status' && request.method === 'POST') {
     return reply(200, {enabled: Boolean(clientId && secret)});
   }
-  if (!['/exchange', '/refresh', '/disconnect', '/handoff', '/claim'].includes(path)) return reply(404);
+  const popup = route === '/popup';
+  if (!popup && !['/exchange', '/refresh', '/disconnect', '/handoff', '/claim'].includes(path)) return reply(404);
   if (request.method !== 'POST' || request.headers.get('Content-Type') !== 'application/json' ||
       Number(request.headers.get('Content-Length')) > 8192) return reply(400);
   const body = await request.json().catch(() => null);
   const db = (sql, ...args) => env.DB.prepare(sql).bind(...args);
   if (!clientId || !secret || !body) return reply(400);
+  if (popup) {
+    if (request.headers.get('X-Requested-With') !== 'ReadCon') return reply(403);
+    if (!['drive', 'notebook'].includes(body.purpose) ||
+        typeof body.code !== 'string' || !body.code || body.code.length > 4096) return reply(400);
+    const required = body.purpose === 'drive' ? scope : 'https://www.googleapis.com/auth/notebook';
+    const response = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      body: new URLSearchParams({
+        grant_type: 'authorization_code', code: body.code, redirect_uri: origin,
+        client_id: clientId, client_secret: secret,
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) return reply(401);
+    const result = await response.json();
+    if (!result.scope?.split(' ').includes(required)) return reply(403);
+    if (!result.access_token || !(result.expires_in > 60)) return reply(502);
+    return reply(200, {access_token: result.access_token, expires_in: result.expires_in});
+  }
   const prefix = microsoft ? 'handoff:ms:' : 'handoff:google:';
   if (path === '/handoff') {
     if (!valid(body.state) || (body.code !== null &&

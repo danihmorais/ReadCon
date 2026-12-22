@@ -109,3 +109,85 @@ Stream<List<int>> restoreDocument(Object? value, LoadBlock? load) async* {
   }
   if (remaining != 0) throw const FormatException('Documento incompleto.');
 }
+
+/// Each local id may be claimed only once. Two books with identical content
+/// must remain independently deletable.
+class RestoreDocuments {
+  static const _size = 3 * DocumentStorage.chunkSize;
+  static const _key = 'blockSha256-$_size';
+  final _available = <String, List<String>>{};
+  final created = <String>[];
+
+  Future<void> index(Iterable<String> ids) async {
+    for (final id in ids.toSet()) {
+      try {
+        final info = await DocumentStorage.backupInfo(id, _key);
+        if (info.length > 0 && info.hashes.length == (info.length + _size - 1) ~/ _size &&
+            info.hashes.every(RegExp(r'^[a-f0-9]{64}$').hasMatch)) {
+          final key = jsonEncode([info.length, info.hashes]);
+          (_available[key] ??= []).add(id);
+        }
+      } on StateError {
+        // Missing local data can be recovered from the remote backup.
+      }
+    }
+  }
+
+  Future<String> restore(Object? value, LoadBlock? load) async {
+    if (load != null && value is Map) {
+      final matches = _available[jsonEncode([value['length'], value['blocks']])];
+      if (matches != null && matches.isNotEmpty) return matches.removeLast();
+    }
+    final id = DocumentStorage.createId();
+    created.add(id);
+    var standard = true;
+    var previous = _size;
+    Stream<List<int>> verified() async* {
+      await for (final bytes in restoreDocument(value, load)) {
+        if (previous != _size || bytes.length > _size) standard = false;
+        previous = bytes.length;
+        yield bytes;
+      }
+    }
+    await DocumentStorage.writeStream(id, verified());
+    if (standard && value is Map) {
+      await DocumentStorage.backupInfo(id, _key, hashes: List<String>.from(value['blocks']));
+    }
+    return id;
+  }
+}
+
+/// Only files with a ReadCon content address can become cleanup candidates.
+/// Track the first observation of an unused file, not its creation date.
+class BackupInventory {
+  final names = <String>{};
+  final used = <String>{};
+  final files = <String, String>{};
+  final tags = <String, String>{};
+  static final _blob = RegExp(r'^ReadCon-(block|audio)-[a-f0-9]{64}\.json$');
+  int manifests = 0;
+  bool ambiguous = false;
+
+  void add(Map file) {
+    final name = file['name'] as String;
+    names.add(name);
+    if (name == 'ReadCon-backup.json') {
+      manifests++;
+    } else if (_blob.hasMatch(name) && file['id'] is String) {
+      final id = file['id'] as String;
+      files[id] = name;
+      if (file['eTag'] is String) tags[id] = file['eTag'];
+    } else if (name.toLowerCase().endsWith('.json')) {
+      ambiguous = true;
+    }
+  }
+
+  Map<String, int> unused(Map<String, dynamic> previous, int now) {
+    if (manifests != 1 || ambiguous) return {};
+    return {
+      for (final entry in files.entries)
+        if (!used.contains(entry.value))
+          entry.key: previous[entry.key] is int ? previous[entry.key] as int : now,
+    };
+  }
+}

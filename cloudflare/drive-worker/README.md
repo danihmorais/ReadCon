@@ -39,3 +39,9 @@ Após o merge, execute **Actions → ReadCon Drive Worker → Run workflow** na 
 O site consulta a média e a contagem ao abrir e após cada alteração. Sem notas ou sem resposta inicial, o site omite `aggregateRating`. Para validar sem enviar votos à produção, rode `node --test test/ratings.test.mjs` e, após gerar o site, `node --test test/site.test.cjs` com Playwright e Chromium.
 
 O identificador aleatório local permite atualizar ou excluir uma única nota por perfil de navegador. O D1 armazena o hash e a nota em tabela separada das sessões. A limpeza do armazenamento ou o uso de outro navegador permite um novo voto. O limite de dez envios por minuto por IP é aproximado e pode afetar redes compartilhadas. Não há verificação de identidade.
+
+## Publicação da autorização por código
+
+Publique o Worker com a rota POST `/popup` antes de disponibilizar o PWA atualizado. A rota atende o Gemini Notebook e a alternativa do Drive quando o IndexedDB está indisponível. Ela confere a origem e o cabeçalho de proteção contra CSRF, usa a origem de `APP_URL` na troca do código e entrega apenas o token de acesso temporário e sua validade. O navegador verifica o parâmetro `state` antes do envio. A conexão persistente do Drive continua em `/exchange` com PKCE.
+
+Confira no cliente Web a origem JavaScript `https://danihmorais.github.io`, a URL de retorno do Drive e os escopos efetivamente usados. Teste o consentimento e a reconexão de cada integração separadamente. Se o aviso “Usar fluxos seguros” permanecer, confira os clientes destacados na verificação do projeto. Atestado e propriedade de clientes nativos são configurações separadas.
