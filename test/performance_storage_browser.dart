@@ -1,8 +1,36 @@
+import 'dart:typed_data';
+
+import 'package:readcon/document_backup.dart';
+import 'package:readcon/document_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
 
 void main() {
+  test('IndexedDB retains backup hashes only for the current file', () async {
+    final id = DocumentStorage.createId();
+    addTearDown(() => DocumentStorage.delete(id));
+    final bytes = Uint8List.fromList([42, 19]);
+    await DocumentStorage.writeBytes(id, bytes);
+    final remote = <String>{};
+    Future<void> save(String hash, Future<Uint8List> Function() read) async {
+      if (remote.add(hash)) expect(await read(), bytes);
+    }
+
+    for (final audio in [true, false]) {
+      final first = await backupStoredFile(id, save, audio: audio);
+      final again = await backupStoredFile(id, save, audio: audio);
+      expect(again, first);
+      final key = audio ? 'audioSha256' : 'blockSha256-${3 * DocumentStorage.chunkSize}';
+      expect((await DocumentStorage.backupInfo(id, key)).hashes, remote.toList());
+    }
+    bytes[0]++;
+    await DocumentStorage.writeBytes(id, bytes);
+    await backupStoredFile(id, save);
+    expect(remote, hasLength(2));
+  });
+
+
   test('legacy lists, deltas, notebook loading and compaction survive reopening', () async {
     final name = 'performance-test-${DateTime.now().microsecondsSinceEpoch}';
     final db = await databaseFactoryWeb.openDatabase(name);

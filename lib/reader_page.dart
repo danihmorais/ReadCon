@@ -207,6 +207,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int textSearchIndex = -1;
   int _ocrGeneration = 0;
   final _comicIndex = <int, String>{};
+  final _comicSearch = <int, String>{};
   String recognizedComicText = '';
   bool selectedTextIsOcr = false;
   Timer? readingTimer;
@@ -2565,6 +2566,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       if (mounted) setState(() {});
                     });
                   }
+                  late final pageGraphics = ReaderGraphicsIndex(
+                    _visibleItems(widget.book.markups),
+                  );
                   final pdfMarkupsByPage = <int, List<BookMarkup>>{};
                   final pdfImagesByPage =
                       <int, List<MapEntry<int, BookImage>>>{};
@@ -3006,9 +3010,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       child: IgnorePointer(
                                         child: _DrawingLayers(
                                           painter: _MarkupPainter(
-                                            markups: _visibleItems(
-                                              widget.book.markups,
-                                            ),
+                                            markups: pageGraphics.page(index),
                                             page: index,
                                             active:
                                                 activeMarkupPoints == null ||
@@ -3058,7 +3060,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                           page: index,
                                         ),
                                       ),
-                                    ..._visibleItems(widget.book.markups)
+                                    ...pageGraphics.page(index)
                                         .where(
                                           (markup) =>
                                               markup.page == index &&
@@ -3180,9 +3182,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     child: IgnorePointer(
                                       child: _DrawingLayers(
                                         painter: _MarkupPainter(
-                                          markups: _visibleItems(
-                                            widget.book.markups,
-                                          ),
+                                          markups: pageGraphics.page(index),
                                           page: index,
                                           active:
                                               activeMarkupPoints == null ||
@@ -3229,7 +3229,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                         page: index,
                                       ),
                                     ),
-                                  ..._visibleItems(widget.book.markups)
+                                  ...pageGraphics.page(index)
                                       .where(
                                         (markup) =>
                                             markup.page == index &&
@@ -3430,9 +3430,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                               child: IgnorePointer(
                                                 child: _DrawingLayers(
                                                   painter: _VirtualPageMarkupPainter(
-                                                    markups: _visibleItems(
-                                                      widget.book.markups,
-                                                    ),
+                                                    markups: pageGraphics.window(firstPage),
                                                     active:
                                                         activeMarkupPoints ==
                                                                 null ||
@@ -3521,9 +3519,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                         return Stack(
                                           fit: StackFit.expand,
                                           children: [
-                                            ..._visibleItems(
-                                                  widget.book.markups,
-                                                )
+                                            ...pageGraphics.window(firstPage)
                                                 .where(
                                                   (markup) =>
                                                       (!markup.hidden &&
@@ -3857,11 +3853,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     },
   );
 
+  final _highlightIndex = ReaderHighlightIndex();
+  final _spanPages = <(int, int), List<InlineSpan>>{};
+  Object? _spanInputs;
+
   List<InlineSpan> _textSpans([TextRange? range]) {
     final pageStart = range?.start ?? 0;
     final pageEnd = range?.end ?? text.length;
-    final marks = [..._visibleItems(widget.book.highlights)]
-      ..sort((a, b) => a.start.compareTo(b.start));
+    // Search replaces its match list. Highlights can also change in place.
+    final inputs = (text, textSearchMatches, activeSearchQuery, textSearchIndex,
+        activeTool, selectionStart, selectionEnd, _preferences.readerMarkupColor);
+    if (_highlightIndex.update(_visibleItems(widget.book.highlights)) ||
+        inputs != _spanInputs) {
+      _spanPages.clear();
+      _spanInputs = inputs;
+    }
+    final key = (pageStart, pageEnd);
+    final cached = _spanPages.remove(key);
+    if (cached != null) return _spanPages[key] = cached;
+    final marks = _highlightIndex.range(pageStart, pageEnd);
     final boundaries = <int>{pageStart, pageEnd};
     for (final mark in marks) {
       if (mark.end <= pageStart || mark.start >= pageEnd) continue;
@@ -3878,15 +3888,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final positions = boundaries.toList()..sort();
     final spans = <InlineSpan>[];
     final search = TextOccurrenceCursor(textSearchMatches, activeSearchQuery.length, textSearchIndex);
+    final matchingMarks = <BookHighlight>[];
+    var nextMark = 0;
     for (var i = 0; i < positions.length - 1; i++) {
       final start = positions[i], end = positions[i + 1];
       if (end <= start) continue;
-      final matchingMarks = marks
-          .where(
-            (mark) =>
-                mark.start <= start && mark.end >= end && mark.end > mark.start,
-          )
-          .toList();
+      matchingMarks.removeWhere((mark) => mark.end < end);
+      while (nextMark < marks.length && marks[nextMark].start <= start) {
+        final mark = marks[nextMark++];
+        if (mark.end >= end) matchingMarks.add(mark);
+      }
       BookHighlight? savedHighlight;
       final decorations = <TextDecoration>[];
       Color? decorationColor;
@@ -3969,7 +3980,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     if (spans.isEmpty)
       spans.add(TextSpan(text: text.substring(pageStart, pageEnd)));
-    return spans;
+    if (_spanPages.length >= 4) _spanPages.remove(_spanPages.keys.first);
+    return _spanPages[key] = spans;
   }
 
   Future<void> _insertTextAt(
@@ -5263,6 +5275,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       setState(() {
         recognizedComicText = recognizedText.trim();
         _comicIndex[page] = recognizedComicText;
+        _comicSearch[page] = recognizedComicText.toLowerCase();
         selectedText = recognizedComicText;
         selectedTextIsOcr = recognizedComicText.isNotEmpty;
       });
@@ -6543,8 +6556,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (value.isEmpty || !mounted) return;
 
     if (comic) {
-      final hits = _comicIndex.keys.where((p) =>
-          _comicIndex[p]!.toLowerCase().contains(value.toLowerCase())).toList()..sort();
+      final needle = value.toLowerCase();
+      final hits = _comicSearch.keys.where((p) =>
+          _comicSearch[p]!.contains(needle)).toList()..sort();
       if (hits.isEmpty) {
         ScaffoldMessenger.of(context).showTimedNotice(const SnackBar(
           content: Text('Nenhum resultado nas páginas reconhecidas.'),

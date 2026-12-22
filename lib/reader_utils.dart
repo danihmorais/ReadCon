@@ -299,3 +299,68 @@ List<InkStroke> splitInkPages(InkStroke stroke) {
   emit();
   return result;
 }
+
+/// Sorted intervals with prefix maxima keep long overlaps crossing a page.
+class ReaderHighlightIndex {
+  List<(BookHighlight, String, int)> _inputs = [];
+  List<BookHighlight> _sorted = [];
+  final _ends = <int>[];
+
+  bool update(List<BookHighlight> marks) {
+    if (_inputs.length == marks.length) {
+      var same = true;
+      for (var i = 0; i < marks.length; i++) {
+        final m = marks[i];
+        final old = _inputs[i];
+        if (old.$1 != m || old.$2 != m.style || old.$3 != m.color) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return false;
+    }
+    _inputs = [for (final m in marks) (m, m.style, m.color)];
+    _sorted = [...marks]..sort((a, b) => a.start.compareTo(b.start));
+    _ends.clear();
+    for (final m in _sorted) {
+      _ends.add(_ends.isEmpty ? m.end : math.max(_ends.last, m.end));
+    }
+    return true;
+  }
+
+  List<BookHighlight> range(int start, int end) {
+    var lo = 0, hi = _ends.length;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (_ends[mid] <= start) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return [
+      for (var i = lo; i < _sorted.length && _sorted[i].start < end; i++)
+        if (_sorted[i].end > start) _sorted[i],
+    ];
+  }
+}
+
+class ReaderGraphicsIndex {
+  ReaderGraphicsIndex(List<BookMarkup> items) {
+    for (final (i, item) in items.indexed) {
+      (_pages[item.page] ??= []).add(item);
+      _order[item] = i;
+    }
+  }
+  final _pages = <int, List<BookMarkup>>{};
+  final _order = <BookMarkup, int>{};
+  final _windows = <int, List<BookMarkup>>{};
+  List<BookMarkup> page(int index) => _pages[index] ?? const [];
+  // Preserve z-order for callouts extending past a page boundary.
+  List<BookMarkup> window(int first) {
+    if (_windows.length >= 4 && !_windows.containsKey(first)) _windows.clear();
+    return _windows.putIfAbsent(first, () => [
+      for (var p = first - 1; p <= first + 2; p++) ...page(p),
+    ]..sort((a, b) => _order[a]!.compareTo(_order[b]!)));
+  }
+}

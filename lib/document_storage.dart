@@ -57,6 +57,33 @@ class DocumentStorage {
     throw StateError('O bloco do documento está ausente ou é inválido.');
   }
 
+  // Older libraries acquire a revision on first backup. Replacing a file
+  // replaces its entire metadata record, even for a same-length overwrite.
+  static Future<({String revision, int length, List<String> hashes})>
+      backupInfo(String id, String key, {String? expected, List<String>? hashes}) async {
+    final db = await _database;
+    final tx = db.transaction(_metadataStoreName, idbModeReadWrite);
+    final store = tx.objectStore(_metadataStoreName);
+    final raw = await store.getObject(id);
+    if (raw is! Map || (expected != null && raw['revision'] != expected)) {
+      await tx.completed;
+      throw StateError('O documento mudou durante a sincronização.');
+    }
+    final metadata = Map<String, dynamic>.from(raw);
+    if (metadata['revision'] == null || hashes != null) {
+      metadata['revision'] ??= createId();
+      if (hashes != null) metadata[key] = hashes;
+      await store.put(metadata, id);
+    }
+    await tx.completed;
+    final cached = metadata[key];
+    return (
+      revision: metadata['revision'] as String,
+      length: (metadata['length'] as num).toInt(),
+      hashes: cached is List ? cached.whereType<String>().toList() : <String>[],
+    );
+  }
+
   static Future<int> length(String id) async {
     final database = await _database;
     final transaction = database.transaction(
@@ -129,6 +156,7 @@ class DocumentStorage {
         idbModeReadWrite,
       );
       await transaction.objectStore(_metadataStoreName).put({
+        'revision': createId(),
         'length': totalLength,
         'chunkCount': chunkIndex,
       }, id);
