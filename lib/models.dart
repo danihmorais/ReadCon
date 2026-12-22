@@ -858,6 +858,7 @@ class Book {
     required this.ext,
     required this.storageId,
     this.pdfOutputStorageId,
+    this.pdfOutputDirty = false,
     this.collection = '',
     this.folderPath = '',
     this.progress = 0,
@@ -889,6 +890,8 @@ class Book {
 
   String name, ext, storageId, note, collection, folderPath;
   String? pdfOutputStorageId;
+  bool pdfOutputDirty;
+  int pdfEditGeneration = 0;
   double progress;
   int? currentPage;
   final List<BookHighlight> highlights;
@@ -924,6 +927,7 @@ class Book {
     if (collection.isNotEmpty) 'collection': collection,
     if (folderPath.isNotEmpty) 'folderPath': folderPath,
     'pdfOutputStorageId': pdfOutputStorageId,
+    if (pdfOutputDirty) 'pdfOutputDirty': true,
     'progress': progress,
     'currentPage': currentPage,
     'note': note,
@@ -961,6 +965,7 @@ class Book {
     collection: j['collection']?.toString() ?? '',
     folderPath: ReadingFolders.normalize(j['folderPath']),
     pdfOutputStorageId: j['pdfOutputStorageId'],
+    pdfOutputDirty: j['pdfOutputDirty'] == true,
     images: (j['images'] as List?)
         ?.map((e) => BookImage.fromJson(Map<String, dynamic>.from(e)))
         .toList(),

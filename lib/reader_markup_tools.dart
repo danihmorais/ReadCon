@@ -1314,6 +1314,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
       pageHeight: pageSize.height,
     );
     try {
+      final book = widget.book;
+      if (book.pdfOutputDirty) _schedulePdfOutput();
+      await _pdfQueues[book]?.finish();
+      if (!mounted) return;
+      if (book.pdfOutputDirty) throw StateError('PDF pendente');
       final result = await const PdfSecureRedactor().apply(
         source: await DocumentStorage.readAll(
           widget.book.pdfOutputStorageId ?? widget.book.storageId,

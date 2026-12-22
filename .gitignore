@@ -48,3 +48,4 @@ app.*.map.json
 /tool/notebook/node_modules/
 /web/notebook-assets/
 /web/icons/
+/web/archive_worker.js*

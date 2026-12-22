@@ -48,7 +48,9 @@ import 'anki_sqlite_native.dart'
     as anki_sqlite;
 
 import 'package:archive/archive.dart';
-import 'package:xml/xml.dart' as xml;
+import 'reader_archive.dart';
+export 'reader_archive.dart' show compareComicPaths, readerHtmlText, epubReadingText;
+import 'archive_client.dart' if (dart.library.js_interop) 'archive_client_web.dart';
 import 'package:crypto/crypto.dart' show sha1, sha256;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';

@@ -78,10 +78,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 310));
       await tester.pumpAndSettle();
       expect(writes.single.values.whereType<String>().join(), contains('Two'));
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save version'));
+      await tester.pumpAndSettle();
+      final history = writes.last.keys.singleWhere((key) => key.startsWith('readcon_notebook_version_'));
+      expect(writes.last[history], contains('Two'));
+      expect(writes.last['readcon_notebooks_v1'], contains('versionRefs'));
       await tester.enterText(find.byType(TextFormField), 'Three');
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(writes.last.values.whereType<String>().join(), contains('Three'));
+      expect(writes.last.containsKey(history), isFalse);
+      expect(writes.last.values.whereType<String>().join(), isNot(contains('Two')));
     },
   );
   testWidgets('Notebook hierarchy, text and tasks survive reopening on paper', (
@@ -177,6 +186,13 @@ void main() {
       await tester.enterText(find.byType(TextFormField), 'Three sides');
       await menu('Save version');
       await tester.enterText(find.byType(TextFormField), 'Revised');
+      await tester.pump(const Duration(seconds: 1));
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(find.text('Revised'), findsOneWidget);
       await menu('Version history');
       await tap(find.textContaining('· Triangle'));
       await tap(find.text('Restore'));

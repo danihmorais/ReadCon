@@ -228,7 +228,15 @@ class _NotebooksPageState extends State<NotebooksPage>
     with WidgetsBindingObserver {
   static const storageKey = 'readcon_notebooks_v1';
   static const pagePrefix = 'readcon_notebook_page_';
-  static Future<Map<String, dynamic>?> expanded(PreferencesStore store) async {
+  static const versionPrefix = 'readcon_notebook_version_';
+  // Only persisted, immutable snapshots get a local key. Exports and sync
+  // always use expanded documents and never trust IDs supplied by imports.
+  final _versionIds = Map<Map<String, dynamic>, String>.identity();
+
+  static Future<Map<String, dynamic>?> expanded(
+    PreferencesStore store, {
+    Map<String, List<String>>? loadedVersions,
+  }) async {
     final raw = store.getString(storageKey);
     if (raw == null) return null;
     final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -240,6 +248,11 @@ class _NotebooksPageState extends State<NotebooksPage>
         final id = child['pageRef'];
         if (id is String) {
           keys.add('$pagePrefix$id');
+          final refs = List<String>.from(child['versionRefs'] ?? const []);
+          loadedVersions?[id] = refs;
+          for (final ref in refs) {
+            keys.add('$versionPrefix$ref');
+          }
         } else {
           collect(child);
         }
@@ -261,8 +274,18 @@ class _NotebooksPageState extends State<NotebooksPage>
           final value = store.getString('$pagePrefix${child['pageRef']}');
           if (value != null) {
             try {
-              children[i] = jsonDecode(value);
+              final body = jsonDecode(value) as Map<String, dynamic>;
+              if (child['versionRefs'] != null) {
+                body['versions'] = [
+                  for (final ref in child['versionRefs'] as List)
+                    jsonDecode(store.getString('$versionPrefix$ref') ??
+                        (throw const FormatException('Missing notebook version'))),
+                ];
+              }
+              children[i] = body;
             } catch (_) {
+              // Never migrate a partial history over the original records.
+              if (child['versionRefs'] != null) rethrow;
               children[i] = {'invalidPage': value};
             }
           }
@@ -382,7 +405,8 @@ class _NotebooksPageState extends State<NotebooksPage>
       await writes.checkpoint();
       final store = await PreferencesStore.getInstance();
       original = store.getString(storageKey);
-      final data = await expanded(store);
+      final refs = <String, List<String>>{};
+      final data = await expanded(store, loadedVersions: refs);
       recovery = data;
       invalid = 0;
       if (!mounted) return;
@@ -395,6 +419,11 @@ class _NotebooksPageState extends State<NotebooksPage>
         for (final p in walk([root])) {
           if (p.length == 4 &&
               store.getString('$pagePrefix${p.last.id}') != null) {
+            final versions = p.last.versions;
+            final ids = refs[p.last.id] ?? const <String>[];
+            for (var i = 0; i < ids.length; i++) {
+              _versionIds[versions[i]] = ids[i];
+            }
             known.add(p.last);
           }
         }
@@ -428,6 +457,7 @@ class _NotebooksPageState extends State<NotebooksPage>
           if (version != revision) return;
           final batch = <String, String?>{};
           final pages = <_NoteNode>{};
+          final nextVersions = Map<Map<String, dynamic>, String>.identity();
           final ids = <String>{};
           Map<String, dynamic> encode(_NoteNode node, int depth) {
             if (depth == 3) {
@@ -435,10 +465,28 @@ class _NotebooksPageState extends State<NotebooksPage>
                 throw const FormatException('Duplicate page ID');
               }
               pages.add(node);
-              if (!known.contains(node) || dirty.contains(node)) {
-                batch['$pagePrefix${node.id}'] = jsonEncode(node);
+              final refs = <String>[];
+              final changed = !known.contains(node) || dirty.contains(node) ||
+                  node.versions.any((v) => !_versionIds.containsKey(v));
+              final body = changed ? node.toJson() : null;
+              final snapshots = body?.remove('versions') as List?;
+              for (var i = 0; i < node.versions.length; i++) {
+                final version = node.versions[i];
+                final old = _versionIds[version];
+                final id = old ?? DocumentStorage.createId();
+                if (old == null) {
+                  batch['$versionPrefix$id'] = jsonEncode(snapshots![i]);
+                }
+                nextVersions[version] = id;
+                refs.add(id);
               }
-              return {'pageRef': node.id};
+              if (body != null) {
+                batch['$pagePrefix${node.id}'] = jsonEncode(body);
+              }
+              return {
+                'pageRef': node.id,
+                if (refs.isNotEmpty) 'versionRefs': refs,
+              };
             }
             return {
               ...node.toJson(),
@@ -459,6 +507,11 @@ class _NotebooksPageState extends State<NotebooksPage>
           for (final old in known.difference(pages)) {
             if (!ids.contains(old.id)) batch['$pagePrefix${old.id}'] = null;
           }
+          for (final old in _versionIds.entries) {
+            if (!nextVersions.containsKey(old.key)) {
+              batch['$versionPrefix${old.value}'] = null;
+            }
+          }
           final changed = Set.of(dirty);
           dirty.clear();
           try {
@@ -467,6 +520,9 @@ class _NotebooksPageState extends State<NotebooksPage>
             } else {
               await (await PreferencesStore.getInstance()).writeNotebook(batch);
             }
+            _versionIds
+              ..clear()
+              ..addAll(nextVersions);
             known
               ..clear()
               ..addAll(pages);

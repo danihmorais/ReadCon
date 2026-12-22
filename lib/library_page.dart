@@ -2253,12 +2253,15 @@ class _LibraryPageState extends State<LibraryPage> {
     final bookPayloads = <Map<String, dynamic>>[];
     for (final book in books) {
       final payload = book.toJson(includeAudioNotes: false);
+      // Snapshot the output ID with the annotations. A dirty derivative
+      // can be regenerated from the original after restoring this backup.
+      final output = book.pdfOutputDirty ? null : book.pdfOutputStorageId;
+      payload['pdfOutputStorageId'] = output;
       payload['audioNotes'] = [
         for (final note in book.audioNotes.toList())
           await (audio ?? _portableNote)(note),
       ];
       payload['documentBytes'] = await backupStoredFile(book.storageId, saveBlock);
-      final output = book.pdfOutputStorageId;
       if (output != null) {
         payload['pdfOutputBytes'] = await backupStoredFile(output, saveBlock);
       }
@@ -2328,7 +2331,12 @@ class _LibraryPageState extends State<LibraryPage> {
         void collect(dynamic node) {
           if (node is! Map) return;
           final id = node['pageRef'];
-          if (id is String) batch['$prefix$id'] = null;
+          if (id is String) {
+            batch['$prefix$id'] = null;
+            for (final ref in node['versionRefs'] ?? const []) {
+              batch['${_NotebooksPageState.versionPrefix}$ref'] = null;
+            }
+          }
           for (final child in node['children'] ?? []) {
             collect(child);
           }

@@ -18,7 +18,7 @@ class DocumentStorage {
   static const chunkSize = 1024 * 1024;
 
   static Future<Database>? _databaseFuture;
-  static IdbFactory? _factoryOverrideForTesting;
+  static IdbFactory? _factoryOverride;
   static final math.Random _random = math.Random.secure();
 
   static String createId() =>
@@ -27,15 +27,17 @@ class DocumentStorage {
   static Future<Database> get _database =>
       _databaseFuture ??= _openDatabase();
 
-  static void useFactoryForTesting(IdbFactory idbFactory) {
+  static void useFactoryForTesting(IdbFactory idbFactory) => useFactory(idbFactory);
+
+  static void useFactory(IdbFactory idbFactory) {
     _chunks.clear();
-    _factoryOverrideForTesting = idbFactory;
+    _factoryOverride = idbFactory;
     _databaseFuture = null;
   }
 
   static Future<Database> _openDatabase() async {
     final idbFactory =
-        _factoryOverrideForTesting ?? await storage_factory.createDocumentStorageFactory();
+        _factoryOverride ?? await storage_factory.createDocumentStorageFactory();
     final database = await idbFactory.open(
       _databaseName,
       version: _databaseVersion,
@@ -204,7 +206,8 @@ class DocumentStorage {
         await transaction.completed;
         chunk = _asBytes(value);
       }
-      if (const bool.fromEnvironment('dart.library.io') && requestedSize < chunkSize) {
+      if ((const bool.fromEnvironment('dart.library.io') || _factoryOverride != null) &&
+          requestedSize < chunkSize) {
         _chunks[key] = chunk;
         if (_chunks.length > 6) _chunks.remove(_chunks.keys.first);
       }

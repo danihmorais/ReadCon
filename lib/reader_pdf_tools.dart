@@ -162,36 +162,61 @@ extension ReaderPdfStorage on Book {
 final _pdfQueues = Expando<PdfSaveQueue>();
 
 class PdfSaveQueue {
+  PdfSaveQueue({this.delay = const Duration(milliseconds: 850)});
+  final Duration delay;
   Completer<void>? _pending;
   Future<void> Function()? _write;
-  bool _running = false;
+  Future<void>? _active;
+  Timer? _idle;
+  Timer? _deadline;
+  bool _due = false;
 
   Future<void> schedule(Future<void> Function() write) {
     _write = write;
     final batch = _pending ??= Completer<void>();
-    if (!_running) unawaited(_drain());
+    _idle?.cancel();
+    _idle = Timer(delay, flush);
+    _deadline ??= Timer(const Duration(seconds: 5), flush);
     return batch.future;
   }
 
-  Future<void> _drain() async {
-    _running = true;
-    // Bound the wait even during continuous input.
-    await Future<void>.delayed(const Duration(milliseconds: 80));
-    while (_pending != null) {
-      final batch = _pending!;
-      _pending = null;
-      final write = _write!;
-      _write = null;
-      try {
-        await write();
-        batch.complete();
-      } catch (error, stack) {
-        batch.completeError(error, stack);
-      }
-      // Let callers roll back a failed edit before taking the next snapshot.
-      await Future<void>.delayed(Duration.zero);
+  void flush() {
+    if (_pending == null) return;
+    _due = true;
+    if (_active != null) return;
+    _idle?.cancel();
+    _deadline?.cancel();
+    _deadline = null;
+    _due = false;
+    final batch = _pending!;
+    final write = _write!;
+    _write = null;
+    _pending = null;
+    _active = batch.future;
+    unawaited(_run(batch, write));
+  }
+
+  Future<void> _run(
+    Completer<void> batch,
+    Future<void> Function() write,
+  ) async {
+    try {
+      await write();
+      batch.complete();
+    } catch (error, stack) {
+      batch.completeError(error, stack);
+    } finally {
+      _active = null;
+      if (_due) flush();
     }
-    _running = false;
+  }
+
+  Future<void> finish() async {
+    while (_pending != null || _active != null) {
+      final result = _pending?.future ?? _active!;
+      flush();
+      await result;
+    }
   }
 }
 
@@ -469,21 +494,78 @@ extension _ReaderPdfTools on _ReaderPageState {
     }
   }
 
+  // Annotations are authoritative. Persist them before waiting for the
+  // expensive derived file, even if this is the last action before leaving.
   Future<void> _rebuildPdf() async {
     final reader = widget;
+    final book = reader.book;
+    final wasDirty = book.pdfOutputDirty;
+    final generation = ++book.pdfEditGeneration;
+    book.pdfOutputDirty = true;
+    final saved = Future<void>.sync(reader.onSave);
+    _schedulePdfOutput(saved);
+    try {
+      await saved;
+    } catch (_) {
+      if (generation == book.pdfEditGeneration) book.pdfOutputDirty = wasDirty;
+      rethrow;
+    }
+  }
+
+  void _schedulePdfOutput([Future<void>? saved]) {
+    final reader = widget;
+    final book = reader.book;
     final strings = _appStrings(context);
     final pages = [
       for (final p in pdfController.pages) Size(p.width, p.height),
     ];
-    final queue = _pdfQueues[reader.book] ??= PdfSaveQueue();
-    await queue.schedule(() => _rebuildPdfOnce(reader, strings, pages));
+    final queue = _pdfQueues[book] ??= PdfSaveQueue();
+    // Handle metadata errors immediately, even when another edit replaces
+    // this callback. The editing command owns rollback and user feedback.
+    final ready = saved?.then((_) => true, onError: (Object _) => false);
+    final result = queue.schedule(() async {
+      if (ready != null && !await ready) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      if (book.pdfOutputDirty) {
+        await _rebuildPdfOnce(reader, strings, pages, book.pdfEditGeneration);
+      }
+    });
+    if (!identical(_observedPdfSave, result)) {
+      _observedPdfSave = result;
+      unawaited(
+        result.catchError((Object error) {
+          debugPrint('PDF output: $error');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showTimedNotice(
+              SnackBar(content: Text(strings.saveMarkupPdfError(error))),
+            );
+          }
+        }),
+      );
+    }
   }
 
   Future<void> _rebuildPdfOnce(
     ReaderPage reader,
     AppLocalizations strings,
     List<Size> pages,
+    int generation,
   ) async {
+    final book = reader.book;
+    Future<void> publish(Uint8List bytes) async {
+      if (generation != book.pdfEditGeneration) return;
+      await book.savePdfOutput(bytes, () async {
+        if (generation == book.pdfEditGeneration) book.pdfOutputDirty = false;
+        try {
+          await reader.onSave();
+        } catch (_) {
+          book.pdfOutputDirty = true;
+          rethrow;
+        }
+      });
+    }
+
     final ink = List.of(reader.book.inkStrokes),
         marks = reader.book.markups.where((m) => !m.hidden).toList(),
         texts = List.of(reader.book.textAnnotations);
@@ -542,7 +624,7 @@ extension _ReaderPdfTools on _ReaderPageState {
           remainingMarks.isEmpty &&
           remainingText.isEmpty &&
           images.isEmpty) {
-        await reader.book.savePdfOutput(input, reader.onSave);
+        await publish(input);
         if (mounted) _setReaderState(() {});
         return;
       }
@@ -656,7 +738,7 @@ extension _ReaderPdfTools on _ReaderPageState {
           );
         }
       });
-      await reader.book.savePdfOutput(output.takeBytes(), reader.onSave);
+      await publish(output.takeBytes());
       if (mounted) _setReaderState(() {});
     } finally {
       await pdf.dispose();
