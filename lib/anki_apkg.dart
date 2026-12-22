@@ -280,6 +280,13 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
       mode: OpenMode.readOnly,
     );
     try {
+      // Anki's WITHOUT ROWID tables require unicase even for scans ordered
+      // by numeric keys. We never compare names or write to Anki indexes.
+      db.createCollation(
+        name: 'unicase',
+        function: (a, b) =>
+            (a ?? '').toLowerCase().compareTo((b ?? '').toLowerCase()),
+      );
       return _readAnkiCollection(db, media);
     } finally {
       db.close();

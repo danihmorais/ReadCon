@@ -29,7 +29,7 @@ void main() {
     expect(StudyStats(decks, now).days.values.single.retention, isNull);
   });
 
-  test('modern templates, nested conditions, empty paths and ungraded events', () async {
+  test('modern unicase tables, templates, nested conditions, empty paths and ungraded events', () async {
     final pkg = await buildAnkiApkg([
       FlashcardDeck(name: 'Study', cards: [
         BookFlashcard(front: 'A', back: 'B'),
@@ -44,17 +44,29 @@ void main() {
       vfs.fileData[path] = Uint8Buffer()..addAll(zip.findFile('collection.anki2')!.content);
       final db = sqlite.open(path, vfs: vfs.name);
       try {
+        db.createCollation(
+          name: 'unicase',
+          function: (a, b) => (a ?? '').compareTo(b ?? ''),
+        );
         db.execute("""
           UPDATE col SET models = '{}';
           CREATE TABLE decks(id INTEGER, name TEXT);
           INSERT INTO decks VALUES (3, 'Study::Empty');
           CREATE TABLE notetypes(id INTEGER, config BLOB);
           INSERT INTO notetypes SELECT mid, x'' FROM notes;
-          CREATE TABLE fields(ntid INTEGER, ord INTEGER, name TEXT);
+          CREATE TABLE fields(
+            ntid INTEGER, ord INTEGER, name TEXT NOT NULL COLLATE unicase,
+            PRIMARY KEY (ntid, ord)
+          ) WITHOUT ROWID;
+          CREATE UNIQUE INDEX idx_fields_name_ntid ON fields(name, ntid);
           INSERT INTO fields SELECT mid, 0, 'A' FROM notes;
           INSERT INTO fields SELECT mid, 1, 'B' FROM notes;
           INSERT INTO fields SELECT mid, 2, 'Answer' FROM notes;
-          CREATE TABLE templates(ntid INTEGER, ord INTEGER, config BLOB);
+          CREATE TABLE templates(
+            ntid INTEGER, ord INTEGER, name TEXT NOT NULL COLLATE unicase,
+            config BLOB, PRIMARY KEY (ntid, ord)
+          ) WITHOUT ROWID;
+          CREATE UNIQUE INDEX idx_templates_name_ntid ON templates(name, ntid);
           UPDATE cards SET ord = 1;
           INSERT INTO revlog SELECT 1000,id,0,0,1,1,2500,0,4 FROM cards;
         """);
@@ -62,7 +74,10 @@ void main() {
         for (final (i, q) in ['wrong', '{{#A}}{{#B}}{{Answer}}{{/B}}{{^B}}OK{{/B}}{{/A}}'].indexed) {
           final a = utf8.encode('{{Answer}}');
           final config = Uint8List.fromList([10, q.length, ...utf8.encode(q), 18, a.length, ...a]);
-          db.execute('INSERT INTO templates SELECT mid, ?, ? FROM notes', [i, config]);
+          db.execute(
+            'INSERT INTO templates SELECT mid, ?, ?, ? FROM notes',
+            [i, 'Card $i', config],
+          );
         }
       } finally {
         db.close();
