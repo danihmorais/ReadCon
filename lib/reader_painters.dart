@@ -10,12 +10,26 @@ double polygonArea(List<Offset> points) {
   return sum.abs() / 2;
 }
 
+// Keep only the last geometry per live stroke. The vertical scroll offset
+// is applied separately so scrolling does not rebuild paths.
+class _InkGeometry {
+  _InkGeometry(this.size, List<Offset> source)
+      : points = List<Offset>.of(source),
+        projected = [for (final p in source) Offset(p.dx * size.width, p.dy * size.height)];
+  final Size size;
+  final List<Offset> points, projected;
+  late final path = Path()..addPolygon(projected, false);
+}
+
+final _inkGeometry = Expando<_InkGeometry>();
+
 void _paintInk(
   Canvas canvas,
   InkStroke stroke,
   Size size,
   double scale, {
   double top = 0,
+  bool finished = false,
 }) {
   if (stroke.points.isEmpty) return;
   Offset position(Offset p) =>
@@ -38,6 +52,26 @@ void _paintInk(
     return;
   }
   paint.style = PaintingStyle.stroke;
+  if (finished) {
+    var geometry = _inkGeometry[stroke];
+    if (geometry == null || geometry.size != size ||
+        !listEquals(geometry.points, stroke.points)) {
+      geometry = _InkGeometry(size, stroke.points);
+      _inkGeometry[stroke] = geometry;
+    }
+    canvas.save();
+    canvas.translate(0, top);
+    if (variable) {
+      for (var i = 1; i < geometry.projected.length; i++) {
+        paint.strokeWidth = base * (factors[i - 1] + factors[i]) / 2;
+        canvas.drawLine(geometry.projected[i - 1], geometry.projected[i], paint);
+      }
+    } else {
+      canvas.drawPath(geometry.path, paint);
+    }
+    canvas.restore();
+    return;
+  }
   if (!variable) {
     final path = Path()..moveTo(previous.dx, previous.dy);
     for (final point in stroke.points.skip(1)) {
@@ -141,7 +175,7 @@ class _InkPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     for (final stroke in strokes) {
-      _paintInk(canvas, stroke, size, inkScale(size.width));
+      _paintInk(canvas, stroke, size, inkScale(size.width), finished: true);
     }
     if (active != null) _paintInk(canvas, active!, size, inkScale(size.width));
   }
@@ -624,6 +658,7 @@ class _VirtualPageInkPainter extends CustomPainter {
         stroke,
         Size(size.width, pageHeight),
         inkScale(size.width),
+        finished: !identical(stroke, active),
         top: (stroke.page - firstPage) * pageHeight - pageOffset,
       );
     }

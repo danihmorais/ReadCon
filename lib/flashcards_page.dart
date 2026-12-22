@@ -1403,8 +1403,109 @@ class FlashcardDeckPage extends StatefulWidget {
   State<FlashcardDeckPage> createState() => _FlashcardDeckPageState();
 }
 
+class _DeckRow {
+  _DeckRow(this.card)
+      : front = card.front, back = card.back, tags = [...card.tags],
+        due = card.dueAt;
+  final BookFlashcard card;
+  final String front, back;
+  final List<String> tags;
+  final DateTime? due;
+  late final title = cardListText(front);
+  late final answer = cardListText(back);
+  late final key = title.toLowerCase();
+  late final answerKey = answer.toLowerCase();
+  late final tagKeys = tags.map((tag) => tag.toLowerCase()).toList();
+
+  bool current() => front == card.front && back == card.back &&
+      due == card.dueAt && listEquals(tags, card.tags);
+  bool matches(String value) => value.isEmpty || key.contains(value) ||
+      answerKey.contains(value) || tagKeys.any((tag) => tag.contains(value));
+}
+
+class DeckListCache {
+  final _rows = <BookFlashcard, _DeckRow>{};
+  List<BookFlashcard> _order = [];
+  List<BookFlashcard> _result = [];
+  (String, int)? _filter;
+  DateTime? _sortedAt;
+  DateTime? _nextDue;
+
+  String title(BookFlashcard card) => _rows[card]?.title ?? cardListText(card.front);
+  String answer(BookFlashcard card) => _rows[card]?.answer ?? cardListText(card.back);
+
+  List<BookFlashcard> visible(List<BookFlashcard> cards, String query,
+      int sort, DateTime now) {
+    final value = query.trim().toLowerCase();
+    final changed = !listEquals(cards, _order);
+    var dirty = changed || _filter != (value, sort);
+    if (changed) {
+      _order = [...cards];
+      final present = cards.toSet();
+      _rows.removeWhere((card, _) => !present.contains(card));
+    }
+    for (final card in cards) {
+      if (_rows[card]?.current() != true) {
+        _rows[card] = _DeckRow(card);
+        dirty = true;
+      }
+    }
+    // Unscheduled cards sort as "now", including ties at a deadline.
+    if (sort == 1 && _sortedAt != null &&
+        (now.isBefore(_sortedAt!) ||
+        (_nextDue != null && !now.isBefore(_nextDue!)))) {
+      dirty = true;
+    }
+    if (!dirty) return _result;
+    _filter = (value, sort);
+    _sortedAt = now;
+    _nextDue = null;
+    _result = [
+      for (final card in cards)
+        if (_rows[card]!.matches(value)) card,
+    ];
+    if (sort == 1) {
+      for (final card in _result) {
+        final due = card.dueAt;
+        if (due != null && !due.isBefore(now) &&
+            (_nextDue == null || due.isBefore(_nextDue!))) {
+          _nextDue = due;
+        }
+      }
+    }
+    _result.sort((a, b) => switch (sort) {
+      1 => (a.dueAt ?? now).compareTo(b.dueAt ?? now),
+      2 => _rows[a]!.key.compareTo(_rows[b]!.key),
+      3 => a.createdAt.compareTo(b.createdAt),
+      _ => b.createdAt.compareTo(a.createdAt),
+    });
+    return _result;
+  }
+}
+
 class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   String query = '';
+
+  final _cardList = DeckListCache();
+  Timer? _queryTimer;
+
+  void _changeQuery(String value) {
+    _queryTimer?.cancel();
+    void apply() {
+      if (mounted && query != value) setState(() => query = value);
+    }
+    if (value.isEmpty) {
+      apply();
+    } else {
+      _queryTimer = Timer(const Duration(milliseconds: 120), apply);
+    }
+  }
+
+  @override
+  void dispose() {
+    _queryTimer?.cancel();
+    super.dispose();
+  }
 
   int sort = 0;
   Future<void> _options() async {
@@ -1868,25 +1969,8 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    final visibleCards = widget.deck.cards.where((card) {
-      final value = query.trim().toLowerCase();
-      if (value.isEmpty) return true;
-      return cardListText(card.front).toLowerCase().contains(value) ||
-          cardListText(card.back).toLowerCase().contains(value) ||
-          card.tags.any((tag) => tag.toLowerCase().contains(value));
-    }).toList();
     final now = DateTime.now();
-    final cache = <String, String>{};
-    String clean(String raw) =>
-        cache.putIfAbsent(raw, () => cardListText(raw).toLowerCase());
-    visibleCards.sort(
-      (a, b) => switch (sort) {
-        1 => (a.dueAt ?? now).compareTo(b.dueAt ?? now),
-        2 => clean(a.front).compareTo(clean(b.front)),
-        3 => a.createdAt.compareTo(b.createdAt),
-        _ => b.createdAt.compareTo(a.createdAt),
-      },
-    );
+    final visibleCards = _cardList.visible(widget.deck.cards, query, sort, now);
     return Scaffold(
       appBar: AppBar(
         bottom: PreferredSize(
@@ -1898,7 +1982,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                 Expanded(
                   child: _SearchBox(
                     strings.searchFlashcards,
-                    (v) => setState(() => query = v),
+                    _changeQuery,
                   ),
                 ),
                 PopupMenuButton<int>(
@@ -2087,7 +2171,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                     : null,
               ),
               title: Text(
-                cardListText(card.front),
+                _cardList.title(card),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -2096,7 +2180,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                 children: [
                   if (card.back.isNotEmpty)
                     Text(
-                      cardListText(card.back),
+                      _cardList.answer(card),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

@@ -2201,7 +2201,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<Map<String, dynamic>> _backupPayload({
     Future<Map<String, dynamic>> Function(BookAudioNote)? audio,
-    SaveBlock? saveBlock,
+    CloudWriter? saveBlock,
   }) async {
     _notebookKey.currentState?.flush();
     await _notebookWrites.checkpoint();
@@ -2216,10 +2216,10 @@ class _LibraryPageState extends State<LibraryPage> {
         for (final note in book.audioNotes.toList())
           await (audio ?? _portableNote)(note),
       ];
-      payload['documentBytes'] = await backupDocument(book.storageId, saveBlock);
+      payload['documentBytes'] = await backupStoredFile(book.storageId, saveBlock);
       final output = book.pdfOutputStorageId;
       if (output != null) {
-        payload['pdfOutputBytes'] = await backupDocument(output, saveBlock);
+        payload['pdfOutputBytes'] = await backupStoredFile(output, saveBlock);
       }
       bookPayloads.add(payload);
     }
@@ -2954,10 +2954,17 @@ class _LibraryPageState extends State<LibraryPage> {
     String token, {
     String? folder,
   }) async {
-    final bytes = await note.bytes();
-    final hash = sha256.convert(bytes).toString();
-    final name = 'ReadCon-audio-$hash.json';
-    await _putBlob(name, bytes, token, folder);
+    Future<void> save(String hash, Future<Uint8List> Function() read) =>
+        _putBlob('ReadCon-audio-$hash.json', read, token, folder);
+    final id = note.blobId;
+    final String hash;
+    if (id == null) {
+      hash = note.inlineAudioHash();
+      final data = note.data;
+      await save(hash, () async => base64Decode(data));
+    } else {
+      hash = await backupStoredFile(id, save, audio: true) as String;
+    }
     return note.toJson()
       ..remove('blobId')
       ..remove('data')
@@ -2965,13 +2972,13 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _putBlob(
-    String name, Uint8List bytes, String token, String? folder,
+    String name, Future<Uint8List> Function() read, String token, String? folder,
   ) async {
     final existing = folder == null
         ? await _findGoogleDriveBackup(token, name: name)
         : await _findOneDriveBackup(token, folder, name: name);
     if (existing == null) {
-      final payload = jsonEncode({'data': base64Encode(bytes)});
+      final payload = jsonEncode({'data': base64Encode(await read())});
       if (folder == null) {
         await _uploadGoogleDriveBackup(token, payload, name: name);
       } else {
@@ -3018,11 +3025,11 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  SaveBlock _blockWriter(String token, [String? folder]) {
+  CloudWriter _blockWriter(String token, [String? folder]) {
     final saved = <String>{};
-    return (hash, bytes) async {
+    return (hash, read) async {
       if (saved.contains(hash)) return;
-      await _putBlob('ReadCon-block-$hash.json', bytes, token, folder);
+      await _putBlob('ReadCon-block-$hash.json', read, token, folder);
       saved.add(hash);
     };
   }

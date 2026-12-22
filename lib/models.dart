@@ -633,6 +633,16 @@ class BookAudioNote {
   String data;
   String? blobId;
   int byteLength;
+  (String, String)? _inlineDigest;
+
+  String inlineAudioHash() {
+    final cached = _inlineDigest;
+    if (cached != null && cached.$1 == data) return cached.$2;
+    final hash = sha256.convert(base64Decode(data)).toString();
+    _inlineDigest = (data, hash);
+    return hash;
+  }
+
   Future<Uint8List> bytes() async =>
       blobId == null ? base64Decode(data) : DocumentStorage.readAll(blobId!);
   Future<void> store() async {
@@ -641,6 +651,7 @@ class BookAudioNote {
     final decoded = base64Decode(data);
     await DocumentStorage.writeBytes(id, decoded);
     blobId = id;
+    _inlineDigest = null;
     byteLength = decoded.length;
     data = '';
   }
