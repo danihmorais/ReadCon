@@ -678,22 +678,27 @@ List<FlashcardDeck> _readAnkiCollection(
       : DateTime.now();
   final models = _jsonMap(col.first['models']);
   if (db.select("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notetypes'").isNotEmpty) {
+    // Some exports retain fields and templates for removed note types.
+    // Only attach metadata to types actually declared in this collection.
+    final modernModels = <String, Map<String, Object?>>{};
     for (final row in db.select('SELECT id, config FROM notetypes')) {
       final id = row['id'];
       final config = _parseProtoFields(row['config'] as Uint8List);
       final kind = config.where((f) => f.number == 1 && f.wireType == 0).firstOrNull;
-      models['$id'] = {
+      modernModels['$id'] = {
         'type': kind?.value ?? 0,
         'flds': <Map<String, Object?>>[],
         'tmpls': <Map<String, Object?>>[],
       };
     }
     for (final row in db.select('SELECT ntid, name FROM fields ORDER BY ntid, ord')) {
-      final model = models[row['ntid'].toString()];
+      final model = modernModels[row['ntid'].toString()];
+      if (model == null) continue;
       (model['flds'] as List).add({'name': row['name']});
     }
     for (final row in db.select('SELECT ntid, config FROM templates ORDER BY ntid, ord')) {
-      final model = models[row['ntid'].toString()];
+      final model = modernModels[row['ntid'].toString()];
+      if (model == null) continue;
       final config = _parseProtoFields(row['config'] as Uint8List);
       String format(int number) {
         final field = config.where((f) => f.number == number && f.wireType == 2).firstOrNull;
@@ -701,6 +706,7 @@ List<FlashcardDeck> _readAnkiCollection(
       }
       (model['tmpls'] as List).add({'qfmt': format(1), 'afmt': format(2)});
     }
+    models.addAll(modernModels);
   }
   final deckEntries = _jsonMap(col.first['decks']);
   try {
