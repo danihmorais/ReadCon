@@ -13,16 +13,17 @@ class CardNote {
   final List<FieldDraft> fields;
   String question, answer;
   bool reverse;
-  factory CardNote.read(Map<String, String>? data) {
+  factory CardNote.read(Map<String, String>? data, [AppLocalizations? language]) {
     if (data == null) {
+      final strings = language ?? appMessages;
       return CardNote(
         [
-          FieldDraft('Termo', 'text', ''),
-          FieldDraft('Significado', 'text', ''),
-          FieldDraft('Exemplo', 'text', '')..optional = true,
+          FieldDraft(strings.termName, 'text', ''),
+          FieldDraft(strings.meaningName, 'text', ''),
+          FieldDraft(strings.exampleName, 'text', '')..optional = true,
         ],
-        '{{Termo}}',
-        '{{Significado}}<br>{{Exemplo}}',
+        '{{${strings.termName}}}',
+        '{{${strings.meaningName}}}<br>{{${strings.exampleName}}}',
         false,
       );
     }
@@ -61,11 +62,11 @@ class CardNote {
     if (values)
       for (final f in fields) f.name: f.value,
   };
-  String expand(String text) =>
+  String expand(String text, [AppLocalizations? language]) =>
       text.replaceAllMapped(RegExp(r'\{\{([^{}]+)\}\}'), (m) {
         final field = fields.where((f) => f.name == m[1]).firstOrNull;
         if (field == null) {
-          throw const FormatException('Campo desconhecido no modelo');
+          throw FormatException((language ?? appMessages).unknownField);
         }
         return switch (field.kind) {
           'image' => '<img src="${field.value}">',
@@ -75,7 +76,8 @@ class CardNote {
           _ => field.value,
         };
       });
-  List<BookFlashcard> generate(List<FlashcardMedia> media, {String? group}) {
+  List<BookFlashcard> generate(List<FlashcardMedia> media, {String? group, AppLocalizations? language}) {
+    final strings = language ?? appMessages;
     final names = <String>{};
     for (final f in fields) {
       if (f.name.trim().isEmpty ||
@@ -85,37 +87,37 @@ class CardNote {
               !(f.optional &&
                   f.kind == 'text' &&
                   !question.contains('{{${f.name}}}')))) {
-        throw const FormatException(
-          'Preencha todos os campos com nomes únicos',
+        throw FormatException(
+          strings.missingField,
         );
       }
       if (['image', 'audio'].contains(f.kind) &&
           !media.any(
             (m) => m.name == f.value && m.mimeType.startsWith('${f.kind}/'),
           )) {
-        throw const FormatException('Escolha a mídia do campo');
+        throw FormatException(strings.missingMedia);
       }
     }
     final answers = <String>[];
     for (final f in fields) {
       if (f.interactive) {
         if (reverse) {
-          throw const FormatException('Desative o inverso para exercícios');
+          throw FormatException(strings.exerciseReverse);
         }
         if (f.kind == 'choice' &&
             (f.choices.length < 2 ||
                 f.choices.any((v) => v.isEmpty) ||
                 f.choices.map((v) => v.toLowerCase()).toSet().length != f.choices.length)) {
-          throw const FormatException('Separe opções diferentes por |');
+          throw FormatException(strings.differentOptions);
         }
         answers.add(f.correct);
       }
       if (f.kind == 'image' && f.x != null && f.caption.trim().isEmpty) {
-        throw const FormatException('Escreva a legenda da marcação');
+        throw FormatException(strings.markCaption);
       }
     }
-    final front = expand(question),
-        back = [expand(answer), ...answers]
+    final front = expand(question, strings),
+        back = [expand(answer, strings), ...answers]
             .join('<br>')
             .replaceAll(
               RegExp(
@@ -125,13 +127,13 @@ class CardNote {
               '',
             );
     if (front.trim().isEmpty || back.trim().isEmpty) {
-      throw const FormatException('Preencha os dois modelos');
+      throw FormatException(strings.fillTemplates);
     }
     final id = group ?? _newFlashcardId();
     final cloze = fields.any((f) => f.kind == 'cloze');
     if (cloze && (reverse || !front.contains('{{c1::'))) {
-      throw const FormatException(
-        'Coloque o cloze na frente e desative o inverso',
+      throw FormatException(
+        strings.clozeFront,
       );
     }
     final attachments = media
@@ -178,17 +180,11 @@ Future<void> editNote(
   BookFlashcard? card,
 ) async {
   final stored = deck.settings['noteTemplate'];
+  final s = _appStrings(context);
   final note = CardNote.read(
     card?.fields ?? (stored is Map ? Map<String, String>.from(stored) : null),
+    s,
   );
-  final s = _appStrings(context);
-  if (card == null && stored is! Map) {
-    note.fields[0].name = s.termName;
-    note.fields[1].name = s.meaningName;
-    note.fields[2].name = s.exampleName;
-    note.question = '{{${s.termName}}}';
-    note.answer = '{{${s.meaningName}}}<br>{{${s.exampleName}}}';
-  }
   var model = false, submitted = false;
   final fieldTypes = {
     'text': s.fieldText,
@@ -235,18 +231,9 @@ Future<void> editNote(
         List<BookFlashcard> preview = [];
         String? error;
         try {
-          preview = note.generate(media, group: group);
+          preview = note.generate(media, group: group, language: s);
         } on FormatException catch (e) {
-          error = switch (e.message) {
-            'Campo desconhecido no modelo' => s.unknownField,
-            'Escolha a mídia do campo' => s.missingMedia,
-            'Desative o inverso para exercícios' => s.exerciseReverse,
-            'Separe opções diferentes por |' => s.differentOptions,
-            'Escreva a legenda da marcação' => s.markCaption,
-            'Preencha os dois modelos' => s.fillTemplates,
-            'Coloque o cloze na frente e desative o inverso' => s.clozeFront,
-            _ => s.missingField,
-          };
+          error = e.message;
         }
         return AlertDialog(
           title: Column(

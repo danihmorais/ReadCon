@@ -93,7 +93,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ? ReaderTool.highlighter
       : ReaderTool.textHighlight;
   String get _modeLabel => _compactDevice
-      ? _noteText(context, 'Desativar toque', 'Disable touch')
+      ? _appStrings(context).uiDisableTouch
       : _appStrings(context).stylusModeLabel;
   final _penSurfaces = <_PenSurfaceState>{};
   _PenSurfaceState? _shortcutSurface;
@@ -664,11 +664,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
-            _noteText(
-              context,
-              'O layout deste livro fica fixo enquanto houver desenhos.',
-              'This book keeps its layout while drawings exist.',
-            ),
+            _appStrings(context).fixedBookLayoutHint,
           ),
         ),
       );
@@ -718,11 +714,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
-            _noteText(
-              context,
-              'Fonte e layout fixos para manter os desenhos alinhados ao texto.',
-              'Font and layout are fixed to keep drawings aligned with text.',
-            ),
+            _appStrings(context).drawingLayoutHint,
           ),
         ),
       );
@@ -1121,12 +1113,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           content: Text(
             _compactDevice
                 ? (stylusMode
-                      ? _noteText(
-                          context,
-                          'Toque bloqueado. Use as setas para mudar de página.',
-                          'Touch disabled. Use the arrows to change pages.',
-                        )
-                      : _noteText(context, 'Toque ativado.', 'Touch enabled.'))
+                      ? _appStrings(context).readerTouchDisabled
+                      : _appStrings(context).uiTouchEnabled)
                 : stylusMode
                 ? AppLocalizations.of(context)!.stylusModeEnabled
                 : AppLocalizations.of(context)!.stylusModeDisabled,
@@ -1916,86 +1904,40 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ReaderTool.redaction,
           }.contains(t));
   String _hint(ReaderTool tool, String group) {
-    String t(String pt, String en) => _noteText(context, pt, en);
     if (widget.book.ext == 'cbz' && (isTextMarkupTool(tool) || tool == ReaderTool.textSelect)) {
-      return t('Sem texto selecionável. Use o marcador livre.', 'No selectable text. Use the freehand marker.');
+      return _appStrings(context).freehandMarkerHint;
     }
-    if (!_available(tool)) return t('Somente PDF', 'PDF only');
+    if (!_available(tool)) return _appStrings(context).uiPDFOnly;
     return switch (tool) {
-      ReaderTool.lassoSelect => t(
-        'Selecione uma marcação com um retângulo. A escrita do modo caneta fica separada.',
-        'Select a markup with a rectangle. Pen mode handwriting is separate.',
-      ),
-      ReaderTool.textHighlight => t(
-        'Realce o trecho sem adicionar nota',
-        'Highlight a passage without a note',
-      ),
-      ReaderTool.highlighter => t(
-        'Desenhe um traço translúcido',
-        'Draw a translucent stroke',
-      ),
-      ReaderTool.audio => t(
-        'Grave ou ouça nesta página',
-        'Record or listen on this page',
-      ),
-      ReaderTool.select => t(
-        'Toque para editar, duplicar ou apagar',
-        'Tap to edit, duplicate or delete',
-      ),
+      ReaderTool.lassoSelect => _appStrings(context).lassoSelectionHint,
+      ReaderTool.textHighlight => _appStrings(context).uiHighlightAPassageWithoutANote,
+      ReaderTool.highlighter => _appStrings(context).uiDrawATranslucentStroke,
+      ReaderTool.audio => _appStrings(context).uiRecordOrListenOnThisPage,
+      ReaderTool.select => _appStrings(context).uiTapToEditDuplicateOrDelete,
       ReaderTool.note ||
       ReaderTool.stamp ||
       ReaderTool.callout ||
       ReaderTool.pin ||
-      ReaderTool.hyperlink => t(
-        'Toque para inserir e arraste para mover',
-        'Tap to insert and drag to move',
-      ),
+      ReaderTool.hyperlink => _appStrings(context).uiTapToInsertAndDragToMove,
       ReaderTool.perimeter ||
-      ReaderTool.area => t('Trace o contorno da figura', 'Trace the outline'),
-      ReaderTool.eraserSelect => t(
-        'Arraste sobre os itens para apagar',
-        'Drag across items to erase',
-      ),
-      ReaderTool.textSelect => t(
-        'Selecione para grifar com nota ou pesquisar',
-        'Select to highlight with a note or search',
-      ),
-      ReaderTool.pan => t('Arraste para navegar', 'Drag to navigate'),
-      ReaderTool.bookmark => t(
-        'Marque ou desmarque a página',
-        'Toggle the page bookmark',
-      ),
-      ReaderTool.markupLibrary => t(
-        'Busque e exporte anotações',
-        'Find and export annotations',
-      ),
-      ReaderTool.snapshot => t(
-        'Capture uma região da página',
-        'Capture a page region',
-      ),
-      ReaderTool.image => t(
-        'Escolha um arquivo de imagem',
-        'Choose an image file',
-      ),
-      ReaderTool.redaction => t(
-        'Remova conteúdo em uma cópia',
-        'Remove content in a copy',
-      ),
-      ReaderTool.calibration => t(
-        'Defina uma distância de referência',
-        'Set a reference distance',
-      ),
+      ReaderTool.area => _appStrings(context).uiTraceTheOutline,
+      ReaderTool.eraserSelect => _appStrings(context).uiDragAcrossItemsToErase,
+      ReaderTool.textSelect => _appStrings(context).selectPassageHint,
+      ReaderTool.pan => _appStrings(context).uiDragToNavigate,
+      ReaderTool.bookmark => _appStrings(context).uiToggleThePageBookmark,
+      ReaderTool.markupLibrary => _appStrings(context).uiFindAndExportAnnotations,
+      ReaderTool.snapshot => _appStrings(context).uiCaptureAPageRegion,
+      ReaderTool.image => _appStrings(context).uiChooseAnImageFile,
+      ReaderTool.redaction => _appStrings(context).uiRemoveContentInACopy,
+      ReaderTool.calibration => _appStrings(context).uiSetAReferenceDistance,
       _ =>
         isExternalSearchTool(tool)
-            ? t('Pesquise o trecho selecionado', 'Search for the selection')
+            ? _appStrings(context).uiSearchForTheSelection
             : isTransientMeasurementTool(tool)
-            ? t('Arraste para medir', 'Drag to measure')
+            ? _appStrings(context).uiDragToMeasure
             : tool.name.startsWith('text')
-            ? t('Selecione um trecho de texto', 'Select a passage')
-            : t(
-                'Arraste sobre a página para desenhar',
-                'Drag on the page to draw',
-              ),
+            ? _appStrings(context).uiSelectAPassage
+            : _appStrings(context).uiDragOnThePageToDraw,
     };
   }
 
@@ -2003,9 +1945,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final erasing = tool == ReaderTool.eraserSelect;
     final marker = tool == ReaderTool.highlighter;
     final label = erasing
-        ? _noteText(context, 'Tamanho da borracha', 'Eraser size')
+        ? _appStrings(context).uiEraserSize
         : marker
-        ? _noteText(context, 'Largura do marcador', 'Marker width')
+        ? _appStrings(context).uiMarkerWidth
         : _appStrings(context).markupStrokeWidth;
     double width = erasing
         ? _eraserRadius
@@ -2365,7 +2307,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             if (widget.cloudMenuBuilder case final menu?) menu(context),
             if (_PaneScope.maybeOf(context)?.splitReader case final split?)
               IconButton(
-                tooltip: _noteText(context, 'Dividir tela', 'Split screen'),
+                tooltip: _appStrings(context).uiSplitScreen,
                 onPressed: split,
                 icon: const Icon(Icons.vertical_split_outlined),
               ),
@@ -2450,7 +2392,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 if (stylusMode)
                   PopupMenuItem(
                     value: 'undo-ink',
-                    child: Text(_noteText(context, 'Desfazer escrita do modo caneta nesta página', 'Undo pen mode handwriting on this page')),
+                    child: Text(_appStrings(context).undoPageHandwriting),
                   ),
                 if (isSpeaking)
                   PopupMenuItem(
@@ -4524,7 +4466,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     final strings = _appStrings(context);
     final locked = m?.protected ?? false;
-    String t(String pt, String en) => _noteText(context, pt, en);
     Future<void> duplicate() async {
       if (m != null) {
         final copy = PdfMarkupOperations([m]).copyAnnotation(
@@ -4623,21 +4564,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               },
             ),
           IconButton(
-            tooltip: t('Duplicar', 'Duplicate'),
+            tooltip: _appStrings(context).uiDuplicate,
             icon: const Icon(Icons.copy),
             onPressed: duplicate,
           ),
           if (m != null && m.flags & PdfMarkupOperations.flagReadOnly == 0) ...[
             IconButton(
               tooltip: locked
-                  ? t('Desbloquear', 'Unlock')
-                  : t('Bloquear', 'Lock'),
+                  ? _appStrings(context).uiUnlock
+                  : _appStrings(context).uiLock,
               icon: Icon(locked ? Icons.lock : Icons.lock_open),
               onPressed: () => _toggleFlag(m, PdfMarkupOperations.flagLocked),
             ),
             if (!locked)
               IconButton(
-                tooltip: t('Ocultar', 'Hide'),
+                tooltip: _appStrings(context).uiHide,
                 icon: const Icon(Icons.visibility_off_outlined),
                 onPressed: () => _toggleFlag(m, PdfMarkupOperations.flagHidden),
               ),
@@ -5438,7 +5379,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         add(
           page,
           offset == null ? page : _pageForOffset(offset),
-          _noteText(context, 'Favoritos', 'Bookmarks'),
+          _appStrings(context).uiBookmarks,
           label,
           Icons.bookmark,
         );
@@ -5448,7 +5389,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           entry.value,
           entry.key,
           strings.toolPen,
-          '${_noteText(context, "Escrita à mão", "Handwriting")} · ${entry.value.length} ${_noteText(context, "traços", "strokes")}',
+          '${_appStrings(context).uiHandwriting} · ${entry.value.length} ${_appStrings(context).uiStrokes}',
           Icons.gesture,
         );
       }
@@ -5527,11 +5468,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                         ),
                         IconButton(
-                          tooltip: _noteText(
-                            context,
-                            'Exportar Markdown',
-                            'Export Markdown',
-                          ),
+                          tooltip: _appStrings(context).uiExportMarkdown,
                           icon: const Icon(Icons.download),
                           onPressed: visible.isEmpty
                               ? null
@@ -5542,11 +5479,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                         ),
                         IconButton(
-                          tooltip: _noteText(
-                            context,
-                            'Selecionar tudo',
-                            'Select all',
-                          ),
+                          tooltip: _appStrings(context).uiSelectAll,
                           icon: const Icon(Icons.select_all),
                           onPressed: visible.isEmpty
                               ? null
@@ -5690,16 +5623,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                 : Icons.lock_open,
                                           ),
                                           tooltip: item.hidden
-                                              ? _noteText(
-                                                  context,
-                                                  'Mostrar',
-                                                  'Show',
-                                                )
-                                              : _noteText(
-                                                  context,
-                                                  'Desbloquear',
-                                                  'Unlock',
-                                                ),
+                                              ? _appStrings(context).uiShow
+                                              : _appStrings(context).uiUnlock,
                                           onPressed: () async {
                                             await _toggleFlag(
                                               item,
@@ -5926,11 +5851,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final notice = ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
-            _noteText(
-              context,
-              'Itens excluídos: $count',
-              'Items deleted: $count',
-            ),
+            _appStrings(context).uiItemsDeleted(count),
           ),
           action: SnackBarAction(
             label: strings.undo,
@@ -6007,7 +5928,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             children: [
               ListTile(
                 title: Text(
-                  _noteText(context, 'Começar a leitura', 'Start reading'),
+                  _appStrings(context).uiStartReading,
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
@@ -6015,11 +5936,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ListTile(
                   leading: const Icon(Icons.short_text),
                   title: Text(
-                    _noteText(
-                      context,
-                      'Só o trecho selecionado',
-                      'Only the selected text',
-                    ),
+                    _appStrings(context).uiOnlyTheSelectedText,
                   ),
                   subtitle: Text(
                     selectedText.trim(),
@@ -6032,18 +5949,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ListTile(
                   leading: const Icon(Icons.play_arrow_outlined),
                   title: Text(
-                    _noteText(
-                      context,
-                      'A partir da seleção',
-                      'From the selection',
-                    ),
+                    _appStrings(context).uiFromTheSelection,
                   ),
                   onTap: () => Navigator.pop(sheet, 'fromSelection'),
                 ),
               ListTile(
                 leading: const Icon(Icons.my_location),
                 title: Text(
-                  _noteText(context, 'Escolher posição', 'Choose position'),
+                  _appStrings(context).uiChoosePosition,
                 ),
                 onTap: () => Navigator.pop(sheet, 'word'),
               ),
@@ -6051,11 +5964,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ListTile(
                   leading: const Icon(Icons.first_page),
                   title: Text(
-                    _noteText(
-                      context,
-                      'Do início do livro',
-                      'From the beginning',
-                    ),
+                    _appStrings(context).uiFromTheBeginning,
                   ),
                   onTap: () => Navigator.pop(sheet, 'start'),
                 ),
@@ -6063,7 +5972,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ListTile(
                   leading: const Icon(Icons.find_in_page_outlined),
                   title: Text(
-                    _noteText(context, 'Escolher página', 'Choose a page'),
+                    _appStrings(context).uiChooseAPage,
                   ),
                   onTap: () => Navigator.pop(sheet, 'page'),
                 ),
@@ -6074,9 +5983,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  String get _pickPrompt => _noteText(
-    context, 'Toque na palavra para começar a leitura', 'Tap a word to start reading',
-  );
+  String get _pickPrompt => _appStrings(context).uiTapAWordToStartReading;
 
   void _cancelPick() {
     _pickRequest++;
@@ -6085,9 +5992,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _missedWord() {
     ScaffoldMessenger.of(context).showTimedNotice(
-      SnackBar(content: Text(_noteText(
-        context, 'Toque diretamente em uma palavra do texto.', 'Tap directly on a word.',
-      ))),
+      SnackBar(content: Text(_appStrings(context).uiTapDirectlyOnAWord)),
     );
   }
 
@@ -6177,10 +6082,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           final retry = await showDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
-              title: Text('Falha ao ler a página $p'),
+              title: Text(_appStrings(ctx).uiCouldNotReadPage(p)),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Pular página')),
-                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Tentar novamente')),
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(_appStrings(ctx).uiSkipPage)),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(_appStrings(ctx).uiRetry)),
               ],
             ),
           );
@@ -6191,7 +6096,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (!mounted || session != _speechSession) return;
         if (p == first && start == 'word') content = content.substring(wordOffset);
         if (p == first && start == 'fromSelection') {
-          if (selectionOffset == null) throw const FormatException('Selecione novamente o trecho.');
+          if (selectionOffset == null) throw FormatException(_appStrings(context).uiSelectThePassageAgain);
           content = content.substring(selectionOffset.clamp(0, content.length));
         }
         if (content.trim().isEmpty) continue;
@@ -6492,7 +6397,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ? (pdfTextSearcher.currentIndex ?? -1) + 1
         : textSearchIndex + 1;
     final message = isPdf && pdfTextSearcher.isSearching
-        ? 'Pesquisando PDF · $count encontrados'
+        ? _appStrings(context).uiSearchingPDFFound(count)
         : count == 0
         ? AppLocalizations.of(context)!.noSearchMatches
         : AppLocalizations.of(context)!.occurrenceCounter(current, count);
@@ -6547,8 +6452,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _searchBook() async {
     final comic = widget.book.ext == 'cbz';
     if (comic && _comicIndex.isEmpty) {
-      ScaffoldMessenger.of(context).showTimedNotice(const SnackBar(
-        content: Text('Use o OCR nas páginas que deseja pesquisar.'),
+      ScaffoldMessenger.of(context).showTimedNotice(SnackBar(
+        content: Text(_appStrings(context).ocrBeforeSearch),
       ));
       return;
     }
@@ -6558,7 +6463,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       barrierDismissible: false,
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(comic ? 'Pesquisar nas páginas com OCR desta sessão' : strings.searchInBook),
+        title: Text(comic ? _appStrings(context).ocrSearchTitle : strings.searchInBook),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -6585,8 +6490,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final hits = _comicSearch.keys.where((p) =>
           _comicSearch[p]!.contains(needle)).toList()..sort();
       if (hits.isEmpty) {
-        ScaffoldMessenger.of(context).showTimedNotice(const SnackBar(
-          content: Text('Nenhum resultado nas páginas reconhecidas.'),
+        ScaffoldMessenger.of(context).showTimedNotice(SnackBar(
+          content: Text(_appStrings(context).uiNoResultsOnRecognizedPages),
         ));
         return;
       }
@@ -6596,7 +6501,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           title: Text(value),
           children: [
             for (final p in hits)
-              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p), child: Text('Página ${p + 1}')),
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p), child: Text(_appStrings(ctx).uiPageNumber(p + 1))),
           ],
         ),
       );

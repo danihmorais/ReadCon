@@ -45,7 +45,7 @@ Future<StudyCourse?> _createCourse(
   final sections = <StudySection>[];
   void add() => sections.add(
     StudySection(
-      'Tópico ${sections.length + 1}',
+      _appStrings(context).uiTopic(sections.length + 1),
       available[sections.length % available.length].id,
     ),
   );
@@ -57,7 +57,7 @@ Future<StudyCourse?> _createCourse(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (context, update) => AlertDialog(
-        title: const Text('Novo curso'),
+        title: Text(_appStrings(context).createCourseLabel),
         content: SingleChildScrollView(
           child: Form(
             key: form,
@@ -65,9 +65,12 @@ Future<StudyCourse?> _createCourse(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextFormField(
-                  decoration: const InputDecoration(labelText: 'Nome do curso'),
+                  decoration: InputDecoration(
+                    labelText: _appStrings(context).uiCourseName,
+                  ),
                   onChanged: (v) => name = v.trim(),
-                  validator: (_) => name.isEmpty ? 'Informe o nome' : null,
+                  validator: (_) =>
+                      name.isEmpty ? _appStrings(context).uiEnterAName : null,
                 ),
                 for (final s in sections)
                   Column(
@@ -77,7 +80,7 @@ Future<StudyCourse?> _createCourse(
                       TextFormField(
                         initialValue: s.title,
                         decoration: InputDecoration(
-                          labelText: 'Seção',
+                          labelText: _appStrings(context).uiSection,
                           suffixIcon: IconButton(
                             icon: const Icon(Icons.remove_circle_outline),
                             onPressed: sections.length <= 1
@@ -86,8 +89,9 @@ Future<StudyCourse?> _createCourse(
                           ),
                         ),
                         onChanged: (v) => s.title = v.trim(),
-                        validator: (_) =>
-                            s.title.isEmpty ? 'Informe o tópico' : null,
+                        validator: (_) => s.title.isEmpty
+                            ? _appStrings(context).uiEnterATopic
+                            : null,
                       ),
                       DropdownButtonFormField<String>(
                         isExpanded: true,
@@ -105,19 +109,19 @@ Future<StudyCourse?> _createCourse(
                         onChanged: (v) => update(() => s.deckId = v!),
                       ),
                       TextFormField(
-                        decoration: const InputDecoration(
-                          labelText: 'Tag opcional',
+                        decoration: InputDecoration(
+                          labelText: _appStrings(context).uiOptionalTag,
                         ),
                         onChanged: (v) => s.tag = v.trim(),
                         validator: (_) => s.queue(decks).isEmpty
-                            ? 'Sem cartões ativos nessa seção'
+                            ? _appStrings(context).uiNoActiveCardsInThisSection
                             : null,
                       ),
                     ],
                   ),
                 TextButton(
                   onPressed: () => update(add),
-                  child: const Text('Adicionar seção'),
+                  child: Text(_appStrings(context).uiAddSection),
                 ),
               ],
             ),
@@ -130,7 +134,7 @@ Future<StudyCourse?> _createCourse(
                 Navigator.pop(ctx, StudyCourse(name, sections));
               }
             },
-            child: const Text('Criar curso'),
+            child: Text(_appStrings(context).uiCreateCourse),
           ),
         ],
       ),

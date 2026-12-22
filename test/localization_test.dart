@@ -1,0 +1,55 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:readcon/l10n/active_messages.dart';
+import 'package:readcon/l10n/storage_failure.dart';
+import 'package:readcon/main.dart';
+
+void main() {
+  final pt = lookupAppLocalizations(const Locale('pt'));
+  final en = lookupAppLocalizations(const Locale('en'));
+
+  test('reader, notebook and study messages follow the selected language', () {
+    expect(pt.uiNotebooks, 'Cadernos');
+    expect(en.uiNotebooks, 'Notebooks');
+    expect(pt.uiStudyReminders, 'Lembretes de estudo');
+    expect(en.uiStudyReminders, 'Study reminders');
+    expect(pt.uiSkipPage, 'Pular página');
+    expect(en.uiSkipPage, 'Skip page');
+    expect(en.uiBulletinBoard, 'Bulletin board');
+    expect(
+      en.uiErrorImporting('cards.csv', '404'),
+      'Error importing cards.csv: 404',
+    );
+    expect(
+      en.folderDeleteConfirmation('A', 'B'),
+      contains('Delete “A”? Documents and subfolders will move to “B”'),
+    );
+    expect(
+      pt.reminderPaused(6, 12, '09:00', 'X'),
+      'Pausado até 6/12 às 09:00\nX',
+    );
+    expect(
+      en.reminderPaused(6, 12, '09:00', 'X'),
+      'Paused until 12/6 at 09:00\nX',
+    );
+  });
+
+  test(
+    'switching language keeps existing templates and localizes new cards',
+    () {
+      addTearDown(() => useAppMessages(pt));
+      useAppMessages(pt);
+      final note = CardNote.read(null);
+      expect(note.fields.first.name, 'Termo');
+      useAppMessages(en);
+      expect(CardNote.read(null).fields.first.name, 'Term');
+      expect(note.fields.first.name, 'Termo');
+      expect(StorageFailure.incompleteDocument.message, 'Incomplete document.');
+      useAppMessages(pt);
+      expect(
+        StorageFailure.incompleteDocument.message,
+        'Documento incompleto.',
+      );
+    },
+  );
+}

@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:pdf_manipulator/pdf_manipulator.dart' as pdfm;
 
+import 'l10n/active_messages.dart';
+
 class PdfSecureRedactionResult {
   const PdfSecureRedactionResult({required this.bytes, required this.report});
 
@@ -45,7 +47,7 @@ class PdfSecureRedactor {
           report == null ||
           report!.regionCount != regions.length) {
         throw StateError(
-          'The PDF engine did not confirm every redaction region.',
+          appMessages.redactionUnconfirmed,
         );
       }
       return PdfSecureRedactionResult(bytes: bytes, report: report!);

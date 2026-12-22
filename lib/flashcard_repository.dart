@@ -58,7 +58,7 @@ class FlashcardRepository {
       try {
         final decoded = value is String ? jsonDecode(value) : value;
         if (decoded is! Map) {
-          throw const FormatException('Invalid flashcard deck record.');
+          throw FormatException(appMessages.invalidDeckRecord);
         }
         decks.add(FlashcardDeck.fromJson(Map<String, dynamic>.from(decoded)));
       } catch (error) {

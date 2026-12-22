@@ -79,7 +79,9 @@ class _ExerciseState extends State<_Exercise> {
           ),
         if (show)
           Text(
-            field.matches(answer) ? '✓ Correto' : 'Resposta: ${field.correct}',
+            field.matches(answer)
+                ? _appStrings(context).uiCorrect
+                : _appStrings(context).uiAnswer(field.correct),
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
       ],
@@ -139,8 +141,8 @@ class _MarkedImage extends StatelessWidget {
       if (change != null)
         TextFormField(
           initialValue: field.caption,
-          decoration: const InputDecoration(
-            labelText: 'Toque na imagem e escreva a legenda',
+          decoration: InputDecoration(
+            labelText: _appStrings(context).uiTapTheImageAndEnterACaption,
           ),
           onChanged: (s) {
             field.caption = s;

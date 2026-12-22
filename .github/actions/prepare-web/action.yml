@@ -20,7 +20,7 @@ runs:
     - shell: bash
       run: flutter pub get
     - shell: bash
-      run: flutter gen-l10n
+      run: python3 tool/localize.py
     - shell: bash
       run: |
         dart compile js -O2 --no-source-maps tool/archive_worker.dart -o "$RUNNER_TEMP/archive_worker.js"

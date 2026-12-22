@@ -89,7 +89,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
               ? _ankiClozeOrdinals(card.front)
               : [0];
           if (cardOrdinals.isEmpty) {
-            throw FormatException('Cloze inválido em ${deck.name}: ${card.front.characters.take(80)}');
+            throw FormatException(appMessages.invalidClozeDetail(deck.name, card.front.characters.take(80)));
           }
           final noteId = nextNoteId++;
           final tags = card.tags.map(_encodeAnkiTag).toSet();
@@ -182,7 +182,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
 
     final dbBytes = vfs.fileData[_ankiDatabasePath];
     if (dbBytes == null || dbBytes.isEmpty) {
-      throw StateError('SQLite did not produce an Anki collection database.');
+      throw StateError(appMessages.ankiDatabaseMissing);
     }
     archive.addFile(ArchiveFile('collection.anki2', dbBytes.length, dbBytes));
     final mediaMap = <String, String>{};
@@ -207,14 +207,14 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
 
 Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
   if (bytes.isEmpty) {
-    throw const FormatException('The Anki package is empty.');
+    throw FormatException(appMessages.emptyAnkiPackage);
   }
   late final Archive archive;
   try {
     archive = ZipDecoder().decodeBytes(bytes);
   } on Object catch (error) {
     throw FormatException(
-      'The Anki package is not a valid ZIP archive: $error',
+      appMessages.ankiArchiveInvalid(error),
     );
   }
   final meta = archive.findFile('meta');
@@ -233,11 +233,11 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
     1 => 'collection.anki2',
     2 => 'collection.anki21',
     3 => 'collection.anki21b',
-    _ => throw FormatException('Unsupported Anki package version: $version'),
+    _ => throw FormatException(appMessages.ankiVersionUnsupported(version)),
   };
   final collectionFile = archive.findFile(collectionName);
   if (collectionFile == null) {
-    throw FormatException('The Anki package is missing $collectionName.');
+    throw FormatException(appMessages.ankiMissingFile(collectionName));
   }
   var collectionBytes = Uint8List.fromList(collectionFile.content);
   if (version == 3) {
@@ -258,8 +258,8 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
       )) {
     final wal = archive.findFile('$collectionName-wal');
     if (wal != null && wal.size > 0) {
-      throw const FormatException(
-        'Anki package contains a separate WAL. Re-export the deck from Anki.',
+      throw FormatException(
+        appMessages.ankiWal,
       );
     }
     // Only change the private decompressed copy, never the original APKG.
@@ -285,7 +285,7 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
       db.close();
     }
   } on SqliteException catch (error) {
-    throw FormatException('The Anki collection database is invalid: $error');
+    throw FormatException(appMessages.invalidAnkiDatabase(error));
   } finally {
     sqlite.unregisterVirtualFileSystem(vfs);
   }
@@ -664,7 +664,7 @@ List<FlashcardDeck> _readAnkiCollection(
   Map<String, Uint8List> media,
 ) {
   final col = db.select('SELECT crt, models, decks FROM col LIMIT 1');
-  if (col.isEmpty) throw const FormatException('No Anki collection metadata.');
+  if (col.isEmpty) throw FormatException(appMessages.missingAnkiMetadata);
   final creationSeconds = (col.first['crt'] as num?)?.toInt() ?? 0;
   final creationDate = creationSeconds > 0
       ? DateTime.fromMillisecondsSinceEpoch(creationSeconds * 1000)
@@ -803,7 +803,7 @@ List<FlashcardDeck> _readAnkiCollection(
         ? templates[templateOrdinal]
         : null;
     if (template == null && (model != null || fields.length > 2 || cardOrdinal != 0)) {
-      throw FormatException('Modelo Anki incompleto: $modelId, cartão $cardOrdinal');
+      throw FormatException(appMessages.incompleteAnkiModel(modelId, cardOrdinal));
     }
     final clozeOrdinal = modelType == 1 ? cardOrdinal + 1 : null;
     final front = _renderAnkiTemplate(
@@ -921,7 +921,7 @@ String _renderAnkiTemplate(
     }
     if (token.startsWith('/')) {
       if (stack.isEmpty || stack.last.$1 != token.substring(1).trim()) {
-        throw const FormatException('Unbalanced Anki template');
+        throw FormatException(appMessages.unbalancedAnkiTemplate);
       }
       visible = stack.removeLast().$2;
       continue;
@@ -943,7 +943,7 @@ String _renderAnkiTemplate(
     }
     result.write(value);
   }
-  if (stack.isNotEmpty) throw const FormatException('Unclosed Anki condition');
+  if (stack.isNotEmpty) throw FormatException(appMessages.unclosedAnkiCondition);
   result.write(template.substring(offset));
   return result.toString();
 }
@@ -1031,7 +1031,7 @@ Map<String, Uint8List> _readAnkiMedia(Archive archive, int version) {
     return result;
   }
   final decoded = jsonDecode(utf8.decode(contents));
-  if (decoded is! Map) throw const FormatException('Invalid Anki media map.');
+  if (decoded is! Map) throw FormatException(appMessages.invalidAnkiMedia);
   final result = <String, Uint8List>{};
   for (final entry in decoded.entries) {
     final name = entry.value.toString();
@@ -1100,7 +1100,7 @@ List<_ProtoField> _parseProtoFields(List<int> bytes) {
         offset = value.$2;
       case 1:
         if (offset + 8 > bytes.length) {
-          throw const FormatException('Invalid protobuf field.');
+          throw FormatException(appMessages.invalidProtobufField);
         }
         result.add(
           _ProtoField(
@@ -1115,7 +1115,7 @@ List<_ProtoField> _parseProtoFields(List<int> bytes) {
         offset = length.$2;
         final end = offset + length.$1;
         if (end > bytes.length) {
-          throw const FormatException('Invalid protobuf length.');
+          throw FormatException(appMessages.invalidProtobufLength);
         }
         result.add(
           _ProtoField(
@@ -1127,7 +1127,7 @@ List<_ProtoField> _parseProtoFields(List<int> bytes) {
         offset = end;
       case 5:
         if (offset + 4 > bytes.length) {
-          throw const FormatException('Invalid protobuf field.');
+          throw FormatException(appMessages.invalidProtobufField);
         }
         result.add(
           _ProtoField(
@@ -1138,7 +1138,7 @@ List<_ProtoField> _parseProtoFields(List<int> bytes) {
         );
         offset += 4;
       default:
-        throw const FormatException('Unsupported protobuf field encoding.');
+        throw FormatException(appMessages.invalidProtobufEncoding);
     }
   }
   return result;
@@ -1154,5 +1154,5 @@ List<_ProtoField> _parseProtoFields(List<int> bytes) {
     if ((byte & 0x80) == 0) return (result, offset);
     shift += 7;
   }
-  throw const FormatException('Invalid protobuf varint.');
+  throw FormatException(appMessages.invalidProtobufValue);
 }

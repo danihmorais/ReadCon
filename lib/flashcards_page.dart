@@ -418,7 +418,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               : AppLocalizations.of(context)!.deleteFlashcardDeckConfirmation(
                   deck._displayName(context),
                   deck.cards.length,
-                ) + '\nSeções de cursos vinculadas a este baralho ficarão indisponíveis e poderão ser puladas.',
+                ) + strings.linkedSectionsWarning,
         ),
         actions: [
           TextButton(
@@ -500,7 +500,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           decoded['format'] != 'readcon-flashcards' ||
           decoded['schema'] != 1 ||
           decoded['decks'] is! List) {
-        throw const FormatException('Unsupported flashcard package.');
+        throw FormatException(appMessages.invalidCardPackage);
       }
       final parsed = (decoded['decks'] as List)
           .map(
@@ -508,7 +508,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           )
           .toList();
       if (parsed.isEmpty) {
-        throw const FormatException('The package contains no decks.');
+        throw FormatException(appMessages.noPackageDecks);
       }
       final ids = {for (final d in parsed) d.id: _newFlashcardId()};
       final imported = <FlashcardDeck>[];
@@ -587,7 +587,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       }
       final imported = await parseAnkiApkg(bytes);
       if (imported.isEmpty) {
-        throw const FormatException('The Anki package contains no cards.');
+        throw FormatException(appMessages.noAnkiCards);
       }
       final added = importDeckPaths(imported, widget.decks);
       widget.decks.addAll(added);
@@ -628,14 +628,14 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         final partial = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: Text('${invalid.length} cartão(ões) sem lacuna válida'),
+            title: Text(_appStrings(ctx).invalidClozeCount(invalid.length)),
             content: SingleChildScrollView(child: Text(invalid.values.join('\n'))),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Voltar para corrigir')),
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_appStrings(ctx).uiGoBackAndFix)),
               if (decks.any((deck) => deck.cards.any((c) => !invalid.containsKey(c))))
                 FilledButton(
                   onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Exportar somente os válidos'),
+                  child: Text(_appStrings(ctx).uiExportValidCardsOnly),
                 ),
             ],
           ),
@@ -1921,7 +1921,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       final imported = parseAnkiText(content, rejected: rejected);
       if (!mounted || !await _confirmRows(context, rejected) || !mounted) return;
       if (imported.isEmpty) {
-        throw const FormatException('No valid Anki text cards were found.');
+        throw FormatException(appMessages.noAnkiText);
       }
       widget.deck.cards.addAll(imported);
       try {
@@ -2276,11 +2276,11 @@ Future<bool> _confirmRows(BuildContext context, List<int> rejected) async {
   return await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('${rejected.length} linha(s) inválida(s)'),
-      content: Text('Linhas ${rejected.take(20).join(", ")}. Importar apenas os cartões válidos?'),
+      title: Text(_appStrings(ctx).uiInvalidRows(rejected.length)),
+      content: Text(_appStrings(ctx).importValidRowsPrompt(rejected.take(20).join(", "))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_appStrings(ctx).cancel)),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Importar válidos')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(_appStrings(ctx).uiImportValidCards)),
       ],
     ),
   ) ?? false;
@@ -2327,7 +2327,7 @@ Iterable<List<String>> _ankiRows(String input, String delimiter, {void Function(
       start = false;
     }
   }
-  if (quoted) throw const FormatException('Campo sem aspas de fechamento.');
+  if (quoted) throw FormatException(appMessages.unclosedQuote);
   if (row.isNotEmpty || field.toString().trim().isNotEmpty) {
     onRow?.call(firstLine);
     yield [...row, field.toString()];
@@ -2438,10 +2438,10 @@ Future<List<FlashcardDeck>> openedDecks(String name, Uint8List bytes, {List<int>
       ),
     ],
     'apkg' => await parseAnkiApkg(bytes),
-    _ => throw const FormatException('Escolha APKG ou CSV.'),
+    _ => throw FormatException(appMessages.chooseCardFormat),
   };
   if (decks.isEmpty || (ext == 'csv' && decks.first.cards.isEmpty)) {
-    throw const FormatException('Nenhum cartão encontrado.');
+    throw FormatException(appMessages.noCardsFound);
   }
   return decks;
 }

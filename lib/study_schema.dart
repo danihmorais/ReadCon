@@ -7,7 +7,7 @@ class StudySchema {
     final data = Map<String, dynamic>.of(source);
     var current = data.containsKey('schemaVersion') ? data['schemaVersion'] : 1;
     if (current is! int || current < 1 || current > version) {
-      throw const FormatException('Unsupported study schema');
+      throw FormatException(appMessages.unsupportedStudySchema);
     }
     while (current < version) {
       switch (current) {
@@ -16,7 +16,7 @@ class StudySchema {
           data['unreadableDeckEntries'] ??= <String>[];
           current = 2;
         default:
-          throw const FormatException('Missing study migration');
+          throw FormatException(appMessages.missingStudyMigration);
       }
     }
     data['schemaVersion'] = current;

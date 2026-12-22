@@ -78,11 +78,11 @@ extension _ReadingLibrary on _LibraryPageState {
             onChanged: (value) => update(() => name = value.trim()),
             onFieldSubmitted: (_) { if (valid) Navigator.pop(ctx, path); },
             decoration: InputDecoration(
-              labelText: _noteText(ctx, 'Nome da pasta', 'Folder name'),
+              labelText: _appStrings(ctx).uiFolderName,
               errorText: taken
-                  ? _noteText(ctx, 'Esta pasta já existe', 'Folder already exists')
+                  ? _appStrings(ctx).uiFolderAlreadyExists
                   : invalid
-                  ? _noteText(ctx, 'Nome inválido', 'Invalid name')
+                  ? _appStrings(ctx).uiInvalidName
                   : null,
             ),
           ),
@@ -160,9 +160,7 @@ extension _ReadingLibrary on _LibraryPageState {
         builder: (ctx) => AlertDialog(
           scrollable: true,
           title: Text(s.deleteFolder),
-          content: Text(_noteText(ctx,
-              'Excluir “$path”? Documentos e subpastas serão movidos para “$destination”. Nenhum arquivo será apagado.',
-              'Delete “$path”? Documents and subfolders will move to “$destination”. No files will be deleted.')),
+          content: Text(_appStrings(ctx).folderDeleteConfirmation(path, destination)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.deleteFolder)),
@@ -189,8 +187,7 @@ extension _ReadingLibrary on _LibraryPageState {
     };
     if (moved.any((p) => occupied.contains(p.toLowerCase()))) {
       _messages.showTimedNotice(SnackBar(content: Text(
-        _noteText(context, 'Já existe uma pasta com esse nome no destino. Renomeie antes de mover.',
-            'That folder name already exists at the destination. Rename it first.'),
+        _appStrings(context).folderDestinationConflict,
       )));
       return;
     }
@@ -212,13 +209,13 @@ extension _ReadingLibrary on _LibraryPageState {
       Row(children: [
         if (_readingPath.isNotEmpty)
           IconButton(
-            tooltip: _noteText(context, 'Pasta anterior', 'Parent folder'),
+            tooltip: _appStrings(context).uiParentFolder,
             icon: const Icon(Icons.arrow_back),
             onPressed: () => _refreshFolders(() =>
                 _readingPath = ReadingFolders.parent(_readingPath)),
           ),
         Expanded(child: Text(
-          _readingPath.isEmpty ? _noteText(context, 'Pastas', 'Folders') : _readingPath.replaceAll('/', ' › '),
+          _readingPath.isEmpty ? _appStrings(context).uiFolders : _readingPath.replaceAll('/', ' › '),
           style: Theme.of(context).textTheme.titleMedium,
         )),
         TextButton.icon(

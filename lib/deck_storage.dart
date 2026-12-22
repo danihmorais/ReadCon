@@ -12,7 +12,7 @@ const _reviewFields = [
 Map<String, Object?>? _expandReview(Object? value) {
   if (value is! List) return value as Map<String, Object?>?;
   if (value.length != 6 && value.length != 7) {
-    throw const FormatException('Estado de revisão inválido');
+    throw FormatException(appMessages.badReviewState);
   }
   return {for (var i = 0; i < value.length; i++) _reviewFields[i]: value[i]};
 }

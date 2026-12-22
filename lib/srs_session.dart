@@ -101,11 +101,11 @@ Future<bool?> launchStudy(
     final resume = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Revisão em andamento'),
-        content: Text('Retomar ${previous!.queue.length} cartões pendentes ou iniciar uma nova fila com os filtros atuais (${queue.length})?'),
+        title: Text(_appStrings(ctx).uiReviewInProgress),
+        content: Text(_appStrings(ctx).resumeReviewPrompt(previous!.queue.length, queue.length)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Usar filtros atuais')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Retomar')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(_appStrings(ctx).uiUseCurrentFilters)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(_appStrings(ctx).studyResume)),
         ],
       ),
     );

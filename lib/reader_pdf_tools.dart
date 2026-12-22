@@ -228,11 +228,7 @@ extension _ReaderPdfTools on _ReaderPageState {
       ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
-            _noteText(
-              context,
-              'Página grande. A resolução das camadas de imagem foi reduzida para economizar memória.',
-              'Large page. Image layer resolution was reduced to save memory.',
-            ),
+            _appStrings(context).pdfLayerResolutionReduced,
           ),
         ),
       );
@@ -835,6 +831,6 @@ String pdfTextInBoxes(
       indices.add(i);
     }
   }
-  if (indices.isEmpty) throw const FormatException('No matching PDF text');
+  if (indices.isEmpty) throw FormatException(appMessages.missingPdfMatch);
   return text.substring(indices.first, indices.last + 1).trim();
 }

@@ -34,7 +34,7 @@ class _CalendarState extends State<_Calendar> {
             math.min(1, n / 20),
           )!;
     return Tooltip(
-      message: '${_dateLabel(date)} · $n revisões',
+      message: _appStrings(context).uiReviews(_dateLabel(date), n),
       child: Container(
         margin: const EdgeInsets.all(1),
         alignment: Alignment.center,
@@ -63,19 +63,19 @@ class _CalendarState extends State<_Calendar> {
     final cells = calendarCells(month.year, month.month);
     final year = calendarCells(month.year);
     return ExpansionTile(
-      title: const Text('Calendário de revisões'),
+      title: Text(_appStrings(context).uiReviewCalendar),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
-              tooltip: 'Mês anterior',
+              tooltip: _appStrings(context).uiPreviousMonth,
               onPressed: () => shift(-1),
               icon: const Icon(Icons.chevron_left),
             ),
             Text('${month.month} / ${month.year}'),
             IconButton(
-              tooltip: 'Próximo mês',
+              tooltip: _appStrings(context).uiNextMonth,
               onPressed: () => shift(1),
               icon: const Icon(Icons.chevron_right),
             ),
@@ -83,7 +83,7 @@ class _CalendarState extends State<_Calendar> {
         ),
         Row(
           children: [
-            for (final label in ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'])
+            for (final label in _studyDays(context).map((d) => d[0]))
               Expanded(child: Center(child: Text(label))),
           ],
         ),
@@ -96,9 +96,12 @@ class _CalendarState extends State<_Calendar> {
           children: [for (final d in cells) day(d, false)],
         ),
         Text(
-          'Atividade em ${month.year} · ${year.where(widget.stats.days.containsKey).length} dias',
+          _appStrings(context).uiActivityInDays(
+            month.year,
+            year.where(widget.stats.days.containsKey).length,
+          ),
         ),
-        const Text('Quanto mais escuro, mais revisões.'),
+        Text(_appStrings(context).uiDarkerColorsIndicateMoreReviews),
         SizedBox(
           height: 126,
           child: GridView.count(

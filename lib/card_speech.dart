@@ -142,13 +142,17 @@ class CardSpeech {
   }
 }
 
-Map<String, String> speechSources(FlashcardDeck deck) {
+Map<String, String> speechSources(
+  FlashcardDeck deck, [
+  AppLocalizations? language,
+]) {
+  final strings = language ?? lookupAppLocalizations(const Locale('pt'));
   final template = deck.settings['noteTemplate'];
   final sources = {
-    'off': 'Desativada',
-    'tts': 'Campos do tipo TTS',
-    'front': 'Frente',
-    'back': 'Verso',
+    'off': strings.uiOff,
+    'tts': strings.uiTTSFields,
+    'front': strings.cardSideA,
+    'back': strings.cardSideB,
   };
   for (final data in [
     if (template is Map) template,
@@ -160,7 +164,7 @@ Map<String, String> speechSources(FlashcardDeck deck) {
       if (key.startsWith('@type:') &&
           !['image', 'audio'].contains(entry.value)) {
         final name = key.substring(6);
-        sources['field:$name'] = 'Campo · $name';
+        sources['field:$name'] = strings.uiField(name);
       }
     }
   }
@@ -176,10 +180,10 @@ class _SpeechOptions extends StatefulWidget {
 }
 
 class _SpeechOptionsState extends State<_SpeechOptions> {
-  late final sources = speechSources(widget.deck);
   List<CardVoice> voices = installedVoices();
   @override
   Widget build(BuildContext context) {
+    final sources = speechSources(widget.deck, _appStrings(context));
     final draft = widget.draft;
     final config = CardSpeechOptions(draft);
     final languages = voices.map((v) => v.locale).toSet().toList()..sort();
@@ -189,13 +193,17 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
         .toSet();
     return ExpansionTile(
       leading: const Icon(Icons.record_voice_over),
-      title: const Text('Leitura ao revelar'),
-      subtitle: Text(sources[config.source] ?? 'Campo indisponível'),
+      title: Text(_appStrings(context).uiReadAloudOnReveal),
+      subtitle: Text(
+        sources[config.source] ?? _appStrings(context).uiFieldUnavailable,
+      ),
       children: [
         DropdownButtonFormField<String>(
           isExpanded: true,
           initialValue: config.source,
-          decoration: const InputDecoration(labelText: 'O que ler'),
+          decoration: InputDecoration(
+            labelText: _appStrings(context).uiWhatToRead,
+          ),
           items: [
             for (final entry in sources.entries)
               DropdownMenuItem(
@@ -205,7 +213,7 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
             if (!sources.containsKey(config.source))
               DropdownMenuItem(
                 value: config.source,
-                child: const Text('Campo indisponível'),
+                child: Text(_appStrings(context).uiFieldUnavailable),
               ),
           ],
           onChanged: (v) => setState(() => draft['speechField'] = v),
@@ -214,11 +222,13 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
           DropdownButtonFormField<String>(
             isExpanded: true,
             initialValue: config.locale,
-            decoration: const InputDecoration(labelText: 'Idioma'),
+            decoration: InputDecoration(
+              labelText: _appStrings(context).kindLanguage,
+            ),
             items: [
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: '',
-                child: Text('Automático (voz local)'),
+                child: Text(_appStrings(context).uiAutomaticLocalVoice),
               ),
               for (final locale in languages)
                 DropdownMenuItem(value: locale, child: Text(locale)),
@@ -226,7 +236,9 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
                   !languages.contains(config.locale))
                 DropdownMenuItem(
                   value: config.locale,
-                  child: Text('${config.locale} indisponível'),
+                  child: Text(
+                    _appStrings(context).uiUnavailable(config.locale),
+                  ),
                 ),
             ],
             onChanged: (v) => setState(() {
@@ -239,9 +251,14 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
               key: ValueKey(config.locale),
               isExpanded: true,
               initialValue: config.voice,
-              decoration: const InputDecoration(labelText: 'Voz local'),
+              decoration: InputDecoration(
+                labelText: _appStrings(context).uiLocalVoice,
+              ),
               items: [
-                const DropdownMenuItem(value: '', child: Text('Automática')),
+                DropdownMenuItem(
+                  value: '',
+                  child: Text(_appStrings(context).uiAutomatic),
+                ),
                 for (final name in names)
                   DropdownMenuItem(
                     value: name,
@@ -251,14 +268,14 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
                   DropdownMenuItem(
                     value: config.voice,
                     child: Text(
-                      '${config.voice} indisponível',
+                      _appStrings(context).uiUnavailable(config.voice),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
               ],
               onChanged: (v) => setState(() => draft['speechVoice'] = v),
             ),
-          Text('Velocidade · ${config.rate}%'),
+          Text(_appStrings(context).uiSpeed(config.rate)),
           Slider(
             min: 50,
             max: 150,
@@ -267,13 +284,11 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
             onChanged: (v) => setState(() => draft['speechRate'] = v.round()),
           ),
           if (config.choose(voices) == null)
-            const Text(
-              'Voz local indisponível. Instale uma voz no dispositivo ou escolha outro idioma.',
-            ),
+            Text(_appStrings(context).localVoiceUnavailable),
           TextButton.icon(
             onPressed: () => setState(() => voices = installedVoices()),
             icon: const Icon(Icons.refresh),
-            label: const Text('Atualizar vozes'),
+            label: Text(_appStrings(context).uiRefreshVoices),
           ),
         ],
       ],

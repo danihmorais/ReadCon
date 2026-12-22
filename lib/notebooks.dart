@@ -1,7 +1,5 @@
 part of 'main.dart';
 
-String _noteText(BuildContext context, String pt, String en) =>
-    Localizations.localeOf(context).languageCode == 'pt' ? pt : en;
 
 String foldReaderSearch(String value) => value
     .toLowerCase()
@@ -32,13 +30,13 @@ Future<void> _saveDocument(
     );
     if (!context.mounted) return;
     result = kIsWeb && saved == null
-        ? _noteText(context, 'Download solicitado', 'Download requested')
+        ? _appStrings(context).uiDownloadRequested
         : saved == null
-        ? _noteText(context, 'Exportação cancelada', 'Export cancelled')
-        : _noteText(context, 'Arquivo exportado', 'File exported');
+        ? _appStrings(context).uiExportCancelled
+        : _appStrings(context).uiFileExported;
   } catch (e) {
     if (!context.mounted) return;
-    result = "${_noteText(context, 'Falha ao exportar', 'Export failed')} · $e";
+    result = "${_appStrings(context).uiExportFailed} · $e";
   }
   ScaffoldMessenger.of(context)
       .showTimedNotice(SnackBar(content: Text(result)));
@@ -160,14 +158,14 @@ class _NoteNode {
       final rich = state['rich'] as Map<String, dynamic>?;
       if (rich == null) return state;
       if (rich['data'] is! String) {
-        throw const FormatException('Missing editor data');
+        throw FormatException(appMessages.missingEditorData);
       }
       if (rich['files'] is Map) return state;
       final files = <String, dynamic>{};
       for (final id in rich['files'] as List) {
         final file = m['assets']?[id];
         if (file is! Map || file['data'] is! String) {
-          throw const FormatException('Missing attachment');
+          throw FormatException(appMessages.missingAttachment);
         }
         files[id] = file;
       }
@@ -184,7 +182,7 @@ class _NoteNode {
         List<Map<String, dynamic>>.from(m['versions'] ?? []).map((v) {
           final value = unpack(v);
           if (value['time'] is! int) {
-            throw const FormatException('Missing version date');
+            throw FormatException(appMessages.missingVersionDate);
           }
           _NoteNode('', id: 'version').restore(value);
           return value;
@@ -273,7 +271,7 @@ class _NotebooksPageState extends State<NotebooksPage>
     collect(data);
     await store.loadPages(keys.toList());
     if (raw != store.getString(storageKey)) {
-      throw StateError('Cadernos alterados durante a leitura.');
+      throw StateError(appMessages.notebookReadConflict);
     }
     void visit(Map<String, dynamic> node) {
       final children = node['children'];
@@ -290,7 +288,7 @@ class _NotebooksPageState extends State<NotebooksPage>
                 body['versions'] = [
                   for (final ref in child['versionRefs'] as List)
                     jsonDecode(store.getString('$versionPrefix$ref') ??
-                        (throw const FormatException('Missing notebook version'))),
+                        (throw FormatException(appMessages.missingNotebookVersion))),
                 ];
               }
               children[i] = body;
@@ -377,10 +375,7 @@ class _NotebooksPageState extends State<NotebooksPage>
   bool canLeaveEditor() {
     if (!audioBusy) return true;
     message(
-      t(
-        'Salve o áudio e aguarde a conclusão.',
-        'Save the audio and wait for it to finish.',
-      ),
+      _appStrings(context).saveAudioBeforeLeaving,
     );
     return false;
   }
@@ -391,7 +386,6 @@ class _NotebooksPageState extends State<NotebooksPage>
   String query = '';
   final scroll = ScrollController();
   _NoteNode get page => path.last;
-  String t(String pt, String en) => _noteText(context, pt, en);
 
   @override
   void initState() {
@@ -473,7 +467,7 @@ class _NotebooksPageState extends State<NotebooksPage>
           Map<String, dynamic> encode(_NoteNode node, int depth) {
             if (depth == 3) {
               if (!ids.add(node.id)) {
-                throw const FormatException('Duplicate page ID');
+                throw FormatException(appMessages.duplicatePageId);
               }
               pages.add(node);
               final refs = <String>[];
@@ -579,10 +573,10 @@ class _NotebooksPageState extends State<NotebooksPage>
   }
 
   List<String> get labels => [
-    t('Cadernos', 'Notebooks'),
-    t('Caderno', 'Notebook'),
-    t('Seção', 'Section'),
-    t('Página', 'Page'),
+    _appStrings(context).uiNotebooks,
+    _appStrings(context).uiNotebook,
+    _appStrings(context).uiSection,
+    _appStrings(context).uiPage,
   ];
 
   Future<void> nameDialog({_NoteNode? node, List<String>? template}) async {
@@ -605,7 +599,7 @@ class _NotebooksPageState extends State<NotebooksPage>
           autofocus: value.isEmpty,
           initialValue: value,
           maxLength: 100,
-          decoration: InputDecoration(labelText: t('Nome', 'Name')),
+          decoration: InputDecoration(labelText: _appStrings(context).uiName),
           onChanged: (s) => value = s,
           onFieldSubmitted: (s) {
             if (s.trim().isNotEmpty) Navigator.pop(ctx, s.trim());
@@ -614,13 +608,13 @@ class _NotebooksPageState extends State<NotebooksPage>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(t('Cancelar', 'Cancel')),
+            child: Text(_appStrings(context).cancel),
           ),
           FilledButton(
             onPressed: () {
               if (value.trim().isNotEmpty) Navigator.pop(ctx, value.trim());
             },
-            child: Text(t('Salvar', 'Save')),
+            child: Text(_appStrings(context).saveButton),
           ),
         ],
       ),
@@ -674,22 +668,19 @@ class _NotebooksPageState extends State<NotebooksPage>
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          t('Excluir “${removed.name}”?', 'Delete “${removed.name}”?'),
+          _appStrings(context).uiDeletePrompt(removed.name),
         ),
         content: Text(
-          t(
-            'Todo o conteúdo será excluído deste dispositivo.',
-            'All contents will be deleted from this device.',
-          ),
+          _appStrings(context).notebookDeleteWarning,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(t('Cancelar', 'Cancel')),
+            child: Text(_appStrings(context).cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(t('Excluir', 'Delete')),
+            child: Text(_appStrings(context).deleteButton),
           ),
         ],
       ),
@@ -706,9 +697,9 @@ class _NotebooksPageState extends State<NotebooksPage>
     }
     ScaffoldMessenger.of(context).showTimedNotice(
       SnackBar(
-        content: Text(t('Item excluído', 'Item deleted')),
+        content: Text(_appStrings(context).uiItemDeleted),
         action: SnackBarAction(
-          label: t('Desfazer', 'Undo'),
+          label: _appStrings(context).undo,
           onPressed: () {
             if (!mounted || parent.children.contains(removed)) return;
             parent.children.insert(
@@ -749,10 +740,7 @@ class _NotebooksPageState extends State<NotebooksPage>
             decoration: InputDecoration(
               isDense: true,
               prefixIcon: const Icon(Icons.search),
-              hintText: t(
-                'Buscar por nome ou conteúdo',
-                'Search names and content',
-              ),
+              hintText: _appStrings(context).uiSearchNamesAndContent,
               border: const OutlineInputBorder(),
             ),
             onChanged: (s) =>
@@ -771,9 +759,9 @@ class _NotebooksPageState extends State<NotebooksPage>
                   title: Text(
                     [
                       '',
-                      t('Novo caderno', 'New notebook'),
-                      t('Nova seção', 'New section'),
-                      t('Nova página', 'New page'),
+                      _appStrings(context).uiNewNotebook,
+                      _appStrings(context).uiNewSection,
+                      _appStrings(context).uiNewPage,
                     ][path.length],
                   ),
                   onTap: () => nameDialog(),
@@ -805,15 +793,15 @@ class _NotebooksPageState extends State<NotebooksPage>
                   children: [
                     IconButton(
                       tooltip: switch (next.length) {
-                        2 => t('Excluir caderno', 'Delete notebook'),
-                        3 => t('Excluir seção', 'Delete section'),
-                        _ => t('Excluir página', 'Delete page'),
+                        2 => _appStrings(context).uiDeleteNotebook,
+                        3 => _appStrings(context).uiDeleteSection,
+                        _ => _appStrings(context).uiDeletePage,
                       },
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () => remove(next),
                     ),
                     IconButton(
-                      tooltip: t('Favorito', 'Favorite'),
+                      tooltip: _appStrings(context).uiFavorite,
                       icon: Icon(
                         next.last.favorite ? Icons.star : Icons.star_border,
                       ),
@@ -835,9 +823,9 @@ class _NotebooksPageState extends State<NotebooksPage>
   }
 
   String kindName(_BlockKind kind) => switch (kind) {
-    _BlockKind.heading => t('Título', 'Heading'),
-    _BlockKind.task => t('Tarefa', 'Task'),
-    _BlockKind.text => t('Texto', 'Text'),
+    _BlockKind.heading => _appStrings(context).uiHeading,
+    _BlockKind.task => _appStrings(context).uiTask,
+    _BlockKind.text => _appStrings(context).fieldText,
   };
 
   void add(_BlockKind kind) {
@@ -891,9 +879,9 @@ class _NotebooksPageState extends State<NotebooksPage>
               p.blocks.remove(b);
               ScaffoldMessenger.of(context).showTimedNotice(
                 SnackBar(
-                  content: Text(t('Bloco excluído', 'Block deleted')),
+                  content: Text(_appStrings(context).uiBlockDeleted),
                   action: SnackBarAction(
-                    label: t('Desfazer', 'Undo'),
+                    label: _appStrings(context).undo,
                     onPressed: () {
                       if (!mounted) return;
                       p.blocks.insert(math.min(i, p.blocks.length), b);
@@ -915,12 +903,12 @@ class _NotebooksPageState extends State<NotebooksPage>
             for (final k in _BlockKind.values)
               PopupMenuItem(value: k.index + 2, child: Text(kindName(k))),
             if (i > 0)
-              PopupMenuItem(value: -1, child: Text(t('Subir', 'Move up'))),
+              PopupMenuItem(value: -1, child: Text(_appStrings(context).uiMoveUp)),
             if (i < page.blocks.length - 1)
-              PopupMenuItem(value: 1, child: Text(t('Descer', 'Move down'))),
+              PopupMenuItem(value: 1, child: Text(_appStrings(context).uiMoveDown)),
             PopupMenuItem(
               value: 0,
-              child: Text(t('Excluir bloco', 'Delete block')),
+              child: Text(_appStrings(context).uiDeleteBlock),
             ),
           ],
         ),
@@ -979,7 +967,7 @@ class _NotebooksPageState extends State<NotebooksPage>
     final rawExport = TextButton(
       onPressed: () =>
           _saveDocument(context, 'ReadCon-original.json', original ?? ''),
-      child: Text(t('Exportar dados brutos', 'Export raw data')),
+      child: Text(_appStrings(context).uiExportRawData),
     );
     if (path.isEmpty) {
       return Center(
@@ -991,10 +979,7 @@ class _NotebooksPageState extends State<NotebooksPage>
                   TextButton(
                     onPressed: load,
                     child: Text(
-                      t(
-                        'Falha ao abrir. Tentar novamente',
-                        'Open failed. Retry',
-                      ),
+                      _appStrings(context).uiOpenFailedRetry,
                     ),
                   ),
                 ],
@@ -1008,10 +993,7 @@ class _NotebooksPageState extends State<NotebooksPage>
       children: [
         if (failed)
           IconButton(
-            tooltip: t(
-              'Falha ao salvar. Tentar novamente',
-              'Save failed. Retry',
-            ),
+            tooltip: _appStrings(context).uiSaveFailedRetry,
             icon: Icon(
               Icons.sync_problem,
               color: Theme.of(context).colorScheme.error,
@@ -1022,7 +1004,7 @@ class _NotebooksPageState extends State<NotebooksPage>
           Icon(
             Icons.sync,
             size: 18,
-            semanticLabel: t('Salvando no aparelho', 'Saving locally'),
+            semanticLabel: _appStrings(context).uiSavingLocally,
           ),
         ...widget.cloudActions,
         if (widget.frame == null) ...[
@@ -1043,10 +1025,7 @@ class _NotebooksPageState extends State<NotebooksPage>
               Wrap(
                 children: [
                   Text(
-                    t(
-                      'Itens ilegíveis preservados: $invalid',
-                      'Unreadable items preserved: $invalid',
-                    ),
+                    _appStrings(context).uiUnreadableItemsPreserved(invalid),
                   ),
                   rawExport,
                 ],

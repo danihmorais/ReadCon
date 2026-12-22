@@ -26,7 +26,7 @@ export function parseStudy(value, now) {
       !Number.isSafeInteger(review) || review < -1 ||
       typeof version !== 'string' || !/^[a-f0-9]{32}$/.test(version)) return null
   try { local(now,zone) } catch { return null }
-  return {start,end,interval,days,zone,pause,goal,cards,completed:goal ? completed : '',review:cards ? review : -1,version}
+  return {...(value.language === 'en' ? {language:'en'} : {}),start,end,interval,days,zone,pause,goal,cards,completed:goal ? completed : '',review:cards ? review : -1,version}
 }
 
 export function nextSlot(plan, after) {
@@ -55,10 +55,11 @@ export function studyMessage(plan, at) {
   const date = new Date(local(at,plan.zone)*1000).toISOString().slice(0,10)
   const goal = plan.goal && plan.completed !== date
   const cards = plan.cards && plan.review >= 0 && plan.review <= at
-  if (goal && cards) return 'Há flashcards para revisar e sua meta de leitura ainda está pendente.'
-  if (cards) return 'Você tem flashcards para revisar.'
-  if (goal) return 'Que tal ler um pouco para completar sua meta de hoje?'
-  return plan.goal || plan.cards ? '' : 'Hora de estudar. Retome seus estudos no ReadCon.'
+  const t = (pt, en) => plan.language === 'en' ? en : pt
+  if (goal && cards) return t('Há flashcards para revisar e sua meta de leitura ainda está pendente.', 'You have flashcards to review and your reading goal is still pending.')
+  if (cards) return t('Você tem flashcards para revisar.', 'You have flashcards to review.')
+  if (goal) return t('Que tal ler um pouco para completar sua meta de hoje?', 'How about reading a little to reach your goal for today?')
+  return plan.goal || plan.cards ? '' : t('Hora de estudar. Retome seus estudos no ReadCon.', 'Time to study. Continue studying in ReadCon.')
 }
 
 export async function dispatchStudy(env, at, send) {

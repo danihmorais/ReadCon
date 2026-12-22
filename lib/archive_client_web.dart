@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'l10n/storage_failure.dart';
 import 'archive_client.dart' as local;
 
 @JS('Worker')
@@ -28,9 +29,12 @@ class ArchiveClient {
         final message = event.data.toDart;
         final pending = _requests.remove((message.first as JSString).toDart);
         if (message[1] == null) {
-          pending?.completeError(
-            FormatException((message[2] as JSString).toDart),
-          );
+          final detail = (message[2] as JSString).toDart;
+          final failure = StorageFailure.values
+              .where((item) => detail == 'Bad state: ${item.name}' ||
+                  detail == 'FormatException: ${item.name}')
+              .firstOrNull;
+          pending?.completeError(FormatException(failure?.message ?? detail));
         } else {
           pending?.complete(message[1]);
         }

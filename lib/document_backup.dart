@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 
 import 'document_storage.dart';
 
+import 'l10n/active_messages.dart';
+
 typedef SaveBlock = Future<void> Function(String hash, Uint8List bytes);
 typedef LoadBlock = Future<String> Function(String hash);
 
@@ -32,7 +34,7 @@ Future<Object> backupStoredFile(
   final key = audio ? 'audioSha256' : 'blockSha256-$blockSize';
   final info = await DocumentStorage.backupInfo(id, key);
   if (info.length == 0 && !audio) {
-    throw const FormatException('Documento vazio.');
+    throw FormatException(appMessages.emptyDocument);
   }
   final count = audio ? 1 : (info.length + blockSize - 1) ~/ blockSize;
   final cached =
@@ -48,7 +50,7 @@ Future<Object> backupStoredFile(
       final bytes = Uint8List(length);
       if (await DocumentStorage.readRange(id, bytes, offset, length) !=
           length) {
-        throw const FormatException('Documento incompleto.');
+        throw FormatException(appMessages.incompleteDocument);
       }
       return bytes;
     }
@@ -58,7 +60,7 @@ Future<Object> backupStoredFile(
       await save(hash, () async {
         final bytes = await read();
         if (sha256.convert(bytes).toString() != hash) {
-          throw const FormatException('Conteúdo local alterado.');
+          throw FormatException(appMessages.localContentsChanged);
         }
         return bytes;
       });
@@ -90,13 +92,13 @@ Stream<List<int>> restoreDocument(Object? value, LoadBlock? load) async* {
       value['blocks'] is! List ||
       value['length'] is! int ||
       (value['blocks'] as List).isEmpty) {
-    throw const FormatException('Referência de documento inválida.');
+    throw FormatException(appMessages.invalidDocumentReference);
   }
   var remaining = value['length'] as int;
   final hashes = value['blocks'] as List;
   final valid = RegExp(r'^[a-f0-9]{64}$');
   if (hashes.any((hash) => hash is! String || !valid.hasMatch(hash))) {
-    throw const FormatException('Identificador de bloco inválido.');
+    throw FormatException(appMessages.invalidBlockId);
   }
   // At most three responses in memory. Preserve manifest order even if
   // the network completes requests out of order.
@@ -109,13 +111,13 @@ Stream<List<int>> restoreDocument(Object? value, LoadBlock? load) async* {
       if (bytes.isEmpty ||
           bytes.length > remaining ||
           sha256.convert(bytes).toString() != batch[j]) {
-        throw const FormatException('Bloco de documento corrompido.');
+        throw FormatException(appMessages.corruptBlock);
       }
       remaining -= bytes.length;
       yield bytes;
     }
   }
-  if (remaining != 0) throw const FormatException('Documento incompleto.');
+  if (remaining != 0) throw FormatException(appMessages.incompleteDocument);
 }
 
 /// Each local id may be claimed only once. Two books with identical content

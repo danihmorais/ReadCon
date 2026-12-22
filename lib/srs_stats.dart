@@ -58,6 +58,9 @@ class StudyStats {
     return n;
   }
 
-  String get summary =>
-      '$progress${goals.length == 1 && goal > 0 ? "/$goal" : ""} cartões hoje · $streak dias seguidos';
+  String summary(AppLocalizations strings) => strings.studyStatsSummary(
+    progress,
+    goals.length == 1 && goal > 0 ? "/$goal" : "",
+    streak,
+  );
 }

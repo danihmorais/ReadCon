@@ -8,6 +8,8 @@ import 'document_storage_factory_stub.dart'
     if (dart.library.js_interop) 'document_storage_factory_web.dart'
     if (dart.library.io) 'document_storage_factory_native.dart' as storage_factory;
 
+import 'l10n/storage_failure.dart';
+
 class DocumentStorage {
   DocumentStorage._();
 
@@ -57,7 +59,7 @@ class DocumentStorage {
   static Uint8List _asBytes(Object? value) {
     if (value is Uint8List) return value;
     if (value is List) return Uint8List.fromList(value.cast<int>());
-    throw StateError('O bloco do documento está ausente ou é inválido.');
+    throw StateError(StorageFailure.invalidDocumentBlock.message);
   }
 
   // Older libraries acquire a revision on first backup. Replacing a file
@@ -70,7 +72,7 @@ class DocumentStorage {
     final raw = await store.getObject(id);
     if (raw is! Map || (expected != null && raw['revision'] != expected)) {
       await tx.completed;
-      throw StateError('O documento mudou durante a sincronização.');
+      throw StateError(StorageFailure.documentSyncChange.message);
     }
     final metadata = Map<String, dynamic>.from(raw);
     if (metadata['revision'] == null || hashes != null) {
@@ -98,7 +100,7 @@ class DocumentStorage {
         .getObject(id);
     await transaction.completed;
     if (metadata is! Map) {
-      throw StateError('O documento não foi encontrado na biblioteca.');
+      throw StateError(StorageFailure.missingLibraryDocument.message);
     }
     return (metadata['length'] as num).toInt();
   }
@@ -141,7 +143,7 @@ class DocumentStorage {
           if (maxBytes != null &&
               totalLength + builder.length + count > maxBytes) {
             throw FormatException(
-              'O arquivo excede o limite de tamanho permitido.',
+              StorageFailure.documentLimit.message,
             );
           }
           builder.add(
@@ -181,7 +183,7 @@ class DocumentStorage {
     int requestedSize,
   ) async {
     if (position < 0 || requestedSize < 0) {
-      throw RangeError('A posição e o tamanho da leitura devem ser positivos.');
+      throw RangeError(StorageFailure.invalidReadRange.message);
     }
     if (requestedSize == 0) return 0;
 
@@ -216,7 +218,7 @@ class DocumentStorage {
         chunk.length - offsetInChunk,
       );
       if (count <= 0) {
-        throw StateError('O armazenamento do documento está incompleto.');
+        throw StateError(StorageFailure.incompleteStorage.message);
       }
       target.setRange(
         copied,
@@ -235,7 +237,7 @@ class DocumentStorage {
     for (var offset = 0; offset < total; offset += size) {
       final block = Uint8List(math.min(size, total - offset));
       if (await readRange(id, block, offset, block.length) != block.length) {
-        throw StateError('Documento incompleto.');
+        throw StateError(StorageFailure.incompleteDocument.message);
       }
       yield block;
     }
@@ -253,7 +255,7 @@ class DocumentStorage {
         math.min(chunkSize, totalLength - position),
       );
       if (count <= 0) {
-        throw StateError('Não foi possível ler o documento completo.');
+        throw StateError(StorageFailure.documentReadFailure.message);
       }
       position += count;
     }

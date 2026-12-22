@@ -93,9 +93,9 @@ class _StudyPageState extends State<StudyPage> {
   late final _speech = CardSpeech(() {
     if (!mounted || !_revealed || run.paused) return;
     ScaffoldMessenger.of(context).showTimedNotice(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'Não foi possível falar. Confira a voz local em Configurar estudo.',
+          _appStrings(context).uiCouldNotReadAloudCheckTheLocal,
         ),
       ),
     );
@@ -161,7 +161,7 @@ class _StudyPageState extends State<StudyPage> {
         if (mounted)
           ScaffoldMessenger.of(
             context,
-          ).showTimedNotice(SnackBar(content: Text('Erro ao salvar sessão: $e')));
+          ).showTimedNotice(SnackBar(content: Text(_appStrings(context).uiErrorSavingSession(e))));
       }),
     );
   }
@@ -338,7 +338,7 @@ class _StudyPageState extends State<StudyPage> {
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showTimedNotice(
-      const SnackBar(content: Text('Não foi possível abrir o GitHub.')),
+      SnackBar(content: Text(_appStrings(context).uiCouldNotOpenGitHub)),
     );
   }
 

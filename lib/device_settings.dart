@@ -1,26 +1,28 @@
 part of 'main.dart';
 
-const _bulletins = [
+List<({String id, String title, String body})> _bulletins(
+  BuildContext context,
+) => [
   (
     id: 'study-push-v1',
-    title: 'Lembretes mesmo com o app fechado',
-    body: 'Em Neste dispositivo, abra Lembretes de estudo. Escolha os dias, o intervalo e se quer receber avisos só quando houver revisões ou a meta estiver pendente.',
+    title: _appStrings(context).reminderBulletinTitle,
+    body: _appStrings(context).reminderBulletinBody,
   ),
   (
     id: 'split-screen',
-    title: 'Apostila e caderno lado a lado',
-    body: 'No tablet ou computador, use a tela dividida para escrever um resumo enquanto consulta o PDF.',
+    title: _appStrings(context).splitBulletinTitle,
+    body: _appStrings(context).splitBulletinBody,
   ),
 ];
 
 Widget _aboutButton(BuildContext context) => IconButton(
-  tooltip: _noteText(context, 'Sobre', 'About'),
+  tooltip: _appStrings(context).uiAbout,
   icon: const Icon(Icons.info_outline),
   onPressed: () => _openEditorInfo(context),
 );
 
 Widget _bulletinButton(BuildContext context) => IconButton(
-  tooltip: _noteText(context, 'Quadro de avisos', 'Bulletin board'),
+  tooltip: _appStrings(context).uiBulletinBoard,
   icon: const Icon(Icons.campaign_outlined),
   onPressed: () => _openBulletins(context),
 );
@@ -34,11 +36,11 @@ void _openEditorInfo(BuildContext context) {
   showDialog<void>(
     context: context,
     builder: (dialog) => SimpleDialog(
-      title: const Text('Sobre o editor'),
+      title: Text(_appStrings(context).uiAboutTheEditor),
       children: [
         for (final (label, file) in [
-          ('Licenças de terceiros', 'notices.txt'),
-          ('Código-fonte', 'sources.tar.gz'),
+          (_appStrings(context).uiThirdPartyLicenses, 'notices.txt'),
+          (_appStrings(context).uiSourceCode, 'sources.tar.gz'),
         ])
           SimpleDialogOption(
             onPressed: () =>
@@ -54,17 +56,17 @@ void _openBulletins(BuildContext context) {
   if (bulletinPushAvailable() && notificationStatus() == 'default') {
     unawaited(setBulletinPush(true));
   }
-  saveDeviceValue('lastBulletin', _bulletins.first.id);
+  saveDeviceValue('lastBulletin', _bulletins(context).first.id);
   showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: const Text('Quadro de avisos'),
+      title: Text(_appStrings(context).uiBulletinBoard),
       scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final item in _bulletins) ...[
+          for (final item in _bulletins(dialog)) ...[
             Text(item.title, style: Theme.of(dialog).textTheme.titleMedium),
             const SizedBox(height: 6),
             Text(item.body),
@@ -75,7 +77,7 @@ void _openBulletins(BuildContext context) {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialog),
-          child: const Text('Fechar'),
+          child: Text(_appStrings(context).close),
         ),
       ],
     ),
@@ -83,7 +85,7 @@ void _openBulletins(BuildContext context) {
 }
 
 void _announceBulletin(BuildContext context) {
-  final item = _bulletins.first;
+  final item = _bulletins(context).first;
   if (deviceValue('lastBulletin') == item.id) {
     return;
   }
@@ -91,7 +93,7 @@ void _announceBulletin(BuildContext context) {
     SnackBar(
       content: Text(item.title),
       action: SnackBarAction(
-        label: 'Ver avisos',
+        label: _appStrings(context).uiViewAnnouncements,
         onPressed: () {
           if (context.mounted) _openBulletins(context);
         },
@@ -129,11 +131,10 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
       plan = _studyPlan();
       studyMessage = switch (result) {
         'ok' => '',
-        'denied' => 'Permita notificações nas configurações do navegador.',
-        'unsupported' => 'No iPhone, abra o app pela Tela de Início.',
-        'pending' =>
-          'Desativado aqui. O cancelamento será repetido ao reconectar.',
-        _ => 'Não foi possível salvar. Confira sua conexão e tente de novo.',
+        'denied' => _appStrings(context).notificationPermissionHint,
+        'unsupported' => _appStrings(context).reminderIosHint,
+        'pending' => _appStrings(context).reminderCancelPending,
+        _ => _appStrings(context).reminderSaveFailed,
       };
     });
   }
@@ -150,7 +151,7 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
       setState(() {});
     } else {
       ScaffoldMessenger.of(context).showTimedNotice(
-        const SnackBar(content: Text('Armazenamento local indisponível.')),
+        SnackBar(content: Text(_appStrings(context).uiLocalStorageUnavailable)),
       );
     }
   }
@@ -159,16 +160,16 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
   Widget build(BuildContext context) => ExpansionTile(
     tilePadding: EdgeInsets.zero,
     leading: const Icon(Icons.devices),
-    subtitle: const Text('Lembretes de estudo, vibração e atalhos'),
-    title: const Text('Neste dispositivo'),
+    subtitle: Text(_appStrings(context).deviceSettingsSummary),
+    title: Text(_appStrings(context).syncLocalVersion),
     children: [
       if (bulletinPushAvailable()) ...[
         SwitchListTile(
-          title: const Text('Lembretes de estudo'),
+          title: Text(_appStrings(context).uiStudyReminders),
           subtitle: Text(
             plan == null
-                ? 'Escolha a frequência e os dias, mesmo com o app fechado.'
-                : _studySummary(plan!),
+                ? _appStrings(context).reminderSetupHint
+                : _studySummary(context, plan!),
           ),
           value: plan != null,
           onChanged: busy ? null : (v) => v ? editStudy() : saveStudy(null),
@@ -180,7 +181,7 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
             children: [
               TextButton.icon(
                 icon: const Icon(Icons.schedule),
-                label: const Text('Editar horários'),
+                label: Text(_appStrings(context).uiEditSchedule),
                 onPressed: busy ? null : editStudy,
               ),
               if ((plan!['pause'] as int) >
@@ -189,7 +190,7 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
                   onPressed: busy
                       ? null
                       : () => saveStudy({...plan!, 'pause': 0}),
-                  child: const Text('Retomar'),
+                  child: Text(_appStrings(context).studyResume),
                 )
               else
                 PopupMenuButton<int>(
@@ -200,22 +201,44 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
                         DateTime.now().millisecondsSinceEpoch ~/ 1000 +
                         hours * 3600,
                   }),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 1, child: Text('Por 1 hora')),
-                    PopupMenuItem(value: 24, child: Text('Por 24 horas')),
-                    PopupMenuItem(value: 168, child: Text('Por 7 dias')),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 1,
+                      child: Text(_appStrings(context).uiFor1Hour),
+                    ),
+                    PopupMenuItem(
+                      value: 24,
+                      child: Text(_appStrings(context).uiFor24Hours),
+                    ),
+                    PopupMenuItem(
+                      value: 168,
+                      child: Text(_appStrings(context).uiFor7Days),
+                    ),
                   ],
-                  child: const Padding(
-                    padding: EdgeInsets.all(14),
-                    child: Text('Pausar'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(_appStrings(context).studyPause),
                   ),
                 ),
             ],
           ),
       ],
       for (final group in {
-        if (desktopBars(context)) 'Barra lateral': sideLabels(context),
-        'Editor de cartões': editorLabels,
+        if (desktopBars(context))
+          _appStrings(context).uiSidebar: sideLabels(context),
+        _appStrings(context).uiCardEditor: {
+          for (final id in [
+            'tex',
+            'code',
+            'bold',
+            'italic',
+            'list',
+            'ordered',
+            'camera',
+            'mic',
+          ])
+            id: _editorLabel(_appStrings(context), id),
+        },
       }.entries)
         ExpansionTile(
           title: Text(group.key),
@@ -229,18 +252,14 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
           ],
         ),
       SwitchListTile(
-        title: const Text('Links em janela separada'),
-        subtitle: const Text(
-          'Para links de anotações e catálogos. Se a janela for bloqueada, o navegador abre o link normalmente.',
-        ),
+        title: Text(_appStrings(context).uiOpenLinksInASeparateWindow),
+        subtitle: Text(_appStrings(context).popupLinksHint),
         value: deviceValue('popup') == 'on',
         onChanged: (v) => toggle('popup', v),
       ),
       SwitchListTile(
-        title: const Text('Vibrar ao revisar flashcards'),
-        subtitle: const Text(
-          'Uma vibração curta ao avaliar sua resposta, se o aparelho permitir.',
-        ),
+        title: Text(_appStrings(context).uiVibrateWhenReviewingFlashcards),
+        subtitle: Text(_appStrings(context).reviewVibrationHint),
         value: deviceValue('haptics') != 'off',
         onChanged: (v) => toggle('haptics', v),
       ),
@@ -248,7 +267,13 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
   );
 }
 
-String studyCalendar(String time, Set<String> days, DateTime now) {
+String studyCalendar(
+  String time,
+  Set<String> days,
+  DateTime now, [
+  AppLocalizations? language,
+]) {
+  final strings = language ?? lookupAppLocalizations(const Locale('pt'));
   const names = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
   final parts = time.split(':').map(int.parse).toList();
   DateTime slot(int offset) =>
@@ -273,11 +298,11 @@ String studyCalendar(String time, Set<String> days, DateTime now) {
     'DTSTART:${date(start)}',
     'DURATION:PT20M',
     'RRULE:FREQ=WEEKLY;BYDAY=$repeat',
-    'SUMMARY:Revisar flashcards no ReadCon',
+    'SUMMARY:${strings.uiReviewFlashcardsInReadCon}',
     'BEGIN:VALARM',
     'TRIGGER:PT0S',
     'ACTION:DISPLAY',
-    'DESCRIPTION:Hora de estudar',
+    'DESCRIPTION:${strings.uiTimeToStudy}',
     'END:VALARM',
     'END:VEVENT',
     'END:VCALENDAR',
@@ -325,14 +350,3 @@ Map<String, String> sideLabels(BuildContext context) {
     'goal': strings.dailyGoal,
   };
 }
-
-const editorLabels = {
-  'tex': 'TeX',
-  'code': 'Código',
-  'bold': 'Negrito',
-  'italic': 'Itálico',
-  'list': 'Lista',
-  'ordered': 'Lista numerada',
-  'camera': 'Tirar foto',
-  'mic': 'Gravar áudio',
-};

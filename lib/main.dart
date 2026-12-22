@@ -68,6 +68,7 @@ import 'drive_upload.dart';
 import 'sync_conflict_dialog.dart';
 
 import 'l10n/app_localizations.dart';
+import 'l10n/active_messages.dart';
 import 'preferences_store.dart';
 import 'document_storage.dart';
 import 'document_backup.dart';
@@ -164,7 +165,7 @@ class ReadConTts {
 
   void _validateSpeakStatus(dynamic status) {
     if (status is int && status != 1) {
-      throw StateError('System speech synthesis failed: $status');
+      throw StateError(appMessages.systemSpeechError(status));
     }
   }
 

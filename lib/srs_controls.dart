@@ -28,30 +28,28 @@ Future<void> _configureKeys(
     barrierDismissible: false,
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Atalhos de teclado'),
+      title: Text(strings.keyboardOptions),
       content: SingleChildScrollView(
         child: Form(
           key: form,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Digite um caractere por ação. Deixe vazio para usar espaço.',
-              ),
+              Text(strings.studyShortcutHint),
               for (final (i, label) in labels.indexed)
                 TextFormField(
                   initialValue: values[i].trim(),
                   maxLength: 1,
                   decoration: InputDecoration(
                     labelText: label,
-                    hintText: 'Espaço',
+                    hintText: strings.uiSpace,
                   ),
                   onChanged: (v) =>
                       values[i] = v.isEmpty ? ' ' : v.toUpperCase(),
                   validator: (_) =>
                       values[i].length != 1 ||
                           values.where((v) => v == values[i]).length > 1
-                      ? 'Escolha uma tecla única'
+                      ? strings.uiChooseAUniqueKey
                       : null,
                 ),
             ],
@@ -64,7 +62,7 @@ Future<void> _configureKeys(
             draft.remove('shortcuts');
             Navigator.pop(ctx);
           },
-          child: const Text('Restaurar padrão'),
+          child: Text(strings.resetOptions),
         ),
         FilledButton(
           onPressed: () {
@@ -73,7 +71,7 @@ Future<void> _configureKeys(
               Navigator.pop(ctx);
             }
           },
-          child: const Text('Aplicar'),
+          child: Text(strings.uiApply),
         ),
       ],
     ),

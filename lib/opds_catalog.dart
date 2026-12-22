@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:xml/xml.dart';
 
+import 'l10n/active_messages.dart';
+
 class OpdsCatalogEntry {
   const OpdsCatalogEntry({
     required this.title,
@@ -23,8 +25,11 @@ class OpdsCatalogParser {
     required Uri baseUri,
     required List<int> bodyBytes,
     required String contentType,
-    String fallbackBookTitle = 'Book',
+    String? fallbackBookTitle,
+    String? nextPageTitle,
   }) {
+    fallbackBookTitle ??= appMessages.bookSingular;
+    nextPageTitle ??= appMessages.nextPage;
     var document = utf8.decode(bodyBytes);
     if (document.startsWith('\uFEFF')) {
       document = document.substring(1);
@@ -39,26 +44,28 @@ class OpdsCatalogParser {
     if (isJson) {
       final decoded = jsonDecode(document);
       if (decoded is! Map) {
-        throw const FormatException('Invalid OPDS JSON catalog.');
+        throw FormatException(appMessages.invalidJsonCatalog);
       }
       return _parseJson(
         baseUri,
         Map<String, dynamic>.from(decoded),
         fallbackBookTitle,
+        nextPageTitle,
       );
     }
 
-    return _parseXml(baseUri, XmlDocument.parse(document), fallbackBookTitle);
+    return _parseXml(baseUri, XmlDocument.parse(document), fallbackBookTitle, nextPageTitle);
   }
 
   static List<OpdsCatalogEntry> _parseJson(
     Uri baseUri,
     Map<String, dynamic> feed,
     String fallbackBookTitle,
+    String nextPageTitle,
   ) {
     const collectionNames = ['navigation', 'publications', 'groups', 'facets'];
     if (!collectionNames.any((name) => feed[name] is List)) {
-      throw const FormatException('The JSON document is not an OPDS catalog.');
+      throw FormatException(appMessages.notOpds);
     }
 
     final entries = <OpdsCatalogEntry>[];
@@ -147,7 +154,7 @@ class OpdsCatalogParser {
       final title = _string(link['title']);
       entries.add(
         OpdsCatalogEntry(
-          title: title.isEmpty ? 'Next page' : title,
+          title: title.isEmpty ? nextPageTitle : title,
           uri: uri,
           type: _string(link['type']),
           isCatalog: true,
@@ -162,6 +169,7 @@ class OpdsCatalogParser {
     Uri baseUri,
     XmlDocument xml,
     String fallbackBookTitle,
+    String nextPageTitle,
   ) {
     final entries = <OpdsCatalogEntry>[];
 
@@ -211,7 +219,7 @@ class OpdsCatalogParser {
       final uri = _resolve(baseUri, link.getAttribute('href'));
       if (uri == null) continue;
       entries.add(OpdsCatalogEntry(
-        title: link.getAttribute('title') ?? 'Next page',
+        title: link.getAttribute('title') ?? nextPageTitle,
         uri: uri,
         type: link.getAttribute('type') ?? 'application/atom+xml',
         isCatalog: true,

@@ -2583,4 +2583,1361 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calibratedScale => 'Calibrated scale';
+
+  @override
+  String awardsProgress(Object earned, Object total) {
+    return '$earned of $total';
+  }
+
+  @override
+  String closePane(Object name) {
+    return 'Close $name';
+  }
+
+  @override
+  String get deviceSettingsSummary =>
+      'Study reminders, vibration and shortcuts';
+
+  @override
+  String exportFailureDetails(Object error) {
+    return 'Export failed. $error';
+  }
+
+  @override
+  String get fixedBookLayoutHint =>
+      'This book keeps its layout while drawings exist.';
+
+  @override
+  String folderDeleteConfirmation(Object path, Object destination) {
+    return 'Delete “$path”? Documents and subfolders will move to “$destination”. No files will be deleted.';
+  }
+
+  @override
+  String get folderDestinationConflict =>
+      'That folder name already exists at the destination. Rename it first.';
+
+  @override
+  String get freehandMarkerHint =>
+      'No selectable text. Use the freehand marker.';
+
+  @override
+  String importValidRowsPrompt(Object value1) {
+    return 'Rows $value1. Import valid cards only?';
+  }
+
+  @override
+  String invalidClozeCount(Object value1) {
+    return 'Cards without a valid cloze: $value1';
+  }
+
+  @override
+  String get libraryExportBlocked =>
+      'Export was blocked because the library did not load completely.';
+
+  @override
+  String get libraryLoadBlocked =>
+      'Could not load the entire library. Saving has been disabled to prevent data loss.';
+
+  @override
+  String get librarySaveBlocked =>
+      'Saving was blocked to protect data that could not be loaded.';
+
+  @override
+  String get librarySyncBlocked =>
+      'Sync was blocked because the library did not load completely.';
+
+  @override
+  String get linkedSectionsWarning =>
+      '\nCourse sections linked to this deck will be unavailable and can be skipped.';
+
+  @override
+  String get localVoiceUnavailable =>
+      'Local voice unavailable. Install a voice on your device or choose another language.';
+
+  @override
+  String get notebookDeleteWarning =>
+      'All contents will be deleted from this device.';
+
+  @override
+  String get notificationPermissionHint =>
+      'Allow notifications in your browser settings.';
+
+  @override
+  String get ocrBeforeSearch => 'Run OCR on the pages you want to search.';
+
+  @override
+  String get ocrSearchTitle => 'Search pages recognized by OCR in this session';
+
+  @override
+  String get pdfLayerResolutionReduced =>
+      'Large page. Image layer resolution was reduced to save memory.';
+
+  @override
+  String get popupLinksHint =>
+      'Applies to annotation and catalog links. If the window is blocked, the browser opens the link normally.';
+
+  @override
+  String get positiveIntegerRequired =>
+      'Enter a whole number greater than zero.';
+
+  @override
+  String get readerTouchDisabled =>
+      'Touch disabled. Use the arrows to change pages.';
+
+  @override
+  String reminderAt(Object start) {
+    return 'At $start';
+  }
+
+  @override
+  String get reminderBulletinBody =>
+      'Under On this device, open Study reminders. Choose the days and interval, and whether to receive reminders only when reviews are due or your goal is pending.';
+
+  @override
+  String get reminderBulletinTitle => 'Reminders even when the app is closed';
+
+  @override
+  String get reminderCancelPending =>
+      'Disabled on this device. Cancellation will be retried when you reconnect.';
+
+  @override
+  String reminderEnd(Object value1) {
+    return 'End · $value1';
+  }
+
+  @override
+  String get reminderEndError =>
+      'Choose an end time that allows at least two notifications on the same day.';
+
+  @override
+  String get reminderFilterHint =>
+      'You will be notified if at least one condition applies.';
+
+  @override
+  String reminderInterval(Object start, Object end, Object interval) {
+    return '$start – $end · every $interval min';
+  }
+
+  @override
+  String get reminderIntervalError =>
+      'Choose an interval between 15 and 720 minutes.';
+
+  @override
+  String get reminderIosHint => 'On iPhone, open the app from the Home Screen.';
+
+  @override
+  String get reminderNoFilters =>
+      'Without filters, you receive a reminder at every scheduled time.';
+
+  @override
+  String reminderPaused(
+    Object day,
+    Object month,
+    Object time,
+    Object frequency,
+  ) {
+    return 'Paused until $month/$day at $time\n$frequency';
+  }
+
+  @override
+  String get reminderSaveFailed =>
+      'Could not save. Check your connection and try again.';
+
+  @override
+  String get reminderSetupHint =>
+      'Choose how often and on which days to receive reminders, even when the app is closed.';
+
+  @override
+  String get reminderTimeZoneHint =>
+      'Even when the app is closed, in the local time of this device.';
+
+  @override
+  String resumeReviewPrompt(Object pending, Object current) {
+    return 'Resume the $pending pending cards or start a new queue with the current filters ($current)?';
+  }
+
+  @override
+  String get returnToStartHint =>
+      'Go back to the start of the pane you want to close.';
+
+  @override
+  String get reviewVibrationHint =>
+      'Vibrate briefly when you rate your answer, if supported by your device.';
+
+  @override
+  String get selectPassageHint => 'Select to highlight with a note or search';
+
+  @override
+  String get skipSectionPrompt =>
+      'This section is unavailable. Skip it and continue the course?';
+
+  @override
+  String get splitBulletinBody =>
+      'On a tablet or computer, use split screen to write a summary while reading the PDF.';
+
+  @override
+  String get splitBulletinTitle => 'Study material and notebook side by side';
+
+  @override
+  String get studyShortcutHint =>
+      'Enter one character per action. Leave blank to use the space bar.';
+
+  @override
+  String studyStatsSummary(Object progress, Object goal, Object streak) {
+    return '$progress$goal cards today · $streak days in a row';
+  }
+
+  @override
+  String get ui100000Reviews => '100,000 reviews';
+
+  @override
+  String get ui10000Reviews => '10,000 reviews';
+
+  @override
+  String get ui30DaysInARow => '30 days in a row';
+
+  @override
+  String get ui365DaysInARow => '365 days in a row';
+
+  @override
+  String get ui7DaysInARow => '7 days in a row';
+
+  @override
+  String get uiAbout => 'About';
+
+  @override
+  String get uiAboutTheEditor => 'About the editor';
+
+  @override
+  String uiActivityInDays(Object year, Object days) {
+    return 'Activity in $year · $days days';
+  }
+
+  @override
+  String get uiAddNote => 'Add note';
+
+  @override
+  String get uiAddSection => 'Add section';
+
+  @override
+  String get uiAdvanced => 'Advanced';
+
+  @override
+  String get uiAgenda => 'Agenda';
+
+  @override
+  String get uiAllowMicrophoneAccess => 'Allow microphone access';
+
+  @override
+  String uiAnswer(Object value1) {
+    return 'Answer: $value1';
+  }
+
+  @override
+  String get uiApply => 'Apply';
+
+  @override
+  String get uiAutomatic => 'Automatic';
+
+  @override
+  String get uiAutomaticLocalVoice => 'Automatic (local voice)';
+
+  @override
+  String get uiBackUpYourNewAnnotations => 'Back up your new annotations';
+
+  @override
+  String get uiBlockDeleted => 'Block deleted';
+
+  @override
+  String get uiBookUnavailable => 'Book unavailable';
+
+  @override
+  String get uiBookmarks => 'Bookmarks';
+
+  @override
+  String get uiBulletinBoard => 'Bulletin board';
+
+  @override
+  String get uiCaptureAPageRegion => 'Capture a page region';
+
+  @override
+  String uiCardAddedTo(Object name) {
+    return 'Card added to $name';
+  }
+
+  @override
+  String get uiCardEditor => 'Card editor';
+
+  @override
+  String get uiCharacters => 'characters';
+
+  @override
+  String get uiChooseAPage => 'Choose a page';
+
+  @override
+  String get uiChooseAUniqueKey => 'Choose a unique key';
+
+  @override
+  String get uiChooseAnImageFile => 'Choose an image file';
+
+  @override
+  String get uiChooseAtLeastOneDay => 'Choose at least one day.';
+
+  @override
+  String get uiChooseDeck => 'Choose deck';
+
+  @override
+  String get uiChoosePosition => 'Choose position';
+
+  @override
+  String get uiCoral => 'Coral';
+
+  @override
+  String get uiCornellNotes => 'Cornell notes';
+
+  @override
+  String get uiCorrect => '✓ Correct';
+
+  @override
+  String get uiCouldNotCompleteTheAction => 'Could not complete the action';
+
+  @override
+  String uiCouldNotImport(Object file, Object error) {
+    return 'Could not import $file: $error';
+  }
+
+  @override
+  String get uiCouldNotOpenGitHub => 'Could not open GitHub.';
+
+  @override
+  String get uiCouldNotReadAloudCheckTheLocal =>
+      'Could not read aloud. Check the local voice in study settings.';
+
+  @override
+  String uiCouldNotReadPage(Object value1) {
+    return 'Could not read page $value1';
+  }
+
+  @override
+  String uiCouldNotRemoveBook(Object error) {
+    return 'Could not remove book: $error';
+  }
+
+  @override
+  String get uiCouldNotSaveTryAgain => 'Could not save. Try again.';
+
+  @override
+  String get uiCourseName => 'Course name';
+
+  @override
+  String get uiCreateCourse => 'Create course';
+
+  @override
+  String get uiCustomize => 'Customize';
+
+  @override
+  String get uiDarkerColorsIndicateMoreReviews =>
+      'Darker colors indicate more reviews.';
+
+  @override
+  String get uiDecisions => 'Decisions';
+
+  @override
+  String get uiDeleteBlock => 'Delete block';
+
+  @override
+  String get uiDeleteNotebook => 'Delete notebook';
+
+  @override
+  String get uiDeletePage => 'Delete page';
+
+  @override
+  String uiDeletePrompt(Object value1) {
+    return 'Delete “$value1”?';
+  }
+
+  @override
+  String get uiDeleteSection => 'Delete section';
+
+  @override
+  String get uiDisableTouch => 'Disable touch';
+
+  @override
+  String get uiDiscard => 'Discard';
+
+  @override
+  String get uiDiscardRecording => 'Discard recording';
+
+  @override
+  String get uiDiscardRecordingPrompt => 'Discard recording?';
+
+  @override
+  String get uiDone => 'Done';
+
+  @override
+  String get uiDownloadRequested => 'Download requested';
+
+  @override
+  String get uiDragAcrossItemsToErase => 'Drag across items to erase';
+
+  @override
+  String get uiDragOnThePageToDraw => 'Drag on the page to draw';
+
+  @override
+  String get uiDragToMeasure => 'Drag to measure';
+
+  @override
+  String get uiDragToNavigate => 'Drag to navigate';
+
+  @override
+  String get uiDrawATranslucentStroke => 'Draw a translucent stroke';
+
+  @override
+  String get uiDuplicate => 'Duplicate';
+
+  @override
+  String get uiDuplicatePage => 'Duplicate page';
+
+  @override
+  String get uiEditSchedule => 'Edit schedule';
+
+  @override
+  String get uiEditorFailedRetry => 'Editor failed. Retry';
+
+  @override
+  String get uiEmptyFolder => 'Empty folder';
+
+  @override
+  String get uiEnable => 'Enable';
+
+  @override
+  String get uiEnterAName => 'Enter a name';
+
+  @override
+  String get uiEnterATopic => 'Enter a topic';
+
+  @override
+  String get uiEraserSize => 'Eraser size';
+
+  @override
+  String uiErrorImporting(Object name, Object error) {
+    return 'Error importing $name: $error';
+  }
+
+  @override
+  String uiErrorSavingSession(Object value1) {
+    return 'Error saving session: $value1';
+  }
+
+  @override
+  String get uiEveryDay => 'Every day';
+
+  @override
+  String get uiExportCancelled => 'Export cancelled';
+
+  @override
+  String get uiExportFailed => 'Export failed';
+
+  @override
+  String get uiExportMarkdown => 'Export Markdown';
+
+  @override
+  String get uiExportNotebook => 'Export notebook';
+
+  @override
+  String get uiExportNotebooks => 'Export notebooks';
+
+  @override
+  String get uiExportPageAsMarkdown => 'Export page as Markdown';
+
+  @override
+  String get uiExportRawData => 'Export raw data';
+
+  @override
+  String get uiExportValidCardsOnly => 'Export valid cards only';
+
+  @override
+  String get uiFavorite => 'Favorite';
+
+  @override
+  String uiField(Object name) {
+    return 'Field · $name';
+  }
+
+  @override
+  String get uiFieldUnavailable => 'Field unavailable';
+
+  @override
+  String get uiFileExported => 'File exported';
+
+  @override
+  String get uiFindAndExportAnnotations => 'Find and export annotations';
+
+  @override
+  String get uiFlashcardsAreDueForReview => 'Flashcards are due for review';
+
+  @override
+  String get uiFolderAlreadyExists => 'Folder already exists';
+
+  @override
+  String get uiFolderName => 'Folder name';
+
+  @override
+  String get uiFolders => 'Folders';
+
+  @override
+  String get drawingLayoutHint =>
+      'Font and layout are fixed to keep drawings aligned with text.';
+
+  @override
+  String get uiFor1Hour => 'For 1 hour';
+
+  @override
+  String get uiFor24Hours => 'For 24 hours';
+
+  @override
+  String get uiFor7Days => 'For 7 days';
+
+  @override
+  String uiFreeSpaceOnPrompt(Object provider) {
+    return 'Free space on $provider?';
+  }
+
+  @override
+  String get uiFri => 'Fri';
+
+  @override
+  String get uiFromTheBeginning => 'From the beginning';
+
+  @override
+  String get uiFromTheSelection => 'From the selection';
+
+  @override
+  String get uiGoBackAndFix => 'Go back and fix';
+
+  @override
+  String get uiHandwriting => 'Handwriting';
+
+  @override
+  String get uiHeading => 'Heading';
+
+  @override
+  String get uiHide => 'Hide';
+
+  @override
+  String get uiHighlightAPassageWithoutANote =>
+      'Highlight a passage without a note';
+
+  @override
+  String get uiImportCouldNotBeSavedRetry =>
+      'Import could not be saved. Retry.';
+
+  @override
+  String get uiImportNotebooks => 'Import notebooks';
+
+  @override
+  String get uiImportValidCards => 'Import valid cards';
+
+  @override
+  String get uiInbox => 'Inbox';
+
+  @override
+  String get uiIntervalInMinutes => 'Interval in minutes';
+
+  @override
+  String get uiInvalidName => 'Invalid name';
+
+  @override
+  String uiInvalidRows(Object value1) {
+    return 'Invalid rows: $value1';
+  }
+
+  @override
+  String get uiItemDeleted => 'Item deleted';
+
+  @override
+  String uiItemsDeleted(Object count) {
+    return 'Items deleted: $count';
+  }
+
+  @override
+  String get uiKeepOnPage => 'Keep on page';
+
+  @override
+  String get uiKeepRecording => 'Keep recording';
+
+  @override
+  String get uiKeyIdeas => 'Key ideas';
+
+  @override
+  String get uiLastBackup => 'Last backup';
+
+  @override
+  String get uiLetter => 'Letter';
+
+  @override
+  String get uiLilac => 'Lilac';
+
+  @override
+  String get uiLinkBook => 'Link book';
+
+  @override
+  String get uiLinkPage => 'Link page';
+
+  @override
+  String get uiLocalStorageUnavailable => 'Local storage unavailable.';
+
+  @override
+  String get uiLocalVoice => 'Local voice';
+
+  @override
+  String get uiLock => 'Lock';
+
+  @override
+  String get uiMarkerWidth => 'Marker width';
+
+  @override
+  String get uiMeeting => 'Meeting';
+
+  @override
+  String get uiMon => 'Mon';
+
+  @override
+  String get uiMoveDown => 'Move down';
+
+  @override
+  String get uiMoveToFolder => 'Move to folder';
+
+  @override
+  String get uiMoveToSection => 'Move to section';
+
+  @override
+  String get uiMoveUp => 'Move up';
+
+  @override
+  String get uiName => 'Name';
+
+  @override
+  String get uiNewNotebook => 'New notebook';
+
+  @override
+  String get uiNewPage => 'New page';
+
+  @override
+  String get uiNewPageSize => 'New page size';
+
+  @override
+  String get uiNewSection => 'New section';
+
+  @override
+  String get uiNextMonth => 'Next month';
+
+  @override
+  String get uiNextSteps => 'Next steps';
+
+  @override
+  String get uiNoActiveCardsInThisSection => 'No active cards in this section';
+
+  @override
+  String get uiNoBackupRecorded => 'No backup recorded';
+
+  @override
+  String get uiNoHighlightsOrNotesInThisBook =>
+      'No highlights or notes in this book yet.';
+
+  @override
+  String get uiNoItemsAvailable => 'No items available';
+
+  @override
+  String get uiNoResultsOnRecognizedPages => 'No results on recognized pages.';
+
+  @override
+  String get uiNotebook => 'Notebook';
+
+  @override
+  String get uiNotebooks => 'Notebooks';
+
+  @override
+  String get uiNotebooksImportedAsCopies => 'Notebooks imported as copies';
+
+  @override
+  String get uiNotes => 'Notes';
+
+  @override
+  String get uiOff => 'Off';
+
+  @override
+  String get uiOnceADay => 'Once a day';
+
+  @override
+  String get uiOnlyOnThisDevice => 'Only on this device';
+
+  @override
+  String get uiOnlyTheSelectedText => 'Only the selected text';
+
+  @override
+  String get uiOpenFailedRetry => 'Open failed. Retry';
+
+  @override
+  String get uiOpenLinksInASeparateWindow => 'Open links in a separate window';
+
+  @override
+  String get uiOptionalTag => 'Optional tag';
+
+  @override
+  String get uiPDFOnly => 'PDF only';
+
+  @override
+  String get uiPage => 'Page';
+
+  @override
+  String get uiPageFromBookHighlights => 'Page from book highlights';
+
+  @override
+  String get uiPageFromTemplate => 'Page from template';
+
+  @override
+  String uiPageNumber(Object value1) {
+    return 'Page $value1';
+  }
+
+  @override
+  String get uiParentFolder => 'Parent folder';
+
+  @override
+  String get uiPending => 'Pending';
+
+  @override
+  String get uiPreviousMonth => 'Previous month';
+
+  @override
+  String get uiProgressNotSaved => 'Progress not saved';
+
+  @override
+  String get uiQuestions => 'Questions';
+
+  @override
+  String get uiQuotes => 'Quotes';
+
+  @override
+  String get uiReadAloudOnReveal => 'Read aloud on reveal';
+
+  @override
+  String get uiReader => 'Reader';
+
+  @override
+  String get uiReading => 'Reading';
+
+  @override
+  String get uiReadingGoalHasNotBeenMet => 'Reading goal has not been met';
+
+  @override
+  String get uiRecordOrListenOnThisPage => 'Record or listen on this page';
+
+  @override
+  String get uiRecordingAudioUpTo90S => 'Recording audio · up to 90 s';
+
+  @override
+  String get uiRefreshVoices => 'Refresh voices';
+
+  @override
+  String get uiRemoveContentInACopy => 'Remove content in a copy';
+
+  @override
+  String get uiRename => 'Rename';
+
+  @override
+  String uiRepairedStrokes(Object repaired) {
+    return 'Repaired strokes: $repaired';
+  }
+
+  @override
+  String get uiResizePanes => 'Resize panes';
+
+  @override
+  String get uiRestoreThisVersionPrompt => 'Restore this version?';
+
+  @override
+  String get uiResumeOnSave => 'Resume on save';
+
+  @override
+  String get uiRetry => 'Retry';
+
+  @override
+  String get uiReview => 'Review';
+
+  @override
+  String get uiReviewCalendar => 'Review calendar';
+
+  @override
+  String get uiReviewFlashcardsInReadCon => 'Review flashcards in ReadCon';
+
+  @override
+  String get uiReviewInProgress => 'Review in progress';
+
+  @override
+  String uiReviews(Object date, Object count) {
+    return '$date · $count reviews';
+  }
+
+  @override
+  String get uiSat => 'Sat';
+
+  @override
+  String get uiSaveFailedRetry => 'Save failed. Retry';
+
+  @override
+  String get uiSaveOrDiscardTheRecordingPrompt =>
+      'Save or discard the recording?';
+
+  @override
+  String get saveAudioBeforeLeaving =>
+      'Save the audio and wait for it to finish.';
+
+  @override
+  String get uiSaveVersion => 'Save version';
+
+  @override
+  String get uiSavingLocally => 'Saving locally';
+
+  @override
+  String get uiSearchForTheSelection => 'Search for the selection';
+
+  @override
+  String get uiSearchNamesAndContent => 'Search names and content';
+
+  @override
+  String uiSearchingPDFFound(Object count) {
+    return 'Searching PDF · $count found';
+  }
+
+  @override
+  String get uiSection => 'Section';
+
+  @override
+  String get lassoSelectionHint =>
+      'Select a markup with a rectangle. Pen mode handwriting is separate.';
+
+  @override
+  String get uiSelectAPassage => 'Select a passage';
+
+  @override
+  String get uiSelectAll => 'Select all';
+
+  @override
+  String get uiSelectThePassageAgain => 'Select the passage again.';
+
+  @override
+  String get uiSetAReferenceDistance => 'Set a reference distance';
+
+  @override
+  String get uiShortcutsAndPenButton => 'Shortcuts and pen button';
+
+  @override
+  String get uiShow => 'Show';
+
+  @override
+  String get uiShowNotebookInNavigation => 'Show Notebook in navigation';
+
+  @override
+  String get uiSidebar => 'Sidebar';
+
+  @override
+  String get uiSkipPage => 'Skip page';
+
+  @override
+  String get uiSkipSection => 'Skip section';
+
+  @override
+  String get unreadableBooksWarning =>
+      'Some books could not be read. Their original records were preserved. Export and sync are disabled until the books are recovered.';
+
+  @override
+  String get uiSource => 'Source';
+
+  @override
+  String get uiSourceCode => 'Source code';
+
+  @override
+  String get uiSpace => 'Space';
+
+  @override
+  String uiSpeed(Object value1) {
+    return 'Speed · $value1%';
+  }
+
+  @override
+  String get uiSplit => 'Split';
+
+  @override
+  String get uiSplitScreen => 'Split screen';
+
+  @override
+  String get uiStart => 'Start';
+
+  @override
+  String get uiStartReading => 'Start reading';
+
+  @override
+  String get uiStrokes => 'strokes';
+
+  @override
+  String get uiStudyReminders => 'Study reminders';
+
+  @override
+  String get uiSummary => 'Summary';
+
+  @override
+  String get uiSun => 'Sun';
+
+  @override
+  String get uiSwapPanes => 'Swap panes';
+
+  @override
+  String get uiSyncConfigured => 'Sync configured';
+
+  @override
+  String get uiSyncStatusUnknown => 'Sync status unknown';
+
+  @override
+  String get uiTTSFields => 'TTS fields';
+
+  @override
+  String get uiTapAWordToStartReading => 'Tap a word to start reading';
+
+  @override
+  String get uiTapDirectlyOnAWord => 'Tap directly on a word.';
+
+  @override
+  String get uiTapTheImageAndEnterACaption =>
+      'Tap the image and enter a caption';
+
+  @override
+  String get uiTapToEditDuplicateOrDelete => 'Tap to edit, duplicate or delete';
+
+  @override
+  String get uiTapToInsertAndDragToMove => 'Tap to insert and drag to move';
+
+  @override
+  String get uiTask => 'Task';
+
+  @override
+  String get uiTeal => 'Teal';
+
+  @override
+  String get uiThemeColorsAndLanguage => 'Theme, colors and language';
+
+  @override
+  String get uiThirdPartyLicenses => 'Third-party licenses';
+
+  @override
+  String get uiThu => 'Thu';
+
+  @override
+  String get uiTime => 'Time';
+
+  @override
+  String get uiTimeToStudy => 'Time to study';
+
+  @override
+  String get uiToggleThePageBookmark => 'Toggle the page bookmark';
+
+  @override
+  String uiTopic(Object value1) {
+    return 'Topic $value1';
+  }
+
+  @override
+  String get uiTouchEnabled => 'Touch enabled.';
+
+  @override
+  String get uiTraceTheOutline => 'Trace the outline';
+
+  @override
+  String get uiTue => 'Tue';
+
+  @override
+  String get uiUnableToOpenLink => 'Unable to open link';
+
+  @override
+  String uiUnavailable(Object value1) {
+    return '$value1 unavailable';
+  }
+
+  @override
+  String get uiUnlock => 'Unlock';
+
+  @override
+  String uiUnreadableItemsPreserved(Object invalid) {
+    return 'Unreadable items preserved: $invalid';
+  }
+
+  @override
+  String uiUpToRemindersPerSelectedDay(Object value1) {
+    return 'Up to $value1 reminders per selected day.';
+  }
+
+  @override
+  String get uiUseCurrentFilters => 'Use current filters';
+
+  @override
+  String get uiVersionHistory => 'Version history';
+
+  @override
+  String get uiVersionSaved => 'Version saved';
+
+  @override
+  String get uiVibrateWhenReviewingFlashcards =>
+      'Vibrate when reviewing flashcards';
+
+  @override
+  String get uiViewAnnouncements => 'View announcements';
+
+  @override
+  String get uiWed => 'Wed';
+
+  @override
+  String get uiWhatToRead => 'What to read';
+
+  @override
+  String get uiWhenToNotify => 'When to notify';
+
+  @override
+  String get undoPageHandwriting => 'Undo pen mode handwriting on this page';
+
+  @override
+  String get unreadableRecordsPreserved =>
+      'Some records could not be read and were preserved unchanged.';
+
+  @override
+  String get unreadableRecordsWarning =>
+      'Some records could not be read and were preserved unchanged. Export a backup before attempting recovery.';
+
+  @override
+  String unusedBackupFilesWarning(Object count) {
+    return 'The current backup does not use $count document or audio files flagged at least 7 days ago. Deletion may be permanent. Cancel if another device is syncing.';
+  }
+
+  @override
+  String ankiArchiveInvalid(Object value1) {
+    return 'The Anki package is not a valid ZIP archive: $value1';
+  }
+
+  @override
+  String get ankiDatabaseMissing =>
+      'SQLite did not produce an Anki collection database.';
+
+  @override
+  String ankiMissingFile(Object value1) {
+    return 'The Anki package is missing $value1.';
+  }
+
+  @override
+  String ankiVersionUnsupported(Object value1) {
+    return 'Unsupported Anki package version: $value1';
+  }
+
+  @override
+  String get ankiWal =>
+      'Anki package contains a separate WAL. Re-export the deck from Anki.';
+
+  @override
+  String backupUploadFailure(Object value1) {
+    return 'Backup upload failed (HTTP $value1).';
+  }
+
+  @override
+  String get badAudioReference => 'Invalid audio reference';
+
+  @override
+  String get badReviewState => 'Invalid review state';
+
+  @override
+  String get bookWriteUnavailable => 'This book is unavailable for saving.';
+
+  @override
+  String get browserCameraRequired => 'Requires a camera in the browser';
+
+  @override
+  String get changedBackup => 'The backup changed during upload. Sync again.';
+
+  @override
+  String get chooseCardFormat => 'Choose APKG or CSV.';
+
+  @override
+  String get closedLibrary => 'Library closed.';
+
+  @override
+  String get corruptAudio => 'Corrupt audio';
+
+  @override
+  String get corruptBlock => 'Corrupt document block.';
+
+  @override
+  String get documentLimit => 'This file exceeds the size limit.';
+
+  @override
+  String get documentReadFailure => 'Could not read the entire document.';
+
+  @override
+  String get documentSyncChange => 'The document changed during sync.';
+
+  @override
+  String get driveFileDownloadFailed =>
+      'Could not download the file from Google Drive';
+
+  @override
+  String get driveFileMissing => 'File missing from Google Drive';
+
+  @override
+  String get duplicatePageId => 'Duplicate page ID';
+
+  @override
+  String get emptyAnkiPackage => 'The Anki package is empty.';
+
+  @override
+  String get emptyBackup => 'Empty backup.';
+
+  @override
+  String get emptyDocument => 'Empty document.';
+
+  @override
+  String get emptyExtract => 'No text found.';
+
+  @override
+  String failedWrite(Object value1) {
+    return 'Could not save $value1';
+  }
+
+  @override
+  String get fileOver8Mb => 'File exceeds 8 MB.';
+
+  @override
+  String incompleteAnkiModel(Object value1, Object value2) {
+    return 'Incomplete Anki template: $value1, card $value2';
+  }
+
+  @override
+  String get incompleteDocument => 'Incomplete document.';
+
+  @override
+  String get incompleteStorage => 'Document storage is incomplete.';
+
+  @override
+  String invalidAnkiDatabase(Object value1) {
+    return 'The Anki collection database is invalid: $value1';
+  }
+
+  @override
+  String get invalidAnkiMedia => 'Invalid Anki media map.';
+
+  @override
+  String get invalidAppearance => 'Invalid appearance preferences.';
+
+  @override
+  String get invalidBlockId => 'Invalid block ID.';
+
+  @override
+  String get invalidBook => 'Invalid book record.';
+
+  @override
+  String get invalidCardPackage => 'Unsupported flashcard package.';
+
+  @override
+  String invalidClozeDetail(Object value1, Object value2) {
+    return 'Invalid cloze in $value1: $value2';
+  }
+
+  @override
+  String get invalidDeckRecord => 'Invalid flashcard deck record.';
+
+  @override
+  String get invalidDocumentBlock =>
+      'The document block is missing or invalid.';
+
+  @override
+  String get invalidDocumentReference => 'Invalid document reference.';
+
+  @override
+  String get invalidJsonCatalog => 'Invalid OPDS JSON catalog.';
+
+  @override
+  String get invalidOneDriveAppFolder => 'Invalid OneDrive app folder';
+
+  @override
+  String get invalidOneDriveResponse => 'Invalid OneDrive response.';
+
+  @override
+  String get invalidOneDriveUrl => 'Invalid OneDrive download URL';
+
+  @override
+  String get invalidPagination => 'Invalid pagination';
+
+  @override
+  String get invalidProtobufEncoding => 'Unsupported protobuf field encoding.';
+
+  @override
+  String get invalidProtobufField => 'Invalid protobuf field.';
+
+  @override
+  String get invalidProtobufLength => 'Invalid protobuf length.';
+
+  @override
+  String get invalidProtobufValue => 'Invalid protobuf varint.';
+
+  @override
+  String get invalidReadRange =>
+      'The read position and length must be positive.';
+
+  @override
+  String get invalidUploadAck => 'Invalid backup acknowledgment.';
+
+  @override
+  String get libraryBusy =>
+      'The library is in use or has changed. Retry sync from the library.';
+
+  @override
+  String get libraryWriteUnavailable => 'Library unavailable for saving.';
+
+  @override
+  String get localContentsChanged => 'Local content changed.';
+
+  @override
+  String get missingAnkiMetadata => 'No Anki collection metadata.';
+
+  @override
+  String get missingAttachment => 'Missing attachment';
+
+  @override
+  String get missingAudio => 'Missing audio';
+
+  @override
+  String get missingEditorData => 'Missing editor data';
+
+  @override
+  String get missingLibraryDocument => 'Document not found in the library.';
+
+  @override
+  String get missingNotebookVersion => 'Missing notebook version';
+
+  @override
+  String get missingPdfMatch => 'No matching PDF text';
+
+  @override
+  String get missingRecording => 'The recording file was not found.';
+
+  @override
+  String get missingStudyMigration => 'Missing study migration';
+
+  @override
+  String get missingUploadAck => 'The server did not confirm upload progress.';
+
+  @override
+  String get missingVersionDate => 'Missing version date';
+
+  @override
+  String get noAnkiCards => 'The Anki package contains no cards.';
+
+  @override
+  String get noAnkiText => 'No valid Anki text cards were found.';
+
+  @override
+  String get noCardsFound => 'No cards found.';
+
+  @override
+  String get noPackageDecks => 'The package contains no decks.';
+
+  @override
+  String get notOpds => 'The JSON document is not an OPDS catalog.';
+
+  @override
+  String get notebookReadConflict => 'Notebooks changed while being read.';
+
+  @override
+  String get notebookRetry => 'Notebooks have changed. Try again.';
+
+  @override
+  String get ocrWebOnly => 'Comic OCR is available in the ReadCon PWA only.';
+
+  @override
+  String get oneDriveAppFolderMissing => 'OneDrive app folder unavailable';
+
+  @override
+  String get oneDriveBadCopy => 'The OneDrive backup is invalid.';
+
+  @override
+  String get oneDriveDownloadFailure => 'OneDrive download failed';
+
+  @override
+  String get oneDriveFileDownloadFailed =>
+      'Could not download the file from OneDrive';
+
+  @override
+  String get oneDriveFileMissing => 'File missing from OneDrive';
+
+  @override
+  String get pendingPdf => 'PDF pending';
+
+  @override
+  String recordingReadError(Object value1) {
+    return 'Could not read the recorded audio (HTTP $value1).';
+  }
+
+  @override
+  String get redactionUnconfirmed =>
+      'The PDF engine did not confirm every redaction region.';
+
+  @override
+  String get reopenToEdit =>
+      'Notebooks changed in another tab. Reopen before editing.';
+
+  @override
+  String get reopenToRead =>
+      'Notebooks changed in another tab. Reopen before reading.';
+
+  @override
+  String get saveNotebooksFirst =>
+      'Save pending notebook changes and try again.';
+
+  @override
+  String get savedReviewCardMismatch => 'Card incompatible with saved review.';
+
+  @override
+  String get savedReviewDeckMismatch => 'Deck incompatible with saved review.';
+
+  @override
+  String get syncOneDriveWeb =>
+      'OneDrive sync is available in the web version.';
+
+  @override
+  String systemSpeechError(Object value1) {
+    return 'System speech synthesis failed: $value1';
+  }
+
+  @override
+  String get unavailableLibrary => 'Library unavailable.';
+
+  @override
+  String get unbalancedAnkiTemplate => 'Unbalanced Anki template';
+
+  @override
+  String get unclosedAnkiCondition => 'Unclosed Anki condition';
+
+  @override
+  String get unclosedQuote => 'Field missing closing quote.';
+
+  @override
+  String get unsupportedFormat => 'Unsupported format.';
+
+  @override
+  String get unsupportedStudySchema => 'Unsupported study schema';
+
+  @override
+  String get generalDeckName => 'General';
+
+  @override
+  String get untitledDeck => 'Deck';
+
+  @override
+  String get preparingSearch => 'Preparing your search…';
 }

@@ -352,7 +352,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           action: SnackBarAction(
-            label: _noteText(context, 'Manter na página', 'Keep on page'),
+            label: _appStrings(context).uiKeepOnPage,
             onPressed: () {
               if (mounted)
                 unawaited(
@@ -1124,7 +1124,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
                   ),
                 ],
                 ExpansionTile(
-                  title: Text(_noteText(context, 'Avançado', 'Advanced')),
+                  title: Text(_appStrings(context).uiAdvanced),
                   children: [
                     TextFormField(
                       initialValue: markup.author,
@@ -1318,7 +1318,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (book.pdfOutputDirty) _schedulePdfOutput();
       await _pdfQueues[book]?.finish();
       if (!mounted) return;
-      if (book.pdfOutputDirty) throw StateError('PDF pendente');
+      if (book.pdfOutputDirty) throw StateError(appMessages.pendingPdf);
       final result = await const PdfSecureRedactor().apply(
         source: await DocumentStorage.readAll(
           widget.book.pdfOutputStorageId ?? widget.book.storageId,
@@ -1465,14 +1465,14 @@ extension _ReaderMarkupTools on _ReaderPageState {
         title: Text(strings.chooseHighlighterColor),
         children: [
           for (final entry in [
-            (0xffffeb3b, 'Amarelo', 'Yellow'),
-            (0xff80cbc4, 'Turquesa', 'Teal'),
-            (0xffffab91, 'Coral', 'Coral'),
-            (0xffce93d8, 'Lilás', 'Lilac'),
+            (0xffffeb3b, strings.swatchYellow),
+            (0xff80cbc4, strings.uiTeal),
+            (0xffffab91, strings.uiCoral),
+            (0xffce93d8, strings.uiLilac),
           ])
             ListTile(
               leading: Icon(Icons.circle, color: Color(entry.$1)),
-              title: Text(_noteText(context, entry.$2, entry.$3)),
+              title: Text(entry.$2),
               onTap: () => Navigator.pop(c, entry.$1),
             ),
         ],
@@ -1541,7 +1541,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
           SnackBar(
             content: Text(strings.highlight),
             action: SnackBarAction(
-              label: _noteText(context, 'Adicionar nota', 'Add note'),
+              label: _appStrings(context).uiAddNote,
               onPressed: () async {
                 if (!mounted || !widget.book.highlights.contains(highlight))
                   return;
