@@ -6,6 +6,45 @@ import 'package:readcon/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('New pages copy the size of their own section', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final saved = <String, String?>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NotebooksPage(
+            persist: (batch) async {
+              saved.addAll(batch);
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    for (final label in ['New notebook', 'New section']) {
+      await tap(find.text(label));
+      await tester.enterText(find.byType(TextFormField), label);
+      await tap(find.text('Save'));
+    }
+    await tap(find.byType(PopupMenuButton<String>));
+    await tap(find.text('New page size'));
+    await tap(find.text('A4 · 210 × 297 mm'));
+    await tap(find.text('New page'));
+    await tap(find.text('Save'));
+    final tree = jsonDecode(saved['readcon_notebooks_v1']!);
+    final book = tree['children'].single;
+    final section = book['children'].single;
+    expect(book['sheetSize'], isNull);
+    expect(section['sheetSize'], 'a4');
+    final id = section['children'].single['pageRef'];
+    expect(jsonDecode(saved['readcon_notebook_page_$id']!)['sheetSize'], 'a4');
+  });
+
   testWidgets(
     'Unreadable pages survive migration and healthy siblings still open',
     (tester) async {

@@ -74,6 +74,10 @@ class _NoteNode {
   _NoteNode(this.name, {String? id}) : id = id ?? DocumentStorage.createId();
   String id;
   bool favorite = false;
+  String sheetSize = 'auto';
+
+  _NoteNode newPage(String title) => _NoteNode(title)..sheetSize = sheetSize;
+
   Map<String, dynamic>? rich;
   String indexText = '';
   String? book;
@@ -85,6 +89,7 @@ class _NoteNode {
   Map<String, dynamic> snapshot() => {
     'time': DateTime.now().millisecondsSinceEpoch,
     'name': name,
+    if (sheetSize != 'auto') 'sheetSize': sheetSize,
     'rich': rich,
     'text': indexText,
     'board': false,
@@ -100,6 +105,12 @@ class _NoteNode {
 
   void restore(Map<String, dynamic> data) {
     name = data['name'];
+    sheetSize = switch (data['sheetSize']) {
+      'a4' => 'a4',
+      'a5' => 'a5',
+      'letter' => 'letter',
+      _ => 'auto',
+    };
     rich = data['rich'];
     indexText = data['text'] ?? '';
     book = data['book'];
@@ -629,7 +640,7 @@ class _NotebooksPageState extends State<NotebooksPage>
       save();
       return;
     }
-    final child = _NoteNode(result);
+    final child = level == 3 ? page.newPage(result) : _NoteNode(result);
     if (level == 3) {
       for (final heading in template ?? ['']) {
         if (heading.isNotEmpty) {

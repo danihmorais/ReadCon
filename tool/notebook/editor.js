@@ -100,6 +100,13 @@ window.readconStart = async (config, notify) => {
   }
   if (!config.rich) init(doc, config);
   if (!doc.root) throw Error('Invalid document');
+  const sheets = new Map([
+    ['a4', ['A4', '210mm', '297mm']],
+    ['a5', ['A5', '148mm', '210mm']],
+    ['letter', [t('Carta', 'Letter'), '8.5in', '11in']],
+  ]);
+  const layout = doc.spaceDoc.getMap('paper-layout');
+  if (!config.rich && sheets.has(config.sheetSize)) layout.set('width', config.sheetSize);
   doc.resetHistory();
   const editor = new AffineEditorContainer();
   editor.doc = doc;
@@ -283,6 +290,40 @@ window.readconStart = async (config, notify) => {
         block.querySelector('rich-text')?.inlineEditor?.focusEnd();
     });
   }
+  async function attach(file, type, at) {
+    try {
+      const sourceId = await doc.blobSync.set(file);
+      place(type === 'image' ? 'affine:image' : 'affine:attachment',
+        { sourceId, name: file.name, size: file.size, type: file.type }, at);
+      return cursor;
+    } catch (error) {
+      console.error(error);
+      notice(t('Falha ao anexar arquivo', 'Could not attach file'));
+      return at;
+    }
+  }
+  const surface = $('main');
+  surface.addEventListener('dragover', event => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'copy';
+  }, true);
+  surface.addEventListener('drop', async event => {
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (!files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const images = files.filter(file => file.type.startsWith('image/'));
+    if (images.length !== files.length)
+      notice(t('Solte apenas imagens na página', 'Drop only images on the page'));
+    if (!images.length) return;
+    const block = event.target.closest('affine-paragraph,affine-list,affine-image,affine-attachment');
+    let at = block?.model && !block.closest('affine-database')
+      ? { id: block.model.id, after: true } : undefined;
+    paperEditor.select('text');
+    for (const file of images) at = await attach(file, 'image', at);
+  }, true);
   function insert(type) {
     const at = cursor;
     if (type === 'table' || type === 'kanban') {
@@ -296,14 +337,7 @@ window.readconStart = async (config, notify) => {
       input.onchange = async () => {
         const file = input.files[0];
         if (!file) return;
-        try {
-          const sourceId = await doc.blobSync.set(file);
-          place(type === 'image' ? 'affine:image' : 'affine:attachment',
-            { sourceId, name: file.name, size: file.size, type: file.type }, at);
-        } catch (error) {
-          console.error(error);
-          notice(t('Falha ao anexar arquivo', 'Could not attach file'));
-        }
+        await attach(file, type, at);
       };
       input.click();
     } else {
@@ -415,10 +449,10 @@ window.readconStart = async (config, notify) => {
   }
   let penColor = config.penColor ?? '#185d9b';
   let penWidth = config.penWidth ?? 3;
-  const layout = doc.spaceDoc.getMap('paper-layout');
   doc.history.addToScope([layout]);
   const pageWidths = [1200, 1600, 2400, 3200, 4800];
   function expandPage(minimum) {
+    if (sheets.has(layout.get('width'))) return;
     const width = pageWidths.find(w => w >= minimum) ?? pageWidths.at(-1);
     if (width > (Number(layout.get('width')) || 0)) layout.set('width', String(width));
   }
@@ -515,6 +549,7 @@ window.readconStart = async (config, notify) => {
     );
     const widths = {
       auto: t('Automática', 'Automatic'),
+      ...Object.fromEntries([...sheets].map(([id, [label]]) => [id, label])),
       full: t('Tela inteira', 'Full width'),
       ...Object.fromEntries(pageWidths.map(w => [w, w + ' px'])),
     };
@@ -524,10 +559,18 @@ window.readconStart = async (config, notify) => {
         doc.transact(() => layout.set('width', value));
         doc.captureSync();
       }, layout.get('width') ?? 'auto');
+    const printStyle = document.createElement('style');
+    document.head.append(printStyle);
     function applyWidth() {
       const value = layout.get('width') ?? 'auto';
-      $('main').toggleAttribute('data-wide', value !== 'auto');
-      $('main').style.setProperty('--page-width', (Number(value) || 0) + 'px');
+      const sheet = sheets.get(value);
+      const main = $('main');
+      main.toggleAttribute('data-sheet', !!sheet);
+      main.style.setProperty('--sheet-width', sheet?.[1] ?? 'auto');
+      main.style.setProperty('--sheet-height', sheet?.[2] ?? '0px');
+      printStyle.textContent = sheet ? `@page { size: ${sheet[1]} ${sheet[2]}; margin: 0; }` : '';
+      main.toggleAttribute('data-wide', value !== 'auto');
+      main.style.setProperty('--page-width', (Number(value) || 0) + 'px');
       widthMenu(value);
     }
     layout.observe(applyWidth);

@@ -52,6 +52,7 @@ async function notebook(t, options = {}) {
 
       const config = {
         id: 'sample',
+        sheetSize: window.sheetSize,
         lang,
         theme: 'dark',
         surface: '#161b23',
@@ -454,5 +455,42 @@ test('Eraser follows the rendered outline of every shape and undo restores it', 
     await frame.getByTitle('Refazer').first().click();
     assert.equal(await marks.count(), 0, kind + ' redo');
   }
+  assert.deepEqual(errors, []);
+});
+
+test('Section paper size, page override and dropped images survive reopening', async t => {
+  const { p, mount, errors } = await notebook(t);
+  await p.evaluate(() => { window.sheetSize = 'a4'; });
+  let frame = await mount();
+  const sheet = () => frame.locator('.affine-page-viewport > .page-editor');
+  const a4 = await sheet().boundingBox();
+  assert.ok(Math.abs(a4.width - 210 * 96 / 25.4) < 1, JSON.stringify(a4));
+  assert.ok((await frame.locator('.paper-marks').boundingBox()).height >= 1122);
+  assert.equal((await frame.locator('doc-title').boundingBox()).width, a4.width);
+  await frame.locator('affine-paragraph').first().evaluate(block => {
+    const dataTransfer = new DataTransfer();
+    for (const color of ['red', 'blue']) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 300, 150);
+      const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), c => c.charCodeAt(0));
+      dataTransfer.items.add(new File([bytes], color + '.png', { type: 'image/png' }));
+    }
+    for (const type of ['dragover', 'drop']) {
+      const event = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer });
+      if (block.dispatchEvent(event)) throw Error('Unclaimed ' + type);
+    }
+  });
+  await frame.locator('affine-image').nth(1).waitFor();
+  await frame.getByRole('button', { name: 'Largura da página' }).click();
+  await frame.locator('dialog[open] button[value="a5"]').click();
+  frame = await mount();
+  await frame.locator('affine-image').nth(1).waitFor();
+  assert.equal(await frame.locator('affine-image').count(), 2);
+  assert.equal(await p.evaluate(() => Object.keys(window.saved.rich.files).length), 2);
+  assert.ok(Math.abs((await sheet().boundingBox()).width - 148 * 96 / 25.4) < 1);
+  await p.emulateMedia({ media: 'print' });
+  assert.ok(Math.abs((await sheet().boundingBox()).width - 148 * 96 / 25.4) < 1);
   assert.deepEqual(errors, []);
 });

@@ -2,6 +2,12 @@
 
 No PWA, abra Cadernos, crie um caderno e uma seção. O menu da seção oferece modelos de página e extração dos destaques e notas de um livro. A estrela fixa um item no topo da lista. A busca percorre as subseções e o texto das páginas.
 
+No menu de três pontos da seção, escolha **Tamanho das novas páginas**. Automático, A4, A5 e Carta valem para as próximas páginas dessa seção, inclusive as criadas com modelos ou destaques. Mover ou duplicar uma página preserva o formato original.
+
+Na barra da página, abra **Largura da página** (o botão mostra o valor atual) para trocar o formato só daquela página. A4, A5 e Carta usam orientação retrato. A linha horizontal marca o limite de cada folha. O conteúdo continua abaixo dela e o navegador faz a paginação em **Imprimir / PDF**. Confira a prévia e selecione o mesmo tamanho de papel na impressora. Desenhos existentes não são redimensionados ao trocar para uma folha menor.
+
+Arraste uma ou mais imagens do dispositivo e solte sobre um parágrafo para inseri-las logo depois dele ou em uma área vazia para anexá-las ao final. Em telas de toque, também é possível usar **Inserir → Imagem**.
+
 Na página, selecione um trecho para formatar. Use a barra horizontal, o menu Inserir ou digite `/` em uma linha vazia. Na mesma barra, o menu Ferramentas permite desenhar diretamente no papel com seleção, laço, caneta, borracha, notas coloridas, formas, conectores e mapa mental. O atalho da S Pen usa a preferência de borracha do leitor e pode apagar traços no ar. O movimento é simulado no teste em Chromium. O suporte ao botão depende dos eventos emitidos pelo dispositivo.
 
 O menu da página permite criar flashcards, vincular livros e páginas, mover, duplicar e restaurar versões. As referências de volta aparecem na página vinculada. Há até dez versões por página. Uma edição cria uma versão anterior no primeiro evento de alteração e, com edição contínua, a cada cinco minutos. É possível salvar um ponto de restauração manualmente.

@@ -57,6 +57,7 @@ extension _NotebookActions on _NotebooksPageState {
             'name': node.name,
             'blocks': node.blocks,
             'rich': node.rich,
+            'sheetSize': node.sheetSize,
             'fileDelta': true,
             'lang': Localizations.localeOf(context).languageCode,
             'theme': colors.brightness.name,
@@ -343,6 +344,8 @@ extension _NotebookActions on _NotebooksPageState {
         'import': t('Importar cadernos', 'Import notebooks'),
       if (path.length == 3)
         'template': t('Página com modelo', 'Page from template'),
+      if (path.length == 3)
+        'size': t('Tamanho das novas páginas', 'New page size'),
       if (path.length == 3 && widget.books.isNotEmpty)
         'highlights': t(
           'Página de destaques do livro',
@@ -381,6 +384,7 @@ extension _NotebookActions on _NotebooksPageState {
               children: [
                 Icon(
                   switch (a.key) {
+                    'size' => Icons.straighten,
                     'delete' => Icons.delete_outline,
                     'history' => Icons.history,
                     'snapshot' => Icons.save_outlined,
@@ -430,10 +434,26 @@ extension _NotebookActions on _NotebooksPageState {
               await nameDialog(node: page);
             case 'delete':
               await remove();
+            case 'size':
+              final section = page;
+              final sizes = {
+                'auto': t('Automático', 'Automatic'),
+                'a4': 'A4 · 210 × 297 mm',
+                'a5': 'A5 · 148 × 210 mm',
+                'letter': t('Carta', 'Letter') + ' · 216 × 279 mm',
+              };
+              final size = await choose(
+                title,
+                sizes.keys.toList(),
+                (id) => id == section.sheetSize ? '✓ ${sizes[id]}' : sizes[id]!,
+              );
+              if (!mounted || size == null || page != section) return;
+              section.sheetSize = size;
+              await save();
             case 'highlights':
               final source = await choose(title, widget.books, (b) => b.name);
               if (source == null || !mounted) return;
-              final child = _NoteNode(source.name)..book = source.storageId;
+              final child = page.newPage(source.name)..book = source.storageId;
               void line(String text, _BlockKind kind) {
                 if (text.trim().isEmpty) return;
                 child.blocks.add(

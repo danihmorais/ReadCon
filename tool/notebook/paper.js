@@ -394,13 +394,13 @@ export function paperTools(doc, style, t, expandPage) {
       );
     }
     resize = new ResizeObserver(() => {
-      layer.style.height =
-        Math.max(
-          viewport.clientHeight,
-          ...Array.from(viewport.children)
-            .filter((c) => c !== layer)
-            .map((c) => c.offsetTop + c.offsetHeight),
-        ) + 'px';
+      const height = Math.max(
+        viewport.clientHeight,
+        ...Array.from(viewport.children)
+          .filter((c) => c !== layer)
+          .map((c) => c.offsetTop + c.offsetHeight),
+      );
+      layer.style.height = `max(${height}px, var(--sheet-height, 0px))`;
     });
     for (const node of [viewport, ...viewport.children]) if (node !== layer) resize.observe(node);
     observer = new MutationObserver((records) => {

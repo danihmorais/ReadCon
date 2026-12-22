@@ -119,6 +119,27 @@
       }
       main[data-wide] .affine-page-root-block-container { max-width: none; }
     }
+    main[data-sheet] {
+      --affine-editor-side-padding: 12mm;
+    }
+    main[data-sheet] .affine-page-viewport {
+      max-width: var(--sheet-width);
+      margin-inline: auto;
+    }
+    main[data-sheet] .affine-page-viewport > :is(doc-title, .page-editor, .paper-marks) {
+      width: var(--sheet-width);
+    }
+    main[data-sheet] .doc-title-container {
+      max-width: none;
+      padding-inline: 12mm;
+    }
+    @media screen {
+      main[data-sheet] .paper-marks {
+        outline: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+        background-image: linear-gradient(to top, var(--ink) 1px, transparent 1px);
+        background-size: 100% var(--sheet-height);
+      }
+    }
     .paper-marks {
       position: absolute;
       inset: 0 auto auto 0;
@@ -262,6 +283,12 @@
         linear-gradient(90deg, transparent 27px, var(--line) 27px);
     }
     @media print {
+      main[data-sheet] .paper-marks {
+        height: 0 !important;
+      }
+      main[data-sheet] affine-image {
+        break-inside: avoid;
+      }
       nav,
       .resize-block,
       #notice,
