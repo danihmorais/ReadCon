@@ -2,57 +2,41 @@ name: ReadCon CI — PWA
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths-ignore:
+      - README.md
+      - LICENSE
+      - '.vscode/**'
   pull_request:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: readcon-pwa-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
-      - uses: subosito/flutter-action@v2
         with:
-          channel: stable
-          cache: true
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-web
 
       - name: Testar o Worker de notificações
         working-directory: cloudflare/push-worker
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           node --test worker.test.mjs study.test.mjs
-      - run: flutter --version
-      - run: flutter pub get
-      - run: flutter gen-l10n
-      - name: Preparar editor local dos Cadernos
-        working-directory: tool/notebook
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          node build.mjs
-          rm -rf node_modules
       - run: flutter analyze --no-pub --no-fatal-infos
       - name: Validar sintaxe do Worker de feedback
         run: node --input-type=module --check < cloudflare/feedback-worker/src/index.js
       - name: Testar GitHub App, cache da PWA e sincronização do Drive
         run: |
-          npm install --prefix "$RUNNER_TEMP/drive-tests" --no-audit --no-fund --ignore-scripts playwright@1.56.1
-          export NODE_PATH="$RUNNER_TEMP/drive-tests/node_modules"
-          export CHROMIUM_PATH="$(command -v google-chrome)"
-          test -x "$CHROMIUM_PATH"
           node --test cloudflare/feedback-worker/test/*.test.js test/*.test.mjs test/drive*.test.cjs test/notebook_editor.test.cjs
       - name: Executar todos os testes do ReadCon
         run: flutter test --no-pub --reporter expanded
@@ -61,6 +45,30 @@ jobs:
         run: bash tool/test_cards_web.sh
         timeout-minutes: 8
 
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.release.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-web
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
+
+      - run: npm install --no-audit --no-fund
+      - name: Preparar autenticação do OneDrive
+        run: |
+          mkdir -p web/msal
+          cp node_modules/@azure/msal-browser/lib/msal-browser.min.js web/msal/msal-browser.min.js
+          test -s web/msal/msal-browser.min.js
+          node --check web/onedrive_bridge.js
       - run: flutter pub run pdf_manipulator:setup web
 
       - name: Gerar ícones com a logo oficial
@@ -72,14 +80,6 @@ jobs:
           test -s web/icons/readcon-512.png
           test -s web/icons/readcon-1024.png
 
-      - name: Preparar as bibliotecas Web
-        run: |
-          npm install --no-audit --no-fund
-          mkdir -p web/msal
-          cp node_modules/@azure/msal-browser/lib/msal-browser.min.js web/msal/msal-browser.min.js
-          test -s web/msal/msal-browser.min.js
-          node --check web/onedrive_bridge.js
-
       - name: Preparar o mecanismo OCR Web
         run: |
           mkdir -p web/tesseract
@@ -87,7 +87,106 @@ jobs:
           cp node_modules/tesseract.js/dist/worker.min.js web/tesseract/
           cp -R node_modules/tesseract.js-core/. web/tesseract/
 
-      - name: Compilar o PWA
-        run: flutter build web --release --base-href /ReadCon/app/ --web-content-hash --source-maps --no-web-resources-cdn
+      - name: Compilar aplicação Web
+        env:
+          GOOGLE_OAUTH_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
+          READCON_FEEDBACK_ENDPOINT: ${{ vars.READCON_FEEDBACK_ENDPOINT }}
+          MICROSOFT_OAUTH_WEB_CLIENT_ID: ${{ vars.MICROSOFT_OAUTH_WEB_CLIENT_ID }}
+        run: |
+          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --source-maps --no-web-resources-cdn --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path("build/web/index.html")
+          html = path.read_text()
+          html = html.replace("%GOOGLE_OAUTH_WEB_CLIENT_ID%", os.environ.get("GOOGLE_OAUTH_WEB_CLIENT_ID", ""))
+          path.write_text(html)
+          PY
+
+          if grep -En 'serviceWorkerSettings|flutter_service_worker[.]js' web/index.html web/flutter_bootstrap.js; then
+            echo "O bootstrap Flutter ainda tenta registrar o Service Worker legado."
+            exit 1
+          fi
 
       - run: python3 tool/prepare_app.py
+        env:
+          READCON_PUSH_CONFIG: ${{ vars.READCON_PUSH_CONFIG }}
+
+      - name: Gerar manifesto de cache offline
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("build/web")
+          excluded = {"index.html", "precache_manifest.json", "sw.js", "flutter_service_worker.js"}
+          entries = [
+              {"url": path.relative_to(root).as_posix()}
+              for path in sorted(root.rglob("*"))
+              if path.is_file() and path.name not in excluded and path.suffix != ".map"
+          ]
+          (root / "precache_manifest.json").write_text(
+              json.dumps({"entries": entries}, separators=(",", ":"))
+          )
+          if not entries:
+              raise SystemExit("O manifesto offline não contém arquivos.")
+          print(f"{len(entries)} arquivos preparados para cache offline.")
+
+      - name: Preparar implantação
+        run: |
+          python tool/build_site.py
+          mkdir -p build/site/app
+          sed "s/__READCON_BUILD_VERSION__/$GITHUB_SHA/g" web/sw.js > build/web/sw.js
+          cp -R build/web/. build/site/app/
+
+      - name: Validar o site gerado no Chrome
+        run: |
+          node --test test/site.test.cjs
+          mkdir -p build/preview/ReadCon
+          ln -s "$PWD/build/site/app" build/preview/ReadCon/app
+          python3 -m http.server 8089 --bind 127.0.0.1 --directory build/preview > "$RUNNER_TEMP/app-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8089/ReadCon/app/ > /dev/null
+          node --test test/app_release.test.cjs
+
+      - name: Verificar se a alteração exige publicação
+        id: release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Publicação manual ou histórico incompleto também geram uma versão.
+          if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+             git diff --quiet "$BEFORE" HEAD -- lib web assets tool docs pubspec.yaml pubspec.lock l10n.yaml package.json package-lock.json test/site.test.cjs test/app_release.test.cjs .github/workflows/ci.yml .github/actions/prepare-web; then
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/configure-pages@v5
+        if: steps.release.outputs.publish == 'true'
+        with:
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.release.outputs.publish == 'true'
+        with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/site
+
+  deploy:
+    needs: [web, build]
+    if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar ReadCon PWA e site
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
