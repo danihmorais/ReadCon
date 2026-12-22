@@ -789,6 +789,9 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
       ),
     );
@@ -801,6 +804,11 @@ void main() {
     expect(find.text(strings.inkAndSelection), findsOneWidget);
     expect(find.text(ReaderTool.ink.localizedLabel(strings)), findsOneWidget);
     expect(ReaderTool.eraserSelect.localizedLabel(strings), strings.toolEraser);
+    await tester.scrollUntilVisible(
+      find.text(strings.toolEraser),
+      180,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.byIcon(ReaderTool.eraserSelect.icon), findsWidgets);
     expect(
       find.text(strings.toolClearTextMarkups),
