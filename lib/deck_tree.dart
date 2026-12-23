@@ -72,6 +72,9 @@ String _availableName(
   return name;
 }
 
+String _displayCardTag(String tag) =>
+    tag.replaceAll(RegExp(r'\s*(?:::|\x1f)\s*'), ' › ');
+
 String _trail(
   BuildContext context,
   FlashcardDeck d,

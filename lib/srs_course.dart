@@ -101,7 +101,7 @@ Future<StudyCourse?> _createCourse(
                             DropdownMenuItem(
                               value: d.id,
                               child: Text(
-                                d.pathIn(decks),
+                                _trail(context, d, decks),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
