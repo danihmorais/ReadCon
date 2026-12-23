@@ -243,6 +243,19 @@ window.readconStart = async (config, notify) => {
   toolbar.addEventListener('pointerdown', rememberCursor, true);
   editor.addEventListener('pointerdown', () => { cursor = undefined; }, true);
 
+  // A caret left in a paragraph can scroll the page back to it while the
+  // card is being tapped, so the click would miss the cell.
+  editor.addEventListener('pointerdown', event => {
+    if (!event.target.closest('mobile-kanban-cell')) return;
+    const node = window.getSelection()?.anchorNode;
+    const block = (node?.nodeType === 1 ? node : node?.parentElement)
+      ?.closest('affine-paragraph,affine-list');
+    if (!block || block.closest('affine-database')) return;
+    document.activeElement?.blur();
+    window.getSelection().removeAllRanges();
+    editor.std.selection.clear();
+  }, true);
+
   // The mobile cell replaces its DOM on the first tap. Restore the caret
   // after rendering if the browser focused the old element.
   editor.addEventListener('click', event => {

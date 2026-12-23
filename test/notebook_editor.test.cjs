@@ -255,6 +255,15 @@ test('Mobile Kanban edits, cursor insertion, menu position and page width surviv
   const title = frame.locator("mobile-kanban-group").first().locator(".mobile-card-header-title").last();
   const cell = title.locator('mobile-kanban-cell');
   await cell.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  // The paragraph above the board must release its caret as the touch starts.
+  const caretInParagraph = () => board().evaluate(() =>
+    !!getSelection().anchorNode?.parentElement?.closest('affine-paragraph'));
+  await frame.locator('affine-paragraph').first().evaluate(block =>
+    block.querySelector('rich-text').inlineEditor.focusEnd());
+  await waitForCaret(frame.locator('affine-paragraph').first());
+  await cell.dispatchEvent('pointerdown', { bubbles: true });
+  assert.equal(await caretInParagraph(), false);
+  await cell.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
   await cell.tap({ position: { x: 24, y: 18 } });
   await cell.locator('[contenteditable="true"]').waitFor();
   await waitForCaret(title);
