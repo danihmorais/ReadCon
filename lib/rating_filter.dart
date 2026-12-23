@@ -39,12 +39,11 @@ class _RatingFilter extends StatelessWidget {
     ];
     final colors = [scheme.primary, ..._gradeColors(context), scheme.outline];
     final count = ratingQueue(deck, selected).length;
-    return ExpansionTile(
-      key: const PageStorageKey('rating-filter'),
-      initiallyExpanded: true,
-      tilePadding: EdgeInsets.zero,
-      title: Text(s.studyByRating),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(s.studyByRating, style: Theme.of(context).textTheme.titleLarge),
         for (var i = 0; i < 6; i++)
           if (i < 5 || counts[i] > 0)
             CheckboxListTile(

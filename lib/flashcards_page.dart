@@ -1590,6 +1590,30 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _openRatingFilter() async {
+    final study = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: StatefulBuilder(
+          builder: (ctx, refresh) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: _RatingFilter(
+              widget.deck,
+              _ratings,
+              (i) => refresh(() {
+                if (!_ratings.remove(i)) _ratings.add(i);
+              }),
+              () => Navigator.pop(ctx, true),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted && study == true) await _studyRatings();
+  }
+
   Future<void> _editDeckTemplates() async {
     final front = TextEditingController(text: widget.deck.frontTemplate);
     final back = TextEditingController(text: widget.deck.backTemplate);
@@ -2145,22 +2169,32 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                FilledButton.icon(
-                  onPressed: widget.deck.archived || widget.deck.cards.isEmpty
-                      ? null
-                      : _study,
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(strings.startReview),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: FilledButton.icon(
+                        onPressed:
+                            widget.deck.archived || widget.deck.cards.isEmpty
+                            ? null
+                            : _study,
+                        icon: const Icon(Icons.play_arrow),
+                        label: Text(strings.startReview),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: OutlinedButton.icon(
+                        onPressed: widget.deck.cards.isEmpty
+                            ? null
+                            : _openRatingFilter,
+                        icon: const Icon(Icons.bar_chart),
+                        label: Text(strings.studyByRating),
+                      ),
+                    ),
+                  ],
                 ),
-                if (widget.deck.cards.isNotEmpty)
-                  _RatingFilter(
-                    widget.deck,
-                    _ratings,
-                    (i) => setState(() {
-                      if (!_ratings.remove(i)) _ratings.add(i);
-                    }),
-                    _studyRatings,
-                  ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
