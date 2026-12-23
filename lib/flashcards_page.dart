@@ -1575,6 +1575,21 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     if (mounted) setState(() {});
   }
 
+  final _ratings = <int>{};
+
+  Future<void> _studyRatings() async {
+    final deck = widget.deck;
+    await launchStudy(
+      context,
+      [deck],
+      [for (final id in ratingQueue(deck, _ratings)) StudyTarget(deck, id)],
+      'rating.${deck.id}.${(_ratings.toList()..sort()).join()}',
+      widget.onSave,
+      onReview: widget.onReview,
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _editDeckTemplates() async {
     final front = TextEditingController(text: widget.deck.frontTemplate);
     final back = TextEditingController(text: widget.deck.backTemplate);
@@ -2137,6 +2152,15 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                   icon: const Icon(Icons.play_arrow),
                   label: Text(strings.startReview),
                 ),
+                if (widget.deck.cards.isNotEmpty)
+                  _RatingFilter(
+                    widget.deck,
+                    _ratings,
+                    (i) => setState(() {
+                      if (!_ratings.remove(i)) _ratings.add(i);
+                    }),
+                    _studyRatings,
+                  ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,

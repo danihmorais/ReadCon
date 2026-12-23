@@ -1481,6 +1481,10 @@ abstract class AppLocalizations {
 
   String get freshLabel;
 
+  String get studyByRating;
+
+  String get noHistory;
+
   String get todayLabel;
 
   String get fieldTitle;

@@ -1654,5 +1654,7 @@
   "unsupportedStudySchema": "Unsupported study schema",
   "generalDeckName": "General",
   "untitledDeck": "Deck",
-  "preparingSearch": "Preparing your search…"
+  "preparingSearch": "Preparing your search…",
+  "studyByRating": "Study by rating",
+  "noHistory": "No history"
 }

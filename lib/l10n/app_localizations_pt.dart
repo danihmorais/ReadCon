@@ -3970,4 +3970,10 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get preparingSearch => 'Preparando a pesquisa…';
+
+  @override
+  String get studyByRating => 'Estudar por nota';
+
+  @override
+  String get noHistory => 'Sem histórico';
 }

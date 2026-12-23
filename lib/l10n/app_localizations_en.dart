@@ -3940,4 +3940,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get preparingSearch => 'Preparing your search…';
+
+  @override
+  String get studyByRating => 'Study by rating';
+
+  @override
+  String get noHistory => 'No history';
 }

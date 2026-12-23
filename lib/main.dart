@@ -99,6 +99,7 @@ part 'card_note.dart';
 part 'card_speech.dart';
 part 'card_content.dart';
 part 'card_grid.dart';
+part 'rating_filter.dart';
 part 'study_options.dart';
 part 'deck_tree.dart';
 part 'study_schema.dart';
