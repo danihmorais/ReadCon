@@ -4923,6 +4923,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   const SizedBox(height: 12),
                   if (destinations.isNotEmpty)
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: selectedDeckId,
                       decoration: InputDecoration(
                         labelText: AppLocalizations.of(context)!.deckName,
@@ -4931,7 +4932,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         for (final deck in destinations)
                           DropdownMenuItem(
                             value: deck.id,
-                            child: Text(deck.pathIn(widget.flashcardDecks)),
+                            child: Text(
+                              _trail(context, deck, widget.flashcardDecks),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                       ],
                       onChanged: (value) =>

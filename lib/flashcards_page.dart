@@ -621,7 +621,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         for (final deck in widget.decks)
           for (final card in deck.cards)
             if (card.isCloze && _ankiClozeOrdinals(card.front).isEmpty)
-              card: '${deck.pathIn(widget.decks)} · ${card.front.characters.take(80)}',
+              card: '${_trail(context, deck, widget.decks)} · ${card.front.characters.take(80)}',
       };
       var decks = widget.decks;
       if (invalid.isNotEmpty) {
@@ -827,6 +827,12 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       }
     }
     final scores = order == 1 ? due : recent;
+    final sortNames = <FlashcardDeck, String>{};
+    String sortName(FlashcardDeck deck) => sortNames.putIfAbsent(
+      deck,
+      () => foldReaderSearch(deck._displayName(context).trim()),
+    );
+
     final visibleDecks =
         orderedDecks(widget.decks).where((d) {
           if (d.archived != showArchived || !_matches(d)) return false;
@@ -838,6 +844,10 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           if ((a.settings['pinned'] == true) !=
               (b.settings['pinned'] == true)) {
             return a.settings['pinned'] == true ? -1 : 1;
+          }
+          if (order == 0) {
+            final byName = sortName(a).compareTo(sortName(b));
+            return byName != 0 ? byName : a.name.compareTo(b.name);
           }
           final rank = (scores[b] ?? 0).compareTo(scores[a] ?? 0);
           if (rank != 0) return rank;
@@ -984,6 +994,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         children: [
           if (folder != null)
             Wrap(
+              spacing: 6,
+              runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 TextButton(
@@ -1144,14 +1156,21 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        [
-                          if ((searching || showArchived) &&
-                              deck.parentId != null)
+                      if ((searching || showArchived) &&
+                          hierarchy.folders.containsKey(deck.parentId))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Text(
                             hierarchy
                                 .ancestorsOf(deck)
-                                .map((d) => d.name)
+                                .map((d) => d._displayName(context))
                                 .join(' › '),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(height: 1.45),
+                          ),
+                        ),
+                      Text(
+                        [
                           if (deck.inbox) strings.inboxHint,
                           if (deck.folder)
                             strings.deckCount(counts[deck.id] ?? 0)
@@ -2201,19 +2220,28 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  Text(
-                    [
-                      if (card.dueAt != null)
-                        MaterialLocalizations.of(context)
-                            .formatShortDate(card.dueAt!.toLocal()),
-                      if (card.tags.isNotEmpty) card.tags.join(', '),
-                      if (card.reviewCount > 0)
-                        strings.cardReviewCount(card.reviewCount),
-                      if (card.suspended) strings.suspendedCard,
-                    ].join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  if (card.tags.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        card.tags.map(_displayCardTag).join('  ·  '),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(height: 1.45),
+                      ),
+                    ),
+                  if (card.dueAt != null || card.reviewCount > 0 || card.suspended)
+                    Text(
+                      [
+                        if (card.dueAt != null)
+                          MaterialLocalizations.of(context)
+                              .formatShortDate(card.dueAt!.toLocal()),
+                        if (card.reviewCount > 0)
+                          strings.cardReviewCount(card.reviewCount),
+                        if (card.suspended) strings.suspendedCard,
+                      ].join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                 ],
               ),
               onTap: () => unawaited(_editCard(card: card)),

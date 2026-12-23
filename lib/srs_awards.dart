@@ -50,7 +50,7 @@ class _AwardsPage extends StatelessWidget {
             builder: (_) {
               final earned = studyAwards(deck, DateTime.now());
               return ExpansionTile(
-                title: Text(deck.pathIn(decks)),
+                title: Text(_trail(context, deck, decks)),
                 initiallyExpanded: decks.length == 1,
                 subtitle: Text(
                   _appStrings(context)

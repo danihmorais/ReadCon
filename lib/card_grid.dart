@@ -432,7 +432,7 @@ class _GridState extends State<_Grid> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               Text(
-                                [...c.tags, due, grade].join(' · '),
+                                [...c.tags.map(_displayCardTag), due, grade].join(' · '),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -452,7 +452,7 @@ class _GridState extends State<_Grid> {
                             for (final cell in [
                               _clean(c.front),
                               _clean(c.back),
-                              c.tags.join(', '),
+                              c.tags.map(_displayCardTag).join(', '),
                               due,
                               grade,
                             ])

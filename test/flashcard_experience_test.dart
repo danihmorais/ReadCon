@@ -6,6 +6,36 @@ import 'card_library_test.dart' show host;
 
 void main() {
   final s = lookupAppLocalizations(const Locale('pt'));
+  testWidgets('alphabetical order mixes folders and decks by visible name', (
+    t,
+  ) async {
+    final decks = [
+      FlashcardDeck(name: 'Biologia', type: 'folder'),
+      FlashcardDeck(name: 'Direito'),
+      FlashcardDeck(name: 'Álgebra'),
+    ];
+    await t.pumpWidget(host(FlashcardsPage(decks: decks, onSave: () async {})));
+    await t.pumpAndSettle();
+    double top(String name) => t.getTopLeft(find.text(name)).dy;
+    expect(top('Álgebra'), lessThan(top('Biologia')));
+    expect(top('Biologia'), lessThan(top('Direito')));
+  });
+
+  testWidgets('hierarchical tags have a separate readable line', (t) async {
+    final card = BookFlashcard(
+      front: 'Pergunta',
+      back: 'Resposta',
+      tags: ['Curso::Direito::Civil'],
+      suspended: true,
+    );
+    final deck = FlashcardDeck(name: 'Teste', cards: [card]);
+    await t.pumpWidget(host(FlashcardDeckPage(deck: deck, onSave: () async {})));
+    await t.pumpAndSettle();
+    expect(find.text('Curso › Direito › Civil'), findsOneWidget);
+    expect(find.text(s.suspendedCard), findsOneWidget);
+    expect(card.tags, ['Curso::Direito::Civil']);
+  });
+
   test(
     'list and grid search ignore formatting, hidden hints and attachment paths',
     () {

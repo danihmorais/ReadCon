@@ -199,7 +199,7 @@ extension _NotebookActions on _NotebooksPageState {
     final deck = await choose(
       _appStrings(context).uiChooseDeck,
       widget.decks.where((d) => !d.folder && !d.archived).toList(),
-      (d) => d.pathIn(widget.decks),
+      (d) => _trail(context, d, widget.decks),
     );
     if (!mounted || deck == null) return;
     var front = page.name;
@@ -260,7 +260,7 @@ extension _NotebookActions on _NotebooksPageState {
     await widget.onCard!(deck.id, card);
     if (mounted) {
       final destination = widget.decks.where((d) => d.cards.contains(card)).firstOrNull ?? deck;
-      final name = destination.pathIn(widget.decks);
+      final name = _trail(context, destination, widget.decks);
       message(
         _appStrings(context).uiCardAddedTo(name),
       );

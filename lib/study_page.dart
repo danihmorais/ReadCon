@@ -33,7 +33,7 @@ String studyCardText(String template, BookFlashcard card, {required bool reveale
     'Back': card.isCloze && card.back.trim().isEmpty
         ? card.displayFront(reveal: true)
         : card.back,
-    'Tags': card.tags.join(' '),
+    'Tags': card.tags.map(_displayCardTag).join(' '),
   };
   // The ReadCon APKG answer already includes the revealed cloze.
   if (revealed && card.isCloze &&
