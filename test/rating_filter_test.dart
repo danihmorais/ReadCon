@@ -25,5 +25,11 @@ void main() {
     expect(ratingQueue(deck, {1, 2}), ['again', 'hard']);
     expect(ratingQueue(deck, {4}), ['easy']);
     expect(ratingQueue(deck, {}), isEmpty);
+    expect(DeckSummary(deck, now).ratings, [1, 1, 1, 0, 1, 0]);
+    final other = FlashcardDeck(name: 'E', cards: [card('x')]);
+    expect(
+      ratingTargets([deck, other], {0}).map((t) => t.cardId),
+      ['new', 'x'],
+    );
   });
 }

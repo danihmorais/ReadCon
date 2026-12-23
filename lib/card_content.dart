@@ -292,6 +292,14 @@ class CardContent extends StatelessWidget {
       );
     }
 
+    // Um bloco começa em linha própria mesmo quando vem depois de texto solto.
+    void breakLine() {
+      final last = spans.lastOrNull;
+      if (last == null) return;
+      if (last is TextSpan && (last.text?.endsWith('\n') ?? false)) return;
+      spans.add(const TextSpan(text: '\n'));
+    }
+
     void render(dom.Node node, TextStyle current) {
       if (node is dom.Text) {
         final value = node.data.replaceAll(RegExp(r'\[sound:[^\]]+\]'), '');
@@ -338,6 +346,12 @@ class CardContent extends StatelessWidget {
         }
         return;
       }
+      if (const [
+        'div', 'p', 'ul', 'ol', 'li', 'table', 'tr', 'blockquote',
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      ].contains(tag)) {
+        breakLine();
+      }
       if (tag == 'br' || tag == 'hr') spans.add(const TextSpan(text: '\n'));
       if (tag == 'li') {
         final parent = node.parent;
@@ -362,7 +376,10 @@ class CardContent extends StatelessWidget {
       for (final child in node.nodes) {
         render(child, next);
       }
-      if (['li', 'p', 'div', 'pre'].contains(tag)) {
+      if (const [
+        'li', 'p', 'div', 'pre', 'tr',
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      ].contains(tag)) {
         spans.add(const TextSpan(text: '\n'));
       }
     }

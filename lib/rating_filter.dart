@@ -13,22 +13,65 @@ List<String> ratingQueue(FlashcardDeck deck, Set<int> buckets) => [
     if (!card.suspended && buckets.contains(ratingBucket(card))) card.id,
 ];
 
+/// Cartões das notas escolhidas em todos os baralhos do escopo.
+List<StudyTarget> ratingTargets(
+  Iterable<FlashcardDeck> decks,
+  Set<int> buckets,
+) => [
+  for (final deck in decks)
+    if (!deck.folder && !deck.archived)
+      for (final id in ratingQueue(deck, buckets)) StudyTarget(deck, id),
+];
+
+List<Color> _ratingColors(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  return [scheme.primary, ..._gradeColors(context), scheme.outline];
+}
+
+/// Uma única barra dividida na proporção de cada nota.
+class _RatingBar extends StatelessWidget {
+  const _RatingBar(this.counts);
+  final List<int> counts;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _ratingColors(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: SizedBox(
+          height: 8,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < counts.length; i++)
+                if (counts[i] > 0)
+                  Expanded(
+                    flex: counts[i],
+                    child: ColoredBox(color: colors[i]),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _RatingFilter extends StatelessWidget {
-  const _RatingFilter(this.deck, this.selected, this.toggle, this.study);
-  final FlashcardDeck deck;
+  const _RatingFilter(this.counts, this.selected, this.toggle, this.study);
+  final List<int> counts;
   final Set<int> selected;
   final void Function(int) toggle;
-  final VoidCallback study;
+
+  /// Nulo quando o escopo não pode ser estudado.
+  final VoidCallback? study;
 
   @override
   Widget build(BuildContext context) {
     final s = _appStrings(context);
-    final counts = List.filled(6, 0);
-    for (final card in deck.cards) {
-      if (!card.suspended) counts[ratingBucket(card)]++;
-    }
     final total = counts.fold(0, (a, b) => a + b);
-    final scheme = Theme.of(context).colorScheme;
     final labels = [
       s.freshLabel,
       s.again,
@@ -37,13 +80,40 @@ class _RatingFilter extends StatelessWidget {
       s.easy,
       s.noHistory,
     ];
-    final colors = [scheme.primary, ..._gradeColors(context), scheme.outline];
-    final count = ratingQueue(deck, selected).length;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final colors = _ratingColors(context);
+    final count = selected.fold(0, (n, i) => n + counts[i]);
+    return ExpansionTile(
+      key: const PageStorageKey('rating-filter'),
+      tilePadding: EdgeInsets.zero,
+      shape: const Border(),
+      title: Text(s.studyByRating),
+      // Proporção e quantidades visíveis mesmo com o painel fechado.
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _RatingBar(counts),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            children: [
+              for (var i = 0; i < 6; i++)
+                if (counts[i] > 0)
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '● ',
+                          style: TextStyle(color: colors[i]),
+                        ),
+                        TextSpan(text: '${labels[i]} ${counts[i]}'),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ],
+      ),
       children: [
-        Text(s.studyByRating, style: Theme.of(context).textTheme.titleLarge),
         for (var i = 0; i < 6; i++)
           if (i < 5 || counts[i] > 0)
             CheckboxListTile(
@@ -75,10 +145,11 @@ class _RatingFilter extends StatelessWidget {
               ),
             ),
         FilledButton.tonalIcon(
-          onPressed: deck.archived || count == 0 ? null : study,
+          onPressed: count == 0 ? null : study,
           icon: const Icon(Icons.filter_alt_outlined),
           label: Text('${s.studyAction} ($count)'),
         ),
+        const SizedBox(height: 8),
       ],
     );
   }
