@@ -23,9 +23,25 @@ List<StudyTarget> ratingTargets(
       for (final id in ratingQueue(deck, buckets)) StudyTarget(deck, id),
 ];
 
-List<Color> _ratingColors(BuildContext context) {
+Color _ratingColor(BuildContext context, int bucket) {
   final scheme = Theme.of(context).colorScheme;
-  return [scheme.primary, ..._gradeColors(context), scheme.outline];
+  final grades = _gradeColors(context);
+  switch (bucket) {
+    case 0:
+      return scheme.primary;
+    case 1:
+      return grades[FlashcardRating.again.index];
+    case 2:
+      return grades[FlashcardRating.hard.index];
+    case 3:
+      return grades[FlashcardRating.good.index];
+    case 4:
+      return grades[FlashcardRating.easy.index];
+    case 5:
+      return scheme.outline;
+    default:
+      throw RangeError.range(bucket, 0, 5, 'bucket');
+  }
 }
 
 /// Uma única barra dividida na proporção de cada nota.
@@ -35,7 +51,6 @@ class _RatingBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = _ratingColors(context);
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: ClipRRect(
@@ -49,7 +64,7 @@ class _RatingBar extends StatelessWidget {
                 if (counts[i] > 0)
                   Expanded(
                     flex: counts[i],
-                    child: ColoredBox(color: colors[i]),
+                    child: ColoredBox(color: _ratingColor(context, i)),
                   ),
             ],
           ),
@@ -80,7 +95,6 @@ class _RatingFilter extends StatelessWidget {
       s.easy,
       s.noHistory,
     ];
-    final colors = _ratingColors(context);
     final count = selected.fold(0, (n, i) => n + counts[i]);
     return ExpansionTile(
       key: const PageStorageKey('rating-filter'),
@@ -103,7 +117,7 @@ class _RatingFilter extends StatelessWidget {
                       children: [
                         TextSpan(
                           text: '● ',
-                          style: TextStyle(color: colors[i]),
+                          style: TextStyle(color: _ratingColor(context, i)),
                         ),
                         TextSpan(text: '${labels[i]} ${counts[i]}'),
                       ],
@@ -138,7 +152,7 @@ class _RatingFilter extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: LinearProgressIndicator(
                   value: total == 0 ? 0 : counts[i] / total,
-                  color: colors[i],
+                  color: _ratingColor(context, i),
                   minHeight: 8,
                   borderRadius: BorderRadius.circular(4),
                 ),
