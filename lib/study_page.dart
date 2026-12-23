@@ -451,7 +451,6 @@ class _StudyPageState extends State<StudyPage> {
     final goal = _deck.option('goal');
     final strings = AppLocalizations.of(context)!;
     final card = _currentCard;
-    final compact = MediaQuery.sizeOf(context).width < 600;
     final controls = <Widget>[
       IconButton(
         tooltip: strings.undo,
@@ -484,22 +483,16 @@ class _StudyPageState extends State<StudyPage> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(_deck._displayName(context)),
-          actions: [
-            if (!compact) ...controls,
-            if (!compact) Flexible(child: progress),
-            ..._infoActions(context),
-          ],
-          bottom: compact
-              ? PreferredSize(
-                  preferredSize: const Size.fromHeight(48),
-                  child: Row(
-                    children: [
-                      ...controls,
-                      Expanded(child: progress),
-                    ],
-                  ),
-                )
-              : null,
+          // Título sozinho na primeira linha; controles e posição na segunda.
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(48),
+            child: Row(
+              children: [
+                ...controls,
+                Expanded(child: progress),
+              ],
+            ),
+          ),
         ),
         body: run.paused
             ? Center(
@@ -642,6 +635,8 @@ class _StudyPageState extends State<StudyPage> {
                                 onTap: _revealed ? null : _flip,
                                 borderRadius: BorderRadius.circular(20),
                                 child: Card(
+                                  // Mesma largura do progresso e dos botões.
+                                  margin: EdgeInsets.zero,
                                   color: bg != 0
                                       ? Color(bg)
                                       : Theme.of(context)
@@ -668,9 +663,15 @@ class _StudyPageState extends State<StudyPage> {
                                               card.media,
                                               align:
                                                   [
-                                                    'code',
-                                                    'left',
-                                                  ].contains(layout)
+                                                        'code',
+                                                        'left',
+                                                      ].contains(layout) ||
+                                                      // Listas centralizadas são difíceis de ler.
+                                                      RegExp(r'<li\b|•').hasMatch(
+                                                        _revealed
+                                                            ? card.back
+                                                            : card.front,
+                                                      )
                                                   ? TextAlign.start
                                                   : TextAlign.center,
                                               style: Theme.of(context)

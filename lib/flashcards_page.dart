@@ -145,6 +145,23 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
 
   String query = '';
 
+  final _ratings = <int>{};
+
+  Future<void> _reviewRatings(List<FlashcardDeck> decks) async {
+    final queue = ratingTargets(decks, _ratings);
+    if (queue.isEmpty) return;
+    final scope = widget.folder == null ? 'library' : 'folder.${widget.folder!.id}';
+    await launchStudy(
+      context,
+      decks,
+      queue,
+      'rating.$scope.${(_ratings.toList()..sort()).join()}',
+      _persist,
+      onReview: _persistReview,
+    );
+    if (mounted) setState(_invalidateStats);
+  }
+
   Future<void> _review(List<FlashcardDeck> decks) async {
     if (decks.isEmpty) return;
     await launchStudy(
@@ -809,6 +826,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         fresh = <FlashcardDeck, int>{},
         recent = <FlashcardDeck, int>{};
     final counts = <String, int>{};
+    final ratings = <FlashcardDeck, List<int>>{};
+    final scopeRatings = List.filled(6, 0);
     for (final d in scope) {
       var summary = _stats[d];
       if (summary == null || !summary.valid(d, today)) {
@@ -817,7 +836,14 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       }
       final count = summary.due, newCount = summary.fresh;
       final last = summary.last;
+      for (var i = 0; i < 6; i++) {
+        scopeRatings[i] += summary.ratings[i];
+      }
       for (final parent in [d, ...hierarchy.ancestorsOf(d)]) {
+        final total = ratings.putIfAbsent(parent, () => List.filled(6, 0));
+        for (var i = 0; i < 6; i++) {
+          total[i] += summary.ratings[i];
+        }
         if (parent.folder) {
           counts.update(parent.id, (n) => n + 1, ifAbsent: () => 1);
         }
@@ -1070,6 +1096,15 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               ],
             ),
             if (folder != null) Text(strings.includesChildren),
+            if (scopeRatings.any((n) => n > 0))
+              _RatingFilter(
+                scopeRatings,
+                _ratings,
+                (i) => setState(() {
+                  if (!_ratings.remove(i)) _ratings.add(i);
+                }),
+                () => _reviewRatings(scope),
+              ),
           ],
           if (searching) Text(strings.searchResults(visibleDecks.length)),
           const SizedBox(height: 12),
@@ -1192,6 +1227,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                                 : Theme.of(context).colorScheme.primary,
                           ),
                         ),
+                      if (!showArchived &&
+                          (ratings[deck]?.any((n) => n > 0) ?? false))
+                        _RatingBar(ratings[deck]!),
                     ],
                   ),
                   trailing: selected.isNotEmpty
@@ -1588,30 +1626,6 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       onReview: widget.onReview,
     );
     if (mounted) setState(() {});
-  }
-
-  Future<void> _openRatingFilter() async {
-    final study = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: StatefulBuilder(
-          builder: (ctx, refresh) => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: _RatingFilter(
-              widget.deck,
-              _ratings,
-              (i) => refresh(() {
-                if (!_ratings.remove(i)) _ratings.add(i);
-              }),
-              () => Navigator.pop(ctx, true),
-            ),
-          ),
-        ),
-      ),
-    );
-    if (mounted && study == true) await _studyRatings();
   }
 
   Future<void> _editDeckTemplates() async {
@@ -2169,32 +2183,23 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: FilledButton.icon(
-                        onPressed:
-                            widget.deck.archived || widget.deck.cards.isEmpty
-                            ? null
-                            : _study,
-                        icon: const Icon(Icons.play_arrow),
-                        label: Text(strings.startReview),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: OutlinedButton.icon(
-                        onPressed: widget.deck.cards.isEmpty
-                            ? null
-                            : _openRatingFilter,
-                        icon: const Icon(Icons.bar_chart),
-                        label: Text(strings.studyByRating),
-                      ),
-                    ),
-                  ],
+                FilledButton.icon(
+                  onPressed:
+                      widget.deck.archived || widget.deck.cards.isEmpty
+                      ? null
+                      : _study,
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(strings.startReview),
                 ),
+                if (widget.deck.cards.isNotEmpty)
+                  _RatingFilter(
+                    DeckSummary(widget.deck, now).ratings,
+                    _ratings,
+                    (i) => setState(() {
+                      if (!_ratings.remove(i)) _ratings.add(i);
+                    }),
+                    widget.deck.archived ? null : _studyRatings,
+                  ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -2560,6 +2565,7 @@ class DeckSummary {
     for (final card in deck.cards) {
       last = math.max(last, card.lastReviewedAt?.millisecondsSinceEpoch ?? 0);
       if (archived || card.suspended) continue;
+      ratings[ratingBucket(card)]++;
       if (card.isNew) {
         fresh++;
       } else if (card.isDue(at)) {
@@ -2576,6 +2582,7 @@ class DeckSummary {
   final bool archived;
   DateTime? next;
   int last = 0, fresh = 0, due = 0;
+  final ratings = List.filled(6, 0);
 
   bool valid(FlashcardDeck deck, DateTime now) =>
       deck.archived == archived && deck.cards.length == length &&
