@@ -1485,6 +1485,14 @@ abstract class AppLocalizations {
 
   String get noHistory;
 
+  String get errorUnexpected;
+
+  String get errorNetwork;
+
+  String get errorTimeout;
+
+  String get errorInvalidFile;
+
   String get todayLabel;
 
   String get fieldTitle;

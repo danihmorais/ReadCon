@@ -209,7 +209,7 @@ extension _ReaderAudioTools on _ReaderPageState {
                                                 content: Text(
                                                   _appStrings(
                                                     context,
-                                                  ).saveAudioRecordingError(e),
+                                                  ).saveAudioRecordingError(errorText(e)),
                                                 ),
                                               ),
                                             );
@@ -387,7 +387,7 @@ extension _ReaderAudioTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.startAudioRecordingError(error),
+              AppLocalizations.of(context)!.startAudioRecordingError(errorText(error)),
             ),
           ),
         );
@@ -465,7 +465,7 @@ extension _ReaderAudioTools on _ReaderPageState {
             builder: (c) => PopScope(
               canPop: false,
               child: AlertDialog(
-                content: Text(strings.saveAudioRecordingError(error)),
+                content: Text(strings.saveAudioRecordingError(errorText(error))),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(c, false),
@@ -493,7 +493,7 @@ extension _ReaderAudioTools on _ReaderPageState {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(content: Text(strings.saveAudioRecordingError(error))),
+          SnackBar(content: Text(strings.saveAudioRecordingError(errorText(error)))),
         );
       }
     } finally {
@@ -600,7 +600,7 @@ extension _ReaderAudioTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.playAudioError(error)),
+            content: Text(AppLocalizations.of(context)!.playAudioError(errorText(error))),
           ),
         );
       }
@@ -629,7 +629,7 @@ extension _ReaderAudioTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.deleteAudioNoteError(error),
+              AppLocalizations.of(context)!.deleteAudioNoteError(errorText(error)),
             ),
           ),
         );

@@ -69,6 +69,7 @@ import 'sync_conflict_dialog.dart';
 
 import 'l10n/app_localizations.dart';
 import 'l10n/active_messages.dart';
+import 'l10n/storage_failure.dart';
 import 'preferences_store.dart';
 import 'document_storage.dart';
 import 'document_backup.dart';
@@ -100,6 +101,7 @@ part 'card_speech.dart';
 part 'card_content.dart';
 part 'card_grid.dart';
 part 'rating_filter.dart';
+part 'error_text.dart';
 part 'study_options.dart';
 part 'deck_tree.dart';
 part 'study_schema.dart';

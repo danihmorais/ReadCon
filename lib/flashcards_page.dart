@@ -668,7 +668,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   void _showError(Object error) {
     ScaffoldMessenger.of(context).showTimedNotice(
       SnackBar(
-        content: Text(AppLocalizations.of(context)!.flashcardSaveError(error)),
+        content: Text(AppLocalizations.of(context)!.flashcardSaveError(errorText(error))),
       ),
     );
   }
@@ -2036,7 +2036,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   void _showError(Object error) {
     ScaffoldMessenger.of(context).showTimedNotice(
       SnackBar(
-        content: Text(AppLocalizations.of(context)!.flashcardSaveError(error)),
+        content: Text(AppLocalizations.of(context)!.flashcardSaveError(errorText(error))),
       ),
     );
   }

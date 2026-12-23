@@ -52,7 +52,7 @@ extension _ReadingLibrary on _LibraryPageState {
         ..clear()
         ..addAll(before);
       paths.forEach((book, path) => book.folderPath = path);
-      _messages.showTimedNotice(SnackBar(content: Text('$error')));
+      _messages.showTimedNotice(SnackBar(content: Text(errorText(error))));
     } finally {
       if (mounted) _refreshFolders(() => _editingFolders = false);
     }

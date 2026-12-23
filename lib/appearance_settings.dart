@@ -53,7 +53,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              _appStrings(context).appearanceSaveError(error.toString()),
+              _appStrings(context).appearanceSaveError(errorText(error)),
             ),
           ),
         );

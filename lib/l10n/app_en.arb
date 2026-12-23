@@ -1656,5 +1656,9 @@
   "untitledDeck": "Deck",
   "preparingSearch": "Preparing your search…",
   "studyByRating": "Study by rating",
-  "noHistory": "No history"
+  "noHistory": "No history",
+  "errorUnexpected": "Something unexpected happened. Try again.",
+  "errorNetwork": "Connection failed. Check your internet.",
+  "errorTimeout": "The operation took too long. Try again.",
+  "errorInvalidFile": "Invalid or corrupted file or data."
 }

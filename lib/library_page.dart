@@ -698,7 +698,7 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (error) {
       if (mounted) {
         _messages.showTimedNotice(
-          SnackBar(content: Text(_appStrings(context).uiErrorImporting(name, error))),
+          SnackBar(content: Text(_appStrings(context).uiErrorImporting(name, errorText(error)))),
         );
       }
     }
@@ -803,7 +803,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (mounted) {
           _messages.showTimedNotice(
             SnackBar(
-              content: Text(_appStrings(context).uiCouldNotImport(file.name, error)),
+              content: Text(_appStrings(context).uiCouldNotImport(file.name, errorText(error))),
             ),
           );
         }
@@ -2033,7 +2033,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (mounted)
         _messages.showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.articleSaveError(e)),
+            content: Text(AppLocalizations.of(context)!.articleSaveError(errorText(e))),
           ),
         );
     }
@@ -2135,7 +2135,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (mounted)
         _messages.showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.catalogOpenError(e)),
+            content: Text(AppLocalizations.of(context)!.catalogOpenError(errorText(e))),
           ),
         );
     }
@@ -2158,7 +2158,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (mounted) {
         _messages.showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.catalogOpenError(e)),
+            content: Text(AppLocalizations.of(context)!.catalogOpenError(errorText(e))),
           ),
         );
       }
@@ -2223,7 +2223,7 @@ class _LibraryPageState extends State<LibraryPage> {
         _messages.showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.downloadBookError(error),
+              AppLocalizations.of(context)!.downloadBookError(errorText(error)),
             ),
           ),
         );
@@ -2420,7 +2420,7 @@ class _LibraryPageState extends State<LibraryPage> {
     try {
       payload = jsonEncode(await _backupPayload());
     } catch (error) {
-      if (mounted) _messages.showTimedNotice(SnackBar(content: Text(_appStrings(context).exportFailureDetails(error))));
+      if (mounted) _messages.showTimedNotice(SnackBar(content: Text(_appStrings(context).exportFailureDetails(errorText(error)))));
       return;
     }
     final saved = await FilePicker.saveFile(
@@ -2482,7 +2482,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (mounted) {
         _messages.showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.restoreError(error)),
+            content: Text(AppLocalizations.of(context)!.restoreError(errorText(error))),
           ),
         );
       }
@@ -2817,7 +2817,7 @@ class _LibraryPageState extends State<LibraryPage> {
               content: Text(
                 oneDrive
                     ? strings.oneDriveSyncError
-                    : strings.driveSyncError(error),
+                    : strings.driveSyncError(errorText(error)),
               ),
             ),
           );
@@ -4017,7 +4017,7 @@ class _LibraryPageState extends State<LibraryPage> {
             details.contains('invalid_client') ||
                 details.contains('invalid client')
             ? AppLocalizations.of(context)!.driveContactSupport
-            : AppLocalizations.of(context)!.driveSyncError(e);
+            : AppLocalizations.of(context)!.driveSyncError(errorText(e));
         _messages.showTimedNotice(SnackBar(content: Text(message)));
       }
     } finally {
@@ -4480,7 +4480,7 @@ class _LibraryPageState extends State<LibraryPage> {
       book.collection = old;
       if (mounted) {
         setState(() {});
-        _messages.showTimedNotice(SnackBar(content: Text('$e')));
+        _messages.showTimedNotice(SnackBar(content: Text(errorText(e))));
       }
     }
   }
@@ -4547,7 +4547,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     () => books.insert(math.min(index, books.length), b),
                   );
                   _messages.showTimedNotice(
-                    SnackBar(content: Text(_appStrings(context).uiCouldNotRemoveBook(error))),
+                    SnackBar(content: Text(_appStrings(context).uiCouldNotRemoveBook(errorText(error)))),
                   );
                 }
                 return;

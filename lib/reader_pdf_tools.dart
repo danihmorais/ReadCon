@@ -276,7 +276,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(content: Text(strings.snapshotError(error))),
+          SnackBar(content: Text(strings.snapshotError(errorText(error)))),
         );
       }
     } finally {
@@ -534,7 +534,7 @@ extension _ReaderPdfTools on _ReaderPageState {
           debugPrint('PDF output: $error');
           if (mounted) {
             ScaffoldMessenger.of(context).showTimedNotice(
-              SnackBar(content: Text(strings.saveMarkupPdfError(error))),
+              SnackBar(content: Text(strings.saveMarkupPdfError(errorText(error)))),
             );
           }
         }),
@@ -762,7 +762,7 @@ extension _ReaderPdfTools on _ReaderPageState {
       if (mounted) {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.openImageError(error)),
+            content: Text(AppLocalizations.of(context)!.openImageError(errorText(error))),
           ),
         );
       }
@@ -807,7 +807,7 @@ extension _ReaderPdfTools on _ReaderPageState {
       if (mounted)
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.insertImageError(e)),
+            content: Text(AppLocalizations.of(context)!.insertImageError(errorText(e))),
           ),
         );
     }

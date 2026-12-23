@@ -692,7 +692,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              _appStrings(context).appearanceSaveError(error.toString()),
+              _appStrings(context).appearanceSaveError(errorText(error)),
             ),
           ),
         );
@@ -741,7 +741,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (mounted) {
           ScaffoldMessenger.of(context).showTimedNotice(
             SnackBar(
-              content: Text(AppLocalizations.of(context)!.pdfZoomError(error)),
+              content: Text(AppLocalizations.of(context)!.pdfZoomError(errorText(error))),
             ),
           );
         }
@@ -1147,7 +1147,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         setState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.undoStrokeError(error)),
+            content: Text(AppLocalizations.of(context)!.undoStrokeError(errorText(error))),
           ),
         );
       }
@@ -1446,7 +1446,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ScaffoldMessenger.of(context).showTimedNotice(
               SnackBar(
                 content: Text(
-                  AppLocalizations.of(context)!.saveHandwritingError(error),
+                  AppLocalizations.of(context)!.saveHandwritingError(errorText(error)),
                 ),
               ),
             );
@@ -1701,7 +1701,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.saveHighlightError(error),
+              AppLocalizations.of(context)!.saveHighlightError(errorText(error)),
             ),
           ),
         );
@@ -1822,7 +1822,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ScaffoldMessenger.of(context).showTimedNotice(
             SnackBar(
               content: Text(
-                AppLocalizations.of(context)!.saveBookmarkError(error),
+                AppLocalizations.of(context)!.saveBookmarkError(errorText(error)),
               ),
             ),
           );
@@ -2835,7 +2835,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             SnackBar(
                               content: Text(
                                 _appStrings(context)
-                                    .pdfTextSelectionError(error),
+                                    .pdfTextSelectionError(errorText(error)),
                               ),
                             ),
                           );
@@ -4046,7 +4046,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         setState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.insertTextError(error)),
+            content: Text(AppLocalizations.of(context)!.insertTextError(errorText(error))),
           ),
         );
       }
@@ -4133,7 +4133,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.editInsertedTextError(error),
+              AppLocalizations.of(context)!.editInsertedTextError(errorText(error)),
             ),
           ),
         );
@@ -4336,7 +4336,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.insertImageError(error),
+              AppLocalizations.of(context)!.insertImageError(errorText(error)),
             ),
           ),
         );
@@ -4410,7 +4410,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.saveMarkupPropertiesError(error),
+              AppLocalizations.of(context)!.saveMarkupPropertiesError(errorText(error)),
             ),
           ),
         );
@@ -4427,7 +4427,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(content: Text(_appStrings(context).saveMarkupError(e))),
+          SnackBar(content: Text(_appStrings(context).saveMarkupError(errorText(e)))),
         );
       }
     }
@@ -4891,7 +4891,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         setState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.insertTextError(error)),
+            content: Text(AppLocalizations.of(context)!.insertTextError(errorText(error))),
           ),
         );
       }
@@ -5045,7 +5045,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.flashcardSaveError(error),
+              AppLocalizations.of(context)!.flashcardSaveError(errorText(error)),
             ),
           ),
         );
@@ -5192,7 +5192,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(content: Text(strings.dictionaryLookupError(e))),
+          SnackBar(content: Text(strings.dictionaryLookupError(errorText(e)))),
         );
     }
   }
@@ -5288,7 +5288,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (mounted && request == _ocrGeneration) {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.ocrPageError(error)),
+            content: Text(AppLocalizations.of(context)!.ocrPageError(errorText(error))),
           ),
         );
       }
@@ -5680,7 +5680,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                       content: Text(
                                                         strings
                                                             .saveHighlightError(
-                                                              error,
+                                                              errorText(error),
                                                             ),
                                                       ),
                                                     ),
@@ -5754,7 +5754,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             } catch (error) {
               if (mounted) {
                 ScaffoldMessenger.of(context).showTimedNotice(
-                  SnackBar(content: Text(strings.saveHighlightError(error))),
+                  SnackBar(content: Text(strings.saveHighlightError(errorText(error)))),
                 );
               }
               return;
@@ -5839,7 +5839,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(content: Text(strings.deleteMarkupError(error))),
+          SnackBar(content: Text(strings.deleteMarkupError(errorText(error)))),
         );
       }
       return;
@@ -5881,7 +5881,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               } catch (error) {
                 if (mounted)
                   ScaffoldMessenger.of(context).showTimedNotice(
-                    SnackBar(content: Text(strings.saveMarkupError(error))),
+                    SnackBar(content: Text(strings.saveMarkupError(errorText(error)))),
                   );
               }
             },
@@ -6043,7 +6043,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } catch (error) {
       if (mounted && _choosingWord && request == _pickRequest) {
         ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(content: Text(_appStrings(context).pdfTextSelectionError(error))),
+          SnackBar(content: Text(_appStrings(context).pdfTextSelectionError(errorText(error)))),
         );
       }
     }
@@ -6158,7 +6158,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               currentSpeechChunk = null;
             });
             ScaffoldMessenger.of(context).showTimedNotice(
-              SnackBar(content: Text(strings.startReadAloudError(error))),
+              SnackBar(content: Text(strings.startReadAloudError(errorText(error)))),
             );
           }
         }
@@ -6170,7 +6170,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           if (mounted) {
             setState(() => isSpeechPaused = false);
             ScaffoldMessenger.of(context).showTimedNotice(
-              SnackBar(content: Text(strings.startReadAloudError(error))),
+              SnackBar(content: Text(strings.startReadAloudError(errorText(error)))),
             );
           }
         }
@@ -6266,7 +6266,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } catch (error) {
       if (mounted && session == _speechSession) {
         ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(content: Text(strings.startReadAloudError(error))),
+          SnackBar(content: Text(strings.startReadAloudError(errorText(error)))),
         );
       }
     } finally {

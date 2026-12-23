@@ -161,7 +161,7 @@ class _StudyPageState extends State<StudyPage> {
         if (mounted)
           ScaffoldMessenger.of(
             context,
-          ).showTimedNotice(SnackBar(content: Text(_appStrings(context).uiErrorSavingSession(e))));
+          ).showTimedNotice(SnackBar(content: Text(_appStrings(context).uiErrorSavingSession(errorText(e)))));
       }),
     );
   }
@@ -295,7 +295,7 @@ class _StudyPageState extends State<StudyPage> {
                     ScaffoldMessenger.of(context).showTimedNotice(
                       SnackBar(
                         content: Text(
-                          AppLocalizations.of(context)!.flashcardSaveError(e),
+                          AppLocalizations.of(context)!.flashcardSaveError(errorText(e)),
                         ),
                       ),
                     );
@@ -318,7 +318,7 @@ class _StudyPageState extends State<StudyPage> {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.flashcardSaveError(error),
+              AppLocalizations.of(context)!.flashcardSaveError(errorText(error)),
             ),
           ),
         );
@@ -354,7 +354,7 @@ class _StudyPageState extends State<StudyPage> {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.flashcardSaveError(error),
+              AppLocalizations.of(context)!.flashcardSaveError(errorText(error)),
             ),
           ),
         );

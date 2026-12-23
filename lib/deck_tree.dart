@@ -430,7 +430,7 @@ Future<bool> _moveCards(
       rollback();
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showTimedNotice(SnackBar(content: Text(s.flashcardSaveError(e))));
+            .showTimedNotice(SnackBar(content: Text(s.flashcardSaveError(errorText(e)))));
       }
       return false;
     }

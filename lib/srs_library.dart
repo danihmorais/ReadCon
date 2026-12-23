@@ -85,7 +85,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
       if (existing == null) widget.decks.remove(deck);
       if (mounted) {
         ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(content: Text(_appStrings(context).flashcardSaveError(e))),
+          SnackBar(content: Text(_appStrings(context).flashcardSaveError(errorText(e)))),
         );
       }
       return false;
