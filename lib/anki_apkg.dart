@@ -214,7 +214,7 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
     archive = ZipDecoder().decodeBytes(bytes);
   } on Object catch (error) {
     throw FormatException(
-      appMessages.ankiArchiveInvalid(error),
+      appMessages.ankiArchiveInvalid(errorText(error)),
     );
   }
   final meta = archive.findFile('meta');
@@ -292,7 +292,7 @@ Future<List<FlashcardDeck>> parseAnkiApkg(Uint8List bytes) async {
       db.close();
     }
   } on SqliteException catch (error) {
-    throw FormatException(appMessages.invalidAnkiDatabase(error));
+    throw FormatException(appMessages.invalidAnkiDatabase(errorText(error)));
   } finally {
     sqlite.unregisterVirtualFileSystem(vfs);
   }

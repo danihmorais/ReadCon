@@ -3970,4 +3970,22 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get preparingSearch => 'Preparando a pesquisa…';
+
+  @override
+  String get studyByRating => 'Estudar por nota';
+
+  @override
+  String get noHistory => 'Sem histórico';
+
+  @override
+  String get errorUnexpected => 'Ocorreu um erro inesperado. Tente novamente.';
+
+  @override
+  String get errorNetwork => 'Falha de conexão. Verifique sua internet.';
+
+  @override
+  String get errorTimeout => 'A operação demorou demais. Tente novamente.';
+
+  @override
+  String get errorInvalidFile => 'Arquivo ou dados inválidos ou corrompidos.';
 }

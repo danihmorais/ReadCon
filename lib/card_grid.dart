@@ -37,7 +37,7 @@ void _undoCards(
       if (context.mounted) {
         refresh();
         ScaffoldMessenger.of(context)
-            .showTimedNotice(SnackBar(content: Text(s.flashcardSaveError(e))));
+            .showTimedNotice(SnackBar(content: Text(s.flashcardSaveError(errorText(e)))));
       }
     }
   });
@@ -240,7 +240,7 @@ class _GridState extends State<_Grid> {
       });
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showTimedNotice(SnackBar(content: Text('$e')));
+            .showTimedNotice(SnackBar(content: Text(errorText(e))));
       }
     } finally {
       if (mounted) setState(() => busy = false);

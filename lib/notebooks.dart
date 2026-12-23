@@ -36,7 +36,7 @@ Future<void> _saveDocument(
         : _appStrings(context).uiFileExported;
   } catch (e) {
     if (!context.mounted) return;
-    result = "${_appStrings(context).uiExportFailed} · $e";
+    result = "${_appStrings(context).uiExportFailed} · ${errorText(e)}";
   }
   ScaffoldMessenger.of(context)
       .showTimedNotice(SnackBar(content: Text(result)));

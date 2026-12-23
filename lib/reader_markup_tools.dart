@@ -555,7 +555,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.calibrationSaveError(error),
+              AppLocalizations.of(context)!.calibrationSaveError(errorText(error)),
             ),
           ),
         );
@@ -1001,7 +1001,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.openHyperlinkErrorDetails(error),
+              AppLocalizations.of(context)!.openHyperlinkErrorDetails(errorText(error)),
             ),
           ),
         );
@@ -1031,7 +1031,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
-            content: Text(AppLocalizations.of(context)!.saveMarkupError(error)),
+            content: Text(AppLocalizations.of(context)!.saveMarkupError(errorText(error))),
           ),
         );
       }
@@ -1286,7 +1286,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.saveMarkupPropertiesError(error),
+              AppLocalizations.of(context)!.saveMarkupPropertiesError(errorText(error)),
             ),
           ),
         );
@@ -1365,7 +1365,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.applySecureRedactionError(error),
+              AppLocalizations.of(context)!.applySecureRedactionError(errorText(error)),
             ),
           ),
         );
@@ -1449,7 +1449,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.applyMarkupError(error),
+              AppLocalizations.of(context)!.applyMarkupError(errorText(error)),
             ),
           ),
         );
@@ -1559,7 +1559,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
                   highlight.note = old;
                   if (mounted)
                     ScaffoldMessenger.of(context).showTimedNotice(
-                      SnackBar(content: Text(strings.saveHighlightError(e))),
+                      SnackBar(content: Text(strings.saveHighlightError(errorText(e)))),
                     );
                 }
               },
@@ -1572,7 +1572,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(content: Text(strings.saveHighlightError(error))),
+          SnackBar(content: Text(strings.saveHighlightError(errorText(error)))),
         );
       }
     }

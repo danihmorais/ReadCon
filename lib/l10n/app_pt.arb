@@ -1766,5 +1766,11 @@
   "unsupportedStudySchema": "Formato de estudo incompatível",
   "generalDeckName": "Geral",
   "untitledDeck": "Baralho",
-  "preparingSearch": "Preparando a pesquisa…"
+  "preparingSearch": "Preparando a pesquisa…",
+  "studyByRating": "Estudar por nota",
+  "noHistory": "Sem histórico",
+  "errorUnexpected": "Ocorreu um erro inesperado. Tente novamente.",
+  "errorNetwork": "Falha de conexão. Verifique sua internet.",
+  "errorTimeout": "A operação demorou demais. Tente novamente.",
+  "errorInvalidFile": "Arquivo ou dados inválidos ou corrompidos."
 }

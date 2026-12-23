@@ -3940,4 +3940,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get preparingSearch => 'Preparing your search…';
+
+  @override
+  String get studyByRating => 'Study by rating';
+
+  @override
+  String get noHistory => 'No history';
+
+  @override
+  String get errorUnexpected => 'Something unexpected happened. Try again.';
+
+  @override
+  String get errorNetwork => 'Connection failed. Check your internet.';
+
+  @override
+  String get errorTimeout => 'The operation took too long. Try again.';
+
+  @override
+  String get errorInvalidFile => 'Invalid or corrupted file or data.';
 }
