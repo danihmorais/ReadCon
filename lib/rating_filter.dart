@@ -51,24 +51,37 @@ class _RatingBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final total = counts.fold(0, (sum, count) => sum + count);
+    final mastered = counts[3] + counts[4];
+    final percent = total == 0 ? 0 : (mastered * 100 / total).round();
     return Padding(
       padding: const EdgeInsets.only(top: 6),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(4),
-        child: SizedBox(
-          height: 8,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < counts.length; i++)
-                if (counts[i] > 0)
-                  Expanded(
-                    flex: counts[i],
-                    child: ColoredBox(color: _ratingColor(context, i)),
-                  ),
-            ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: SizedBox(
+              height: 8,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < counts.length; i++)
+                    if (counts[i] > 0)
+                      Expanded(
+                        flex: counts[i],
+                        child: ColoredBox(color: _ratingColor(context, i)),
+                      ),
+                ],
+              ),
+            ),
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            _appStrings(context).masteredPercent(percent),
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ],
       ),
     );
   }

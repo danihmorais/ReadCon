@@ -1034,11 +1034,13 @@ class _LibraryPageState extends State<LibraryPage> {
       }
     },
     itemBuilder: (_) => [
-      if (MediaQuery.sizeOf(context).width >= 600 && _canInstall)
-        PopupMenuItem(
-          value: 'install',
-          child: Text(_appStrings(context).pwaInstall),
+      PopupMenuItem(
+        enabled: false,
+        child: Text(
+          _appStrings(context).localBackupSection,
+          style: Theme.of(context).textTheme.labelLarge,
         ),
+      ),
       PopupMenuItem(
         value: 'backup',
         child: Text(_appStrings(context).exportCopy),
@@ -1047,7 +1049,11 @@ class _LibraryPageState extends State<LibraryPage> {
         value: 'restore',
         child: Text(_appStrings(context).restoreCopy),
       ),
-      PopupMenuDivider(),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        enabled: false,
+        child: Text('Google Drive', style: Theme.of(context).textTheme.labelLarge),
+      ),
       PopupMenuItem(
         value: 'drive-sync',
         child: Text(_appStrings(context).syncGoogleDrive),
@@ -1055,6 +1061,11 @@ class _LibraryPageState extends State<LibraryPage> {
       PopupMenuItem(
         value: 'drive-interval',
         child: Text(_appStrings(context).driveInterval),
+      ),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        enabled: false,
+        child: Text('OneDrive', style: Theme.of(context).textTheme.labelLarge),
       ),
       PopupMenuItem(
         value: 'onedrive-sync',
@@ -1064,11 +1075,17 @@ class _LibraryPageState extends State<LibraryPage> {
         value: 'onedrive-interval',
         child: Text(_appStrings(context).oneDriveInterval),
       ),
-      if (MediaQuery.sizeOf(context).width >= 600)
+      if (MediaQuery.sizeOf(context).width >= 600) ...[
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'install',
+          child: Text(_appStrings(context).pwaInstall),
+        ),
         PopupMenuItem(
           value: 'feedback',
           child: Text(_appStrings(context).sendFeedback),
         ),
+      ],
     ],
   );
 
@@ -1103,6 +1120,60 @@ class _LibraryPageState extends State<LibraryPage> {
       await _syncOneDrive(interactiveAuth: false);
     }
   }
+
+  Widget _moreMenu(BuildContext context, int tab) => PopupMenuButton<String>(
+    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+    onSelected: (value) {
+      switch (value) {
+        case 'updates':
+          _checkForUpdates();
+        case 'stats':
+          _stats();
+        case 'appearance':
+          _openAppearanceSettings();
+        case 'goal':
+          _goal();
+        case 'install':
+          _showInstall();
+        case 'feedback':
+          _sendFeedback();
+        case 'split':
+          _choosePane();
+      }
+    },
+    itemBuilder: (menuContext) => [
+      PopupMenuItem(
+        value: 'updates',
+        child: Text(_appStrings(menuContext).checkForUpdates),
+      ),
+      PopupMenuItem(
+        value: 'stats',
+        child: Text(_appStrings(menuContext).readingStatisticsTitle),
+      ),
+      PopupMenuItem(
+        value: 'appearance',
+        child: Text(_appStrings(menuContext).appearanceSettings),
+      ),
+      PopupMenuItem(
+        value: 'goal',
+        child: Text(_appStrings(menuContext).dailyGoal),
+      ),
+      if (_canInstall)
+        PopupMenuItem(
+          value: 'install',
+          child: Text(_appStrings(menuContext).pwaInstall),
+        ),
+      PopupMenuItem(
+        value: 'feedback',
+        child: Text(_appStrings(menuContext).sendFeedback),
+      ),
+      if (_canSplit && !loading && tab != 2 && tab != 4)
+        PopupMenuItem(
+          value: 'split',
+          child: Text(_appStrings(menuContext).uiSplitScreen),
+        ),
+    ],
+  );
 
   AppBar _homeBar(BuildContext context, int tab, Widget? tabMenu) {
     final width = MediaQuery.sizeOf(context).width;
@@ -1141,84 +1212,39 @@ class _LibraryPageState extends State<LibraryPage> {
           SizedBox(width: actionWidth, child: _aboutButton(context)),
         ],
       ),
-      actions: [
-        for (final action in [
-          ..._cloudActions(context),
-          _bulletinButton(context),
-          const AppStatisticsButton(),
-          const AppThemeButton(),
-          if (tabMenu != null) tabMenu,
-          if (tab != 1 && tab != 3) ...[
-            if (width < 600)
-              PopupMenuButton<String>(
-                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                onSelected: (value) {
-                  switch (value) {
-                    case 'search':
-                      _searchAnnotations();
-                    case 'install':
-                      _showInstall();
-                    case 'feedback':
-                      _sendFeedback();
-                    case 'appearance':
-                      _openAppearanceSettings();
-                    case 'goal':
-                      _goal();
-                  }
-                },
-                itemBuilder: (menuContext) => [
-                  PopupMenuItem(
-                    value: 'search',
-                    child: Text(_appStrings(menuContext).searchAnnotations),
-                  ),
-                  if (_canInstall)
-                    PopupMenuItem(
-                      value: 'install',
-                      child: Text(_appStrings(menuContext).pwaInstall),
-                    ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem(
-                    value: 'feedback',
-                    child: Text(_appStrings(menuContext).sendFeedback),
-                  ),
-                  const PopupMenuDivider(),
-                  if (tab != 2)
-                    PopupMenuItem(
-                      value: 'appearance',
-                      child: Text(
-                        _appStrings(menuContext).appearanceSettings,
-                      ),
-                    ),
-                  PopupMenuItem(
-                    value: 'goal',
-                    child: Text(_appStrings(menuContext).dailyGoal),
-                  ),
-                ],
-              )
-            else if (_split || !desktopBars(context))
+      actions: width < 600
+          ? [
+              SizedBox(width: actionWidth, child: _cloudMenu(context)),
               IconButton(
                 tooltip: _appStrings(context).searchAnnotations,
                 onPressed: _searchAnnotations,
                 icon: const Icon(Icons.manage_search),
               ),
-            if (width >= 600) ...[
-              if (tab != 2)
-                IconButton(
-                  tooltip: _appStrings(context).appearanceSettings,
-                  onPressed: _openAppearanceSettings,
-                  icon: const Icon(Icons.tune),
-                ),
-              if (_split || !desktopBars(context))
-                IconButton(
-                  tooltip: _appStrings(context).dailyGoal,
-                  onPressed: _goal,
-                  icon: const Icon(Icons.track_changes),
-                ),
+              _bulletinButton(context),
+              if (tabMenu != null) tabMenu,
+              _moreMenu(context, tab),
+            ]
+          : [
+              ..._cloudActions(context),
+              _bulletinButton(context),
+              const AppStatisticsButton(),
+              const AppThemeButton(),
+              if (tabMenu != null) tabMenu,
+              if (tab != 1 && tab != 3) ...[
+                if (_split || !desktopBars(context))
+                  IconButton(
+                    tooltip: _appStrings(context).searchAnnotations,
+                    onPressed: _searchAnnotations,
+                    icon: const Icon(Icons.manage_search),
+                  ),
+                if (width >= 600 && (_split || !desktopBars(context)))
+                  IconButton(
+                    tooltip: _appStrings(context).dailyGoal,
+                    onPressed: _goal,
+                    icon: const Icon(Icons.track_changes),
+                  ),
+              ],
             ],
-          ],
-        ])
-          SizedBox(width: actionWidth, child: action),
-      ],
     );
   }
 
@@ -1228,6 +1254,7 @@ class _LibraryPageState extends State<LibraryPage> {
         decks: flashcardDecks,
         onSave: _saveDecks,
         onReview: _saveDecks,
+        moreMenu: _moreMenu(context, tab),
         warnings: _cloudActions(context),
         frame: (body, menu) => _homeFrame(context, tab, body, menu),
       );
@@ -1259,7 +1286,7 @@ class _LibraryPageState extends State<LibraryPage> {
     Widget body,
     Widget? menu,
   ) => Scaffold(
-    appBar: _homeBar(context, tab, menu),
+    appBar: tab == 1 ? null : _homeBar(context, tab, menu),
     body: Column(
       children: [
         if (_syncWarnings() case final warnings when warnings.isNotEmpty)
@@ -1294,13 +1321,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 ? NavigationDestinationLabelBehavior.onlyShowSelected
                 : NavigationDestinationLabelBehavior.alwaysShow,
             selectedIndex: _tabs.indexOf(tab),
-            onDestinationSelected: (index) {
-              if (index == _tabs.length) {
-                _choosePane();
-              } else {
-                _selectTab(_tabs[index]);
-              }
-            },
+            onDestinationSelected: (index) => _selectTab(_tabs[index]),
             destinations: [
               NavigationDestination(
                 icon: const Icon(Icons.menu_book_outlined),
@@ -1329,12 +1350,6 @@ class _LibraryPageState extends State<LibraryPage> {
                 selectedIcon: const Icon(Icons.auto_stories),
                 label: _appStrings(context).uiNotebooks,
               ),
-              if (_canSplit && !loading && tab != 2 && tab != 4)
-                NavigationDestination(
-                  icon: const Icon(Icons.vertical_split_outlined),
-                  label: _appStrings(context).uiSplit,
-                  tooltip: _appStrings(context).uiSplitScreen,
-                ),
             ],
           ),
     floatingActionButton: tab == 0

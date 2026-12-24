@@ -1,5 +1,7 @@
 part of 'main.dart';
 
+final List<String> _recentDeckDestinations = [];
+
 extension DeckTree on FlashcardDeck {
   bool get folder => type == 'folder';
   String _displayName(BuildContext context) {
@@ -118,9 +120,13 @@ Future<String?> _chooseDestination(
         final candidates = orderedDecks(decks).where(
           (d) =>
               !d.archived &&
-              (source != null ||
-                  d.folder && moving.every((item) => d.accepts(item, decks))),
+              (source != null
+                  ? !d.folder && d != source
+                  : d.folder && moving.every((item) => d.accepts(item, decks))),
         );
+        final recent = candidates
+            .where((deck) => _recentDeckDestinations.contains(deck.id))
+            .toList();
         Widget row(FlashcardDeck? d) {
           final folder = d == null || d.folder;
           final current = source == null
@@ -213,6 +219,31 @@ Future<String?> _chooseDestination(
                 Expanded(
                   child: ListView(
                     children: [
+                      if (query.isEmpty && recent.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.recentDestinations,
+                                style: Theme.of(ctx).textTheme.labelLarge,
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  for (final item in recent)
+                                    ActionChip(
+                                      label: Text(_trail(context, item, decks)),
+                                      onPressed: () => update(() => destination = item.id),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       if (source == null) row(null),
                       for (final d in candidates)
                         if (query.isNotEmpty
@@ -250,7 +281,14 @@ Future<String?> _chooseDestination(
                         FilledButton(
                           onPressed: destination == null
                               ? null
-                              : () => Navigator.pop(ctx, destination),
+                              : () {
+                                  _recentDeckDestinations.remove(destination);
+                                  _recentDeckDestinations.insert(0, destination!);
+                                  if (_recentDeckDestinations.length > 5) {
+                                    _recentDeckDestinations.removeLast();
+                                  }
+                                  Navigator.pop(ctx, destination);
+                                },
                           child: Text(s.moveHere),
                         ),
                       ],

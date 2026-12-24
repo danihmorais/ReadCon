@@ -415,19 +415,22 @@ class _GridState extends State<_Grid> {
                           ? ''
                           : MaterialLocalizations.of(ctx)
                                 .formatShortDate(c.dueAt!.toLocal());
-                      final grade = switch (c.reviews.lastOrNull?.rating) {
+                      final rating = c.reviews.lastOrNull?.rating;
+                      final grade = switch (rating) {
                         FlashcardRating.again => s.again,
                         FlashcardRating.hard => s.hard,
                         FlashcardRating.good => s.good,
                         FlashcardRating.easy => s.easy,
                         null => '',
                       };
-                      final metadata = [
-                        if (c.tags.isNotEmpty)
-                          c.tags.map(_displayCardTag).join(' · '),
-                        if (due.isNotEmpty) due,
-                        if (grade.isNotEmpty) grade,
-                      ].join(' · ');
+                      final gradeColor = switch (rating) {
+                        FlashcardRating.again => _gradeColors(context)[0],
+                        FlashcardRating.hard => _gradeColors(context)[1],
+                        FlashcardRating.good => _gradeColors(context)[2],
+                        FlashcardRating.easy => _gradeColors(context)[3],
+                        null => Theme.of(context).colorScheme.outline,
+                      };
+
                       if (narrow) {
                         return ListTile(
                           onTap: open,
@@ -450,11 +453,34 @@ class _GridState extends State<_Grid> {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                              if (metadata.isNotEmpty)
-                                Text(
-                                  metadata,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                              if (c.tags.isNotEmpty || due.isNotEmpty || grade.isNotEmpty)
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 2,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    for (final tag in c.tags)
+                                      Chip(
+                                        label: Text(_displayCardTag(tag)),
+                                        visualDensity: VisualDensity.compact,
+                                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        padding: EdgeInsets.zero,
+                                      ),
+                                    if (due.isNotEmpty)
+                                      Text(
+                                        due,
+                                        style: Theme.of(ctx).textTheme.bodySmall,
+                                      ),
+                                    if (grade.isNotEmpty)
+                                      Chip(
+                                        label: Text(grade),
+                                        backgroundColor: gradeColor.withValues(alpha: 0.16),
+                                        side: BorderSide(color: gradeColor.withValues(alpha: 0.5)),
+                                        visualDensity: VisualDensity.compact,
+                                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        padding: EdgeInsets.zero,
+                                      ),
+                                  ],
                                 ),
                             ],
                           ),

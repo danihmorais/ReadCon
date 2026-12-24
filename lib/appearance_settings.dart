@@ -117,6 +117,16 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
     final stylusTools = ReaderTool.values
         .where((tool) => stylusButtonToolNames.contains(tool.name))
         .toList();
+    const accentColors = <int>[
+      0xff185d9b,
+      0xff087f8c,
+      0xff6750a4,
+      0xffad1457,
+      0xffb44e0c,
+      0xff526168,
+      0xff287342,
+      0xff41478c,
+    ];
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * .9,
@@ -149,6 +159,122 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                 children: [
+                  Text(
+                    strings.uiThemeColorsAndLanguage,
+                    style: heading,
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<ThemeMode>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    initialValue: preferences.themeMode,
+                    items: [
+                      DropdownMenuItem(
+                        value: ThemeMode.system,
+                        child: Text(strings.followSystem),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.light,
+                        child: Text(strings.lightTheme),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.dark,
+                        child: Text(strings.darkTheme),
+                      ),
+                    ],
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              _update(preferences.copyWith(themeMode: value));
+                            }
+                          },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(strings.pureBlack),
+                    value: preferences.pureBlack,
+                    onChanged:
+                        saving || preferences.themeMode == ThemeMode.light
+                        ? null
+                        : (value) => _update(
+                            preferences.copyWith(pureBlack: value),
+                          ),
+                  ),
+                  Text(strings.accentColor, style: heading),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final value in accentColors)
+                        Semantics(
+                          selected: preferences.accentColor == value,
+                          child: IconButton(
+                            tooltip: _swatchName(value, strings),
+                            onPressed: saving
+                                ? null
+                                : () => _update(
+                                    preferences.copyWith(accentColor: value),
+                                  ),
+                            icon: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  width: 2,
+                                  color: preferences.accentColor == value
+                                      ? Theme.of(context).colorScheme.onSurface
+                                      : Colors.transparent,
+                                ),
+                              ),
+                              child: CircleAvatar(
+                                backgroundColor: Color(value),
+                                child: preferences.accentColor == value
+                                    ? Icon(
+                                        Icons.check,
+                                        color: _inkFor(Color(value)),
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(strings.previewLabel, style: heading),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.style_outlined, color: Color(preferences.accentColor)),
+                            title: Text(strings.flashcardLibraryTitle),
+                            subtitle: Text(strings.deckCardCount(3)),
+                          ),
+                          Card(
+                            color: Theme.of(context).colorScheme.primaryContainer,
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(strings.questionLabel, style: Theme.of(context).textTheme.labelMedium),
+                                  Text(strings.readingSample),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
@@ -410,6 +536,29 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                         ),
                     ],
                   ),
+                  Text(strings.interfaceLanguage, style: heading),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    initialValue: preferences.languageCode,
+                    items: [
+                      DropdownMenuItem(value: 'system', child: Text(strings.systemLanguage)),
+                      DropdownMenuItem(value: 'pt', child: Text(strings.portuguese)),
+                      DropdownMenuItem(value: 'en', child: Text(strings.english)),
+                    ],
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              _update(preferences.copyWith(languageCode: value));
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 16),
                   if (kIsWeb) const _DeviceSettings(),
                 ],
               ),
@@ -506,7 +655,7 @@ class AppThemeButton extends StatelessWidget {
       onPressed: () => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        builder: (_) => AppThemeSettingsSheet(
+        builder: (_) => AppearanceSettingsSheet(
           preferences: scope.preferences,
           onChanged: scope.onChanged,
         ),

@@ -1930,6 +1930,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get move => 'Mover';
 
   @override
+  String get recentDestinations => 'Destinos recentes';
+
+  @override
   String get moveTo => 'Mover para';
 
   @override
@@ -2054,6 +2057,22 @@ class AppLocalizationsPt extends AppLocalizations {
   String selectedHidden(Object count) {
     return '$count ocultos pelo filtro';
   }
+
+  @override
+  String masteredPercent(Object percent) => 'Dominados · $percent%';
+
+  @override
+  String get localBackupSection => 'Cópia local';
+
+  @override
+  String get folderSelectionActionWarning =>
+      'Pastas selecionadas: arquivar e excluir em lote só se aplicam a decks.';
+
+  @override
+  String get importingAnkiPackage => 'Importando e organizando os decks do Anki…';
+
+  @override
+  String get reviewMistakes => 'Revisar os erros';
 
   @override
   String searchResults(Object count) {
