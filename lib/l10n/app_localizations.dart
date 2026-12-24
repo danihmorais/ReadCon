@@ -787,6 +787,10 @@ abstract class AppLocalizations {
 
   String get again;
 
+  String get gradeAgain;
+
+  String get advancedTemplateEditor;
+
   String get hard;
 
   String get good;

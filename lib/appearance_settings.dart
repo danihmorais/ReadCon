@@ -114,16 +114,6 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
     final strings = _appStrings(context);
     final heading = Theme.of(context).textTheme.titleMedium
         ?.copyWith(color: Theme.of(context).colorScheme.primary);
-    final accentColors = <int>[
-      0xff185d9b,
-      0xff087f8c,
-      0xff6750a4,
-      0xffad1457,
-      0xffb44e0c,
-      0xff526168,
-      0xff287342,
-      0xff41478c,
-    ];
     final stylusTools = ReaderTool.values
         .where((tool) => stylusButtonToolNames.contains(tool.name))
         .toList();
@@ -319,153 +309,6 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                   const Divider(height: 24),
                   ExpansionTile(
                     tilePadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.palette_outlined),
-                    title: Text(strings.appTheme),
-                    subtitle: Text(
-                      _appStrings(context).uiThemeColorsAndLanguage,
-                    ),
-                    children: [
-                      DropdownButtonFormField<ThemeMode>(
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        initialValue: preferences.themeMode,
-                        items: [
-                          DropdownMenuItem(
-                            value: ThemeMode.system,
-                            child: Text(strings.followSystem),
-                          ),
-                          DropdownMenuItem(
-                            value: ThemeMode.light,
-                            child: Text(strings.lightTheme),
-                          ),
-                          DropdownMenuItem(
-                            value: ThemeMode.dark,
-                            child: Text(strings.darkTheme),
-                          ),
-                        ],
-                        onChanged: saving
-                            ? null
-                            : (value) {
-                                if (value != null) {
-                                  _update(
-                                    preferences.copyWith(themeMode: value),
-                                  );
-                                }
-                              },
-                      ),
-                      if (AppPreferences.geminiAvailable)
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            _appStrings(context).uiShowNotebookInNavigation,
-                          ),
-                          subtitle: const Text('Gemini Notebook'),
-                          value: preferences.showGemini,
-                          onChanged: saving
-                              ? null
-                              : (v) => _update(
-                                  preferences.copyWith(showGemini: v),
-                                ),
-                        ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(strings.pureBlack),
-                        value: preferences.pureBlack,
-                        onChanged:
-                            saving || preferences.themeMode == ThemeMode.light
-                            ? null
-                            : (v) =>
-                                  _update(preferences.copyWith(pureBlack: v)),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        strings.accentColor,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      Wrap(
-                        spacing: 12,
-                        children: accentColors.map((value) {
-                          final selected = preferences.accentColor == value;
-                          return Semantics(
-                            selected: selected,
-                            child: IconButton(
-                              tooltip: _swatchName(value, strings),
-                              onPressed: saving
-                                  ? null
-                                  : () => _update(
-                                      preferences.copyWith(accentColor: value),
-                                    ),
-                              icon: Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    width: 2,
-                                    color: selected
-                                        ? Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                        : Colors.transparent,
-                                  ),
-                                ),
-                                child: CircleAvatar(
-                                  backgroundColor: Color(value),
-                                  child: selected
-                                      ? Icon(
-                                          Icons.check,
-                                          color: _inkFor(Color(value)),
-                                        )
-                                      : null,
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        strings.interfaceLanguage,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        initialValue: preferences.languageCode,
-                        items: [
-                          DropdownMenuItem(
-                            value: 'system',
-                            child: Text(strings.systemLanguage),
-                          ),
-                          DropdownMenuItem(
-                            value: 'pt',
-                            child: Text(strings.portuguese),
-                          ),
-                          DropdownMenuItem(
-                            value: 'en',
-                            child: Text(strings.english),
-                          ),
-                        ],
-                        onChanged: saving
-                            ? null
-                            : (value) {
-                                if (value != null) {
-                                  _update(
-                                    preferences.copyWith(languageCode: value),
-                                  );
-                                }
-                              },
-                      ),
-                    ],
-                  ),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
                     leading: const Icon(Icons.draw_outlined),
                     title: Text(strings.markupTools),
                     subtitle: Text(
@@ -621,4 +464,301 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
     ReaderBackground.blue => strings.blueBackground,
     ReaderBackground.night => strings.nightBackground,
   };
+}
+
+
+class AppSettingsScope extends InheritedWidget {
+  const AppSettingsScope({
+    super.key,
+    required this.preferences,
+    required this.onChanged,
+    required this.onStatistics,
+    required super.child,
+  });
+
+  final AppPreferences preferences;
+  final Future<void> Function(AppPreferences) onChanged;
+  final VoidCallback? onStatistics;
+
+  static AppSettingsScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppSettingsScope>();
+
+  @override
+  bool updateShouldNotify(AppSettingsScope oldWidget) =>
+      preferences != oldWidget.preferences ||
+      onChanged != oldWidget.onChanged ||
+      onStatistics != oldWidget.onStatistics;
+}
+
+class AppThemeButton extends StatelessWidget {
+  const AppThemeButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = AppSettingsScope.maybeOf(context);
+    if (scope == null) return const SizedBox.shrink();
+    return IconButton(
+      tooltip: _appStrings(context).appTheme,
+      icon: const Icon(Icons.palette_outlined, size: 20),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+      onPressed: () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => AppThemeSettingsSheet(
+          preferences: scope.preferences,
+          onChanged: scope.onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+class AppStatisticsButton extends StatelessWidget {
+  const AppStatisticsButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final action = AppSettingsScope.maybeOf(context)?.onStatistics;
+    if (action == null) return const SizedBox.shrink();
+    return IconButton(
+      tooltip: _appStrings(context).readingStatisticsTitle,
+      icon: const Icon(Icons.query_stats_outlined, size: 20),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+      onPressed: action,
+    );
+  }
+}
+
+class AppThemeSettingsSheet extends StatefulWidget {
+  const AppThemeSettingsSheet({
+    super.key,
+    required this.preferences,
+    required this.onChanged,
+  });
+
+  final AppPreferences preferences;
+  final Future<void> Function(AppPreferences) onChanged;
+
+  @override
+  State<AppThemeSettingsSheet> createState() => _AppThemeSettingsSheetState();
+}
+
+class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
+  late AppPreferences preferences = widget.preferences;
+  bool saving = false;
+
+  Future<void> _update(AppPreferences value) async {
+    final previous = preferences;
+    setState(() {
+      preferences = value;
+      saving = true;
+    });
+    try {
+      await widget.onChanged(value);
+    } catch (error) {
+      if (mounted) {
+        setState(() => preferences = previous);
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(
+              _appStrings(context).appearanceSaveError(errorText(error)),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = _appStrings(context);
+    const accentColors = <int>[
+      0xff185d9b,
+      0xff087f8c,
+      0xff6750a4,
+      0xffad1457,
+      0xffb44e0c,
+      0xff526168,
+      0xff287342,
+      0xff41478c,
+    ];
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .78,
+        child: Column(
+          children: [
+            AppBar(
+              automaticallyImplyLeading: false,
+              title: Text(strings.appTheme),
+              actions: [
+                if (saving)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                children: [
+                  Text(
+                    strings.uiThemeColorsAndLanguage,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<ThemeMode>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    initialValue: preferences.themeMode,
+                    items: [
+                      DropdownMenuItem(
+                        value: ThemeMode.system,
+                        child: Text(strings.followSystem),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.light,
+                        child: Text(strings.lightTheme),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.dark,
+                        child: Text(strings.darkTheme),
+                      ),
+                    ],
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              _update(preferences.copyWith(themeMode: value));
+                            }
+                          },
+                  ),
+                  if (AppPreferences.geminiAvailable)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(strings.uiShowNotebookInNavigation),
+                      subtitle: const Text('Gemini Notebook'),
+                      value: preferences.showGemini,
+                      onChanged: saving
+                          ? null
+                          : (value) => _update(
+                              preferences.copyWith(showGemini: value),
+                            ),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(strings.pureBlack),
+                    value: preferences.pureBlack,
+                    onChanged:
+                        saving || preferences.themeMode == ThemeMode.light
+                        ? null
+                        : (value) => _update(
+                            preferences.copyWith(pureBlack: value),
+                          ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    strings.accentColor,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Wrap(
+                    spacing: 12,
+                    children: [
+                      for (final value in accentColors)
+                        Semantics(
+                          selected: preferences.accentColor == value,
+                          child: IconButton(
+                            tooltip: _swatchName(value, strings),
+                            onPressed: saving
+                                ? null
+                                : () => _update(
+                                    preferences.copyWith(accentColor: value),
+                                  ),
+                            icon: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  width: 2,
+                                  color: preferences.accentColor == value
+                                      ? Theme.of(context).colorScheme.onSurface
+                                      : Colors.transparent,
+                                ),
+                              ),
+                              child: CircleAvatar(
+                                backgroundColor: Color(value),
+                                child: preferences.accentColor == value
+                                    ? Icon(
+                                        Icons.check,
+                                        color: _inkFor(Color(value)),
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    strings.interfaceLanguage,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    initialValue: preferences.languageCode,
+                    items: [
+                      DropdownMenuItem(
+                        value: 'system',
+                        child: Text(strings.systemLanguage),
+                      ),
+                      DropdownMenuItem(
+                        value: 'pt',
+                        child: Text(strings.portuguese),
+                      ),
+                      DropdownMenuItem(
+                        value: 'en',
+                        child: Text(strings.english),
+                      ),
+                    ],
+                    onChanged: saving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              _update(
+                                preferences.copyWith(languageCode: value),
+                              );
+                            }
+                          },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -395,40 +395,50 @@ class _StudyPageState extends State<StudyPage> {
     );
   }
 
-  Widget _ratingButton(FlashcardRating rating, String label, Color color) =>
-      Expanded(
+  Widget _ratingButton(FlashcardRating rating, String label, Color color) {
+    final buttonHeight = _deck.settings['largeButtons'] == true ? 88.0 : 72.0;
+    return Expanded(
+      child: SizedBox(
+        height: buttonHeight,
         child: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: color,
             foregroundColor: _inkFor(color),
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            minimumSize: Size(
-              0,
-              _deck.settings["largeButtons"] == true ? 76 : 56,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+            minimumSize: Size(0, buttonHeight),
           ),
           onPressed: _saving ? null : () => unawaited(_rate(rating)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Icon(_gradeIcons[rating.index], size: 18),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 14),
+                ),
               ),
               if (_deck.settings['intervals'] != false)
                 FittedBox(
+                  fit: BoxFit.scaleDown,
                   child: Text(
                     _delayLabel(
                       prediction(_deck, _currentCard!, rating, DateTime.now()),
                     ),
+                    maxLines: 1,
                   ),
                 ),
             ],
           ),
         ),
-      );
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -483,6 +493,25 @@ class _StudyPageState extends State<StudyPage> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(_deck._displayName(context)),
+          actions: [
+            IconButton(
+              tooltip: strings.statistics,
+              icon: const Icon(Icons.insights_outlined, size: 20),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 32, height: 36),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => StudyDashboard(
+                    [_deck],
+                    title: _deck._displayName(context),
+                  ),
+                ),
+              ),
+            ),
+            ..._infoActions(context, includeStatistics: false),
+          ],
           // Título sozinho na primeira linha; controles e posição na segunda.
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(48),
@@ -537,7 +566,7 @@ class _StudyPageState extends State<StudyPage> {
                       if (_index > 0) ...[
                         Text('${run.completedMs ~/ 1000} s'),
                         for (final (i, label) in [
-                          strings.again,
+                          strings.gradeAgain,
                           strings.hard,
                           strings.good,
                           strings.easy,
@@ -758,17 +787,6 @@ class _StudyPageState extends State<StudyPage> {
                                               label: Text(strings.hideAnswer),
                                             ),
 
-                                          if (!_revealed) ...[
-                                            const SizedBox(height: 16),
-                                            Text(
-                                              strings.tapToRevealAnswer,
-                                              style: TextStyle(
-                                                color: bg == 0
-                                                    ? null
-                                                    : _inkFor(Color(bg)),
-                                              ),
-                                            ),
-                                          ],
                                         ],
                                       ),
                                     ),
@@ -814,7 +832,7 @@ class _StudyPageState extends State<StudyPage> {
                                       !_revealed
                                           ? strings.showAnswer
                                           : isAgain(_drag)
-                                          ? strings.again
+                                          ? strings.gradeAgain
                                           : strings.good,
                                       style: TextStyle(
                                         color: _inkFor(
@@ -842,7 +860,7 @@ class _StudyPageState extends State<StudyPage> {
                         maintainAnimation: true,
                         maintainState: true,
                         child: Text(
-                          '${strings.swipeLabel}   ← ${reversed ? strings.good : strings.again}    ${reversed ? strings.again : strings.good} →',
+                          '${strings.swipeLabel}   ← ${reversed ? strings.good : strings.gradeAgain}    ${reversed ? strings.gradeAgain : strings.good} →',
                           style: Theme.of(context).textTheme.labelMedium,
                         ),
                       ),
@@ -874,7 +892,7 @@ class _StudyPageState extends State<StudyPage> {
                           children: [
                             _ratingButton(
                               FlashcardRating.again,
-                              strings.again,
+                              strings.gradeAgain,
                               againColor,
                             ),
                             const SizedBox(width: 6),

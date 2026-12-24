@@ -426,6 +426,8 @@
   "startReview": "Estudar agora",
   "showAnswer": "Mostrar resposta",
   "again": "De novo",
+  "gradeAgain": "Errei",
+  "advancedTemplateEditor": "Editar estrutura avançada",
   "hard": "Difícil",
   "good": "Bom",
   "easy": "Fácil",

@@ -155,6 +155,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text(s.simpleCard));
     await t.pumpAndSettle();
+    await t.tap(find.text(s.advancedTemplateEditor).first);
+    await t.pumpAndSettle();
+    await t.tap(find.text(s.advancedTemplateEditor).last);
+    await t.pumpAndSettle();
     final fields = find.descendant(
       of: find.byType(AlertDialog),
       matching: find.byType(TextField),

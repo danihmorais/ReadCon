@@ -96,6 +96,10 @@ class _CardEditor extends StatelessWidget {
     children: [
       const SizedBox(height: 12),
       Text(label, style: Theme.of(context).textTheme.titleSmall),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: Text(_appStrings(context).advancedTemplateEditor),
+        children: [
       Wrap(
         children: [
           for (final (id, icon, open, close) in [
@@ -226,6 +230,8 @@ class _CardEditor extends StatelessWidget {
           helperText: helper,
         ),
       ),
+        ],
+      ),
       ValueListenableBuilder(
         valueListenable: controller,
         builder: (context, value, _) => value.text.isEmpty
@@ -259,143 +265,518 @@ class CardContent extends StatelessWidget {
     this.style,
     this.align = TextAlign.start,
   });
+
   final String source;
   final List<FlashcardMedia> media;
   final TextStyle? style;
   final TextAlign align;
+
+  static const _blockTags = {
+    'address', 'article', 'aside', 'blockquote', 'div', 'dl', 'dt', 'dd',
+    'fieldset', 'figcaption', 'figure', 'footer', 'header', 'h1', 'h2',
+    'h3', 'h4', 'h5', 'h6', 'li', 'main', 'nav', 'ol', 'p', 'section',
+    'table', 'tbody', 'thead', 'tfoot', 'tr', 'td', 'th', 'ul',
+  };
+
   @override
   Widget build(BuildContext context) {
+    final sourceHtml = _ankiFieldHtml(source).replaceAllMapped(
+      RegExp(r'<pre>(.*?)</pre>', dotAll: true),
+      (match) => match[0]!.replaceAll('<br>', '\n'),
+    );
+    final nodes = html.parseFragment(sourceHtml).nodes;
+    final baseStyle = style ?? DefaultTextStyle.of(context).style;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: _renderNodes(context, nodes, baseStyle, align),
+    );
+  }
+
+  List<Widget> _renderNodes(
+    BuildContext context,
+    List<dom.Node> nodes,
+    TextStyle inherited,
+    TextAlign textAlign,
+  ) {
+    final widgets = <Widget>[];
     final spans = <InlineSpan>[];
-    InlineSpan block(String text, bool mathMode, TextStyle current) {
-      if (!kIsWeb) {
-        return TextSpan(
-          text: text,
-          style: current.copyWith(fontFamily: 'monospace'),
+
+    void flush() {
+      if (spans.isEmpty) return;
+      widgets.add(
+        RichText(
+          text: TextSpan(style: inherited, children: List.of(spans)),
+          textAlign: textAlign,
+        ),
+      );
+      spans.clear();
+    }
+
+    for (final node in nodes) {
+      if (node is dom.Text) {
+        _appendText(context, node.data, inherited, spans);
+        continue;
+      }
+      if (node is! dom.Element) continue;
+      final tag = node.localName ?? '';
+      if (const {'script', 'style', 'iframe', 'object', 'embed'}.contains(tag)) {
+        continue;
+      }
+      if (tag == 'br') {
+        spans.add(const TextSpan(text: '\n'));
+        continue;
+      }
+      if (tag == 'hr') {
+        flush();
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Divider(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
+        );
+        continue;
+      }
+      if (tag == 'img') {
+        flush();
+        final image = _imageFor(node);
+        if (image != null) {
+          widgets.add(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Align(alignment: Alignment.center, child: image),
+            ),
+          );
+        }
+        continue;
+      }
+      if (tag == 'pre') {
+        flush();
+        widgets.add(_codeBlock(context, node.text, inherited));
+        continue;
+      }
+      if (_blockTags.contains(tag)) {
+        flush();
+        final nextStyle = _styleFor(context, node, inherited);
+        final nextAlign = _textAlignment(node) ?? textAlign;
+        final children = _renderNodes(
+          context,
+          node.nodes,
+          nextStyle,
+          nextAlign,
+        );
+        widgets.add(_block(context, node, children, nextStyle));
+        continue;
+      }
+      _appendInline(context, node, inherited, spans);
+    }
+
+    flush();
+    return widgets;
+  }
+
+  void _appendText(
+    BuildContext context,
+    String source,
+    TextStyle current,
+    List<InlineSpan> spans,
+  ) {
+    final value = source.replaceAll(RegExp(r'\[sound:[^\]]+\]'), '');
+    var start = 0;
+    for (final match in texPattern.allMatches(value)) {
+      if (match.start > start) {
+        spans.add(TextSpan(text: value.substring(start, match.start), style: current));
+      }
+      final expression = match.group(1) ?? match.group(2) ?? match.group(3)!;
+      spans.add(_mathSpan(expression, current));
+      start = match.end;
+    }
+    if (start < value.length) {
+      spans.add(TextSpan(text: value.substring(start), style: current));
+    }
+  }
+
+  void _appendInline(
+    BuildContext context,
+    dom.Element node,
+    TextStyle inherited,
+    List<InlineSpan> spans,
+  ) {
+    final tag = node.localName ?? '';
+    if (tag == 'br') {
+      spans.add(const TextSpan(text: '\n'));
+      return;
+    }
+    if (tag == 'img') {
+      final image = _imageFor(node);
+      if (image != null) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+              child: image,
+            ),
+          ),
         );
       }
+      return;
+    }
+    if (tag == 'hr') {
+      spans.add(const TextSpan(text: '\n────────────────\n'));
+      return;
+    }
+    if (const {'script', 'style', 'iframe', 'object', 'embed'}.contains(tag)) {
+      return;
+    }
+    final next = _styleFor(context, node, inherited);
+    for (final child in node.nodes) {
+      if (child is dom.Text) {
+        _appendText(context, child.data, next, spans);
+      } else if (child is dom.Element) {
+        if (_blockTags.contains(child.localName)) {
+          spans.add(const TextSpan(text: '\n'));
+          for (final blockChild in child.nodes) {
+            if (blockChild is dom.Text) {
+              _appendText(context, blockChild.data, _styleFor(context, child, next), spans);
+            } else if (blockChild is dom.Element) {
+              _appendInline(context, blockChild, _styleFor(context, child, next), spans);
+            }
+          }
+          spans.add(const TextSpan(text: '\n'));
+        } else {
+          _appendInline(context, child, next, spans);
+        }
+      }
+    }
+  }
+
+  InlineSpan _mathSpan(String expression, TextStyle current) {
+    if (!kIsWeb) {
+      return TextSpan(
+        text: expression,
+        style: current.copyWith(fontFamily: 'monospace'),
+      );
+    }
+    final size = current.fontSize ?? 18;
+    return WidgetSpan(
+      alignment: PlaceholderAlignment.middle,
+      child: SizedBox(
+        width: double.infinity,
+        height: 110,
+        child: HtmlElementView.fromTagName(
+          key: ValueKey((expression, true, size)),
+          tagName: 'div',
+          onElementCreated: (element) =>
+              renderBlock(element, expression, true, size),
+        ),
+      ),
+    );
+  }
+
+  Widget _codeBlock(BuildContext context, String text, TextStyle current) {
+    if (kIsWeb) {
       final size = current.fontSize ?? 18;
-      return WidgetSpan(
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: SizedBox(
           width: double.infinity,
-          height: mathMode
-              ? 110
-              : (text.split('\n').length * size * 1.6 + 40)
-                    .clamp(85, 320)
-                    .toDouble(),
+          height: (text.split('\n').length * size * 1.6 + 28)
+              .clamp(72, 320)
+              .toDouble(),
           child: HtmlElementView.fromTagName(
-            key: ValueKey((text, mathMode, size)),
+            key: ValueKey((text, false, size)),
             tagName: 'div',
-            onElementCreated: (element) =>
-                renderBlock(element, text, mathMode, size),
+            onElementCreated: (element) => renderBlock(element, text, false, size),
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: SelectableText(
+        text,
+        style: current.copyWith(fontFamily: 'monospace'),
+      ),
+    );
+  }
+
+  Widget? _imageFor(dom.Element node) {
+    final source = node.attributes['src'];
+    final item = media
+        .where(
+          (entry) =>
+              entry.name == source && entry.mimeType.startsWith('image/'),
+        )
+        .firstOrNull;
+    if (item == null) return null;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320, maxHeight: 220),
+      child: Image.memory(
+        _imageBytes(item, () => base64Decode(item.data)),
+        gaplessPlayback: true,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+      ),
+    );
+  }
+
+  TextStyle _styleFor(
+    BuildContext context,
+    dom.Element node,
+    TextStyle parent,
+  ) {
+    final tag = node.localName ?? '';
+    final css = <String, String>{};
+    for (final declaration in (node.attributes['style'] ?? '').split(';')) {
+      final colon = declaration.indexOf(':');
+      if (colon < 0) continue;
+      css[declaration.substring(0, colon).trim().toLowerCase()] =
+          declaration.substring(colon + 1).trim();
+    }
+    final rawColor = node.attributes['color'] ?? css['color'];
+    final color = _cssColor(rawColor);
+    final background = _cssColor(css['background-color']);
+    final headingScale = switch (tag) {
+      'h1' => 1.8,
+      'h2' => 1.55,
+      'h3' => 1.3,
+      'h4' => 1.15,
+      _ => null,
+    };
+    final size = _cssFontSize(css['font-size'], parent.fontSize) ??
+        (tag == 'small'
+            ? (parent.fontSize ?? 14) * .82
+            : tag == 'big'
+            ? (parent.fontSize ?? 14) * 1.2
+            : headingScale == null
+            ? null
+            : (parent.fontSize ?? 14) * headingScale);
+    final fontWeight = ['b', 'strong'].contains(tag) ||
+            (css['font-weight']?.toLowerCase() == 'bold') ||
+            (int.tryParse(css['font-weight'] ?? '') ?? 0) >= 600
+        ? FontWeight.bold
+        : null;
+    final fontStyle = ['i', 'em'].contains(tag) ||
+            css['font-style']?.toLowerCase() == 'italic'
+        ? FontStyle.italic
+        : null;
+    final decoration = tag == 'u' ||
+            (css['text-decoration']?.contains('underline') ?? false)
+        ? TextDecoration.underline
+        : ['s', 'strike', 'del'].contains(tag) ||
+                (css['text-decoration']?.contains('line-through') ?? false)
+            ? TextDecoration.lineThrough
+            : null;
+    final fontFamily = tag == 'code' || tag == 'kbd'
+        ? 'monospace'
+        : css['font-family']?.replaceAll('"', '').replaceAll("'", '').split(',').first.trim();
+    final existingDecoration = parent.decoration;
+    final combinedDecoration = decoration == null
+        ? existingDecoration
+        : existingDecoration == null
+        ? decoration
+        : TextDecoration.combine([existingDecoration, decoration]);
+    return parent.copyWith(
+      fontSize: size,
+      fontWeight: fontWeight,
+      fontStyle: fontStyle,
+      fontFamily: fontFamily?.isEmpty == true ? null : fontFamily,
+      color: color,
+      backgroundColor: background,
+      decoration: combinedDecoration,
+    );
+  }
+
+  double? _cssFontSize(String? raw, double? inherited) {
+    if (raw == null || raw.isEmpty) return null;
+    final value = raw.trim().toLowerCase();
+    final parent = inherited ?? 14;
+    if (value == 'small' || value == 'x-small') return parent * .82;
+    if (value == 'large') return parent * 1.2;
+    if (value == 'x-large') return parent * 1.4;
+    if (value.endsWith('%')) {
+      return double.tryParse(value.substring(0, value.length - 1)) == null
+          ? null
+          : parent * double.parse(value.substring(0, value.length - 1)) / 100;
+    }
+    if (value.endsWith('em')) {
+      final amount = double.tryParse(value.substring(0, value.length - 2));
+      return amount == null ? null : parent * amount;
+    }
+    return double.tryParse(value.replaceAll('px', '').replaceAll('pt', ''));
+  }
+
+  Color? _cssColor(String? raw) {
+    if (raw == null) return null;
+    final value = raw.trim().toLowerCase();
+    const named = {
+      'black': Colors.black,
+      'white': Colors.white,
+      'red': Colors.red,
+      'blue': Colors.blue,
+      'green': Colors.green,
+      'yellow': Colors.yellow,
+      'gray': Colors.grey,
+      'grey': Colors.grey,
+      'transparent': Colors.transparent,
+    };
+    if (named.containsKey(value)) return named[value];
+    final match = RegExp(r'#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})')
+        .firstMatch(value);
+    if (match == null) return null;
+    var hex = match.group(1)!;
+    if (hex.length == 3) {
+      hex = hex.split('').map((part) => '$part$part').join();
+    }
+    if (hex.length == 6) hex = 'ff$hex';
+    return Color(int.parse(hex, radix: 16));
+  }
+
+  TextAlign? _textAlignment(dom.Element node) {
+    final value = RegExp(
+      r'text-align\s*:\s*(left|right|center|justify)',
+      caseSensitive: false,
+    ).firstMatch(node.attributes['style'] ?? '')?.group(1)?.toLowerCase();
+    return switch (value) {
+      'left' => TextAlign.left,
+      'right' => TextAlign.right,
+      'center' => TextAlign.center,
+      'justify' => TextAlign.justify,
+      _ => null,
+    };
+  }
+
+  Widget _block(
+    BuildContext context,
+    dom.Element node,
+    List<Widget> children,
+    TextStyle current,
+  ) {
+    final tag = node.localName ?? '';
+    final classes = (node.attributes['class'] ?? '').toLowerCase().split(RegExp(r'\s+'));
+    final isAffirmation = classes.contains('affirm');
+    final css = node.attributes['style'] ?? '';
+    final background = _cssColor(
+      RegExp(r'background-color\s*:\s*([^;]+)', caseSensitive: false)
+          .firstMatch(css)
+          ?.group(1),
+    );
+    final padding = RegExp(r'padding\s*:\s*([\d.]+)px', caseSensitive: false)
+        .firstMatch(css)
+        ?.group(1);
+    final paddingValue = double.tryParse(padding ?? '') ?? 10.0;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+
+    if (tag == 'li') {
+      final parent = node.parent;
+      final ordered = parent is dom.Element && parent.localName == 'ol';
+      final index = parent is dom.Element
+          ? parent.children.indexOf(node) + 1
+          : 1;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 24,
+              child: Text(ordered ? '$index.' : '•', style: current),
+            ),
+            Expanded(child: content),
+          ],
+        ),
+      );
+    }
+
+    if (tag == 'tr') {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [for (final child in children) Expanded(child: child)],
+        ),
+      );
+    }
+
+    if (tag == 'td' || tag == 'th') {
+      return Padding(
+        padding: const EdgeInsets.all(5),
+        child: DefaultTextStyle.merge(
+          style: tag == 'th' ? const TextStyle(fontWeight: FontWeight.bold) : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
           ),
         ),
       );
     }
 
-    // Um bloco começa em linha própria mesmo quando vem depois de texto solto.
-    void breakLine() {
-      final last = spans.lastOrNull;
-      if (last == null) return;
-      if (last is TextSpan && (last.text?.endsWith('\n') ?? false)) return;
-      spans.add(const TextSpan(text: '\n'));
-    }
-
-    void render(dom.Node node, TextStyle current) {
-      if (node is dom.Text) {
-        final value = node.data.replaceAll(RegExp(r'\[sound:[^\]]+\]'), '');
-        var start = 0;
-        for (final m in texPattern.allMatches(value)) {
-          spans.add(
-            TextSpan(text: value.substring(start, m.start), style: current),
-          );
-          spans.add(
-            block(m.group(1) ?? m.group(2) ?? m.group(3)!, true, current),
-          );
-          start = m.end;
-        }
-        spans.add(TextSpan(text: value.substring(start), style: current));
-        return;
-      }
-      if (node is! dom.Element) return;
-      final tag = node.localName;
-      if (tag == 'pre' || tag == 'code') {
-        spans.add(block(node.text, false, current));
-        return;
-      }
-      if (['script', 'style', 'iframe', 'object'].contains(tag)) return;
-      if (tag == 'img') {
-        final item = media
-            .where(
-              (m) =>
-                  m.name == node.attributes['src'] &&
-                  m.mimeType.startsWith('image/'),
-            )
-            .firstOrNull;
-        if (item != null) {
-          spans.add(
-            WidgetSpan(
-              child: Image.memory(
-                _imageBytes(item, () => base64Decode(item.data)),
-                gaplessPlayback: true,
-                height: 150,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-              ),
+    if (tag == 'blockquote') {
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsetsDirectional.only(start: 12, top: 4, bottom: 4),
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+              color: Theme.of(context).colorScheme.outline,
+              width: 3,
             ),
-          );
-        }
-        return;
-      }
-      if (const [
-        'div', 'p', 'ul', 'ol', 'li', 'table', 'tr', 'blockquote',
-        'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-      ].contains(tag)) {
-        breakLine();
-      }
-      if (tag == 'br' || tag == 'hr') spans.add(const TextSpan(text: '\n'));
-      if (tag == 'li') {
-        final parent = node.parent;
-        final marker = parent?.localName == 'ol'
-            ? '${parent!.children.indexOf(node) + 1}. '
-            : '• ';
-        spans.add(TextSpan(text: marker));
-      }
-      final color = RegExp(r'#[a-fA-F0-9]{6}')
-          .firstMatch(
-            node.attributes['color'] ?? node.attributes['style'] ?? '',
-          )
-          ?.group(0);
-      final next = current.copyWith(
-        fontWeight: ['strong', 'b'].contains(tag) ? FontWeight.bold : null,
-        fontStyle: ['i', 'em'].contains(tag) ? FontStyle.italic : null,
-        color: color == null
-            ? null
-            : Color(0xff000000 | int.parse(color.substring(1), radix: 16)),
-        fontFamily: tag == 'code' ? 'monospace' : null,
+          ),
+        ),
+        child: content,
       );
-      for (final child in node.nodes) {
-        render(child, next);
-      }
-      if (const [
-        'li', 'p', 'div', 'pre', 'tr',
-        'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-      ].contains(tag)) {
-        spans.add(const TextSpan(text: '\n'));
-      }
     }
 
-    for (final node
-        in html
-            .parseFragment(
-              _ankiFieldHtml(source).replaceAllMapped(
-                RegExp(r'<pre>(.*?)</pre>', dotAll: true),
-                (m) => m[0]!.replaceAll('<br>', '\n'),
-              ),
-            )
-            .nodes) {
-      render(node, style ?? DefaultTextStyle.of(context).style);
+    if (isAffirmation || background != null) {
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: EdgeInsets.all(isAffirmation ? 12 : paddingValue),
+        decoration: BoxDecoration(
+          color: background ?? Theme.of(context).colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        ),
+        child: content,
+      );
     }
-    return Text.rich(TextSpan(children: spans), textAlign: align);
+
+    if (tag.startsWith('h') && tag.length == 2) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 5),
+        child: DefaultTextStyle.merge(
+          style: current.copyWith(fontWeight: FontWeight.bold),
+          child: content,
+        ),
+      );
+    }
+
+    if (tag == 'p' || tag == 'div' || tag == 'figcaption' || tag == 'dd') {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: content,
+      );
+    }
+
+    if (tag == 'table' || tag == 'tbody' || tag == 'thead' || tag == 'tfoot') {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: content,
+      );
+    }
+
+    return content;
   }
 }
 
