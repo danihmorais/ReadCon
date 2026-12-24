@@ -1197,6 +1197,12 @@ abstract class AppLocalizations {
 
   String get recentDestinations;
 
+  String get discardChangesTitle;
+
+  String get discardChangesMessage;
+
+  String get discardChanges;
+
   String movedTo(Object path);
 
   String get undo;

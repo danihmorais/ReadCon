@@ -1922,6 +1922,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recentDestinations => 'Recent destinations';
 
   @override
+  String get discardChangesTitle => 'Discard changes?';
+
+  @override
+  String get discardChangesMessage => 'Your unsaved changes will be lost.';
+
+  @override
+  String get discardChanges => 'Discard';
+
+  @override
   String get moveTo => 'Move to';
 
   @override

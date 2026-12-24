@@ -1933,6 +1933,15 @@ class AppLocalizationsPt extends AppLocalizations {
   String get recentDestinations => 'Destinos recentes';
 
   @override
+  String get discardChangesTitle => 'Descartar alterações?';
+
+  @override
+  String get discardChangesMessage => 'As alterações ainda não salvas serão perdidas.';
+
+  @override
+  String get discardChanges => 'Descartar';
+
+  @override
   String get moveTo => 'Mover para';
 
   @override

@@ -214,7 +214,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () async {
+                if ((name.text.trim().isNotEmpty || description.text.trim().isNotEmpty) &&
+                    !await _confirmEditorDiscard(dialogContext)) return;
+                if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+              },
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             _RequiredTextButton(name, _appStrings(context).createButton),
@@ -315,7 +319,12 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () async {
+                if ((name.text.trim() != displayed ||
+                        description.text.trim() != deck.description) &&
+                    !await _confirmEditorDiscard(dialogContext)) return;
+                if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+              },
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             _RequiredTextButton(name, _appStrings(context).saveButton),
@@ -1505,6 +1514,31 @@ PopupMenuItem<String> _action(
   ),
 );
 
+Future<bool> _confirmEditorDiscard(BuildContext context) async {
+  final strings = AppLocalizations.of(context)!;
+  return await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(strings.discardChangesTitle),
+      content: Text(strings.discardChangesMessage),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(strings.cancel),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(ctx).colorScheme.error,
+            foregroundColor: Theme.of(ctx).colorScheme.onError,
+          ),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(strings.discardChanges),
+        ),
+      ],
+    ),
+  ) ?? false;
+}
+
 Future<T?> _editorDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -1929,7 +1963,11 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     var kind = localizedKinds(strings).containsKey(widget.deck.type)
         ? widget.deck.type
         : 'custom';
+    final originalKind = kind;
     final settings = Map.of(widget.deck.settings);
+    final originalSettings = Map.of(settings);
+    final originalFrontTemplate = widget.deck.frontTemplate;
+    final originalBackTemplate = widget.deck.backTemplate;
     try {
       final accepted = await _editorDialog<bool>(
         context: context,
@@ -2042,7 +2080,14 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () async {
+                final changed = kind != originalKind ||
+                    !mapEquals(settings, originalSettings) ||
+                    front.text != originalFrontTemplate ||
+                    back.text != originalBackTemplate;
+                if (changed && !await _confirmEditorDiscard(dialogContext)) return;
+                if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+              },
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
@@ -2099,8 +2144,13 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     final front = TextEditingController(text: card?.front ?? '');
     final back = TextEditingController(text: card?.back ?? '');
     final tags = TextEditingController(text: card?.tags.join(', ') ?? '');
-    final media = List<FlashcardMedia>.of(card?.media ?? const []);
+    final originalFront = card?.front ?? '';
+    final originalBack = card?.back ?? '';
+    final originalTags = card?.tags.join(', ') ?? '';
+    final originalMedia = List<FlashcardMedia>.of(card?.media ?? const []);
+    final media = List<FlashcardMedia>.of(originalMedia);
     var type = card?.type ?? _lastCardType;
+    final originalType = type;
     var addAnother = false;
     try {
       final accepted = await _editorDialog<bool>(
@@ -2219,7 +2269,22 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
+                onPressed: () async {
+                  final mediaChanged = media.length != originalMedia.length ||
+                      List.generate(media.length, (i) => i)
+                          .any((i) => i >= originalMedia.length ||
+                              media[i].name != originalMedia[i].name ||
+                              media[i].mimeType != originalMedia[i].mimeType ||
+                              media[i].data != originalMedia[i].data ||
+                              media[i].side != originalMedia[i].side);
+                  final changed = front.text != originalFront ||
+                      back.text != originalBack ||
+                      tags.text != originalTags ||
+                      type != originalType ||
+                      mediaChanged;
+                  if (changed && !await _confirmEditorDiscard(dialogContext)) return;
+                  if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+                },
                 child: Text(AppLocalizations.of(context)!.cancel),
               ),
               if (card == null)
