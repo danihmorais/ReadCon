@@ -2393,23 +2393,14 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                       Icons.drive_file_move_outline,
                       strings.move,
                     ),
-                  PopupMenuItem(
-                    value: 'suspend',
-                    child: Row(
-                      children: [
-                        Icon(
-                          card.suspended
-                              ? Icons.play_circle_outline
-                              : Icons.pause_circle_outline,
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          card.suspended
-                              ? strings.unsuspendCard
-                              : strings.suspendCard,
-                        ),
-                      ],
-                    ),
+                  _action(
+                    'suspend',
+                    card.suspended
+                        ? Icons.play_circle_outline
+                        : Icons.pause_circle_outline,
+                    card.suspended
+                        ? strings.unsuspendCard
+                        : strings.suspendCard,
                   ),
                   _action(
                     'delete',
