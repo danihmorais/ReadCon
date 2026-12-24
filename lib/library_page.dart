@@ -1209,7 +1209,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
           ),
-          SizedBox(width: actionWidth, child: _aboutButton(context)),
+          if (tab != 1) SizedBox(width: actionWidth, child: _aboutButton(context)),
         ],
       ),
       actions: width < 600
@@ -4668,17 +4668,23 @@ class _PdfBookCoverState extends State<_PdfBookCover> {
         ui.Image? image;
         try {
           final fileSize = await DocumentStorage.length(storageId);
-          document = await PdfDocument.openCustom(
-            fileSize: fileSize,
-            sourceName: storageId,
-            read: (buffer, position, size) => DocumentStorage.readRange(
-              storageId,
-              buffer,
-              position,
-              size,
-            ),
-            maxSizeToCacheOnMemory: 2 * 1024 * 1024,
-          );
+          document = kIsWeb
+              ? await PdfDocument.openData(
+                  await DocumentStorage.readAll(storageId),
+                  sourceName: storageId,
+                  maxSizeToCacheOnMemory: 2 * 1024 * 1024,
+                )
+              : await PdfDocument.openCustom(
+                  fileSize: fileSize,
+                  sourceName: storageId,
+                  read: (buffer, position, size) => DocumentStorage.readRange(
+                    storageId,
+                    buffer,
+                    position,
+                    size,
+                  ),
+                  maxSizeToCacheOnMemory: 2 * 1024 * 1024,
+                );
           if (document.pages.isEmpty) return null;
           final page = await document.pages.first.ensureLoaded();
           const width = 180.0;
