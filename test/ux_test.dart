@@ -82,6 +82,131 @@ void main() {
     },
   );
   testWidgets(
+    'undo remains available before revealing the next card',
+    (t) async {
+      final d = FlashcardDeck(
+        name: 'D',
+        cards: [
+          BookFlashcard(front: 'First question', back: 'First answer'),
+          BookFlashcard(front: 'Second question', back: 'Second answer'),
+        ],
+      );
+      final run = StudyRun([
+        for (final card in d.cards) StudyTarget(d, card.id),
+      ]);
+      final s = lookupAppLocalizations(const Locale('pt'));
+      await t.pumpWidget(
+        host(StudyPage(deck: d, run: run, onSave: () async {})),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text(s.showAnswer));
+      await t.pumpAndSettle();
+      await t.tap(find.text(s.good));
+      await t.pumpAndSettle();
+
+      expect(run.queue, hasLength(1));
+      expect(run.revealed, isFalse);
+      expect(find.text(s.showAnswer), findsOneWidget);
+      expect(find.byTooltip(s.undo), findsOneWidget);
+
+      await t.tap(find.byTooltip(s.undo));
+      await t.pumpAndSettle();
+
+      expect(run.queue, hasLength(2));
+      expect(run.queue.first.card!.front, 'First question');
+      expect(run.grades, [0, 0, 0, 0]);
+      expect(run.revealed, isTrue);
+      expect(d.cards.first.reviews, isEmpty);
+    },
+  );
+  testWidgets(
+    'card moves can expand nested destination folders without searching',
+    (t) async {
+      final source = FlashcardDeck(
+        name: 'Source',
+        cards: [BookFlashcard(front: 'Question', back: 'Answer')],
+      );
+      final folder = FlashcardDeck(
+        name: 'Destination folder',
+        type: 'folder',
+      );
+      final destination = FlashcardDeck(
+        name: 'Nested deck',
+        parentId: folder.id,
+      );
+      await t.pumpWidget(
+        host(
+          FlashcardDeckPage(
+            deck: source,
+            decks: [source, folder, destination],
+            onSave: () async {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await openDeckOption(
+        t,
+        lookupAppLocalizations(const Locale('pt')).cardGrid,
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byType(Checkbox).first);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Mover'));
+      await t.pumpAndSettle();
+
+      final folderRow = find.widgetWithText(ListTile, 'Destination folder');
+      expect(folderRow, findsOneWidget);
+      expect(find.text('Nested deck'), findsNothing);
+      await t.tap(find.byTooltip('Destination folder'));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'Nested deck'), findsOneWidget);
+
+      await t.tap(find.widgetWithText(ListTile, 'Nested deck'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mover para aqui'));
+      await t.pumpAndSettle();
+
+      expect(source.cards, isEmpty);
+      expect(destination.cards.single.front, 'Question');
+      expect(folder.cards, isEmpty);
+    },
+  );
+  testWidgets(
+    'system back uses cancel and confirms discarding card-editor changes',
+    (t) async {
+      final deck = FlashcardDeck(name: 'Editor');
+      final s = lookupAppLocalizations(const Locale('pt'));
+      await t.pumpWidget(
+        host(FlashcardDeckPage(deck: deck, onSave: () async {})),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text(s.newCard));
+      await t.pumpAndSettle();
+      await t.tap(find.text(s.simpleCard));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).first, 'Unsaved question');
+      t.testTextInput.hide();
+      await t.pumpAndSettle();
+
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text(s.discardChangesTitle), findsOneWidget);
+
+      await t.tap(find.text(s.cancel).last);
+      await t.pumpAndSettle();
+      expect(find.text(s.addFlashcard), findsOneWidget);
+
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text(s.discardChangesTitle), findsOneWidget);
+      await t.tap(find.text(s.discardChanges));
+      await t.pumpAndSettle();
+
+      expect(find.text(s.addFlashcard), findsNothing);
+      expect(deck.cards, isEmpty);
+    },
+  );
+  testWidgets(
     'mobile grid moves selected cards and rolls back on save failure',
     (t) async {
       await t.binding.setSurfaceSize(const Size(360, 700));
