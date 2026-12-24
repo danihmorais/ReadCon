@@ -121,11 +121,15 @@ Future<String?> _chooseDestination(
           (d) =>
               !d.archived &&
               (source != null
-                  ? !d.folder && d != source
+                  ? d.folder || d != source
                   : d.folder && moving.every((item) => d.accepts(item, decks))),
         );
         final recent = candidates
-            .where((deck) => _recentDeckDestinations.contains(deck.id))
+            .where(
+              (deck) =>
+                  !deck.folder &&
+                  _recentDeckDestinations.contains(deck.id),
+            )
             .toList();
         Widget row(FlashcardDeck? d) {
           final folder = d == null || d.folder;
