@@ -151,8 +151,8 @@ void main() {
       expect(find.text('Fechar Cadernos'), findsOneWidget);
       final notes = find.byType(NotebooksPage);
       final strings = lookupAppLocalizations(const Locale('pt'));
-      expect(find.byTooltip(strings.checkForUpdates), findsOneWidget);
-      await tap(tester, find.byIcon(Icons.cloud_outlined));
+      expect(find.byTooltip(strings.backupSyncUpdates), findsOneWidget);
+      await tap(tester, find.byTooltip(strings.backupSyncUpdates));
       expect(find.text('Google Drive'), findsOneWidget);
       expect(find.text('OneDrive'), findsOneWidget);
       await tester.tapAt(const Offset(12, 500));
