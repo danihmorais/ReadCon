@@ -1224,6 +1224,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get again => 'Again';
 
   @override
+  String get gradeAgain => 'Again';
+
+  @override
+  String get advancedTemplateEditor => 'Edit advanced markup';
+
+  @override
   String get hard => 'Hard';
 
   @override

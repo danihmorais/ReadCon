@@ -988,6 +988,17 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             ),
           ] else if (!compact && frame == null)
             ...widget.warnings,
+          if (selected.isEmpty)
+            IconButton(
+              icon: const Icon(Icons.insights_outlined),
+              tooltip: strings.statistics,
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => StudyDashboard(scope, title: folder?.name),
+                ),
+              ),
+            ),
           if (showActions) ...[
             IconButton(
               icon: const Icon(Icons.layers_outlined),
@@ -1004,7 +1015,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             ),
             if (frame == null) transferMenu,
           ],
-          if (frame == null) ..._infoActions(context),
+          if (frame == null) ..._infoActions(context, includeStatistics: false),
         ],
       ),
       floatingActionButton: selected.isNotEmpty
@@ -1080,17 +1091,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   icon: const Icon(Icons.play_arrow),
                   label: Text(
                     folder == null ? strings.reviewNow : strings.reviewFolder,
-                  ),
-                ),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.insights),
-                  label: Text(strings.statistics),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          StudyDashboard(scope, title: folder?.name),
-                    ),
                   ),
                 ),
               ],
@@ -1672,22 +1672,76 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                     ],
                     onChanged: (v) => settings[key] = v,
                   ),
-                Text(AppLocalizations.of(context)!.templateTokensHelp),
-                TextField(
-                  controller: front,
-                  minLines: 2,
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    labelText: AppLocalizations.of(context)!.frontTemplate,
+                if (widget.deck.cards.isNotEmpty)
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: front,
+                    builder: (context, frontValue, _) =>
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: back,
+                          builder: (context, backValue, _) => Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    strings.previewLabel,
+                                    style: Theme.of(context).textTheme.labelMedium,
+                                  ),
+                                  Text(
+                                    strings.questionLabel,
+                                    style: Theme.of(context).textTheme.labelLarge,
+                                  ),
+                                  CardContent(
+                                    studyCardText(
+                                      frontValue.text,
+                                      widget.deck.cards.first,
+                                      revealed: false,
+                                    ),
+                                    widget.deck.cards.first.media,
+                                  ),
+                                  const Divider(),
+                                  Text(
+                                    strings.answerLabel,
+                                    style: Theme.of(context).textTheme.labelLarge,
+                                  ),
+                                  CardContent(
+                                    studyCardText(
+                                      backValue.text,
+                                      widget.deck.cards.first,
+                                      revealed: true,
+                                    ),
+                                    widget.deck.cards.first.media,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                   ),
-                ),
-                TextField(
-                  controller: back,
-                  minLines: 2,
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    labelText: AppLocalizations.of(context)!.backTemplate,
-                  ),
+                const SizedBox(height: 8),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(strings.advancedTemplateEditor),
+                  subtitle: Text(strings.templateTokensHelp),
+                  children: [
+                    TextField(
+                      controller: front,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: InputDecoration(
+                        labelText: strings.frontTemplate,
+                      ),
+                    ),
+                    TextField(
+                      controller: back,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: InputDecoration(
+                        labelText: strings.backTemplate,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -2130,7 +2184,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
               ),
             ],
           ),
-          ..._infoActions(context),
+          ..._infoActions(context, includeStatistics: false),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -2338,10 +2392,20 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                     ),
                   PopupMenuItem(
                     value: 'suspend',
-                    child: Text(
-                      card.suspended
-                          ? strings.unsuspendCard
-                          : strings.suspendCard,
+                    child: Row(
+                      children: [
+                        Icon(
+                          card.suspended
+                              ? Icons.play_circle_outline
+                              : Icons.pause_circle_outline,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          card.suspended
+                              ? strings.unsuspendCard
+                              : strings.suspendCard,
+                        ),
+                      ],
                     ),
                   ),
                   _action(

@@ -432,40 +432,47 @@ Future<void> editNote(
                         () => note.fields.add(FieldDraft('', 'text', '')),
                       ),
                     ),
-                    for (final c in [front, back]) ...[
-                      TextField(
-                        controller: c,
-                        maxLines: null,
-                        decoration: InputDecoration(
-                          labelText: c == front
-                              ? s.frontTemplate
-                              : s.backTemplate,
-                        ),
-                        onChanged: (v) => update(() {
-                          note.question = front.text;
-                          note.answer = back.text;
-                        }),
-                      ),
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final f in note.fields.where(validName))
-                            ActionChip(
-                              label: Text(f.name),
-                              onPressed: () => update(() {
-                                insertMarkup(
-                                  c,
-                                  '{{${f.name}}}',
-                                  '',
-                                  placeholder: '',
-                                );
-                                note.question = front.text;
-                                note.answer = back.text;
-                              }),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(s.advancedTemplateEditor),
+                      subtitle: Text(s.templateTokensHelp),
+                      children: [
+                        for (final c in [front, back]) ...[
+                          TextField(
+                            controller: c,
+                            maxLines: null,
+                            decoration: InputDecoration(
+                              labelText: c == front
+                                  ? s.frontTemplate
+                                  : s.backTemplate,
                             ),
+                            onChanged: (v) => update(() {
+                              note.question = front.text;
+                              note.answer = back.text;
+                            }),
+                          ),
+                          Wrap(
+                            spacing: 6,
+                            children: [
+                              for (final f in note.fields.where(validName))
+                                ActionChip(
+                                  label: Text(f.name),
+                                  onPressed: () => update(() {
+                                    insertMarkup(
+                                      c,
+                                      '{{${f.name}}}',
+                                      '',
+                                      placeholder: '',
+                                    );
+                                    note.question = front.text;
+                                    note.answer = back.text;
+                                  }),
+                                ),
+                            ],
+                          ),
                         ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ],
                   CheckboxListTile(
                     title: Text(s.alsoReverse),

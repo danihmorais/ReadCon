@@ -2,6 +2,8 @@
 
 part of 'main.dart';
 
+final ValueNotifier<VoidCallback?> _appStatisticsAction = ValueNotifier(null);
+
 const _pagePadding = EdgeInsets.fromLTRB(16, 0, 16, 100);
 const _searchPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 4);
 
@@ -113,6 +115,12 @@ class _ReadConAppState extends State<ReadConApp> {
     themeMode: preferences.themeMode,
     theme: _theme(Brightness.light),
     darkTheme: _theme(Brightness.dark),
+    builder: (context, child) => AppSettingsScope(
+      preferences: preferences,
+      onChanged: _saveAppearancePreferences,
+      onStatistics: () => _appStatisticsAction.value?.call(),
+      child: child ?? const SizedBox.shrink(),
+    ),
     home: appearanceLoaded
         ? LibraryPage(
             preferences: preferences,
@@ -386,6 +394,7 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void initState() {
     super.initState();
+    _appStatisticsAction.value = _stats;
     _load();
     _scheduleDailyMinutesReset();
     if (kIsWeb) {
@@ -403,6 +412,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   void dispose() {
+    _appStatisticsAction.value = null;
     _driveSchedule.cancel();
     _cloudChanges.dispose();
     _oneSchedule.cancel();
@@ -1135,6 +1145,8 @@ class _LibraryPageState extends State<LibraryPage> {
         for (final action in [
           ..._cloudActions(context),
           _bulletinButton(context),
+          const AppStatisticsButton(),
+          const AppThemeButton(),
           if (tabMenu != null) tabMenu,
           if (tab != 1 && tab != 3) ...[
             if (width < 600)
@@ -1146,8 +1158,6 @@ class _LibraryPageState extends State<LibraryPage> {
                       _searchAnnotations();
                     case 'install':
                       _showInstall();
-                    case 'stats':
-                      _stats();
                     case 'feedback':
                       _sendFeedback();
                     case 'appearance':
@@ -1166,10 +1176,6 @@ class _LibraryPageState extends State<LibraryPage> {
                       value: 'install',
                       child: Text(_appStrings(menuContext).pwaInstall),
                     ),
-                  PopupMenuItem(
-                    value: 'stats',
-                    child: Text(_appStrings(menuContext).statistics),
-                  ),
                   const PopupMenuDivider(),
                   PopupMenuItem(
                     value: 'feedback',
@@ -1196,13 +1202,6 @@ class _LibraryPageState extends State<LibraryPage> {
                 icon: const Icon(Icons.manage_search),
               ),
             if (width >= 600) ...[
-              if (_split || !desktopBars(context)) ...[
-                IconButton(
-                  tooltip: _appStrings(context).statistics,
-                  onPressed: _stats,
-                  icon: const Icon(Icons.insights_outlined),
-                ),
-              ],
               if (tab != 2)
                 IconButton(
                   tooltip: _appStrings(context).appearanceSettings,

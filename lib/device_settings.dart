@@ -27,7 +27,12 @@ Widget _bulletinButton(BuildContext context) => IconButton(
   onPressed: () => _openBulletins(context),
 );
 
-List<Widget> _infoActions(BuildContext context) => [
+List<Widget> _infoActions(
+  BuildContext context, {
+  bool includeStatistics = true,
+}) => [
+  if (includeStatistics) const AppStatisticsButton(),
+  const AppThemeButton(),
   _bulletinButton(context),
   _aboutButton(context),
 ];

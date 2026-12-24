@@ -1232,6 +1232,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get again => 'De novo';
 
   @override
+  String get gradeAgain => 'Errei';
+
+  @override
+  String get advancedTemplateEditor => 'Editar estrutura avançada';
+
+  @override
   String get hard => 'Difícil';
 
   @override
