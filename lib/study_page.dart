@@ -23,6 +23,12 @@ List<Color> _gradeColors(BuildContext context) =>
         Color(0xff00695c),
       ];
 
+String _studyDuration(Duration duration) {
+  final minutes = duration.inMinutes;
+  final seconds = duration.inSeconds.remainder(60);
+  return minutes == 0 ? '$seconds s' : '$minutes min $seconds s';
+}
+
 String studyCardText(String template, BookFlashcard card, {required bool revealed}) {
   final front = card.displayFront(
     reveal: revealed && card.isCloze && card.back.isNotEmpty,
@@ -86,7 +92,9 @@ class _StudyPageState extends State<StudyPage> {
       _timer.elapsed + Duration(milliseconds: run.elapsedMs);
   bool _saving = false;
   double _drag = 0;
-  Future<void> Function()? _undo;
+  final List<Future<void> Function()> _undoHistory = [];
+  final List<StudyTarget> _againTargets = [];
+  final Map<StudyTarget, int> _againCounts = {};
   bool _invite = false;
   bool get _revealed => run.revealed;
   int get _index => run.grades.fold(0, (a, b) => a + b);
@@ -251,6 +259,11 @@ class _StudyPageState extends State<StudyPage> {
           ..reset()
           ..start();
         final target = run.queue.removeAt(0);
+        if (rating == FlashcardRating.again) {
+          final count = (_againCounts[target] ?? 0) + 1;
+          _againCounts[target] = count;
+          if (count == 1) _againTargets.add(target);
+        }
         if (repeat) {
           run.queue.add(target);
         }
@@ -259,9 +272,8 @@ class _StudyPageState extends State<StudyPage> {
         run.revealed = false;
         run.answers = {};
         _drag = 0;
-        _undo = finishing && widget.undoFinish == null
-            ? null
-            : () async {
+        if (!(finishing && widget.undoFinish == null)) {
+          _undoHistory.add(() async {
                 if (_saving || run.paused) return;
                 setState(() => _saving = true);
                 _timer.stop();
@@ -280,13 +292,22 @@ class _StudyPageState extends State<StudyPage> {
                   if (!mounted) return;
                   if (repeat) run.queue.removeLast();
                   run.queue.insert(0, target);
+                  if (rating == FlashcardRating.again) {
+                    final count = _againCounts[target] ?? 0;
+                    if (count <= 1) {
+                      _againCounts.remove(target);
+                      _againTargets.remove(target);
+                    } else {
+                      _againCounts[target] = count - 1;
+                    }
+                  }
                   run.grades[rating.index]--;
                   run.completedMs -= spent;
                   run.elapsedMs = spent;
                   run.answers = answers;
                   run.revealed = true;
                   _invite = false;
-                  _undo = null;
+                  if (_undoHistory.isNotEmpty) _undoHistory.removeLast();
                   _timer.reset();
                 } catch (e) {
                   deck.cards[cardIndex] = after;
@@ -306,7 +327,8 @@ class _StudyPageState extends State<StudyPage> {
                     _persist();
                   }
                 }
-              };
+          });
+        }
       });
       _persist();
     } catch (error) {
@@ -324,6 +346,25 @@ class _StudyPageState extends State<StudyPage> {
         );
       }
     }
+  }
+
+  void _reviewMistakes() {
+    if (_againTargets.isEmpty || !mounted) return;
+    final targets = List<StudyTarget>.of(_againTargets);
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => StudyPage(
+          deck: targets.first.deck,
+          onSave: widget.onSave,
+          onReview: widget.onReview,
+          onFinish: widget.onFinish,
+          undoFinish: widget.undoFinish,
+          voices: widget.voices,
+          run: StudyRun(targets),
+          checkpoint: widget.checkpoint,
+        ),
+      ),
+    );
   }
 
   Future<void> _openRepository() async {
@@ -454,6 +495,7 @@ class _StudyPageState extends State<StudyPage> {
   @override
   Widget build(BuildContext context) {
     final [againColor, hardColor, goodColor, easyColor] = _gradeColors(context);
+    final revealColor = Theme.of(context).colorScheme.primary;
     final reversed = _deck.settings['reverse'] == true;
     bool isAgain(double distance) => (distance < 0) != reversed;
     final layout = _deck.layout(_revealed);
@@ -462,11 +504,6 @@ class _StudyPageState extends State<StudyPage> {
     final strings = AppLocalizations.of(context)!;
     final card = _currentCard;
     final controls = <Widget>[
-      IconButton(
-        tooltip: strings.undo,
-        icon: const Icon(Icons.undo),
-        onPressed: _saving || run.paused ? null : _undo,
-      ),
       if (card != null)
         IconButton(
           tooltip: run.paused ? strings.studyResume : strings.studyPause,
@@ -497,9 +534,6 @@ class _StudyPageState extends State<StudyPage> {
             IconButton(
               tooltip: strings.statistics,
               icon: const Icon(Icons.insights_outlined, size: 20),
-              padding: EdgeInsets.zero,
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 32, height: 36),
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -533,7 +567,7 @@ class _StudyPageState extends State<StudyPage> {
                         strings.studyPaused,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
-                      Text('${elapsed.inSeconds} s'),
+                      Text(_studyDuration(elapsed)),
                       FilledButton(
                         onPressed: _pause,
                         child: Text(strings.studyResume),
@@ -564,7 +598,22 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                       const SizedBox(height: 16),
                       if (_index > 0) ...[
-                        Text('${run.completedMs ~/ 1000} s'),
+                        if (_undoHistory.isNotEmpty)
+                          Tooltip(
+                            message: strings.undo,
+                            child: TextButton.icon(
+                              onPressed: _saving || run.paused ? null : _undoHistory.last,
+                              icon: const Icon(Icons.undo),
+                              label: Text(strings.undo),
+                            ),
+                          ),
+                        Text(_studyDuration(Duration(milliseconds: run.completedMs))),
+                        if (_againTargets.isNotEmpty)
+                          FilledButton.tonalIcon(
+                            onPressed: _saving ? null : _reviewMistakes,
+                            icon: const Icon(Icons.replay),
+                            label: Text(strings.reviewMistakes),
+                          ),
                         for (final (i, label) in [
                           strings.gradeAgain,
                           strings.hard,
@@ -619,9 +668,9 @@ class _StudyPageState extends State<StudyPage> {
                       Text(
                         [
                           if (goal > 0)
-                            'Meta: ${_deck.studiedCards(DateTime.now())}/$goal',
+                            '${strings.dailyGoal}: ${_deck.studiedCards(DateTime.now())}/$goal',
                           if (_deck.settings['timer'] == true)
-                            '${elapsed.inSeconds} s',
+                            _studyDuration(elapsed),
                         ].join(' · '),
                       ),
                     LinearProgressIndicator(
@@ -673,11 +722,20 @@ class _StudyPageState extends State<StudyPage> {
                                             .surfaceContainerHighest,
                                   child: SizedBox(
                                     width: double.infinity,
-                                    child: SingleChildScrollView(
-                                      padding: const EdgeInsets.all(28),
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
+                                    child: LayoutBuilder(
+                                      builder: (context, viewport) =>
+                                          SingleChildScrollView(
+                                        padding: const EdgeInsets.all(28),
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            minHeight: math.max(
+                                              0.0,
+                                              viewport.maxHeight - 56,
+                                            ),
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
                                         children: [
                                           SizedBox(
                                             width: double.infinity,
@@ -788,6 +846,8 @@ class _StudyPageState extends State<StudyPage> {
                                             ),
 
                                         ],
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -801,7 +861,7 @@ class _StudyPageState extends State<StudyPage> {
                                     borderRadius: BorderRadius.circular(16),
                                     color:
                                         (!_revealed
-                                                ? easyColor
+                                                ? revealColor
                                                 : isAgain(_drag)
                                                 ? againColor
                                                 : goodColor)
@@ -810,7 +870,7 @@ class _StudyPageState extends State<StudyPage> {
                                   alignment: Alignment.topCenter,
                                   child: Chip(
                                     backgroundColor: !_revealed
-                                        ? easyColor
+                                        ? revealColor
                                         : isAgain(_drag)
                                         ? againColor
                                         : goodColor,
@@ -822,7 +882,7 @@ class _StudyPageState extends State<StudyPage> {
                                           : Icons.check,
                                       color: _inkFor(
                                         !_revealed
-                                            ? easyColor
+                                            ? revealColor
                                             : isAgain(_drag)
                                             ? againColor
                                             : goodColor,
@@ -837,7 +897,7 @@ class _StudyPageState extends State<StudyPage> {
                                       style: TextStyle(
                                         color: _inkFor(
                                           !_revealed
-                                              ? easyColor
+                                              ? revealColor
                                               : isAgain(_drag)
                                               ? againColor
                                               : goodColor,
@@ -864,6 +924,18 @@ class _StudyPageState extends State<StudyPage> {
                           style: Theme.of(context).textTheme.labelMedium,
                         ),
                       ),
+                    if (_undoHistory.isNotEmpty)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Tooltip(
+                          message: strings.undo,
+                          child: TextButton.icon(
+                            onPressed: _saving || run.paused ? null : _undoHistory.last,
+                            icon: const Icon(Icons.undo),
+                            label: Text(strings.undo),
+                          ),
+                        ),
+                      ),
                     IndexedStack(
                       index: _revealed ? 1 : 0,
                       sizing: StackFit.loose,
@@ -885,35 +957,69 @@ class _StudyPageState extends State<StudyPage> {
                             label: Text(strings.showAnswer),
                           ),
                         ),
-                        Row(
-                          textDirection: reversed
-                              ? TextDirection.rtl
-                              : TextDirection.ltr,
-                          children: [
-                            _ratingButton(
-                              FlashcardRating.again,
-                              strings.gradeAgain,
-                              againColor,
-                            ),
-                            const SizedBox(width: 6),
-                            _ratingButton(
-                              FlashcardRating.hard,
-                              strings.hard,
-                              hardColor,
-                            ),
-                            const SizedBox(width: 6),
-                            _ratingButton(
-                              FlashcardRating.good,
-                              strings.good,
-                              goodColor,
-                            ),
-                            const SizedBox(width: 6),
-                            _ratingButton(
-                              FlashcardRating.easy,
-                              strings.easy,
-                              easyColor,
-                            ),
-                          ],
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final buttons = [
+                              _ratingButton(
+                                FlashcardRating.again,
+                                strings.gradeAgain,
+                                againColor,
+                              ),
+                              _ratingButton(
+                                FlashcardRating.hard,
+                                strings.hard,
+                                hardColor,
+                              ),
+                              _ratingButton(
+                                FlashcardRating.good,
+                                strings.good,
+                                goodColor,
+                              ),
+                              _ratingButton(
+                                FlashcardRating.easy,
+                                strings.easy,
+                                easyColor,
+                              ),
+                            ];
+                            final direction = reversed
+                                ? TextDirection.rtl
+                                : TextDirection.ltr;
+                            if (constraints.maxWidth < 390) {
+                              return Column(
+                                children: [
+                                  Row(
+                                    textDirection: direction,
+                                    children: [
+                                      buttons[0],
+                                      const SizedBox(width: 6),
+                                      buttons[1],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    textDirection: direction,
+                                    children: [
+                                      buttons[2],
+                                      const SizedBox(width: 6),
+                                      buttons[3],
+                                    ],
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              textDirection: direction,
+                              children: [
+                                buttons[0],
+                                const SizedBox(width: 6),
+                                buttons[1],
+                                const SizedBox(width: 6),
+                                buttons[2],
+                                const SizedBox(width: 6),
+                                buttons[3],
+                              ],
+                            );
+                          },
                         ),
                       ],
                     ),

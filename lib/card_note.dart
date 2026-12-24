@@ -223,9 +223,22 @@ Future<void> editNote(
           ) ==
           true;
   final media = List<FlashcardMedia>.of(card?.media ?? []);
+  final originalNote = jsonEncode(note.encode());
+  final originalMedia = jsonEncode(
+    media.map((item) => item.toJson()).toList(),
+  );
+  Future<void> cancel(BuildContext dialogContext) async {
+    final changed =
+        jsonEncode(note.encode()) != originalNote ||
+        jsonEncode(media.map((item) => item.toJson()).toList()) !=
+            originalMedia;
+    if (changed && !await _confirmEditorDiscard(dialogContext)) return;
+    if (dialogContext.mounted) Navigator.pop(dialogContext);
+  }
   final group = card?.fields?['@group'];
   final result = await _editorDialog<List<BookFlashcard>>(
     context: context,
+    onBack: cancel,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) {
         List<BookFlashcard> preview = [];
@@ -501,7 +514,7 @@ Future<void> editNote(
                 style: TextStyle(color: Theme.of(ctx).colorScheme.error),
               ),
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: () => cancel(ctx),
               child: Text(s.cancel),
             ),
             FilledButton(

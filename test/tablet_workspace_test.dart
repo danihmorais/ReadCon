@@ -151,20 +151,12 @@ void main() {
       expect(find.text('Fechar Cadernos'), findsOneWidget);
       final notes = find.byType(NotebooksPage);
       final strings = lookupAppLocalizations(const Locale('pt'));
-      expect(
-        find.descendant(
-          of: notes,
-          matching: find.byTooltip(strings.checkForUpdates),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: notes,
-          matching: find.byTooltip(strings.backupSyncUpdates),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byTooltip(strings.backupSyncUpdates), findsNWidgets(2));
+      await tap(tester, find.byTooltip(strings.backupSyncUpdates).first);
+      expect(find.text('Google Drive'), findsOneWidget);
+      expect(find.text('OneDrive'), findsOneWidget);
+      await tester.tapAt(const Offset(12, 500));
+      await tester.pumpAndSettle();
       for (final name in ['Novo caderno', 'Nova seção', 'Nova página']) {
         await tap(tester, find.text(name));
         if (name == 'Nova página') {
@@ -345,7 +337,13 @@ void main() {
     await tester.drag(divider, const Offset(300, 0));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(divider).dx, greaterThan(1024));
-    expect(find.byIcon(Icons.manage_search), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(NotebooksPage),
+        matching: find.byIcon(Icons.manage_search),
+      ),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.track_changes), findsOneWidget);
   });
 

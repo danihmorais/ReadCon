@@ -9,10 +9,12 @@ class FlashcardsPage extends StatefulWidget {
     this.folder,
     this.warnings = const [],
     this.frame,
+    this.moreMenu,
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
   final Widget Function(Widget body, Widget? menu)? frame;
+  final Widget? moreMenu;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
   final Future<void> Function(FlashcardDeck)? onReview;
@@ -63,7 +65,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     _searchTimer?.cancel();
     void apply() => setState(() {
       query = value;
-      selected.clear();
     });
     if (value.trim().isEmpty) {
       apply();
@@ -178,9 +179,18 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   Future<void> _createDeck({bool folder = false, String? parentId}) async {
     final name = TextEditingController();
     final description = TextEditingController();
+    Future<void> cancel(BuildContext dialogContext) async {
+      if ((name.text.trim().isNotEmpty ||
+              description.text.trim().isNotEmpty) &&
+          !await _confirmEditorDiscard(dialogContext)) {
+        return;
+      }
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     try {
       final accepted = await _editorDialog<bool>(
         context: context,
+        onBack: cancel,
         builder: (dialogContext) => AlertDialog(
           scrollable: true,
           title: Text(
@@ -213,7 +223,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () => cancel(dialogContext),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             _RequiredTextButton(name, _appStrings(context).createButton),
@@ -258,6 +268,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 onSave: _persist,
                 onReview: _persistReview,
                 warnings: widget.warnings,
+                frame: widget.frame,
+                moreMenu: widget.moreMenu,
                 folder: deck,
               )
             : FlashcardDeckPage(
@@ -280,9 +292,18 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     final displayed = deck._displayName(context);
     final name = TextEditingController(text: displayed);
     final description = TextEditingController(text: deck.description);
+    Future<void> cancel(BuildContext dialogContext) async {
+      if ((name.text.trim() != displayed ||
+              description.text.trim() != deck.description) &&
+          !await _confirmEditorDiscard(dialogContext)) {
+        return;
+      }
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     try {
       final accepted = await _editorDialog<bool>(
         context: context,
+        onBack: cancel,
         builder: (dialogContext) => AlertDialog(
           scrollable: true,
           title: Text(
@@ -314,7 +335,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () => cancel(dialogContext),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             _RequiredTextButton(name, _appStrings(context).saveButton),
@@ -602,7 +623,35 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         if (files.isEmpty || !mounted) return;
         bytes = await files.first.readAsBytes();
       }
-      final imported = await parseAnkiApkg(bytes);
+      if (!mounted) return;
+      unawaited(showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 16),
+                Expanded(child: Text(AppLocalizations.of(ctx)!.importingAnkiPackage)),
+              ],
+            ),
+          ),
+        ),
+      ).then((_) {}));
+      await Future<void>.delayed(Duration.zero);
+      late final List<FlashcardDeck> imported;
+      try {
+        imported = await parseAnkiApkg(bytes);
+      } finally {
+        if (mounted && Navigator.of(context, rootNavigator: true).canPop()) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
+      }
       if (imported.isEmpty) {
         throw FormatException(appMessages.noAnkiCards);
       }
@@ -618,12 +667,21 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       }
       if (mounted) {
         setState(_invalidateStats);
-        final count = added.fold(0, (total, deck) => total + deck.cards.length);
+        final cardDecks = added.where((deck) => !deck.folder && deck.cards.isNotEmpty).toList();
+        final count = cardDecks.fold(0, (total, deck) => total + deck.cards.length);
+        final names = cardDecks.map((deck) => deck.name).take(4).join(', ');
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.importedFlashcards(count),
+              '${AppLocalizations.of(context)!.importedFlashcards(count)}${names.isEmpty ? '' : ' · $names'}',
+              maxLines: 3,
             ),
+            action: cardDecks.isEmpty
+                ? null
+                : SnackBarAction(
+                    label: AppLocalizations.of(context)!.openButton,
+                    onPressed: () => unawaited(_openDeck(cardDecks.first)),
+                  ),
           ),
         );
       }
@@ -739,6 +797,22 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               child: Icon(Icons.push_pin, size: 12, color: colors.onPrimary),
             ),
           ),
+        Positioned(
+          bottom: 0,
+          right: 0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              shape: BoxShape.circle,
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Icon(
+              Icons.drag_indicator,
+              size: 16,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ),
       ],
     );
     if (d.inbox) return icon;
@@ -808,6 +882,44 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 : Theme.of(ctx).colorScheme.primary,
           ),
           borderRadius: BorderRadius.circular(12),
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _dropCrumb(String destination, Widget child) {
+    return DragTarget<List<FlashcardDeck>>(
+      onWillAcceptWithDetails: (details) {
+        final parent = destination.isEmpty
+            ? null
+            : widget.decks
+                .where((deck) => deck.id == destination && deck.folder)
+                .firstOrNull;
+        if (destination.isNotEmpty && parent == null) return false;
+        return details.data.every(
+              (item) => destination.isEmpty || parent!.accepts(item, widget.decks),
+            ) &&
+            details.data.any((item) => item.parentId != parent?.id);
+      },
+      onAcceptWithDetails: (details) {
+        unawaited(moveDecks(details.data, destination: destination));
+      },
+      builder: (ctx, candidates, rejected) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          color: candidates.isEmpty
+              ? Colors.transparent
+              : Theme.of(ctx).colorScheme.primaryContainer.withValues(alpha: 0.4),
+          border: Border.all(
+            width: 2,
+            color: rejected.isNotEmpty
+                ? Theme.of(ctx).colorScheme.error
+                : candidates.isEmpty
+                    ? Colors.transparent
+                    : Theme.of(ctx).colorScheme.primary,
+          ),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: child,
       ),
@@ -924,7 +1036,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       ],
     );
     final body = Scaffold(
-      appBar: AppBar(
+      appBar: frame == null ? AppBar(
         centerTitle: false,
         titleSpacing: 16,
         titleTextStyle: _pageTitleStyle(context),
@@ -948,11 +1060,19 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         leading: selected.isEmpty ? null : CloseButton(onPressed: refreshTree),
         title: Text(
           selected.isEmpty
-              ? (folder?.name ?? strings.flashcardLibraryTitle)
+              ? strings.flashcardLibraryTitle
               : strings.selectedItems(selected.length),
         ),
         actions: [
           if (selected.isNotEmpty) ...[
+            if (selected.any((deck) => deck.folder))
+              Tooltip(
+                message: strings.folderSelectionActionWarning,
+                child: const Padding(
+                  padding: EdgeInsetsDirectional.only(end: 8),
+                  child: Icon(Icons.info_outline),
+                ),
+              ),
             IconButton(
               tooltip: strings.selectEvery,
               icon: const Icon(Icons.select_all),
@@ -1015,60 +1135,132 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             ),
             if (frame == null) transferMenu,
           ],
+          if (frame != null && widget.warnings.isNotEmpty)
+            widget.warnings.first,
+          if (frame != null && showActions) transferMenu,
+          if (frame != null && widget.moreMenu != null) widget.moreMenu!,
           if (frame == null) ..._infoActions(context, includeStatistics: false),
         ],
-      ),
+      ) : null,
       floatingActionButton: selected.isNotEmpty
           ? null
           : FloatingActionButton.extended(
               heroTag: null,
-              onPressed: () => _createDeck(parentId: folder?.id),
+              onPressed: () {
+                showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (ctx) => SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.style_outlined),
+                          title: Text(strings.newDeck),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _createDeck(parentId: folder?.id);
+                          },
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.create_new_folder_outlined),
+                          title: Text(folder == null ? strings.newFolder : strings.newSubfolder),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _createDeck(folder: true, parentId: folder?.id);
+                          },
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.file_download_outlined),
+                          title: Text(strings.importAnkiShort),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _importAnkiPackage();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
               icon: const Icon(Icons.add),
               label: Text(strings.newDeck),
             ),
       body: ListView(
         padding: _pagePadding.copyWith(top: 8),
         children: [
+          if (frame != null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: _SearchBox(strings.searchFlashcards, _search),
+            ),
+            _pageHeading(
+              context,
+              folder == null
+                  ? strings.flashcardLibraryTitle
+                  : folder._displayName(context),
+            ),
+            const SizedBox(height: 8),
+          ],
           if (folder != null)
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                TextButton(
-                  onPressed: () =>
-                      Navigator.popUntil(context, (r) => r.isFirst),
-                  child: Text(strings.rootFolder),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                _dropCrumb(
+                  '',
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.popUntil(context, (r) => r.isFirst),
+                    child: Text(strings.rootFolder),
+                  ),
                 ),
                 for (final ancestor in folder.ancestors(widget.decks)) ...[
                   const Icon(Icons.chevron_right, size: 16),
-                  TextButton(
-                    onPressed: () {
-                      final nav = Navigator.of(context);
-                      nav.popUntil(
-                        (r) => r.isFirst || r.settings.arguments == ancestor,
-                      );
-                      if (nav.canPop() == false) {
-                        nav.push(
-                          MaterialPageRoute(
-                            settings: RouteSettings(arguments: ancestor),
-                            builder: (_) => FlashcardsPage(
-                              decks: widget.decks,
-                              onSave: _persist,
-                              onReview: _persistReview,
-                              warnings: widget.warnings,
-                              folder: ancestor,
-                            ),
-                          ),
+                  _dropCrumb(
+                    ancestor.id,
+                    TextButton(
+                      onPressed: () {
+                        final nav = Navigator.of(context);
+                        nav.popUntil(
+                          (r) => r.isFirst || r.settings.arguments == ancestor,
                         );
-                      }
-                    },
-                    child: Text(ancestor.name),
+                        if (nav.canPop() == false) {
+                          nav.push(
+                            MaterialPageRoute(
+                              settings: RouteSettings(arguments: ancestor),
+                              builder: (_) => FlashcardsPage(
+                                decks: widget.decks,
+                                onSave: _persist,
+                                onReview: _persistReview,
+                                warnings: widget.warnings,
+                                frame: widget.frame,
+                                moreMenu: widget.moreMenu,
+                                folder: ancestor,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      child: Text(ancestor.name),
+                    ),
                   ),
                 ],
                 const Icon(Icons.chevron_right, size: 16),
-                Text(folder.name),
-              ],
+                _dropCrumb(
+                  folder.id,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                    child: Text(folder.name),
+                  ),
+                ),
+                  ],
+                ),
+              ),
             ),
           if (!showArchived && !searching) ...[
             Wrap(
@@ -1113,19 +1305,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             children: [
-              OutlinedButton.icon(
-                label: Text(
-                  folder == null ? strings.newFolder : strings.newSubfolder,
-                ),
-                onPressed: () =>
-                    _createDeck(folder: true, parentId: folder?.id),
-                icon: const Icon(Icons.create_new_folder_outlined),
-              ),
               PopupMenuButton<int>(
                 tooltip: strings.sortBy,
-                icon: Icon(
-                  [Icons.sort_by_alpha, Icons.schedule, Icons.history][order],
-                ),
                 initialValue: order,
                 onSelected: _changeOrder,
                 itemBuilder: (_) => [
@@ -1136,6 +1317,15 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   ].indexed)
                     PopupMenuItem(value: i, child: Text(t)),
                 ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.sort),
+                    const SizedBox(width: 4),
+                    Text(['A–Z', strings.sortDue, strings.sortRecent][order]),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
               ),
               FilterChip(
                 label: Text(strings.archivedDecks),
@@ -1348,14 +1538,54 @@ PopupMenuItem<String> _action(
   ),
 );
 
+Future<bool> _confirmEditorDiscard(BuildContext context) async {
+  final strings = AppLocalizations.of(context)!;
+  return await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(strings.discardChangesTitle),
+      content: Text(strings.discardChangesMessage),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(strings.cancel),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(ctx).colorScheme.error,
+            foregroundColor: Theme.of(ctx).colorScheme.onError,
+          ),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(strings.discardChanges),
+        ),
+      ],
+    ),
+  ) ?? false;
+}
+
 Future<T?> _editorDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  required Future<void> Function(BuildContext) onBack,
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
+  var handlingBack = false;
   final route = DialogRoute<T>(
     context: context,
-    builder: builder,
+    barrierDismissible: false,
+    builder: (dialogContext) => PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || handlingBack) return;
+        handlingBack = true;
+        unawaited(
+          onBack(dialogContext).whenComplete(() {
+            handlingBack = false;
+          }),
+        );
+      },
+      child: builder(dialogContext),
+    ),
     themes: InheritedTheme.capture(from: context, to: navigator.context),
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
@@ -1557,7 +1787,140 @@ class DeckListCache {
 }
 
 class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
+  static String _lastCardType = 'basic';
   String query = '';
+  final selectedCards = <BookFlashcard>{};
+
+  void _toggleCardSelection(BookFlashcard card) => setState(() {
+    if (!selectedCards.add(card)) selectedCards.remove(card);
+  });
+
+  Future<void> _deleteSelectedCards() async {
+    final items = {
+      for (final (index, card) in widget.deck.cards.indexed)
+        if (selectedCards.contains(card)) card: index,
+    };
+    if (items.isEmpty) return;
+    final strings = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${strings.deleteButton} · ${items.length}'),
+        content: Text(strings.deleteSelection),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(strings.deleteButton),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    widget.deck.cards.removeWhere(items.containsKey);
+    try {
+      await widget.onSave();
+      if (!mounted) return;
+      setState(selectedCards.clear);
+      _undoCards(
+        context,
+        widget.deck,
+        items,
+        widget.onSave,
+        () => setState(() {}),
+      );
+    } catch (error) {
+      for (final entry in items.entries) {
+        widget.deck.cards.insert(math.min(entry.value, widget.deck.cards.length), entry.key);
+      }
+      if (mounted) _showError(error);
+    }
+  }
+
+  Future<void> _changeSelectedTags({required bool add}) async {
+    final tags = TextEditingController();
+    final strings = AppLocalizations.of(context)!;
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(add ? strings.addTags : strings.removeTags),
+          content: TextField(
+            controller: tags,
+            autofocus: true,
+            decoration: InputDecoration(labelText: strings.commaTags),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(strings.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(strings.confirmAction),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || accepted != true) return;
+      final edits = tags.text
+          .split(',')
+          .map((value) => value.trim())
+          .where((value) => value.isNotEmpty)
+          .toSet();
+      if (edits.isEmpty) return;
+      final previous = {
+        for (final card in selectedCards) card: (List<String>.of(card.tags), card.updatedAt),
+      };
+      for (final card in selectedCards) {
+        final next = card.tags.toSet();
+        if (add) {
+          next.addAll(edits);
+        } else {
+          next.removeAll(edits);
+        }
+        card.tags
+          ..clear()
+          ..addAll(next);
+        card.updatedAt = DateTime.now();
+      }
+      try {
+        await widget.onSave();
+        if (mounted) setState(selectedCards.clear);
+      } catch (error) {
+        previous.forEach((card, value) {
+          card.tags
+            ..clear()
+            ..addAll(value.$1);
+          card.updatedAt = value.$2;
+        });
+        if (mounted) _showError(error);
+      }
+    } finally {
+      tags.dispose();
+    }
+  }
+
+  Future<void> _moveSelectedCards() async {
+    final moved = await _moveCards(
+      context,
+      widget.decks,
+      widget.deck,
+      selectedCards,
+      widget.onSave,
+      () {
+        if (mounted) setState(selectedCards.clear);
+      },
+    );
+    if (mounted && moved) setState(selectedCards.clear);
+  }
 
   final _cardList = DeckListCache();
   Timer? _queryTimer;
@@ -1635,10 +1998,26 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     var kind = localizedKinds(strings).containsKey(widget.deck.type)
         ? widget.deck.type
         : 'custom';
+    final originalKind = kind;
     final settings = Map.of(widget.deck.settings);
+    final originalSettings = Map.of(settings);
+    final originalFrontTemplate = widget.deck.frontTemplate;
+    final originalBackTemplate = widget.deck.backTemplate;
+    Future<void> cancel(BuildContext dialogContext) async {
+      final changed = kind != originalKind ||
+          settings.length != originalSettings.length ||
+          settings.entries.any(
+            (entry) => originalSettings[entry.key] != entry.value,
+          ) ||
+          front.text != originalFrontTemplate ||
+          back.text != originalBackTemplate;
+      if (changed && !await _confirmEditorDiscard(dialogContext)) return;
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     try {
       final accepted = await _editorDialog<bool>(
         context: context,
+        onBack: cancel,
         builder: (dialogContext) => AlertDialog(
           title: Text(AppLocalizations.of(context)!.cardTemplates),
           content: SingleChildScrollView(
@@ -1748,7 +2127,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () => cancel(dialogContext),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
@@ -1805,11 +2184,36 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     final front = TextEditingController(text: card?.front ?? '');
     final back = TextEditingController(text: card?.back ?? '');
     final tags = TextEditingController(text: card?.tags.join(', ') ?? '');
-    final media = List<FlashcardMedia>.of(card?.media ?? const []);
-    var type = card?.type ?? 'basic';
+    final originalFront = card?.front ?? '';
+    final originalBack = card?.back ?? '';
+    final originalTags = card?.tags.join(', ') ?? '';
+    final originalMedia = List<FlashcardMedia>.of(card?.media ?? const []);
+    final media = List<FlashcardMedia>.of(originalMedia);
+    var type = card?.type ?? _lastCardType;
+    final originalType = type;
+    var addAnother = false;
+    Future<void> cancel(BuildContext dialogContext) async {
+      final mediaChanged = media.length != originalMedia.length ||
+          List.generate(media.length, (i) => i).any(
+            (i) =>
+                i >= originalMedia.length ||
+                media[i].name != originalMedia[i].name ||
+                media[i].mimeType != originalMedia[i].mimeType ||
+                media[i].data != originalMedia[i].data ||
+                media[i].side != originalMedia[i].side,
+          );
+      final changed = front.text != originalFront ||
+          back.text != originalBack ||
+          tags.text != originalTags ||
+          type != originalType ||
+          mediaChanged;
+      if (changed && !await _confirmEditorDiscard(dialogContext)) return;
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     try {
       final accepted = await _editorDialog<bool>(
         context: context,
+        onBack: cancel,
         builder: (dialogContext) => StatefulBuilder(
           builder: (dialogContext, setDialogState) => AlertDialog(
             title: Text(
@@ -1924,9 +2328,23 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
+                onPressed: () => cancel(dialogContext),
                 child: Text(AppLocalizations.of(context)!.cancel),
               ),
+              if (card == null)
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: front,
+                  builder: (context, value, _) => TextButton(
+                    onPressed: value.text.trim().isEmpty ||
+                            (type == 'cloze' && _ankiClozeOrdinals(value.text).isEmpty)
+                        ? null
+                        : () {
+                            addAnother = true;
+                            Navigator.pop(dialogContext, true);
+                          },
+                    child: Text('${_appStrings(context).saveButton} + ${_appStrings(context).newCard}'),
+                  ),
+                ),
               _RequiredTextButton(
                 front,
                 _appStrings(context).saveButton,
@@ -1937,6 +2355,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         ),
       );
       if (accepted != true || front.text.trim().isEmpty) return;
+      _lastCardType = type;
       final next = BookFlashcard(
         id: card?.id,
         fields: card?.fields,
@@ -1980,6 +2399,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         rethrow;
       }
       if (mounted) setState(() {});
+      if (addAnother && mounted) unawaited(_editCard());
     } catch (error) {
       if (mounted) _showError(error);
     } finally {
@@ -2114,8 +2534,13 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     final strings = AppLocalizations.of(context)!;
     final now = DateTime.now();
     final visibleCards = _cardList.visible(widget.deck.cards, query, sort, now);
+    final selectedVisible = visibleCards.where(selectedCards.contains).length;
     return Scaffold(
       appBar: AppBar(
+        leading: selectedCards.isEmpty
+            ? null
+            : CloseButton(onPressed: () => setState(selectedCards.clear)),
+
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(56),
           child: Padding(
@@ -2147,14 +2572,44 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             ),
           ),
         ),
-        title: Text(widget.deck._displayName(context)),
-        actions: [
+        title: Text(
+          selectedCards.isEmpty
+              ? widget.deck._displayName(context)
+              : strings.selectedItems(selectedCards.length),
+        ),
+        actions: selectedCards.isNotEmpty
+            ? [
+                IconButton(
+                  tooltip: strings.selectEvery,
+                  icon: const Icon(Icons.select_all),
+                  onPressed: () => setState(() => selectedCards.addAll(visibleCards)),
+                ),
+                IconButton(
+                  tooltip: strings.move,
+                  icon: const Icon(Icons.drive_file_move_outline),
+                  onPressed: _moveSelectedCards,
+                ),
+                PopupMenuButton<String>(
+                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                  onSelected: (value) {
+                    if (value == 'add') _changeSelectedTags(add: true);
+                    if (value == 'remove') _changeSelectedTags(add: false);
+                  },
+                  itemBuilder: (_) => [
+                    _action('add', Icons.label_outline, strings.addTags),
+                    _action('remove', Icons.label_off_outlined, strings.removeTags),
+                  ],
+                ),
+                IconButton(
+                  tooltip: strings.deleteButton,
+                  icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                  onPressed: _deleteSelectedCards,
+                ),
+              ]
+            : [
           IconButton(
             icon: const Icon(Icons.insights, size: 20),
             tooltip: strings.statistics,
-            padding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 32, height: 36),
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
@@ -2190,7 +2645,9 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
           ..._infoActions(context, includeStatistics: false),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: selectedCards.isNotEmpty
+          ? null
+          : FloatingActionButton.extended(
         heroTag: null,
         onPressed: () async {
           final fields = await showModalBottomSheet<bool>(
@@ -2258,18 +2715,14 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                     widget.deck.archived ? null : _studyRatings,
                   ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _editDeckTemplates,
-                      icon: const Icon(Icons.dashboard_customize_outlined),
-                      label: Text(strings.cardTemplates),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () async {
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: PopupMenuButton<String>(
+                    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                    onSelected: (value) async {
+                      if (value == 'templates') {
+                        await _editDeckTemplates();
+                      } else if (value == 'grid') {
                         await Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -2282,18 +2735,20 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                           ),
                         );
                         if (mounted) setState(() {});
-                      },
-                      icon: const Icon(Icons.table_rows_outlined),
-                      label: Text(strings.cardGrid),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _options,
-                      icon: const Icon(Icons.tune),
-                      label: Text(strings.studySetup),
-                    ),
-                  ],
+                      } else if (value == 'setup') {
+                        await _options();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      _action('templates', Icons.dashboard_customize_outlined, strings.cardTemplates),
+                      _action('grid', Icons.table_rows_outlined, strings.cardGrid),
+                      _action('setup', Icons.tune, strings.studySetup),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
+                if (selectedCards.isNotEmpty && selectedCards.length > selectedVisible)
+                  Text(strings.selectedHidden(selectedCards.length - selectedVisible)),
                 if (query.isNotEmpty)
                   Text(strings.searchResults(visibleCards.length)),
                 if (visibleCards.isEmpty)
@@ -2309,8 +2764,14 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
           return Opacity(
             opacity: card.suspended ? 0.65 : 1,
             child: ListTile(
+              selected: selectedCards.contains(card),
               contentPadding: EdgeInsets.zero,
-              leading: Icon(
+              leading: selectedCards.isNotEmpty
+                  ? Checkbox(
+                      value: selectedCards.contains(card),
+                      onChanged: (_) => _toggleCardSelection(card),
+                    )
+                  : Icon(
                 card.suspended
                     ? Icons.pause_circle_outline
                     : card.isNew
@@ -2364,8 +2825,17 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                     ),
                 ],
               ),
-              onTap: () => unawaited(_editCard(card: card)),
-              trailing: PopupMenuButton<String>(
+              onTap: () {
+                if (selectedCards.isNotEmpty) {
+                  _toggleCardSelection(card);
+                } else {
+                  unawaited(_editCard(card: card));
+                }
+              },
+              onLongPress: () => _toggleCardSelection(card),
+              trailing: selectedCards.isNotEmpty
+                  ? null
+                  : PopupMenuButton<String>(
                 onSelected: (action) {
                   if (action == 'move') {
                     _moveCards(

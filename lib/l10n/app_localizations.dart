@@ -1195,6 +1195,14 @@ abstract class AppLocalizations {
 
   String get moveTo;
 
+  String get recentDestinations;
+
+  String get discardChangesTitle;
+
+  String get discardChangesMessage;
+
+  String get discardChanges;
+
   String movedTo(Object path);
 
   String get undo;
@@ -1268,6 +1276,18 @@ abstract class AppLocalizations {
   String get gradeLabel;
 
   String selectedItems(Object count);
+
+  String selectedHidden(Object count);
+
+  String masteredPercent(Object percent);
+
+  String get localBackupSection;
+
+  String get folderSelectionActionWarning;
+
+  String get importingAnkiPackage;
+
+  String get reviewMistakes;
 
   String searchResults(Object count);
 

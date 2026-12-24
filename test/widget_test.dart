@@ -693,7 +693,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('My library'), findsOneWidget);
-    await tester.tap(find.byTooltip('Appearance settings'));
+    await tester.tap(
+      find.byTooltip(
+        lookupAppLocalizations(const Locale('en')).appTheme,
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Appearance settings'), findsOneWidget);

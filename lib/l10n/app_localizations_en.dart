@@ -1919,6 +1919,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get move => 'Move';
 
   @override
+  String get recentDestinations => 'Recent destinations';
+
+  @override
+  String get discardChangesTitle => 'Discard changes?';
+
+  @override
+  String get discardChangesMessage => 'Your unsaved changes will be lost.';
+
+  @override
+  String get discardChanges => 'Discard';
+
+  @override
   String get moveTo => 'Move to';
 
   @override
@@ -2037,6 +2049,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String selectedItems(Object count) {
     return 'Selected · $count';
   }
+
+  @override
+  String selectedHidden(Object count) {
+    return '$count hidden by filter';
+  }
+
+  @override
+  String masteredPercent(Object percent) => 'Mastered · $percent%';
+
+  @override
+  String get localBackupSection => 'Local backup';
+
+  @override
+  String get folderSelectionActionWarning =>
+      'Folders are selected; batch archive and delete apply to decks only.';
+
+  @override
+  String get importingAnkiPackage => 'Importing and organizing Anki decks…';
+
+  @override
+  String get reviewMistakes => 'Review mistakes';
 
   @override
   String searchResults(Object count) {
