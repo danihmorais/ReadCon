@@ -192,7 +192,17 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text(s.simpleCard));
       await t.pumpAndSettle();
-      await t.enterText(find.byType(TextField).first, 'Unsaved question');
+      final editor = find.widgetWithText(AlertDialog, s.addFlashcard);
+      expect(editor, findsOneWidget);
+      final frontField = find.descendant(
+        of: editor,
+        matching: find.byType(TextField),
+      ).first;
+      await t.enterText(frontField, 'Unsaved question');
+      expect(
+        t.widget<TextField>(frontField).controller!.text,
+        'Unsaved question',
+      );
       t.testTextInput.hide();
       await t.pumpAndSettle();
 
