@@ -265,6 +265,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 onSave: _persist,
                 onReview: _persistReview,
                 warnings: widget.warnings,
+                frame: widget.frame,
+                moreMenu: widget.moreMenu,
                 folder: deck,
               )
             : FlashcardDeckPage(
@@ -1220,6 +1222,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                                 onSave: _persist,
                                 onReview: _persistReview,
                                 warnings: widget.warnings,
+                                frame: widget.frame,
+                                moreMenu: widget.moreMenu,
                                 folder: ancestor,
                               ),
                             ),
