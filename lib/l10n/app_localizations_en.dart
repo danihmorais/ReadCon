@@ -2039,6 +2039,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String selectedHidden(Object count) {
+    return '$count hidden by filter';
+  }
+
+  @override
   String searchResults(Object count) {
     return 'Results · $count';
   }

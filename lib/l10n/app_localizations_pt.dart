@@ -2051,6 +2051,11 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String selectedHidden(Object count) {
+    return '$count ocultos pelo filtro';
+  }
+
+  @override
   String searchResults(Object count) {
     return 'Resultados · $count';
   }

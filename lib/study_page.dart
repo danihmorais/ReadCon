@@ -23,6 +23,12 @@ List<Color> _gradeColors(BuildContext context) =>
         Color(0xff00695c),
       ];
 
+String _studyDuration(Duration duration) {
+  final minutes = duration.inMinutes;
+  final seconds = duration.inSeconds.remainder(60);
+  return minutes == 0 ? '$seconds s' : '$minutes min $seconds s';
+}
+
 String studyCardText(String template, BookFlashcard card, {required bool revealed}) {
   final front = card.displayFront(
     reveal: revealed && card.isCloze && card.back.isNotEmpty,
@@ -454,6 +460,7 @@ class _StudyPageState extends State<StudyPage> {
   @override
   Widget build(BuildContext context) {
     final [againColor, hardColor, goodColor, easyColor] = _gradeColors(context);
+    final revealColor = Theme.of(context).colorScheme.primary;
     final reversed = _deck.settings['reverse'] == true;
     bool isAgain(double distance) => (distance < 0) != reversed;
     final layout = _deck.layout(_revealed);
@@ -497,9 +504,6 @@ class _StudyPageState extends State<StudyPage> {
             IconButton(
               tooltip: strings.statistics,
               icon: const Icon(Icons.insights_outlined, size: 20),
-              padding: EdgeInsets.zero,
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 32, height: 36),
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -533,7 +537,7 @@ class _StudyPageState extends State<StudyPage> {
                         strings.studyPaused,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
-                      Text('${elapsed.inSeconds} s'),
+                      Text(_studyDuration(elapsed)),
                       FilledButton(
                         onPressed: _pause,
                         child: Text(strings.studyResume),
@@ -564,7 +568,7 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                       const SizedBox(height: 16),
                       if (_index > 0) ...[
-                        Text('${run.completedMs ~/ 1000} s'),
+                        Text(_studyDuration(Duration(milliseconds: run.completedMs))),
                         for (final (i, label) in [
                           strings.gradeAgain,
                           strings.hard,
@@ -619,9 +623,9 @@ class _StudyPageState extends State<StudyPage> {
                       Text(
                         [
                           if (goal > 0)
-                            'Meta: ${_deck.studiedCards(DateTime.now())}/$goal',
+                            '${strings.dailyGoal}: ${_deck.studiedCards(DateTime.now())}/$goal',
                           if (_deck.settings['timer'] == true)
-                            '${elapsed.inSeconds} s',
+                            _studyDuration(elapsed),
                         ].join(' · '),
                       ),
                     LinearProgressIndicator(
@@ -673,11 +677,20 @@ class _StudyPageState extends State<StudyPage> {
                                             .surfaceContainerHighest,
                                   child: SizedBox(
                                     width: double.infinity,
-                                    child: SingleChildScrollView(
-                                      padding: const EdgeInsets.all(28),
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
+                                    child: LayoutBuilder(
+                                      builder: (context, viewport) =>
+                                          SingleChildScrollView(
+                                        padding: const EdgeInsets.all(28),
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            minHeight: math.max(
+                                              0.0,
+                                              viewport.maxHeight - 56,
+                                            ),
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
                                         children: [
                                           SizedBox(
                                             width: double.infinity,
@@ -788,6 +801,8 @@ class _StudyPageState extends State<StudyPage> {
                                             ),
 
                                         ],
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -801,7 +816,7 @@ class _StudyPageState extends State<StudyPage> {
                                     borderRadius: BorderRadius.circular(16),
                                     color:
                                         (!_revealed
-                                                ? easyColor
+                                                ? revealColor
                                                 : isAgain(_drag)
                                                 ? againColor
                                                 : goodColor)
@@ -810,7 +825,7 @@ class _StudyPageState extends State<StudyPage> {
                                   alignment: Alignment.topCenter,
                                   child: Chip(
                                     backgroundColor: !_revealed
-                                        ? easyColor
+                                        ? revealColor
                                         : isAgain(_drag)
                                         ? againColor
                                         : goodColor,
@@ -822,7 +837,7 @@ class _StudyPageState extends State<StudyPage> {
                                           : Icons.check,
                                       color: _inkFor(
                                         !_revealed
-                                            ? easyColor
+                                            ? revealColor
                                             : isAgain(_drag)
                                             ? againColor
                                             : goodColor,
@@ -837,7 +852,7 @@ class _StudyPageState extends State<StudyPage> {
                                       style: TextStyle(
                                         color: _inkFor(
                                           !_revealed
-                                              ? easyColor
+                                              ? revealColor
                                               : isAgain(_drag)
                                               ? againColor
                                               : goodColor,
@@ -885,35 +900,69 @@ class _StudyPageState extends State<StudyPage> {
                             label: Text(strings.showAnswer),
                           ),
                         ),
-                        Row(
-                          textDirection: reversed
-                              ? TextDirection.rtl
-                              : TextDirection.ltr,
-                          children: [
-                            _ratingButton(
-                              FlashcardRating.again,
-                              strings.gradeAgain,
-                              againColor,
-                            ),
-                            const SizedBox(width: 6),
-                            _ratingButton(
-                              FlashcardRating.hard,
-                              strings.hard,
-                              hardColor,
-                            ),
-                            const SizedBox(width: 6),
-                            _ratingButton(
-                              FlashcardRating.good,
-                              strings.good,
-                              goodColor,
-                            ),
-                            const SizedBox(width: 6),
-                            _ratingButton(
-                              FlashcardRating.easy,
-                              strings.easy,
-                              easyColor,
-                            ),
-                          ],
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final buttons = [
+                              _ratingButton(
+                                FlashcardRating.again,
+                                strings.gradeAgain,
+                                againColor,
+                              ),
+                              _ratingButton(
+                                FlashcardRating.hard,
+                                strings.hard,
+                                hardColor,
+                              ),
+                              _ratingButton(
+                                FlashcardRating.good,
+                                strings.good,
+                                goodColor,
+                              ),
+                              _ratingButton(
+                                FlashcardRating.easy,
+                                strings.easy,
+                                easyColor,
+                              ),
+                            ];
+                            final direction = reversed
+                                ? TextDirection.rtl
+                                : TextDirection.ltr;
+                            if (constraints.maxWidth < 390) {
+                              return Column(
+                                children: [
+                                  Row(
+                                    textDirection: direction,
+                                    children: [
+                                      buttons[0],
+                                      const SizedBox(width: 6),
+                                      buttons[1],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    textDirection: direction,
+                                    children: [
+                                      buttons[2],
+                                      const SizedBox(width: 6),
+                                      buttons[3],
+                                    ],
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              textDirection: direction,
+                              children: [
+                                buttons[0],
+                                const SizedBox(width: 6),
+                                buttons[1],
+                                const SizedBox(width: 6),
+                                buttons[2],
+                                const SizedBox(width: 6),
+                                buttons[3],
+                              ],
+                            );
+                          },
                         ),
                       ],
                     ),

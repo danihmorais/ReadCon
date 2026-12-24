@@ -63,7 +63,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     _searchTimer?.cancel();
     void apply() => setState(() {
       query = value;
-      selected.clear();
     });
     if (value.trim().isEmpty) {
       apply();
@@ -739,6 +738,22 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               child: Icon(Icons.push_pin, size: 12, color: colors.onPrimary),
             ),
           ),
+        Positioned(
+          bottom: 0,
+          right: 0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              shape: BoxShape.circle,
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Icon(
+              Icons.drag_indicator,
+              size: 16,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ),
       ],
     );
     if (d.inbox) return icon;
@@ -808,6 +823,44 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 : Theme.of(ctx).colorScheme.primary,
           ),
           borderRadius: BorderRadius.circular(12),
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _dropCrumb(String destination, Widget child) {
+    return DragTarget<List<FlashcardDeck>>(
+      onWillAcceptWithDetails: (details) {
+        final parent = destination.isEmpty
+            ? null
+            : widget.decks
+                .where((deck) => deck.id == destination && deck.folder)
+                .firstOrNull;
+        if (destination.isNotEmpty && parent == null) return false;
+        return details.data.every(
+              (item) => destination.isEmpty || parent!.accepts(item, widget.decks),
+            ) &&
+            details.data.any((item) => item.parentId != parent?.id);
+      },
+      onAcceptWithDetails: (details) {
+        unawaited(moveDecks(details.data, destination: destination));
+      },
+      builder: (ctx, candidates, rejected) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          color: candidates.isEmpty
+              ? Colors.transparent
+              : Theme.of(ctx).colorScheme.primaryContainer.withValues(alpha: 0.4),
+          border: Border.all(
+            width: 2,
+            color: rejected.isNotEmpty
+                ? Theme.of(ctx).colorScheme.error
+                : candidates.isEmpty
+                    ? Colors.transparent
+                    : Theme.of(ctx).colorScheme.primary,
+          ),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: child,
       ),
@@ -948,7 +1001,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         leading: selected.isEmpty ? null : CloseButton(onPressed: refreshTree),
         title: Text(
           selected.isEmpty
-              ? (folder?.name ?? strings.flashcardLibraryTitle)
+              ? strings.flashcardLibraryTitle
               : strings.selectedItems(selected.length),
         ),
         actions: [
@@ -1022,7 +1075,43 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           ? null
           : FloatingActionButton.extended(
               heroTag: null,
-              onPressed: () => _createDeck(parentId: folder?.id),
+              onPressed: () {
+                showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (ctx) => SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.style_outlined),
+                          title: Text(strings.newDeck),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _createDeck(parentId: folder?.id);
+                          },
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.create_new_folder_outlined),
+                          title: Text(folder == null ? strings.newFolder : strings.newSubfolder),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _createDeck(folder: true, parentId: folder?.id);
+                          },
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.file_download_outlined),
+                          title: Text(strings.importAnkiShort),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _importAnkiPackage();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
               icon: const Icon(Icons.add),
               label: Text(strings.newDeck),
             ),
@@ -1035,39 +1124,51 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                TextButton(
-                  onPressed: () =>
-                      Navigator.popUntil(context, (r) => r.isFirst),
-                  child: Text(strings.rootFolder),
+                _dropCrumb(
+                  '',
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.popUntil(context, (r) => r.isFirst),
+                    child: Text(strings.rootFolder),
+                  ),
                 ),
                 for (final ancestor in folder.ancestors(widget.decks)) ...[
                   const Icon(Icons.chevron_right, size: 16),
-                  TextButton(
-                    onPressed: () {
-                      final nav = Navigator.of(context);
-                      nav.popUntil(
-                        (r) => r.isFirst || r.settings.arguments == ancestor,
-                      );
-                      if (nav.canPop() == false) {
-                        nav.push(
-                          MaterialPageRoute(
-                            settings: RouteSettings(arguments: ancestor),
-                            builder: (_) => FlashcardsPage(
-                              decks: widget.decks,
-                              onSave: _persist,
-                              onReview: _persistReview,
-                              warnings: widget.warnings,
-                              folder: ancestor,
-                            ),
-                          ),
+                  _dropCrumb(
+                    ancestor.id,
+                    TextButton(
+                      onPressed: () {
+                        final nav = Navigator.of(context);
+                        nav.popUntil(
+                          (r) => r.isFirst || r.settings.arguments == ancestor,
                         );
-                      }
-                    },
-                    child: Text(ancestor.name),
+                        if (nav.canPop() == false) {
+                          nav.push(
+                            MaterialPageRoute(
+                              settings: RouteSettings(arguments: ancestor),
+                              builder: (_) => FlashcardsPage(
+                                decks: widget.decks,
+                                onSave: _persist,
+                                onReview: _persistReview,
+                                warnings: widget.warnings,
+                                folder: ancestor,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      child: Text(ancestor.name),
+                    ),
                   ),
                 ],
                 const Icon(Icons.chevron_right, size: 16),
-                Text(folder.name),
+                _dropCrumb(
+                  folder.id,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                    child: Text(folder.name),
+                  ),
+                ),
               ],
             ),
           if (!showArchived && !searching) ...[
@@ -1113,18 +1214,16 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             children: [
-              OutlinedButton.icon(
-                label: Text(
-                  folder == null ? strings.newFolder : strings.newSubfolder,
-                ),
-                onPressed: () =>
-                    _createDeck(folder: true, parentId: folder?.id),
-                icon: const Icon(Icons.create_new_folder_outlined),
-              ),
               PopupMenuButton<int>(
                 tooltip: strings.sortBy,
-                icon: Icon(
-                  [Icons.sort_by_alpha, Icons.schedule, Icons.history][order],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.sort),
+                    const SizedBox(width: 4),
+                    Text(['A–Z', strings.sortDue, strings.sortRecent][order]),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
                 ),
                 initialValue: order,
                 onSelected: _changeOrder,
@@ -1355,7 +1454,11 @@ Future<T?> _editorDialog<T>({
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = DialogRoute<T>(
     context: context,
-    builder: builder,
+    barrierDismissible: false,
+    builder: (dialogContext) => PopScope(
+      canPop: false,
+      child: builder(dialogContext),
+    ),
     themes: InheritedTheme.capture(from: context, to: navigator.context),
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );

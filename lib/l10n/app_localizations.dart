@@ -1269,6 +1269,8 @@ abstract class AppLocalizations {
 
   String selectedItems(Object count);
 
+  String selectedHidden(Object count);
+
   String searchResults(Object count);
 
   String get addTags;

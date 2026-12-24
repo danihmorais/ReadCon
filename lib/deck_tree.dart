@@ -85,11 +85,18 @@ Future<String?> _chooseDestination(
   BuildContext context,
   List<FlashcardDeck> decks, {
   List<FlashcardDeck> moving = const [],
+  int? movingCount,
   FlashcardDeck? source,
   Future<void> Function(String?)? create,
 }) {
   final s = AppLocalizations.of(context)!;
-  final expanded = <String>{};
+  final count = movingCount ?? moving.length;
+  final expanded = <String>{
+    for (final item in moving)
+      ...item.ancestors(decks).map((ancestor) => ancestor.id),
+    if (source != null)
+      ...source.ancestors(decks).map((ancestor) => ancestor.id),
+  };
   String? destination;
   var query = '';
   return showModalBottomSheet<String>(
@@ -120,6 +127,8 @@ Future<String?> _chooseDestination(
               ? moving.every((item) => item.parentId == d?.id)
               : source == d;
           final open = expanded.contains(d?.id);
+          final hasChildren =
+              d != null && decks.any((candidate) => candidate.parentId == d.id);
           final id = d?.id ?? '';
           void toggle() => update(() {
             if (!expanded.add(id)) expanded.remove(id);
@@ -128,10 +137,10 @@ Future<String?> _chooseDestination(
             selected: destination == id || destination == null && current,
             selectedTileColor: Theme.of(ctx).colorScheme.secondaryContainer,
             contentPadding: EdgeInsets.only(
-              left: 12 + math.min(4, d?.ancestors(decks).length ?? 0) * 14.0,
+              left: 12 + math.min(10, d?.ancestors(decks).length ?? 0) * 14.0,
               right: 8,
             ),
-            leading: folder && d != null && query.isEmpty
+            leading: folder && d != null && hasChildren && query.isEmpty
                 ? IconButton(
                     onPressed: toggle,
                     icon: Icon(open ? Icons.expand_more : Icons.chevron_right),
@@ -181,14 +190,15 @@ Future<String?> _chooseDestination(
             heightFactor: 0.9,
             child: Column(
               children: [
-                if (MediaQuery.viewInsetsOf(ctx).bottom == 0)
-                  ListTile(
-                    title: Text(
-                      s.moveTo,
-                      style: Theme.of(ctx).textTheme.titleLarge,
-                    ),
-                    trailing: CloseButton(onPressed: () => Navigator.pop(ctx)),
+                ListTile(
+                  title: Text(
+                    count > 0
+                        ? '${s.moveTo} · ${s.selectedItems(count)}'
+                        : s.moveTo,
+                    style: Theme.of(ctx).textTheme.titleLarge,
                   ),
+                  trailing: CloseButton(onPressed: () => Navigator.pop(ctx)),
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: _SearchBox(
@@ -394,7 +404,12 @@ Future<bool> _moveCards(
     if (!context.mounted || ok != true) return false;
     selected.addAll(linked);
   }
-  final id = await _chooseDestination(context, decks, source: source);
+  final id = await _chooseDestination(
+    context,
+    decks,
+    source: source,
+    movingCount: selected.length,
+  );
   if (!context.mounted || id == null) return false;
   final dest = decks
       .where((d) => d.id == id && !d.folder && !d.archived && d != source)

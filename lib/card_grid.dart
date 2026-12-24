@@ -260,6 +260,8 @@ class _GridState extends State<_Grid> {
         asc,
         textCache: _textCache,
       );
+      final selectedVisible = rows.where(selected.contains).length;
+      final hiddenSelected = selected.length - selectedVisible;
       final s = AppLocalizations.of(context)!;
       final titles = [
         s.cardSideA,
@@ -277,12 +279,12 @@ class _GridState extends State<_Grid> {
         if (!selected.add(c)) selected.remove(c);
       });
       final all = Checkbox(
-        value: rows.isNotEmpty && selected.length == rows.length,
+        value: rows.isNotEmpty && selectedVisible == rows.length,
         onChanged: (v) => setState(() {
           if (v == true) {
             selected.addAll(rows);
           } else {
-            selected.clear();
+            selected.removeAll(rows);
           }
         }),
       );
@@ -332,10 +334,21 @@ class _GridState extends State<_Grid> {
                       ),
                     ..._infoActions(context),
                   ],
-            title: Text(
-              selected.isEmpty
-                  ? '${s.cardGrid} · ${rows.length}'
-                  : s.selectedItems(selected.length),
+            title: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  selected.isEmpty
+                      ? '${s.cardGrid} · ${rows.length}'
+                      : s.selectedItems(selected.length),
+                ),
+                if (hiddenSelected > 0)
+                  Text(
+                    s.selectedHidden(hiddenSelected),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
             ),
           ),
           body: AbsorbPointer(
@@ -350,7 +363,6 @@ class _GridState extends State<_Grid> {
                         s.gridSearch,
                         (v) => setState(() {
                           query = v;
-                          selected.clear();
                         }),
                       ),
                     ),
@@ -400,7 +412,7 @@ class _GridState extends State<_Grid> {
                       }
 
                       final due = c.dueAt == null
-                          ? '—'
+                          ? ''
                           : MaterialLocalizations.of(ctx)
                                 .formatShortDate(c.dueAt!.toLocal());
                       final grade = switch (c.reviews.lastOrNull?.rating) {
@@ -408,8 +420,14 @@ class _GridState extends State<_Grid> {
                         FlashcardRating.hard => s.hard,
                         FlashcardRating.good => s.good,
                         FlashcardRating.easy => s.easy,
-                        null => '—',
+                        null => '',
                       };
+                      final metadata = [
+                        if (c.tags.isNotEmpty)
+                          c.tags.map(_displayCardTag).join(' · '),
+                        if (due.isNotEmpty) due,
+                        if (grade.isNotEmpty) grade,
+                      ].join(' · ');
                       if (narrow) {
                         return ListTile(
                           onTap: open,
@@ -426,16 +444,18 @@ class _GridState extends State<_Grid> {
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                _clean(c.back),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                [...c.tags.map(_displayCardTag), due, grade].join(' · '),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              if (_clean(c.back).trim().isNotEmpty)
+                                Text(
+                                  _clean(c.back),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              if (metadata.isNotEmpty)
+                                Text(
+                                  metadata,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                             ],
                           ),
                         );

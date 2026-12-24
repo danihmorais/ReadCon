@@ -1077,6 +1077,7 @@
   "cardSideB": "Verso",
   "gradeLabel": "Nota",
   "selectedItems": "Selecionados · {count}",
+  "selectedHidden": "{count} ocultos pelo filtro",
   "searchResults": "Resultados · {count}",
   "addTags": "Adicionar tags",
   "removeTags": "Remover tags",

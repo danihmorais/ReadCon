@@ -1077,6 +1077,7 @@
   "cardSideB": "Back",
   "gradeLabel": "Rating",
   "selectedItems": "Selected · {count}",
+  "selectedHidden": "{count} hidden by filter",
   "searchResults": "Results · {count}",
   "addTags": "Add tags",
   "removeTags": "Remove tags",

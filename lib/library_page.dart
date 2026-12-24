@@ -1317,7 +1317,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 const NavigationDestination(
                   icon: Icon(Icons.auto_awesome_outlined),
                   selectedIcon: Icon(Icons.auto_awesome),
-                  label: 'Notebook',
+                  label: 'Gemini',
                 ),
               NavigationDestination(
                 icon: const Icon(Icons.explore_outlined),
@@ -1471,7 +1471,7 @@ class _LibraryPageState extends State<LibraryPage> {
             (Icons.menu_book_outlined, strings.library),
             (Icons.style_outlined, strings.flashcardLibraryTitle),
             if (widget.preferences.geminiVisible)
-              (Icons.auto_awesome_outlined, 'Notebook'),
+              (Icons.auto_awesome_outlined, 'Gemini'),
             (Icons.explore_outlined, strings.discover),
             (
               Icons.auto_stories_outlined,
