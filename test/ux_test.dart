@@ -157,9 +157,17 @@ void main() {
       final folderRow = find.widgetWithText(ListTile, 'Destination folder');
       expect(folderRow, findsOneWidget);
       expect(find.text('Nested deck'), findsNothing);
-      await t.tap(find.byTooltip('Destination folder'));
+      expect(
+        find.widgetWithText(ActionChip, 'Destination folder'),
+        findsNothing,
+      );
+      await t.tap(folderRow);
       await t.pumpAndSettle();
       expect(find.widgetWithText(ListTile, 'Nested deck'), findsOneWidget);
+      final moveButton = t.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Mover para aqui'),
+      );
+      expect(moveButton.onPressed, isNull);
 
       await t.tap(find.widgetWithText(ListTile, 'Nested deck'));
       await t.pumpAndSettle();
