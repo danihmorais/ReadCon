@@ -94,6 +94,7 @@ class _StudyPageState extends State<StudyPage> {
   double _drag = 0;
   final List<Future<void> Function()> _undoHistory = [];
   final List<StudyTarget> _againTargets = [];
+  final Map<StudyTarget, int> _againCounts = {};
   bool _invite = false;
   bool get _revealed => run.revealed;
   int get _index => run.grades.fold(0, (a, b) => a + b);
@@ -258,8 +259,10 @@ class _StudyPageState extends State<StudyPage> {
           ..reset()
           ..start();
         final target = run.queue.removeAt(0);
-        if (rating == FlashcardRating.again && !_againTargets.contains(target)) {
-          _againTargets.add(target);
+        if (rating == FlashcardRating.again) {
+          final count = (_againCounts[target] ?? 0) + 1;
+          _againCounts[target] = count;
+          if (count == 1) _againTargets.add(target);
         }
         if (repeat) {
           run.queue.add(target);
@@ -289,7 +292,15 @@ class _StudyPageState extends State<StudyPage> {
                   if (!mounted) return;
                   if (repeat) run.queue.removeLast();
                   run.queue.insert(0, target);
-                  if (rating == FlashcardRating.again) _againTargets.remove(target);
+                  if (rating == FlashcardRating.again) {
+                    final count = _againCounts[target] ?? 0;
+                    if (count <= 1) {
+                      _againCounts.remove(target);
+                      _againTargets.remove(target);
+                    } else {
+                      _againCounts[target] = count - 1;
+                    }
+                  }
                   run.grades[rating.index]--;
                   run.completedMs -= spent;
                   run.elapsedMs = spent;
