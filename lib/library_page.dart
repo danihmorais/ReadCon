@@ -1807,18 +1807,20 @@ class _LibraryPageState extends State<LibraryPage> {
           (b) => Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(
-              leading: Container(
-                width: 48,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  _icon(b.ext),
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
+              leading: b.ext == 'pdf'
+                  ? _PdfBookCover(storageId: b.storageId)
+                  : Container(
+                      width: 48,
+                      height: 58,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        _icon(b.ext),
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
               title: Text(
                 b.name,
                 maxLines: 2,
@@ -4589,6 +4591,136 @@ class _LibraryPageState extends State<LibraryPage> {
       : e == 'epub'
       ? Icons.auto_stories
       : Icons.description;
+}
+
+class _PdfBookCover extends StatefulWidget {
+  const _PdfBookCover({required this.storageId});
+
+  final String storageId;
+
+  @override
+  State<_PdfBookCover> createState() => _PdfBookCoverState();
+}
+
+class _PdfBookCoverState extends State<_PdfBookCover> {
+  static final Map<String, Future<Uint8List?>> _cache = {};
+  static Future<void> _queue = Future<void>.value();
+
+  late Future<Uint8List?> _cover;
+
+  @override
+  void initState() {
+    super.initState();
+    _cover = _load(widget.storageId);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PdfBookCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.storageId != widget.storageId) {
+      _cover = _load(widget.storageId);
+    }
+  }
+
+  static Future<T> _serialize<T>(Future<T> Function() task) {
+    final result = Completer<T>();
+    _queue = _queue.then((_) async {
+      try {
+        result.complete(await task());
+      } catch (error, stackTrace) {
+        result.completeError(error, stackTrace);
+      }
+    });
+    return result.future;
+  }
+
+  static Future<Uint8List?> _load(String storageId) {
+    return _cache.putIfAbsent(storageId, () {
+      final future = _serialize(() async {
+        PdfDocument? document;
+        ui.Image? image;
+        try {
+          final fileSize = await DocumentStorage.length(storageId);
+          document = await PdfDocument.openCustom(
+            fileSize: fileSize,
+            sourceName: storageId,
+            read: (buffer, position, size) => DocumentStorage.readRange(
+              storageId,
+              buffer,
+              position,
+              size,
+            ),
+            maxSizeToCacheOnMemory: 2 * 1024 * 1024,
+          );
+          if (document.pages.isEmpty) return null;
+          final page = await document.pages.first.ensureLoaded();
+          const width = 180.0;
+          final height = (width * page.height / page.width).clamp(1.0, 320.0);
+          image = await page.renderForDisplay(
+            fullWidth: width,
+            fullHeight: height,
+            pixelSizeThreshold: 60000,
+          );
+          if (image == null) return null;
+          final png = await image.toByteData(format: ui.ImageByteFormat.png);
+          if (png == null) return null;
+          return png.buffer.asUint8List(
+            png.offsetInBytes,
+            png.lengthInBytes,
+          );
+        } catch (error) {
+          debugPrint('Could not render PDF cover for $storageId: $error');
+          return null;
+        } finally {
+          image?.dispose();
+          await document?.dispose();
+        }
+      });
+      if (_cache.length > 48) {
+        _cache.remove(_cache.keys.first);
+      }
+      return future;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 48,
+      height: 58,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: FutureBuilder<Uint8List?>(
+          future: _cover,
+          builder: (context, snapshot) {
+            final bytes = snapshot.data;
+            if (bytes == null) {
+              return ColoredBox(
+                color: colorScheme.primaryContainer,
+                child: Icon(
+                  Icons.picture_as_pdf,
+                  color: colorScheme.primary,
+                ),
+              );
+            }
+            return Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => ColoredBox(
+                color: colorScheme.primaryContainer,
+                child: Icon(
+                  Icons.picture_as_pdf,
+                  color: colorScheme.primary,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 Future<void> _editBookNote(BuildContext context, Book book, Future<void> Function() save) async {

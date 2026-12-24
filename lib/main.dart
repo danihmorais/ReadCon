@@ -260,7 +260,8 @@ class ReadConTts {
   }
 }
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await pdfrxFlutterInitialize();
   runApp(const ReadConApp());
 }
