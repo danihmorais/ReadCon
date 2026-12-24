@@ -179,9 +179,18 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   Future<void> _createDeck({bool folder = false, String? parentId}) async {
     final name = TextEditingController();
     final description = TextEditingController();
+    Future<void> cancel(BuildContext dialogContext) async {
+      if ((name.text.trim().isNotEmpty ||
+              description.text.trim().isNotEmpty) &&
+          !await _confirmEditorDiscard(dialogContext)) {
+        return;
+      }
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     try {
       final accepted = await _editorDialog<bool>(
         context: context,
+        onBack: cancel,
         builder: (dialogContext) => AlertDialog(
           scrollable: true,
           title: Text(
@@ -214,13 +223,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () async {
-                if ((name.text.trim().isNotEmpty || description.text.trim().isNotEmpty) &&
-                    !await _confirmEditorDiscard(dialogContext)) {
-                  return;
-                }
-                if (dialogContext.mounted) Navigator.pop(dialogContext, false);
-              },
+              onPressed: () => cancel(dialogContext),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             _RequiredTextButton(name, _appStrings(context).createButton),
@@ -289,9 +292,18 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     final displayed = deck._displayName(context);
     final name = TextEditingController(text: displayed);
     final description = TextEditingController(text: deck.description);
+    Future<void> cancel(BuildContext dialogContext) async {
+      if ((name.text.trim() != displayed ||
+              description.text.trim() != deck.description) &&
+          !await _confirmEditorDiscard(dialogContext)) {
+        return;
+      }
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     try {
       final accepted = await _editorDialog<bool>(
         context: context,
+        onBack: cancel,
         builder: (dialogContext) => AlertDialog(
           scrollable: true,
           title: Text(
@@ -323,14 +335,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () async {
-                if ((name.text.trim() != displayed ||
-                        description.text.trim() != deck.description) &&
-                    !await _confirmEditorDiscard(dialogContext)) {
-                  return;
-                }
-                if (dialogContext.mounted) Navigator.pop(dialogContext, false);
-              },
+              onPressed: () => cancel(dialogContext),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             _RequiredTextButton(name, _appStrings(context).saveButton),
@@ -1561,13 +1566,24 @@ Future<bool> _confirmEditorDiscard(BuildContext context) async {
 Future<T?> _editorDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  required Future<void> Function(BuildContext) onBack,
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
+  var handlingBack = false;
   final route = DialogRoute<T>(
     context: context,
     barrierDismissible: false,
     builder: (dialogContext) => PopScope(
       canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || handlingBack) return;
+        handlingBack = true;
+        unawaited(
+          onBack(dialogContext).whenComplete(() {
+            handlingBack = false;
+          }),
+        );
+      },
       child: builder(dialogContext),
     ),
     themes: InheritedTheme.capture(from: context, to: navigator.context),
@@ -1987,9 +2003,21 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     final originalSettings = Map.of(settings);
     final originalFrontTemplate = widget.deck.frontTemplate;
     final originalBackTemplate = widget.deck.backTemplate;
+    Future<void> cancel(BuildContext dialogContext) async {
+      final changed = kind != originalKind ||
+          settings.length != originalSettings.length ||
+          settings.entries.any(
+            (entry) => originalSettings[entry.key] != entry.value,
+          ) ||
+          front.text != originalFrontTemplate ||
+          back.text != originalBackTemplate;
+      if (changed && !await _confirmEditorDiscard(dialogContext)) return;
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     try {
       final accepted = await _editorDialog<bool>(
         context: context,
+        onBack: cancel,
         builder: (dialogContext) => AlertDialog(
           title: Text(AppLocalizations.of(context)!.cardTemplates),
           content: SingleChildScrollView(
@@ -2099,17 +2127,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () async {
-                final changed = kind != originalKind ||
-                    (settings.length != originalSettings.length ||
-                        settings.entries.any((entry) => originalSettings[entry.key] != entry.value)) ||
-                    front.text != originalFrontTemplate ||
-                    back.text != originalBackTemplate;
-                if (changed && !await _confirmEditorDiscard(dialogContext)) {
-                  return;
-                }
-                if (dialogContext.mounted) Navigator.pop(dialogContext, false);
-              },
+              onPressed: () => cancel(dialogContext),
               child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
@@ -2174,9 +2192,28 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     var type = card?.type ?? _lastCardType;
     final originalType = type;
     var addAnother = false;
+    Future<void> cancel(BuildContext dialogContext) async {
+      final mediaChanged = media.length != originalMedia.length ||
+          List.generate(media.length, (i) => i).any(
+            (i) =>
+                i >= originalMedia.length ||
+                media[i].name != originalMedia[i].name ||
+                media[i].mimeType != originalMedia[i].mimeType ||
+                media[i].data != originalMedia[i].data ||
+                media[i].side != originalMedia[i].side,
+          );
+      final changed = front.text != originalFront ||
+          back.text != originalBack ||
+          tags.text != originalTags ||
+          type != originalType ||
+          mediaChanged;
+      if (changed && !await _confirmEditorDiscard(dialogContext)) return;
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     try {
       final accepted = await _editorDialog<bool>(
         context: context,
+        onBack: cancel,
         builder: (dialogContext) => StatefulBuilder(
           builder: (dialogContext, setDialogState) => AlertDialog(
             title: Text(
@@ -2291,24 +2328,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             ),
             actions: [
               TextButton(
-                onPressed: () async {
-                  final mediaChanged = media.length != originalMedia.length ||
-                      List.generate(media.length, (i) => i)
-                          .any((i) => i >= originalMedia.length ||
-                              media[i].name != originalMedia[i].name ||
-                              media[i].mimeType != originalMedia[i].mimeType ||
-                              media[i].data != originalMedia[i].data ||
-                              media[i].side != originalMedia[i].side);
-                  final changed = front.text != originalFront ||
-                      back.text != originalBack ||
-                      tags.text != originalTags ||
-                      type != originalType ||
-                      mediaChanged;
-                  if (changed && !await _confirmEditorDiscard(dialogContext)) {
-                  return;
-                }
-                  if (dialogContext.mounted) Navigator.pop(dialogContext, false);
-                },
+                onPressed: () => cancel(dialogContext),
                 child: Text(AppLocalizations.of(context)!.cancel),
               ),
               if (card == null)
