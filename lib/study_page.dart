@@ -544,7 +544,7 @@ class _StudyPageState extends State<StudyPage> {
                 ),
               ),
             ),
-            ..._infoActions(context, includeStatistics: false),
+            ..._infoActions(context, includeStatistics: false, includeEditorInfo: false),
           ],
           // Título sozinho na primeira linha; controles e posição na segunda.
           bottom: PreferredSize(
