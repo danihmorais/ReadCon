@@ -1209,7 +1209,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
           ),
-          if (tab != 1) SizedBox(width: actionWidth, child: _aboutButton(context)),
+          SizedBox(width: actionWidth, child: _aboutButton(context)),
         ],
       ),
       actions: width < 600
@@ -1222,7 +1222,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
               _bulletinButton(context),
               if (tabMenu != null) tabMenu,
-              _moreMenu(context, tab),
+              if (tabMenu == null) _moreMenu(context, tab),
             ]
           : [
               ..._cloudActions(context),
@@ -1241,6 +1241,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   onPressed: _choosePane,
                 ),
               if (tabMenu != null) tabMenu,
+              if (tabMenu == null) _moreMenu(context, tab),
               if (tab != 1 && tab != 3) ...[
                 if (_split || !desktopBars(context))
                   IconButton(
