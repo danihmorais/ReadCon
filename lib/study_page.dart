@@ -496,7 +496,10 @@ class _StudyPageState extends State<StudyPage> {
           actions: [
             IconButton(
               tooltip: strings.statistics,
-              icon: const Icon(Icons.insights_outlined),
+              icon: const Icon(Icons.insights_outlined, size: 20),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 32, height: 36),
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(

@@ -1106,11 +1106,11 @@ class _LibraryPageState extends State<LibraryPage> {
 
   AppBar _homeBar(BuildContext context, int tab, Widget? tabMenu) {
     final width = MediaQuery.sizeOf(context).width;
-    final actionWidth = width < 360 ? 40.0 : width < 390 ? 44.0 : 48.0;
+    final actionWidth = width < 360 ? 32.0 : width < 390 ? 34.0 : width < 600 ? 36.0 : 40.0;
     return AppBar(
       centerTitle: false,
       automaticallyImplyLeading: false,
-      titleSpacing: 10,
+      titleSpacing: 6,
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1119,8 +1119,8 @@ class _LibraryPageState extends State<LibraryPage> {
               borderRadius: BorderRadius.circular(8),
               child: Image.asset(
                 'assets/readcon_logo.webp',
-                width: width < 600 ? 32 : 38,
-                height: width < 600 ? 32 : 38,
+                width: width < 360 ? 28 : width < 600 ? 32 : 38,
+                height: width < 360 ? 28 : width < 600 ? 32 : 38,
                 fit: BoxFit.cover,
               ),
             ),

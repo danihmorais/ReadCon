@@ -2462,7 +2462,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 }
               },
             ),
-            ..._infoActions(context),
+            const AppStatisticsButton(),
+            const AppThemeButton(),
+            _bulletinButton(context),
           ],
         ),
         body: _documentLoading

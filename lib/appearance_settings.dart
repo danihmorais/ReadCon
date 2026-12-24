@@ -499,7 +499,10 @@ class AppThemeButton extends StatelessWidget {
     if (scope == null) return const SizedBox.shrink();
     return IconButton(
       tooltip: _appStrings(context).appTheme,
-      icon: const Icon(Icons.palette_outlined),
+      icon: const Icon(Icons.palette_outlined, size: 20),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 32, height: 36),
       onPressed: () => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -521,7 +524,10 @@ class AppStatisticsButton extends StatelessWidget {
     if (action == null) return const SizedBox.shrink();
     return IconButton(
       tooltip: _appStrings(context).readingStatisticsTitle,
-      icon: const Icon(Icons.query_stats_outlined),
+      icon: const Icon(Icons.query_stats_outlined, size: 20),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 32, height: 36),
       onPressed: action,
     );
   }

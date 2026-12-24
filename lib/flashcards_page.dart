@@ -2150,8 +2150,11 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         title: Text(widget.deck._displayName(context)),
         actions: [
           IconButton(
-            icon: const Icon(Icons.insights),
+            icon: const Icon(Icons.insights, size: 20),
             tooltip: strings.statistics,
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 36),
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(

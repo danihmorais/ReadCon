@@ -313,7 +313,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text(s.showAnswer));
     await t.pumpAndSettle();
-    for (final text in [s.again, s.hard, s.good, s.easy]) {
+    for (final text in [s.gradeAgain, s.hard, s.good, s.easy]) {
       expect(find.text(text).hitTestable(), findsOneWidget);
     }
     expect(find.text('1 d'), findsOneWidget);

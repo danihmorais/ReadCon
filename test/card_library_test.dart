@@ -154,7 +154,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Bravo', findRichText: true), findsOneWidget);
     await tester.tap(
-      find.text(lookupAppLocalizations(const Locale('pt')).again),
+      find.text(lookupAppLocalizations(const Locale('pt')).gradeAgain),
     );
     await tester.pumpAndSettle();
     expect(d.cards.single.reviewCount, 1);

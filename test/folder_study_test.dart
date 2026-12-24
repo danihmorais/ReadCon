@@ -92,7 +92,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Revisar pasta'), findsOneWidget);
     expect(find.text('Nova subpasta'), findsOneWidget);
-    await tester.tap(find.text('Estatísticas'));
+    await tester.tap(find.byTooltip(s.statistics));
     await tester.pumpAndSettle();
     final dashboard = tester.widget<StudyDashboard>(
       find.byType(StudyDashboard),
