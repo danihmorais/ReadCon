@@ -91,7 +91,14 @@ void main() {
     await tester.tap(folder.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Revisar pasta'), findsOneWidget);
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
     expect(find.text('Nova subpasta'), findsOneWidget);
+    await tester.tap(find.text('Nova subpasta'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nome do baralho'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(lookupAppLocalizations(const Locale('pt')).statistics));
     await tester.pumpAndSettle();
     final dashboard = tester.widget<StudyDashboard>(
