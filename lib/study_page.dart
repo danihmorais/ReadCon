@@ -924,7 +924,7 @@ class _StudyPageState extends State<StudyPage> {
                           style: Theme.of(context).textTheme.labelMedium,
                         ),
                       ),
-                    if (_revealed && _undoHistory.isNotEmpty)
+                    if (_undoHistory.isNotEmpty)
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
                         child: Tooltip(
