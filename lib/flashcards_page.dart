@@ -216,7 +216,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             TextButton(
               onPressed: () async {
                 if ((name.text.trim().isNotEmpty || description.text.trim().isNotEmpty) &&
-                    !await _confirmEditorDiscard(dialogContext)) return;
+                    !await _confirmEditorDiscard(dialogContext)) {
+                  return;
+                }
                 if (dialogContext.mounted) Navigator.pop(dialogContext, false);
               },
               child: Text(AppLocalizations.of(context)!.cancel),
@@ -322,7 +324,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               onPressed: () async {
                 if ((name.text.trim() != displayed ||
                         description.text.trim() != deck.description) &&
-                    !await _confirmEditorDiscard(dialogContext)) return;
+                    !await _confirmEditorDiscard(dialogContext)) {
+                  return;
+                }
                 if (dialogContext.mounted) Navigator.pop(dialogContext, false);
               },
               child: Text(AppLocalizations.of(context)!.cancel),
@@ -668,7 +672,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             action: cardDecks.isEmpty
                 ? null
                 : SnackBarAction(
-                    label: AppLocalizations.of(context)!.open,
+                    label: AppLocalizations.of(context)!.openButton,
                     onPressed: () => unawaited(_openDeck(cardDecks.first)),
                   ),
           ),
@@ -1283,15 +1287,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             children: [
               PopupMenuButton<int>(
                 tooltip: strings.sortBy,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.sort),
-                    const SizedBox(width: 4),
-                    Text(['A–Z', strings.sortDue, strings.sortRecent][order]),
-                    const Icon(Icons.arrow_drop_down),
-                  ],
-                ),
                 initialValue: order,
                 onSelected: _changeOrder,
                 itemBuilder: (_) => [
@@ -1302,6 +1297,15 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   ].indexed)
                     PopupMenuItem(value: i, child: Text(t)),
                 ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.sort),
+                    const SizedBox(width: 4),
+                    Text(['A–Z', strings.sortDue, strings.sortRecent][order]),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
               ),
               FilterChip(
                 label: Text(strings.archivedDecks),
@@ -2082,10 +2086,13 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             TextButton(
               onPressed: () async {
                 final changed = kind != originalKind ||
-                    !mapEquals(settings, originalSettings) ||
+                    (settings.length != originalSettings.length ||
+                        settings.entries.any((entry) => originalSettings[entry.key] != entry.value)) ||
                     front.text != originalFrontTemplate ||
                     back.text != originalBackTemplate;
-                if (changed && !await _confirmEditorDiscard(dialogContext)) return;
+                if (changed && !await _confirmEditorDiscard(dialogContext)) {
+                  return;
+                }
                 if (dialogContext.mounted) Navigator.pop(dialogContext, false);
               },
               child: Text(AppLocalizations.of(context)!.cancel),
@@ -2282,7 +2289,9 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                       tags.text != originalTags ||
                       type != originalType ||
                       mediaChanged;
-                  if (changed && !await _confirmEditorDiscard(dialogContext)) return;
+                  if (changed && !await _confirmEditorDiscard(dialogContext)) {
+                  return;
+                }
                   if (dialogContext.mounted) Navigator.pop(dialogContext, false);
                 },
                 child: Text(AppLocalizations.of(context)!.cancel),
