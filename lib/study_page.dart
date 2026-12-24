@@ -503,28 +503,22 @@ class _StudyPageState extends State<StudyPage> {
     final goal = _deck.option('goal');
     final strings = AppLocalizations.of(context)!;
     final card = _currentCard;
-    final controls = <Widget>[
-      if (card != null)
-        IconButton(
-          tooltip: run.paused ? strings.studyResume : strings.studyPause,
-          onPressed: _saving ? null : _pause,
-          icon: Icon(run.paused ? Icons.play_arrow : Icons.pause),
-        ),
-      if (card != null && !run.paused)
-        IconButton(
-          tooltip: strings.cardDetails,
-          icon: const Icon(Icons.info_outline),
-          onPressed: () => showMemory(context, _deck, card),
-        ),
-    ];
+    final pauseControl = card == null
+        ? null
+        : IconButton(
+            tooltip: run.paused ? strings.studyResume : strings.studyPause,
+            onPressed: _saving ? null : _pause,
+            icon: Icon(run.paused ? Icons.play_arrow : Icons.pause),
+          );
+    final detailsControl = card == null || run.paused
+        ? null
+        : IconButton(
+            tooltip: strings.cardDetails,
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => showMemory(context, _deck, card),
+          );
     final total = _index + run.queue.length;
-    final progress = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(strings.progressCounter(math.min(_index + 1, total), total)),
-      ),
-    );
+    final progress = strings.progressCounter(math.min(_index + 1, total), total);
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
@@ -549,11 +543,42 @@ class _StudyPageState extends State<StudyPage> {
           // Título sozinho na primeira linha; controles e posição na segunda.
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(48),
-            child: Row(
-              children: [
-                ...controls,
-                Expanded(child: progress),
-              ],
+            child: SizedBox(
+              height: 48,
+              child: Stack(
+                children: [
+                  Align(
+                    alignment: Alignment.center,
+                    child: Row(
+                      key: const ValueKey('study-progress-controls'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (pauseControl != null) pauseControl,
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.sizeOf(context).width * .48,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                progress,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (detailsControl != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: detailsControl,
+                    ),
+                ],
+              ),
             ),
           ),
         ),
