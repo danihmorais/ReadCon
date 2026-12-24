@@ -319,7 +319,7 @@ class CardContent extends StatelessWidget {
         continue;
       }
       if (node is! dom.Element) continue;
-      final tag = node.localName;
+      final tag = node.localName ?? '';
       if (const {'script', 'style', 'iframe', 'object', 'embed'}.contains(tag)) {
         continue;
       }
@@ -402,7 +402,7 @@ class CardContent extends StatelessWidget {
     TextStyle inherited,
     List<InlineSpan> spans,
   ) {
-    final tag = node.localName;
+    final tag = node.localName ?? '';
     if (tag == 'br') {
       spans.add(const TextSpan(text: '\n'));
       return;
@@ -532,7 +532,7 @@ class CardContent extends StatelessWidget {
     dom.Element node,
     TextStyle parent,
   ) {
-    final tag = node.localName;
+    final tag = node.localName ?? '';
     final css = <String, String>{};
     for (final declaration in (node.attributes['style'] ?? '').split(';')) {
       final colon = declaration.indexOf(':');
@@ -659,7 +659,7 @@ class CardContent extends StatelessWidget {
     List<Widget> children,
     TextStyle current,
   ) {
-    final tag = node.localName;
+    final tag = node.localName ?? '';
     final classes = (node.attributes['class'] ?? '').toLowerCase().split(RegExp(r'\s+'));
     final isAffirmation = classes.contains('affirm');
     final css = node.attributes['style'] ?? '';
