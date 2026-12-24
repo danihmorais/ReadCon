@@ -188,7 +188,11 @@ void main() {
       t.testTextInput.hide();
       await t.pumpAndSettle();
 
-      await t.binding.handlePopRoute();
+      final navigator = Navigator.of(
+        t.element(find.byType(FlashcardDeckPage)),
+        rootNavigator: true,
+      );
+      await navigator.maybePop();
       await t.pumpAndSettle();
       expect(find.text(s.discardChangesTitle), findsOneWidget);
 
@@ -196,7 +200,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text(s.addFlashcard), findsOneWidget);
 
-      await t.binding.handlePopRoute();
+      await navigator.maybePop();
       await t.pumpAndSettle();
       expect(find.text(s.discardChangesTitle), findsOneWidget);
       await t.tap(find.text(s.discardChanges));
