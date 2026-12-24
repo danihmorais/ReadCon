@@ -1993,8 +1993,16 @@ class _LibraryPageState extends State<LibraryPage> {
   );
   Future<void> _addUrl() async {
     final c = TextEditingController();
+    Future<void> cancel(BuildContext dialogContext) async {
+      if (c.text.trim().isNotEmpty &&
+          !await _confirmEditorDiscard(dialogContext)) {
+        return;
+      }
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     final confirmed = await _editorDialog<bool>(
       context: context,
+      onBack: cancel,
       builder: (d) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.saveArticleTitle),
         content: TextField(
@@ -2003,7 +2011,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(d, false),
+            onPressed: () => cancel(d),
             child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
@@ -2068,8 +2076,16 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _addCatalog() async {
     final c = TextEditingController();
+    Future<void> cancel(BuildContext dialogContext) async {
+      if (c.text.trim().isNotEmpty &&
+          !await _confirmEditorDiscard(dialogContext)) {
+        return;
+      }
+      if (dialogContext.mounted) Navigator.pop(dialogContext, false);
+    }
     final confirmed = await _editorDialog<bool>(
       context: context,
+      onBack: cancel,
       builder: (d) => AlertDialog(
         title: Text(AppLocalizations.of(context)!.addOpdsCatalogTitle),
         content: TextField(
@@ -2081,7 +2097,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(d, false),
+            onPressed: () => cancel(d),
             child: Text(AppLocalizations.of(context)!.cancel),
           ),
           FilledButton(
