@@ -892,15 +892,6 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (_undoHistory.isNotEmpty)
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: TextButton.icon(
-                          onPressed: _saving || run.paused ? null : _undoHistory.last,
-                          icon: const Icon(Icons.undo),
-                          label: Text(strings.undo),
-                        ),
-                      ),
                     if ((_index == 0 || reversed) &&
                         MediaQuery.sizeOf(context).height >= 500)
                       Visibility(
