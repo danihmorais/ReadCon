@@ -398,7 +398,10 @@ class CardContent extends StatelessWidget {
 
   bool _hasBlockDescendant(dom.Element node) {
     for (final child in node.children) {
-      if (_blockTags.contains(child.localName) || _hasBlockDescendant(child)) {
+      if (child.localName == 'pre' ||
+          child.localName == 'hr' ||
+          _blockTags.contains(child.localName) ||
+          _hasBlockDescendant(child)) {
         return true;
       }
     }
