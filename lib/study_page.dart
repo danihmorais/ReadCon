@@ -784,10 +784,6 @@ class _StudyPageState extends State<StudyPage> {
                                               label: Text(strings.hideAnswer),
                                             ),
 
-                                          if (!_revealed) ...[
-                                            const SizedBox(height: 16),
-
-                                          ],
                                         ],
                                       ),
                                     ),
