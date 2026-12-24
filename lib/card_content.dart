@@ -368,11 +368,41 @@ class CardContent extends StatelessWidget {
         widgets.add(_block(context, node, children, nextStyle));
         continue;
       }
-      _appendInline(context, node, inherited, spans);
+      final nextStyle = _styleFor(context, node, inherited);
+      final nextAlign = _textAlignment(node) ?? textAlign;
+      if (_hasBlockDescendant(node)) {
+        flush();
+        final children = _renderNodes(
+          context,
+          node.nodes,
+          nextStyle,
+          nextAlign,
+        );
+        if (children.isNotEmpty) {
+          widgets.add(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          );
+        }
+      } else {
+        _appendInline(context, node, inherited, spans);
+      }
     }
 
     flush();
     return widgets;
+  }
+
+  bool _hasBlockDescendant(dom.Element node) {
+    for (final child in node.children) {
+      if (_blockTags.contains(child.localName) || _hasBlockDescendant(child)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   void _appendText(
