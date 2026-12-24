@@ -1209,7 +1209,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
           ),
-          SizedBox(width: actionWidth, child: _aboutButton(context)),
+          if (tab != 1) SizedBox(width: actionWidth, child: _aboutButton(context)),
         ],
       ),
       actions: width < 600
@@ -1221,8 +1221,8 @@ class _LibraryPageState extends State<LibraryPage> {
                 icon: const Icon(Icons.manage_search),
               ),
               _bulletinButton(context),
-              if (tabMenu != null) tabMenu,
-              if (tabMenu == null) _moreMenu(context, tab),
+              if (tab != 1 && tabMenu != null) tabMenu,
+              if (tab != 1 && tabMenu == null) _moreMenu(context, tab),
             ]
           : [
               ..._cloudActions(context),
@@ -1240,8 +1240,8 @@ class _LibraryPageState extends State<LibraryPage> {
                   icon: const Icon(Icons.vertical_split_outlined),
                   onPressed: _choosePane,
                 ),
-              if (tabMenu != null) tabMenu,
-              if (tabMenu == null) _moreMenu(context, tab),
+              if (tab != 1 && tabMenu != null) tabMenu,
+              if (tab != 1 && tabMenu == null) _moreMenu(context, tab),
               if (tab != 1 && tab != 3) ...[
                 if (_split || !desktopBars(context))
                   IconButton(
