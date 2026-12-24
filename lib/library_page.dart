@@ -1229,6 +1229,17 @@ class _LibraryPageState extends State<LibraryPage> {
               _bulletinButton(context),
               const AppStatisticsButton(),
               const AppThemeButton(),
+              if (_canSplit &&
+                  !desktopBars(context) &&
+                  !_split &&
+                  !loading &&
+                  tab != 2 &&
+                  tab != 4)
+                IconButton(
+                  tooltip: _appStrings(context).uiSplitScreen,
+                  icon: const Icon(Icons.vertical_split_outlined),
+                  onPressed: _choosePane,
+                ),
               if (tabMenu != null) tabMenu,
               if (tab != 1 && tab != 3) ...[
                 if (_split || !desktopBars(context))

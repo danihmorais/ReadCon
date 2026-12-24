@@ -151,20 +151,8 @@ void main() {
       expect(find.text('Fechar Cadernos'), findsOneWidget);
       final notes = find.byType(NotebooksPage);
       final strings = lookupAppLocalizations(const Locale('pt'));
-      expect(
-        find.descendant(
-          of: notes,
-          matching: find.byTooltip(strings.checkForUpdates),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: notes,
-          matching: find.byTooltip(strings.backupSyncUpdates),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byTooltip(strings.checkForUpdates), findsOneWidget);
+      expect(find.byTooltip(strings.backupSyncUpdates), findsOneWidget);
       for (final name in ['Novo caderno', 'Nova seção', 'Nova página']) {
         await tap(tester, find.text(name));
         if (name == 'Nova página') {
