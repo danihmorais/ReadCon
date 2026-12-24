@@ -598,6 +598,12 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                       const SizedBox(height: 16),
                       if (_index > 0) ...[
+                        if (_undoHistory.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: _saving || run.paused ? null : _undoHistory.last,
+                            icon: const Icon(Icons.undo),
+                            label: Text(strings.undo),
+                          ),
                         Text(_studyDuration(Duration(milliseconds: run.completedMs))),
                         if (_againTargets.isNotEmpty)
                           FilledButton.tonalIcon(
