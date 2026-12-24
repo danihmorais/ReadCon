@@ -99,11 +99,15 @@ void main() {
         if (icon != null) await tap(tester, find.byIcon(icon).last);
         final board = tester.getCenter(find.byTooltip('Quadro de avisos'));
         final cloud = tester.getCenter(find.byTooltip(strings.backupSyncUpdates));
-        final about = tester.getCenter(find.byTooltip('Sobre'));
-        final brand = tester.getRect(find.text('ReadCon').first);
-        expect(about.dx - brand.right, inInclusiveRange(0, 26));
-        expect(about.dy, closeTo(board.dy, 1));
-        expect(about.dx, lessThan(cloud.dx));
+        if (icon == Icons.style_outlined) {
+          expect(find.byTooltip('Sobre'), findsNothing);
+        } else {
+          final about = tester.getCenter(find.byTooltip('Sobre'));
+          final brand = tester.getRect(find.text('ReadCon').first);
+          expect(about.dx - brand.right, inInclusiveRange(0, 26));
+          expect(about.dy, closeTo(board.dy, 1));
+          expect(about.dx, lessThan(cloud.dx));
+        }
         final heading = find.text(title).first;
         expect(tester.getTopLeft(heading).dx, closeTo(16, 1));
         if (icon == Icons.style_outlined) {
