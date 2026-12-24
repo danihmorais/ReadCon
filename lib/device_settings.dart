@@ -30,11 +30,12 @@ Widget _bulletinButton(BuildContext context) => IconButton(
 List<Widget> _infoActions(
   BuildContext context, {
   bool includeStatistics = true,
+  bool includeEditorInfo = true,
 }) => [
   if (includeStatistics) const AppStatisticsButton(),
   const AppThemeButton(),
   _bulletinButton(context),
-  _aboutButton(context),
+  if (includeEditorInfo) _aboutButton(context),
 ];
 
 void _openEditorInfo(BuildContext context) {
