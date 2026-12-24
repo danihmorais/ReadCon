@@ -123,31 +123,7 @@ Iterable<PdfHighlightBox> unmarkedPdfBoxes(
 }
 
 extension ReaderPdfStorage on Book {
-  Future<Uint8List> readPdfSource() async {
-    final bytes = await DocumentStorage.readAll(storageId);
-    const signature = [0x25, 0x50, 0x44, 0x46, 0x2d];
-    var hasHeader = false;
-    final limit = math.min(1024, bytes.length - signature.length + 1);
-    for (var offset = 0; offset < limit; offset++) {
-      var matches = true;
-      for (var index = 0; index < signature.length; index++) {
-        if (bytes[offset + index] != signature[index]) {
-          matches = false;
-          break;
-        }
-      }
-      if (matches) {
-        hasHeader = true;
-        break;
-      }
-    }
-    if (!hasHeader) {
-      throw const FormatException(
-        'O arquivo armazenado não contém um cabeçalho PDF válido. Importe o PDF novamente.',
-      );
-    }
-    return bytes;
-  }
+  Future<Uint8List> readPdfSource() => DocumentStorage.readAll(storageId);
 
   Future<void> savePdfOutput(
     Uint8List bytes,

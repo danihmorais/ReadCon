@@ -1031,7 +1031,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       ],
     );
     final body = Scaffold(
-      appBar: AppBar(
+      appBar: frame == null ? AppBar(
         centerTitle: false,
         titleSpacing: 16,
         titleTextStyle: _pageTitleStyle(context),
@@ -1061,13 +1061,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         actions: [
           if (selected.isNotEmpty) ...[
             if (selected.any((deck) => deck.folder))
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
-                child: Center(
-                  child: Text(
-                    strings.folderSelectionActionWarning,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
+              Tooltip(
+                message: strings.folderSelectionActionWarning,
+                child: const Padding(
+                  padding: EdgeInsetsDirectional.only(end: 8),
+                  child: Icon(Icons.info_outline),
                 ),
               ),
             IconButton(
@@ -1138,7 +1136,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           if (frame != null && widget.moreMenu != null) widget.moreMenu!,
           if (frame == null) ..._infoActions(context, includeStatistics: false),
         ],
-      ),
+      ) : null,
       floatingActionButton: selected.isNotEmpty
           ? null
           : FloatingActionButton.extended(
@@ -1186,6 +1184,19 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       body: ListView(
         padding: _pagePadding.copyWith(top: 8),
         children: [
+          if (frame != null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: _SearchBox(strings.searchFlashcards, _search),
+            ),
+            _pageHeading(
+              context,
+              folder == null
+                  ? strings.flashcardLibraryTitle
+                  : folder._displayName(context),
+            ),
+            const SizedBox(height: 8),
+          ],
           if (folder != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),

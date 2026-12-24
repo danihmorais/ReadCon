@@ -15,6 +15,15 @@ Widget host(Widget home) => MaterialApp(
   home: home,
 );
 
+Future<void> openDeckGrid(WidgetTester tester) async {
+  final page = find.byType(FlashcardDeckPage);
+  final tooltip = MaterialLocalizations.of(tester.element(page)).moreButtonTooltip;
+  await tester.tap(find.byTooltip(tooltip).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(lookupAppLocalizations(const Locale('pt')).cardGrid));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   configureCardTests();
   testWidgets('Localizes built-in deck labels without changing stored names', (
@@ -108,7 +117,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.text('Grade'));
+      await openDeckGrid(tester);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'alvo');
       await tester.pumpAndSettle();

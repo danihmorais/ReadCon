@@ -1286,7 +1286,7 @@ class _LibraryPageState extends State<LibraryPage> {
     Widget body,
     Widget? menu,
   ) => Scaffold(
-    appBar: tab == 1 ? null : _homeBar(context, tab, menu),
+    appBar: _homeBar(context, tab, menu),
     body: Column(
       children: [
         if (_syncWarnings() case final warnings when warnings.isNotEmpty)

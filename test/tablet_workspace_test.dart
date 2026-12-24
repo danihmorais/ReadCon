@@ -345,7 +345,13 @@ void main() {
     await tester.drag(divider, const Offset(300, 0));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(divider).dx, greaterThan(1024));
-    expect(find.byIcon(Icons.manage_search), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(NotebooksPage),
+        matching: find.byIcon(Icons.manage_search),
+      ),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.track_changes), findsOneWidget);
   });
 

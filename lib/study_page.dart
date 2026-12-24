@@ -599,10 +599,13 @@ class _StudyPageState extends State<StudyPage> {
                       const SizedBox(height: 16),
                       if (_index > 0) ...[
                         if (_undoHistory.isNotEmpty)
-                          TextButton.icon(
-                            onPressed: _saving || run.paused ? null : _undoHistory.last,
-                            icon: const Icon(Icons.undo),
-                            label: Text(strings.undo),
+                          Tooltip(
+                            message: strings.undo,
+                            child: TextButton.icon(
+                              onPressed: _saving || run.paused ? null : _undoHistory.last,
+                              icon: const Icon(Icons.undo),
+                              label: Text(strings.undo),
+                            ),
                           ),
                         Text(_studyDuration(Duration(milliseconds: run.completedMs))),
                         if (_againTargets.isNotEmpty)
@@ -924,10 +927,13 @@ class _StudyPageState extends State<StudyPage> {
                     if (_revealed && _undoHistory.isNotEmpty)
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
-                        child: TextButton.icon(
-                          onPressed: _saving || run.paused ? null : _undoHistory.last,
-                          icon: const Icon(Icons.undo),
-                          label: Text(strings.undo),
+                        child: Tooltip(
+                          message: strings.undo,
+                          child: TextButton.icon(
+                            onPressed: _saving || run.paused ? null : _undoHistory.last,
+                            icon: const Icon(Icons.undo),
+                            label: Text(strings.undo),
+                          ),
                         ),
                       ),
                     IndexedStack(

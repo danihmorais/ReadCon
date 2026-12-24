@@ -4,6 +4,15 @@ import 'package:readcon/main.dart';
 
 import 'card_library_test.dart' show host;
 
+Future<void> openDeckOption(WidgetTester tester, String option) async {
+  final page = find.byType(FlashcardDeckPage);
+  final tooltip = MaterialLocalizations.of(tester.element(page)).moreButtonTooltip;
+  await tester.tap(find.byTooltip(tooltip).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(option));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('a move preserves card identity and history and can be undone', (
     t,
@@ -92,7 +101,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.tap(find.text('Grade'));
+      await openDeckOption(t, lookupAppLocalizations(const Locale('pt')).cardGrid);
       await t.pumpAndSettle();
       expect(find.byType(Checkbox), findsNWidgets(4));
       await t.tap(find.byType(Checkbox).first);
@@ -152,7 +161,7 @@ void main() {
       host(FlashcardDeckPage(deck: deck, onSave: () async {})),
     );
     await t.pumpAndSettle();
-    await t.tap(find.text('Configurar estudo'));
+    await openDeckOption(t, lookupAppLocalizations(const Locale('pt')).studySetup);
     await t.pumpAndSettle();
     await t.ensureVisible(find.text('Restaurar padrão'));
     await t.pumpAndSettle();
@@ -175,7 +184,7 @@ void main() {
       host(FlashcardDeckPage(deck: a, decks: [a, b], onSave: () async {})),
     );
     await t.pumpAndSettle();
-    await t.tap(find.text('Grade'));
+    await openDeckOption(t, lookupAppLocalizations(const Locale('pt')).cardGrid);
     await t.pumpAndSettle();
     await t.tap(find.byType(Checkbox).first);
     await t.pumpAndSettle();
