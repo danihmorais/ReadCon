@@ -16,6 +16,9 @@ String errorText(Object error) {
     return technical ? s.errorInvalidFile : error.message;
   }
   if (error is StateError) {
+    if (error.message.contains('FPDF_ERR_FORMAT')) {
+      return s.errorInvalidFile;
+    }
     const internal = {
       'No element',
       'Too many elements',

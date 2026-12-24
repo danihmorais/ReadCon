@@ -2474,7 +2474,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    '${strings.documentOpenFailure}: $_documentLoadError',
+                    '${strings.documentOpenFailure}: ${errorText(_documentLoadError!)}',
                     textAlign: TextAlign.center,
                   ),
                 ),
