@@ -148,6 +148,54 @@ void main() {
       expect(saves, 3);
     },
   );
+  testWidgets('centers the pause control and review counter together', (
+    tester,
+  ) async {
+    final deck = FlashcardDeck(
+      name: 'D',
+      cards: [BookFlashcard(front: 'Q', back: 'A')],
+    );
+    await tester.pumpWidget(
+      host(
+        StudyPage(
+          deck: deck,
+          run: StudyRun([StudyTarget(deck, deck.cards.single.id)]),
+          onSave: () async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final controls = find.byKey(const ValueKey('study-progress-controls'));
+    final screenWidth = tester.getSize(find.byType(Scaffold).first).width;
+    expect(tester.getCenter(controls).dx, closeTo(screenWidth / 2, 0.5));
+    expect(
+      find.descendant(of: controls, matching: find.byIcon(Icons.pause)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('renders block elements on separate lines inside inline tags', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        Scaffold(
+          body: CardContent(
+            '<small><div>Primeiro bloco</div><div>Segundo bloco</div></small>',
+            const [],
+          ),
+        ),
+      ),
+    );
+
+    final first = find.text('Primeiro bloco', findRichText: true);
+    final second = find.text('Segundo bloco', findRichText: true);
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    expect(tester.getTopLeft(second).dy, greaterThan(tester.getBottomLeft(first).dy));
+  });
+
   testWidgets('review reveals a rich answer and repeats an incorrect card', (
     tester,
   ) async {
