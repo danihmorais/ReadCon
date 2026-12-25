@@ -1269,16 +1269,11 @@ class _LibraryPageState extends State<LibraryPage> {
         value: 'updates',
         child: Text(_appStrings(menuContext).checkForUpdates),
       ),
-      PopupMenuItem(
-        value: 'stats',
-        child: Text(
-          tab == 1
-              ? _appStrings(menuContext).statistics
-              : tab == 3
-              ? _appStrings(menuContext).notebookStatisticsTitle
-              : _appStrings(menuContext).readingStatisticsTitle,
+      if (tab != 1 && tab != 3)
+        PopupMenuItem(
+          value: 'stats',
+          child: Text(_appStrings(menuContext).readingStatisticsTitle),
         ),
-      ),
       if (tab == 0)
         PopupMenuItem(
           value: 'appearance',
@@ -1613,7 +1608,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _sidebar(VoidCallback? statistics, BuildContext frameContext) {
     final strings = _appStrings(context);
-    final labels = sideLabels(context);
     return SizedBox(
       width: 228,
       child: ListView(
@@ -1654,23 +1648,6 @@ class _LibraryPageState extends State<LibraryPage> {
               title: Text(strings.pwaInstall),
               onTap: _showInstall,
             ),
-          for (final (id, icon, action) in <(String, IconData, VoidCallback)>[
-            (
-              'stats',
-              Icons.insights_outlined,
-              () => tab == 1
-                  ? _openStudyStatistics(context, statistics)
-                  : tab == 3
-                  ? _openNotebookStatistics()
-                  : _stats(),
-            ),
-          ])
-            if (barVisible(context, id))
-              ListTile(
-                leading: Icon(icon),
-                title: Text(labels[id]!),
-                onTap: action,
-              ),
         ],
       ),
     );
@@ -1866,7 +1843,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (books.isNotEmpty)
           Wrap(
             spacing: 8,
-            runSpacing: 8,
+            runSpacing: 4,
             children: [
               for (final (i, title) in [
                 strings.allBooks,

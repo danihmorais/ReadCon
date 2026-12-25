@@ -143,7 +143,6 @@ class NotebookStatsPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(strings.notebookStatisticsTitle),
-        actions: _infoActions(context),
       ),
       body: ListView(
         padding: const EdgeInsets.all(18),
