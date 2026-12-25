@@ -221,15 +221,42 @@ class _CardEditor extends StatelessWidget {
           ),
         ],
       ),
-      TextField(
-        controller: controller,
-        minLines: 2,
-        maxLines: 6,
-        decoration: InputDecoration(
-          border: const OutlineInputBorder(),
-          helperText: helper,
+      Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).colorScheme.outline),
+          borderRadius: BorderRadius.circular(4),
         ),
+        constraints: const BoxConstraints(minHeight: 112),
+        child: kIsWeb
+            ? HtmlElementView.fromTagName(
+                key: const ValueKey('readcon-card-rich-editor'),
+                tagName: 'div',
+                onElementCreated: (element) {
+                  card_editor.renderCardEditor(element, controller.text, (value) {
+                    if (controller.text == value) return;
+                    controller.value = TextEditingValue(
+                      text: value,
+                      selection: TextSelection.collapsed(offset: value.length),
+                    );
+                    refresh();
+                  });
+                  controller.addListener(() {
+                    card_editor.updateCardEditor(element, controller.text);
+                  });
+                },
+              )
+            : TextField(
+                controller: controller,
+                minLines: 2,
+                maxLines: 6,
+                decoration: const InputDecoration(border: InputBorder.none),
+              ),
       ),
+      if (helper != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(helper!, style: Theme.of(context).textTheme.bodySmall),
+        ),
         ],
       ),
       ValueListenableBuilder(

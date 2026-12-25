@@ -1279,10 +1279,6 @@ class _LibraryPageState extends State<LibraryPage> {
               : _appStrings(menuContext).readingStatisticsTitle,
         ),
       ),
-      PopupMenuItem(
-        value: 'theme',
-        child: Text(_appStrings(menuContext).appTheme),
-      ),
       if (tab == 0)
         PopupMenuItem(
           value: 'appearance',
@@ -1302,11 +1298,6 @@ class _LibraryPageState extends State<LibraryPage> {
         value: 'feedback',
         child: Text(_appStrings(menuContext).sendFeedback),
       ),
-      if (_canSplit && !loading && tab != 4)
-        PopupMenuItem(
-          value: 'split',
-          child: Text(_appStrings(menuContext).uiSplitScreen),
-        ),
     ],
   );
 
