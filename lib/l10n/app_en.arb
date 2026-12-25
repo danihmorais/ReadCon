@@ -1669,6 +1669,27 @@
   "preparingSearch": "Preparing your search…",
   "studyByRating": "Study by rating",
   "noHistory": "No history",
+  "notebookStatisticsTitle": "Notebook statistics",
+  "notebookStatsSections": "Sections",
+  "notebookStatsPages": "Pages",
+  "notebookStatsWords": "Words",
+  "notebookStatsContent": "Content",
+  "notebookStatsCharacters": "Characters",
+  "notebookStatsFavorites": "Favorites",
+  "notebookStatsBookPages": "Pages linked to books",
+  "notebookStatsLinks": "Links between pages",
+  "notebookStatsVersions": "Saved versions",
+  "notebookStatsByNotebook": "By notebook",
+  "notebookStatsEmpty": "Create notebooks and pages to see statistics here.",
+  "notebookStatsBreakdown": "Sections: {sections} · Pages: {pages} · Words: {words} · Favorites: {favorites}",
+  "@notebookStatsBreakdown": {
+    "placeholders": {
+      "sections": {},
+      "pages": {},
+      "words": {},
+      "favorites": {}
+    }
+  },
   "errorUnexpected": "Something unexpected happened. Try again.",
   "errorNetwork": "Connection failed. Check your internet.",
   "errorTimeout": "The operation took too long. Try again.",

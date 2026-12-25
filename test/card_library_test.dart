@@ -16,11 +16,9 @@ Widget host(Widget home) => MaterialApp(
 );
 
 Future<void> openDeckGrid(WidgetTester tester) async {
-  final page = find.byType(FlashcardDeckPage);
-  final tooltip = MaterialLocalizations.of(tester.element(page)).moreButtonTooltip;
-  await tester.tap(find.byTooltip(tooltip).last);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(lookupAppLocalizations(const Locale('pt')).cardGrid));
+  await tester.tap(
+    find.byTooltip(lookupAppLocalizations(const Locale('pt')).cardGrid),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -83,6 +81,7 @@ void main() {
     final strings = lookupAppLocalizations(const Locale('pt'));
     expect(find.text(strings.newDeck), findsOneWidget);
     expect(find.textContaining('(.json)'), findsNothing);
+    expect(find.text(strings.importAnkiShort), findsNothing);
     await tester.tap(find.byTooltip(strings.transfer));
     await tester.pumpAndSettle();
     expect(find.text(strings.importAnkiPackage), findsOneWidget);
@@ -91,6 +90,13 @@ void main() {
     expect(find.text(strings.exportFlashcards), findsOneWidget);
     expect(find.textContaining('(.json)'), findsNothing);
     expect(find.textContaining('todos os arquivos'), findsNothing);
+    await tester.tapAt(const Offset(12, 500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.newDeck));
+    await tester.pumpAndSettle();
+    expect(find.text(strings.newDeck), findsWidgets);
+    expect(find.text(strings.importAnkiShort), findsNothing);
+    expect(find.text(strings.importAnkiPackage), findsNothing);
   });
   testWidgets(
     'grid edits all filtered cards, copies and deletes in one save per action',
@@ -193,7 +199,67 @@ void main() {
     final second = find.text('Segundo bloco', findRichText: true);
     expect(first, findsOneWidget);
     expect(second, findsOneWidget);
-    expect(tester.getTopLeft(second).dy, greaterThan(tester.getBottomLeft(first).dy));
+    expect(
+      tester.getTopLeft(second).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(first).dy),
+    );
+    expect(
+      tester.getTopLeft(second).dy - tester.getBottomLeft(first).dy,
+      lessThanOrEqualTo(1),
+    );
+  });
+
+  testWidgets('block tags break to the next line without paragraph spacing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        Scaffold(
+          body: CardContent(
+            'Antes<small>Menor</small>Depois<div>Linha</div>Fim',
+            const [],
+          ),
+        ),
+      ),
+    );
+
+    final before = find.textContaining('Antes', findRichText: true);
+    final small = find.text('Menor', findRichText: true);
+    final after = find.textContaining('Depois', findRichText: true);
+    final line = find.text('Linha', findRichText: true);
+    final end = find.text('Fim', findRichText: true);
+    expect(before, findsOneWidget);
+    expect(small, findsOneWidget);
+    expect(after, findsOneWidget);
+    expect(line, findsOneWidget);
+    expect(end, findsOneWidget);
+    final ordered = [
+      tester.getTopLeft(before).dy,
+      tester.getTopLeft(small).dy,
+      tester.getTopLeft(after).dy,
+      tester.getTopLeft(line).dy,
+      tester.getTopLeft(end).dy,
+    ];
+    for (var i = 1; i < ordered.length; i++) {
+      expect(ordered[i], greaterThan(ordered[i - 1]));
+      expect(ordered[i] - ordered[i - 1], lessThanOrEqualTo(24));
+    }
+  });
+
+  testWidgets('inline formatting tags stay on the same line', (tester) async {
+    await tester.pumpWidget(
+      host(
+        const Scaffold(
+          body: CardContent(
+            'A <b>negrito</b> <i>itálico</i> <span>texto</span>',
+            [],
+          ),
+        ),
+      ),
+    );
+    final line = find.textContaining('negrito', findRichText: true);
+    expect(line, findsOneWidget);
+    expect(find.textContaining('itálico', findRichText: true), findsOneWidget);
   });
 
   testWidgets('review reveals a rich answer and repeats an incorrect card', (

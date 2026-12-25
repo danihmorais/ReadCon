@@ -1919,6 +1919,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get move => 'Move';
 
   @override
+  String get moveTo => 'Move to';
+
+  @override
   String get recentDestinations => 'Recent destinations';
 
   @override
@@ -1929,9 +1932,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get discardChanges => 'Discard';
-
-  @override
-  String get moveTo => 'Move to';
 
   @override
   String movedTo(Object path) {
@@ -2056,7 +2056,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String masteredPercent(Object percent) => 'Mastered · $percent%';
+  String masteredPercent(Object percent) {
+    return 'Mastered · $percent%';
+  }
 
   @override
   String get localBackupSection => 'Local backup';
@@ -2066,10 +2068,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Folders are selected; batch archive and delete apply to decks only.';
 
   @override
-  String get importingAnkiPackage => 'Importing and organizing Anki decks…';
+  String get reviewMistakes => 'Review mistakes';
 
   @override
-  String get reviewMistakes => 'Review mistakes';
+  String get importingAnkiPackage => 'Importing and organizing Anki decks…';
 
   @override
   String searchResults(Object count) {
@@ -3985,6 +3987,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noHistory => 'No history';
+
+  @override
+  String get notebookStatisticsTitle => 'Notebook statistics';
+
+  @override
+  String get notebookStatsSections => 'Sections';
+
+  @override
+  String get notebookStatsPages => 'Pages';
+
+  @override
+  String get notebookStatsWords => 'Words';
+
+  @override
+  String get notebookStatsContent => 'Content';
+
+  @override
+  String get notebookStatsCharacters => 'Characters';
+
+  @override
+  String get notebookStatsFavorites => 'Favorites';
+
+  @override
+  String get notebookStatsBookPages => 'Pages linked to books';
+
+  @override
+  String get notebookStatsLinks => 'Links between pages';
+
+  @override
+  String get notebookStatsVersions => 'Saved versions';
+
+  @override
+  String get notebookStatsByNotebook => 'By notebook';
+
+  @override
+  String get notebookStatsEmpty =>
+      'Create notebooks and pages to see statistics here.';
+
+  @override
+  String notebookStatsBreakdown(
+    Object sections,
+    Object pages,
+    Object words,
+    Object favorites,
+  ) {
+    return 'Sections: $sections · Pages: $pages · Words: $words · Favorites: $favorites';
+  }
 
   @override
   String get errorUnexpected => 'Something unexpected happened. Try again.';

@@ -5,15 +5,52 @@ import 'package:readcon/main.dart';
 import 'card_library_test.dart' show host;
 
 Future<void> openDeckOption(WidgetTester tester, String option) async {
-  final page = find.byType(FlashcardDeckPage);
-  final tooltip = MaterialLocalizations.of(tester.element(page)).moreButtonTooltip;
-  await tester.tap(find.byTooltip(tooltip).last);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(option));
+  await tester.tap(find.byTooltip(option));
   await tester.pumpAndSettle();
 }
 
 void main() {
+  testWidgets(
+    'deck header shows templates, grid and setup centered without About',
+    (t) async {
+      final deck = FlashcardDeck(name: 'Deck');
+      final s = lookupAppLocalizations(const Locale('pt'));
+      await t.pumpWidget(
+        host(FlashcardDeckPage(deck: deck, onSave: () async {})),
+      );
+      await t.pumpAndSettle();
+      final page = find.byType(FlashcardDeckPage);
+      final templates = find.byTooltip(s.cardTemplates);
+      final grid = find.byTooltip(s.cardGrid);
+      final setup = find.byTooltip(s.studySetup);
+      expect(templates, findsOneWidget);
+      expect(grid, findsOneWidget);
+      expect(setup, findsOneWidget);
+      final a = t.getCenter(templates);
+      final b = t.getCenter(grid);
+      final c = t.getCenter(setup);
+      expect(b.dy, closeTo(a.dy, 0.5));
+      expect(c.dy, closeTo(a.dy, 0.5));
+      expect(b.dx - a.dx, closeTo(c.dx - b.dx, 1));
+      final width = t.view.physicalSize.width / t.view.devicePixelRatio;
+      expect(b.dx, closeTo(width / 2, 1));
+      expect(
+        find.descendant(of: page, matching: find.byTooltip('Sobre')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: page, matching: find.byTooltip(s.transfer)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: page, matching: find.byIcon(Icons.import_export)),
+        findsNothing,
+      );
+      await t.tap(templates);
+      await t.pumpAndSettle();
+      expect(find.text(s.cardTemplates), findsWidgets);
+    },
+  );
   testWidgets('a move preserves card identity and history and can be undone', (
     t,
   ) async {

@@ -13,7 +13,7 @@ class FlashcardsPage extends StatefulWidget {
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
-  final Widget Function(Widget body, Widget? menu)? frame;
+  final Widget Function(Widget body, Widget? menu, VoidCallback? statistics)? frame;
   final Widget? moreMenu;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
@@ -1170,14 +1170,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                             _createDeck(folder: true, parentId: folder?.id);
                           },
                         ),
-                        ListTile(
-                          leading: const Icon(Icons.file_download_outlined),
-                          title: Text(strings.importAnkiShort),
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            _importAnkiPackage();
-                          },
-                        ),
                       ],
                     ),
                   ),
@@ -1345,11 +1337,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               children: [
                 const Icon(Icons.style_outlined, size: 44),
                 Text(strings.noFlashcardDecks),
-                TextButton.icon(
-                  onPressed: () => _importAnkiPackage(),
-                  icon: const Icon(Icons.file_download_outlined),
-                  label: Text(strings.importAnkiShort),
-                ),
               ],
             )
           else if (visibleDecks.isEmpty)
@@ -1516,7 +1503,17 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         ],
       ),
     );
-    return frame == null ? body : frame(body, showActions ? transferMenu : null);
+    return frame == null ? body : frame(body, showActions ? transferMenu : null, () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => StudyDashboard(
+            scope,
+            title: folder?._displayName(context),
+          ),
+        ),
+      );
+    });
   }
 }
 
@@ -2452,75 +2449,6 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     }
   }
 
-  Future<void> _importAnkiText() async {
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['txt', 'tsv', 'csv'],
-    );
-    if (files.isEmpty) return;
-    try {
-      final content = utf8.decode(
-        await files.first.readAsBytes(),
-        allowMalformed: true,
-      );
-      final rejected = <int>[];
-      final imported = parseAnkiText(content, rejected: rejected);
-      if (!mounted || !await _confirmRows(context, rejected) || !mounted) return;
-      if (imported.isEmpty) {
-        throw FormatException(appMessages.noAnkiText);
-      }
-      widget.deck.cards.addAll(imported);
-      try {
-        await widget.onSave();
-      } catch (_) {
-        for (final card in imported) {
-          widget.deck.cards.remove(card);
-        }
-        rethrow;
-      }
-      if (mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.importedFlashcards(imported.length),
-            ),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) _showError(error);
-    }
-  }
-
-  Future<void> _share() async {
-    final title = widget.deck.name
-        .replaceAll(RegExp(r'[^a-zA-Z0-9À-ÿ _-]'), '_')
-        .trim();
-    final name = '${title.isEmpty ? "readcon" : title}.csv';
-    final csv = exportAnkiText(widget.deck, csv: true);
-    try {
-      if (await shareCsv(name, csv) == 'download') {
-        await FilePicker.saveFile(
-          fileName: name,
-          mimeType: 'text/csv',
-          bytes: Uint8List.fromList(utf8.encode(csv)),
-        );
-      }
-    } catch (error) {
-      if (mounted) _showError(error);
-    }
-  }
-
-  Future<void> _exportAnkiText() async {
-    final output = exportAnkiText(widget.deck);
-    await FilePicker.saveFile(
-      fileName: '${widget.deck.name}.txt',
-      mimeType: 'text/plain',
-      bytes: Uint8List.fromList(utf8.encode(output)),
-    );
-  }
-
   void _showError(Object error) {
     ScaffoldMessenger.of(context).showTimedNotice(
       SnackBar(
@@ -2619,30 +2547,11 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
               ),
             ),
           ),
-          PopupMenuButton<String>(
-            tooltip: strings.transfer,
-            icon: const Icon(Icons.import_export),
-            onSelected: (v) {
-              if (v == 'csv') _share();
-              if (v == 'import') _importAnkiText();
-              if (v == 'export') _exportAnkiText();
-            },
-            itemBuilder: (_) => [
-              if (widget.deck.cards.isNotEmpty)
-                _action('csv', Icons.share_outlined, strings.shareCsv),
-              _action(
-                'import',
-                Icons.file_download_outlined,
-                strings.importAnkiText,
-              ),
-              _action(
-                'export',
-                Icons.file_upload_outlined,
-                '${strings.exportFlashcards} (.txt)',
-              ),
-            ],
+          ..._infoActions(
+            context,
+            includeStatistics: false,
+            includeEditorInfo: false,
           ),
-          ..._infoActions(context, includeStatistics: false),
         ],
       ),
       floatingActionButton: selectedCards.isNotEmpty
@@ -2715,14 +2624,18 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                     widget.deck.archived ? null : _studyRatings,
                   ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: PopupMenuButton<String>(
-                    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                    onSelected: (value) async {
-                      if (value == 'templates') {
-                        await _editDeckTemplates();
-                      } else if (value == 'grid') {
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: strings.cardTemplates,
+                      icon: const Icon(Icons.dashboard_customize_outlined),
+                      onPressed: () => _editDeckTemplates(),
+                    ),
+                    IconButton(
+                      tooltip: strings.cardGrid,
+                      icon: const Icon(Icons.table_rows_outlined),
+                      onPressed: () async {
                         await Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -2735,16 +2648,14 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                           ),
                         );
                         if (mounted) setState(() {});
-                      } else if (value == 'setup') {
-                        await _options();
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      _action('templates', Icons.dashboard_customize_outlined, strings.cardTemplates),
-                      _action('grid', Icons.table_rows_outlined, strings.cardGrid),
-                      _action('setup', Icons.tune, strings.studySetup),
-                    ],
-                  ),
+                      },
+                    ),
+                    IconButton(
+                      tooltip: strings.studySetup,
+                      icon: const Icon(Icons.tune),
+                      onPressed: () => _options(),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 if (selectedCards.isNotEmpty && selectedCards.length > selectedVisible)
