@@ -1260,10 +1260,11 @@ class _LibraryPageState extends State<LibraryPage> {
           value: 'discover',
           child: Text(_appStrings(menuContext).discover),
         ),
-      PopupMenuItem(
-        value: 'search',
-        child: Text(_appStrings(menuContext).searchAnnotations),
-      ),
+      if (tab != 1 && tab != 3)
+        PopupMenuItem(
+          value: 'search',
+          child: Text(_appStrings(menuContext).searchAnnotations),
+        ),
       PopupMenuItem(
         value: 'updates',
         child: Text(_appStrings(menuContext).checkForUpdates),
