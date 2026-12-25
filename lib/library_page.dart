@@ -1649,23 +1649,6 @@ class _LibraryPageState extends State<LibraryPage> {
               title: Text(strings.pwaInstall),
               onTap: _showInstall,
             ),
-          for (final (id, icon, action) in <(String, IconData, VoidCallback)>[
-            (
-              'stats',
-              Icons.insights_outlined,
-              () => tab == 1
-                  ? _openStudyStatistics(context, statistics)
-                  : tab == 3
-                  ? _openNotebookStatistics()
-                  : _stats(),
-            ),
-          ])
-            if (barVisible(context, id))
-              ListTile(
-                leading: Icon(icon),
-                title: Text(labels[id]!),
-                onTap: action,
-              ),
         ],
       ),
     );
