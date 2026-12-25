@@ -395,7 +395,7 @@ class _StudyPageState extends State<StudyPage> {
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)!.flashcardSaveError(errorText(error)),
+              AppLocalizations.of(context)!.mediaPlayError(errorText(error)),
             ),
           ),
         );
@@ -592,11 +592,14 @@ class _StudyPageState extends State<StudyPage> {
                         strings.studyPaused,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
+                      const SizedBox(height: 8),
                       Text(_studyDuration(elapsed)),
+                      const SizedBox(height: 20),
                       FilledButton(
                         onPressed: _pause,
                         child: Text(strings.studyResume),
                       ),
+                      const SizedBox(height: 8),
                       TextButton(
                         onPressed: () => Navigator.pop(context, _index > 0),
                         child: Text(strings.close),
@@ -612,7 +615,7 @@ class _StudyPageState extends State<StudyPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.check_circle_outline, size: 56),
+                      ExcludeSemantics(child: const Icon(Icons.check_circle_outline, size: 56)),
                       const SizedBox(height: 12),
                       Text(
                         _index > 0
@@ -700,6 +703,10 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                     LinearProgressIndicator(
                       value: _index / (_index + run.queue.length),
+                      semanticsLabel: strings.progressCounter(
+                        math.min(_index + 1, total),
+                        total,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Expanded(

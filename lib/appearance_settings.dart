@@ -6,7 +6,6 @@ String _swatchName(int value, AppLocalizations s) => switch (value) {
   0xff185d9b => s.swatchBlue,
   0xff202020 => s.swatchBlack,
   0xffc62828 => s.swatchRed,
-  0xff2e7d32 => s.swatchGreen,
   0xff6a1b9a => s.swatchPurple,
   0xffff9800 => s.swatchOrange,
   0xffffeb3b => s.swatchYellow,
@@ -589,6 +588,9 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
           min: minimum,
           max: maximum,
           divisions: divisions,
+          label: displayedValue.toStringAsFixed(1),
+          semanticFormatterCallback: (value) =>
+              '$label: ${value.toStringAsFixed(1)}',
           onChanged: saving
               ? null
               : (value) => setState(() => sliderPreviews[key] = value),

@@ -69,8 +69,8 @@ class BookHighlight {
     end: (j['end'] as num).toInt(),
     quote: j['quote'] as String,
     color: (j['color'] as num).toInt(),
-    note: j['note'] as String,
-    style: j['style'] as String,
+    note: j['note'] as String? ?? '',
+    style: j['style'] as String? ?? 'textHighlight',
     pdfBoxes: (j['pdfBoxes'] as List)
         .map((e) => PdfHighlightBox.fromJson(Map<String, dynamic>.from(e)))
         .toList(),

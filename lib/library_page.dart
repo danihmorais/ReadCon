@@ -1809,9 +1809,12 @@ class _LibraryPageState extends State<LibraryPage> {
               ],
             ),
           ),
-        Text(
-          _appStrings(context).nextChapterStarts,
-          style: _sectionStyle(context),
+        Semantics(
+          header: true,
+          child: Text(
+            _appStrings(context).nextChapterStarts,
+            style: _sectionStyle(context),
+          ),
         ),
         const SizedBox(height: 6),
         Text(
@@ -1823,6 +1826,7 @@ class _LibraryPageState extends State<LibraryPage> {
           value: (_todayMinutes / dailyGoal).clamp(0.0, 1.0),
           minHeight: 5,
           borderRadius: BorderRadius.circular(8),
+          semanticsLabel: _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
         ),
         const SizedBox(height: 28),
         Row(
@@ -1908,7 +1912,10 @@ class _LibraryPageState extends State<LibraryPage> {
             ],
           ),
         const SizedBox(height: 12),
-        Text(strings.bookCount(visible.length), style: _sectionStyle(context)),
+        Semantics(
+          header: true,
+          child: Text(strings.bookCount(visible.length), style: _sectionStyle(context)),
+        ),
         const SizedBox(height: 14),
         ..._folderControls(context, children),
         if (books.isEmpty && children.isEmpty)
@@ -1953,7 +1960,14 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                   ),
                   const SizedBox(height: 5),
-                  LinearProgressIndicator(value: b.progress, minHeight: 3),
+                  LinearProgressIndicator(
+                    value: b.progress,
+                    minHeight: 3,
+                    semanticsLabel: _appStrings(context).readProgress(
+                      b.ext.toUpperCase(),
+                      (b.progress * 100).round(),
+                    ),
+                  ),
                   if (b.folderPath != _readingPath)
                     Text(
                       b.folderPath,
@@ -1984,7 +1998,7 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
     child: Column(
       children: [
-        const Icon(Icons.auto_stories_outlined, size: 48),
+        ExcludeSemantics(child: const Icon(Icons.auto_stories_outlined, size: 48)),
         const SizedBox(height: 12),
         Text(
           _appStrings(context).emptyShelf,

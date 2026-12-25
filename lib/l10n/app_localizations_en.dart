@@ -1333,6 +1333,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String mediaPlayError(Object error) {
+    return 'Could not play the audio: $error';
+  }
+
+  @override
   String pdfZoomError(Object error) {
     return 'Could not adjust PDF zoom: $error';
   }
