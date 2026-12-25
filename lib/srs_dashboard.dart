@@ -106,7 +106,6 @@ class StudyDashboard extends StatelessWidget {
     ];
     return Scaffold(
       appBar: AppBar(
-        actions: _infoActions(context),
         title: Text(strings.statistics),
       ),
       body: ListView(
