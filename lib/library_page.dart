@@ -1282,10 +1282,11 @@ class _LibraryPageState extends State<LibraryPage> {
         value: 'theme',
         child: Text(_appStrings(menuContext).appTheme),
       ),
-      PopupMenuItem(
-        value: 'appearance',
-        child: Text(_appStrings(menuContext).appearanceSettings),
-      ),
+      if (tab == 0)
+        PopupMenuItem(
+          value: 'appearance',
+          child: Text(_appStrings(menuContext).appearanceSettings),
+        ),
       PopupMenuItem(
         value: 'goal',
         child: Text(_appStrings(menuContext).dailyGoal),
