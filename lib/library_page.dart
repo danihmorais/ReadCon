@@ -2804,7 +2804,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _searchAnnotations() async {
     final notebookStore = await PreferencesStore.getInstance();
-    final notebookData = await NotebooksPage.expanded(notebookStore);
+    final notebookData = await _NotebooksPageState.expanded(notebookStore);
     final notebookRoot = notebookData == null
         ? null
         : _NoteNode.read(notebookData);
