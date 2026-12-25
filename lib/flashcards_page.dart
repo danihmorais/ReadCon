@@ -1068,9 +1068,12 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             if (selected.any((deck) => deck.folder))
               Tooltip(
                 message: strings.folderSelectionActionWarning,
-                child: const Padding(
-                  padding: EdgeInsetsDirectional.only(end: 8),
-                  child: Icon(Icons.info_outline),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: Icon(
+                    Icons.info_outline,
+                    semanticLabel: strings.folderSelectionActionWarning,
+                  ),
                 ),
               ),
             IconButton(
