@@ -186,20 +186,9 @@ void main() {
       ),
     );
     expect(find.text(strings.readingStatisticsTitle), findsNothing);
-    await tap(tester, find.text(strings.statistics));
-    expect(find.byType(StudyDashboard), findsOneWidget);
-    expect(find.text(strings.weekly), findsWidgets);
-    await tester.scrollUntilVisible(
-      find.text(strings.forecastTitle),
-      300,
-      scrollable: find
-          .descendant(
-            of: find.byType(StudyDashboard),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    expect(find.text(strings.forecastTitle), findsOneWidget);
+    expect(find.text(strings.statistics), findsNothing);
+    await tester.tapAt(const Offset(12, 500));
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
@@ -749,17 +738,9 @@ void main() {
         MaterialLocalizations.of(tester.element(page)).moreButtonTooltip,
       ),
     );
-    expect(find.text(strings.notebookStatisticsTitle), findsOneWidget);
-    await tap(tester, find.text(strings.notebookStatisticsTitle));
-    expect(find.byType(NotebookStatsPage), findsOneWidget);
-    expect(find.text('Estudos'), findsOneWidget);
-    expect(find.text(strings.notebookStatsWords), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
-    expect(find.text(strings.notebookStatsBookPages), findsOneWidget);
-    expect(
-      find.text(strings.notebookStatsBreakdown('1', '1', '2', '1')),
-      findsOneWidget,
-    );
+    expect(find.text(strings.notebookStatisticsTitle), findsNothing);
+    await tester.tapAt(const Offset(12, 500));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Notebook statistics open from the desktop header button', (
