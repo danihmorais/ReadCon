@@ -1608,7 +1608,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _sidebar(VoidCallback? statistics, BuildContext frameContext) {
     final strings = _appStrings(context);
-    final labels = sideLabels(context);
     return SizedBox(
       width: 228,
       child: ListView(
