@@ -1193,15 +1193,15 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         padding: _pagePadding.copyWith(top: 8),
         children: [
           if (frame != null) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: _SearchBox(strings.searchFlashcards, _search),
-            ),
             _pageHeading(
               context,
               folder == null
                   ? strings.flashcardLibraryTitle
                   : folder._displayName(context),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: _SearchBox(strings.searchFlashcards, _search),
             ),
             const SizedBox(height: 8),
           ],
