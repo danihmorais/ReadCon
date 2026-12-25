@@ -9,12 +9,10 @@ class FlashcardsPage extends StatefulWidget {
     this.folder,
     this.warnings = const [],
     this.frame,
-    this.moreMenu,
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
-  final Widget Function(Widget body, Widget? menu, VoidCallback? statistics)? frame;
-  final Widget? moreMenu;
+  final Widget Function(Widget body, _TabMenu? menu, VoidCallback? statistics)? frame;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
   final Future<void> Function(FlashcardDeck)? onReview;
@@ -24,6 +22,20 @@ class FlashcardsPage extends StatefulWidget {
 }
 
 enum _CollectionAction { importPackage, exportPackage, restoreJson, saveJson }
+
+/// Actions of the current tab, merged into the top bar's single overflow menu.
+/// Values must not be Strings: those identify the general entries.
+class _TabMenu {
+  const _TabMenu({
+    required this.items,
+    required this.onSelected,
+    this.onOpened,
+    this.onClosed,
+  });
+  final List<PopupMenuEntry<Object>> items;
+  final ValueChanged<Object> onSelected;
+  final VoidCallback? onOpened, onClosed;
+}
 
 class _FlashcardsPageState extends State<FlashcardsPage> {
   bool showArchived = false;
@@ -269,7 +281,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 onReview: _persistReview,
                 warnings: widget.warnings,
                 frame: widget.frame,
-                moreMenu: widget.moreMenu,
                 folder: deck,
               )
             : FlashcardDeckPage(
@@ -999,10 +1010,8 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     final decksOnly = selected.every((d) => !d.folder && !d.inbox);
     final frame = widget.frame;
     final showActions = selected.isEmpty && folder == null;
-    final transferMenu = PopupMenuButton<_CollectionAction>(
-      tooltip: strings.transfer,
-      onSelected: (action) {
-        switch (action) {
+    void transfer(Object action) {
+        switch (action as _CollectionAction) {
           case _CollectionAction.importPackage:
             unawaited(_importAnkiPackage());
           case _CollectionAction.exportPackage:
@@ -1012,29 +1021,28 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           case _CollectionAction.saveJson:
             unawaited(_exportCollection(widget.decks));
         }
-      },
-      itemBuilder: (_) => [
-        PopupMenuItem(enabled: false, child: Text('Anki · .apkg')),
-        PopupMenuItem(
+    }
+    final transferItems = <PopupMenuEntry<Object>>[
+        PopupMenuItem<Object>(enabled: false, child: Text('Anki · .apkg')),
+        PopupMenuItem<Object>(
           value: _CollectionAction.importPackage,
           child: Text(strings.importAnkiPackage),
         ),
-        PopupMenuItem(
+        PopupMenuItem<Object>(
           value: _CollectionAction.exportPackage,
           child: Text(strings.exportAnkiPackage),
         ),
         const PopupMenuDivider(),
-        PopupMenuItem(enabled: false, child: Text(strings.backupHint)),
-        PopupMenuItem(
+        PopupMenuItem<Object>(enabled: false, child: Text(strings.backupHint)),
+        PopupMenuItem<Object>(
           value: _CollectionAction.restoreJson,
           child: Text(strings.importFlashcards),
         ),
-        PopupMenuItem(
+        PopupMenuItem<Object>(
           value: _CollectionAction.saveJson,
           child: Text(strings.exportFlashcards),
         ),
-      ],
-    );
+    ];
     final body = Scaffold(
       appBar: frame == null ? AppBar(
         centerTitle: false,
@@ -1136,13 +1144,13 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 if (mounted) setState(_invalidateStats);
               },
             ),
-            if (frame == null) transferMenu,
+            PopupMenuButton<Object>(
+              tooltip: strings.transfer,
+              onSelected: transfer,
+              itemBuilder: (_) => transferItems,
+            ),
           ],
-          if (frame != null && widget.warnings.isNotEmpty)
-            widget.warnings.first,
-          if (frame != null && showActions) transferMenu,
-          if (frame != null && widget.moreMenu != null) widget.moreMenu!,
-          if (frame == null) ..._infoActions(context, includeStatistics: false),
+          ..._infoActions(context, includeStatistics: false),
         ],
       ) : null,
       floatingActionButton: selected.isNotEmpty
@@ -1234,7 +1242,6 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                                 onReview: _persistReview,
                                 warnings: widget.warnings,
                                 frame: widget.frame,
-                                moreMenu: widget.moreMenu,
                                 folder: ancestor,
                               ),
                             ),
@@ -1506,7 +1513,10 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         ],
       ),
     );
-    return frame == null ? body : frame(body, showActions ? transferMenu : null, () {
+    final tabMenu = showActions
+        ? _TabMenu(items: transferItems, onSelected: transfer)
+        : null;
+    return frame == null ? body : frame(body, tabMenu, () {
       Navigator.push(
         context,
         MaterialPageRoute(

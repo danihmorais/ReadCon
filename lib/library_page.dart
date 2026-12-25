@@ -1213,9 +1213,17 @@ class _LibraryPageState extends State<LibraryPage> {
     BuildContext context,
     int tab, [
     VoidCallback? statistics,
-  ]) => PopupMenuButton<String>(
+    _TabMenu? tabMenu,
+  ]) => PopupMenuButton<Object>(
     tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+    onOpened: tabMenu?.onOpened,
+    onCanceled: tabMenu?.onClosed,
     onSelected: (value) {
+      if (value is! String) {
+        tabMenu?.onSelected(value);
+        return;
+      }
+      tabMenu?.onClosed?.call();
       switch (value) {
         case 'discover':
           _openDiscover();
@@ -1246,6 +1254,7 @@ class _LibraryPageState extends State<LibraryPage> {
       }
     },
     itemBuilder: (menuContext) => [
+      if (tabMenu != null) ...[...tabMenu.items, const PopupMenuDivider()],
       if (tab == 0)
         PopupMenuItem(
           value: 'discover',
@@ -1301,7 +1310,7 @@ class _LibraryPageState extends State<LibraryPage> {
   AppBar _homeBar(
     BuildContext context,
     int tab,
-    Widget? tabMenu, {
+    _TabMenu? tabMenu, {
     VoidCallback? statistics,
   }) {
     final width = MediaQuery.sizeOf(context).width;
@@ -1344,8 +1353,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ? [
               SizedBox(width: actionWidth, child: _cloudMenu(context)),
               _bulletinButton(context),
-              ?tabMenu,
-              _moreMenu(context, tab, statistics),
+              _moreMenu(context, tab, statistics, tabMenu),
             ]
           : [
               ..._cloudActions(context),
@@ -1375,8 +1383,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   icon: const Icon(Icons.vertical_split_outlined),
                   onPressed: _choosePane,
                 ),
-              ?tabMenu,
-              _moreMenu(context, tab, statistics),
+              _moreMenu(context, tab, statistics, tabMenu),
             ],
     );
   }
@@ -1387,7 +1394,6 @@ class _LibraryPageState extends State<LibraryPage> {
         decks: flashcardDecks,
         onSave: _saveDecks,
         onReview: _saveDecks,
-        moreMenu: _moreMenu(context, tab),
         warnings: _cloudActions(context),
         frame: (body, menu, statistics) =>
             _homeFrame(context, tab, body, menu, statistics: statistics),
@@ -1418,7 +1424,7 @@ class _LibraryPageState extends State<LibraryPage> {
     BuildContext context,
     int tab,
     Widget body,
-    Widget? menu, {
+    _TabMenu? menu, {
     VoidCallback? statistics,
   }) => Builder(
     builder: (frameContext) => Scaffold(

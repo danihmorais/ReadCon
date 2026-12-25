@@ -226,7 +226,7 @@ class NotebooksPage extends StatefulWidget {
   final Future<void> Function(Map<String, String?>)? persist;
   final SerialTasks? writes;
   final List<Widget> cloudActions;
-  final Widget Function(Widget body, Widget? menu)? frame;
+  final Widget Function(Widget body, _TabMenu? menu)? frame;
   final Future<void> Function()? onExitPage;
   final AppPreferences preferences;
   @override
@@ -951,16 +951,7 @@ class _NotebooksPageState extends State<NotebooksPage>
     final frame = widget.frame;
     final body = content();
     if (frame == null) return body;
-    return frame(
-      body,
-      ExcludeFocus(
-        excluding: path.isEmpty || audioBusy,
-        child: AbsorbPointer(
-          absorbing: path.isEmpty || audioBusy,
-          child: actionsMenu(),
-        ),
-      ),
-    );
+    return frame(body, path.isEmpty || audioBusy ? null : tabMenu());
   }
 
   Widget content() {

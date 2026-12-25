@@ -1,5 +1,10 @@
 part of 'main.dart';
 
+class _NotebookAction {
+  const _NotebookAction(this.key);
+  final String key;
+}
+
 extension _NotebookActions on _NotebooksPageState {
   Iterable<List<_NoteNode>> walk(List<_NoteNode> nodes) sync* {
     for (final child in nodes.last.children) {
@@ -329,7 +334,7 @@ extension _NotebookActions on _NotebooksPageState {
     );
   }
 
-  Widget actionsMenu() {
+  Map<String, String> _menuActions() {
     final actions = <String, String>{
       if (path.length == 1)
         'import': _appStrings(context).uiImportNotebooks,
@@ -356,18 +361,18 @@ extension _NotebookActions on _NotebooksPageState {
           : _appStrings(context).uiExportNotebook,
       if (path.length > 1) 'delete': _appStrings(context).deleteButton,
     };
-    return PopupMenuButton<String>(
-      onOpened: () {
-        FocusManager.instance.primaryFocus?.unfocus();
-        setMenuOpen(true);
-      },
-      onCanceled: () => setMenuOpen(false),
-      itemBuilder: (_) => [
+    return actions;
+  }
+
+  List<PopupMenuEntry<T>> _menuItems<T>(
+    Map<String, String> actions,
+    T Function(String key) value,
+  ) => [
         for (final a in actions.entries) ...[
           if ({'delete', 'move', 'snapshot'}.contains(a.key))
             const PopupMenuDivider(),
-          PopupMenuItem(
-            value: a.key,
+          PopupMenuItem<T>(
+            value: value(a.key),
             child: Row(
               children: [
                 Icon(
@@ -403,8 +408,14 @@ extension _NotebookActions on _NotebooksPageState {
             ),
           ),
         ],
-      ],
-      onSelected: (key) async {
+        ];
+
+  void _openMenu() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setMenuOpen(true);
+  }
+
+  Future<void> _runAction(Map<String, String> actions, String key) async {
         final title = actions[key]!;
         try {
           switch (key) {
@@ -586,7 +597,28 @@ extension _NotebookActions on _NotebooksPageState {
         } finally {
           if (mounted) setMenuOpen(false);
         }
+  }
+
+  Widget actionsMenu() {
+    final actions = _menuActions();
+    return PopupMenuButton<String>(
+      onOpened: _openMenu,
+      onCanceled: () => setMenuOpen(false),
+      itemBuilder: (_) => _menuItems(actions, (key) => key),
+      onSelected: (key) => _runAction(actions, key),
+    );
+  }
+
+  _TabMenu tabMenu() {
+    final actions = _menuActions();
+    return _TabMenu(
+      items: _menuItems<Object>(actions, _NotebookAction.new),
+      onOpened: _openMenu,
+      onClosed: () {
+        if (mounted) setMenuOpen(false);
       },
+      onSelected: (value) =>
+          _runAction(actions, (value as _NotebookAction).key),
     );
   }
 }
