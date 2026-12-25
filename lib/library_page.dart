@@ -1287,7 +1287,7 @@ class _LibraryPageState extends State<LibraryPage> {
           value: 'appearance',
           child: Text(_appStrings(menuContext).appearanceSettings),
         ),
-      if (tab != 3)
+      if (tab != 1 && tab != 3)
         PopupMenuItem(
           value: 'goal',
           child: Text(_appStrings(menuContext).dailyGoal),
