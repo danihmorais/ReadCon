@@ -63,9 +63,13 @@ void main() {
     await start(tester, const Size(390, 760));
     await tap(tester, find.byIcon(Icons.style_outlined).last);
     final strings = lookupAppLocalizations(const Locale('pt'));
+    expect(find.byTooltip(strings.transfer), findsNothing);
+    expect(find.byIcon(Icons.more_horiz), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byTooltip(strings.transfer),
+        of: find.byTooltip(
+      MaterialLocalizations.of(tester.element(find.byType(LibraryPage))).moreButtonTooltip,
+    ),
         matching: find.byIcon(Icons.more_horiz),
       ),
       findsOneWidget,
@@ -106,7 +110,11 @@ void main() {
         final heading = find.text(title).first;
         expect(tester.getTopLeft(heading).dx, closeTo(16, 1));
         if (icon == Icons.style_outlined) {
-          final transfer = find.byTooltip(strings.transfer);
+          expect(find.byTooltip(strings.transfer), findsNothing);
+          expect(find.byIcon(Icons.more_vert).hitTestable(), findsWidgets);
+          final transfer = find.byTooltip(
+      MaterialLocalizations.of(tester.element(find.byType(LibraryPage))).moreButtonTooltip,
+    );
           expect(transfer, findsOneWidget);
           expect(find.byIcon(Icons.import_export), findsNothing);
           final menu = tester.getCenter(transfer);
