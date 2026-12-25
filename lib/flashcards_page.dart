@@ -1306,6 +1306,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
+            runSpacing: 4,
             children: [
               PopupMenuButton<int>(
                 tooltip: strings.sortBy,
