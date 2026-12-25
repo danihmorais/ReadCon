@@ -2810,47 +2810,64 @@ class _LibraryPageState extends State<LibraryPage> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
           final query = controller.text.trim().toLowerCase();
-          final results = <({Book book, String kind, String content})>[];
+          final results = <({
+            Book? book,
+            List<_NoteNode>? notebookPath,
+            int? deckIndex,
+            String title,
+            String kind,
+            String content,
+          })>[];
           if (query.isNotEmpty) {
             for (final book in books) {
               if (book.note.trim().isNotEmpty &&
-                  book.note.toLowerCase().contains(query))
+                  book.note.toLowerCase().contains(query)) {
                 results.add((
                   book: book,
+                  notebookPath: null,
+                  deckIndex: null,
+                  title: book.name,
                   kind: AppLocalizations.of(context)!.bookNoteKind,
                   content: book.note,
                 ));
+              }
               for (final highlight in book.highlights) {
-                if (highlight.quote.toLowerCase().contains(query))
+                if (highlight.quote.toLowerCase().contains(query)) {
                   results.add((
                     book: book,
+                    notebookPath: null,
+                    deckIndex: null,
+                    title: book.name,
                     kind: AppLocalizations.of(context)!.highlighterNoteKind,
                     content: highlight.quote,
                   ));
+                }
                 if (highlight.note.trim().isNotEmpty &&
-                    highlight.note.toLowerCase().contains(query))
+                    highlight.note.toLowerCase().contains(query)) {
                   results.add((
                     book: book,
+                    notebookPath: null,
+                    deckIndex: null,
+                    title: book.name,
                     kind: AppLocalizations.of(context)!.markupNoteKind,
                     content: highlight.note,
                   ));
+                }
               }
               for (final markup in book.markups) {
-                final matchingContent =
-                    [
-                          markup.text,
-                          markup.author,
-                          ...markup.replies.map((reply) => reply.contents),
-                        ]
-                        .where(
-                          (value) =>
-                              value.trim().isNotEmpty &&
-                              value.toLowerCase().contains(query),
-                        )
-                        .toList();
+                final matchingContent = [
+                  markup.text,
+                  markup.author,
+                  ...markup.replies.map((reply) => reply.contents),
+                ].where((value) =>
+                    value.trim().isNotEmpty && value.toLowerCase().contains(query))
+                    .toList();
                 if (matchingContent.isNotEmpty) {
                   results.add((
                     book: book,
+                    notebookPath: null,
+                    deckIndex: null,
+                    title: book.name,
                     kind: AppLocalizations.of(context)!.markupNoteKind,
                     content: matchingContent.join(' · '),
                   ));
@@ -2861,11 +2878,67 @@ class _LibraryPageState extends State<LibraryPage> {
                     annotation.text.toLowerCase().contains(query)) {
                   results.add((
                     book: book,
+                    notebookPath: null,
+                    deckIndex: null,
+                    title: book.name,
                     kind: AppLocalizations.of(context)!.insertedTextKind,
                     content: annotation.text,
                   ));
                 }
               }
+            }
+
+            for (var deckIndex = 0; deckIndex < flashcardDecks.length; deckIndex++) {
+              final deck = flashcardDecks[deckIndex];
+              if (deck.folder || deck.archived) continue;
+              for (final card in deck.cards) {
+                final matchingContent = [
+                  card.front,
+                  card.back,
+                  ...card.tags,
+                ].where((value) =>
+                    value.trim().isNotEmpty && value.toLowerCase().contains(query))
+                    .toList();
+                if (matchingContent.isNotEmpty) {
+                  results.add((
+                    book: null,
+                    notebookPath: null,
+                    deckIndex: deckIndex,
+                    title: deck.name,
+                    kind: 'Flashcard',
+                    content: matchingContent.join(' · '),
+                  ));
+                }
+              }
+            }
+
+            final notebookState = _notebookKey.currentState;
+            if (notebookState != null && notebookState.path.isNotEmpty) {
+              final root = notebookState.path.first;
+              void searchNotebook(List<_NoteNode> prefix) {
+                for (final node in prefix.last.children) {
+                  final next = [...prefix, node];
+                  final matchingContent = [node.name, node.content]
+                      .where((value) =>
+                          value.trim().isNotEmpty &&
+                          value.toLowerCase().contains(query))
+                      .toList();
+                  if (matchingContent.isNotEmpty) {
+                    results.add((
+                      book: null,
+                      notebookPath: next,
+                      deckIndex: null,
+                      title: next.map((item) => item.name)
+                          .where((name) => name.isNotEmpty)
+                          .join(' / '),
+                      kind: 'Caderno',
+                      content: matchingContent.join(' · '),
+                    ));
+                  }
+                  searchNotebook(next);
+                }
+              }
+              searchNotebook([root]);
             }
           }
           return AlertDialog(
@@ -2893,46 +2966,58 @@ class _LibraryPageState extends State<LibraryPage> {
                             ),
                           )
                         : results.isEmpty
-                        ? Center(
-                            child: Text(
-                              AppLocalizations.of(context)!.noMarkupResults,
-                            ),
-                          )
-                        : ListView.separated(
-                            itemCount: results.length,
-                            separatorBuilder: (_, _) =>
-                                const Divider(height: 1),
-                            itemBuilder: (c, i) {
-                              final result = results[i];
-                              return ListTile(
-                                title: Text(
-                                  result.book.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                            ? Center(
+                                child: Text(
+                                  AppLocalizations.of(context)!.noMarkupResults,
                                 ),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      result.kind,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      result.content,
-                                      maxLines: 3,
+                              )
+                            : ListView.separated(
+                                itemCount: results.length,
+                                separatorBuilder: (_, _) =>
+                                    const Divider(height: 1),
+                                itemBuilder: (c, i) {
+                                  final result = results[i];
+                                  return ListTile(
+                                    title: Text(
+                                      result.title,
+                                      maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                  ],
-                                ),
-                                onTap: () {
-                                  Navigator.pop(dialogContext);
-                                  _open(result.book);
+                                    subtitle: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          result.kind,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          result.content,
+                                          maxLines: 3,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                    onTap: () {
+                                      Navigator.pop(dialogContext);
+                                      if (result.book != null) {
+                                        _open(result.book!);
+                                      } else if (result.notebookPath != null) {
+                                        final state = _notebookKey.currentState;
+                                        if (state != null) {
+                                          tab = 3;
+                                          state.navigate(result.notebookPath!);
+                                          setState(() {});
+                                        }
+                                      } else if (result.deckIndex != null) {
+                                        tab = 1;
+                                        setState(() {});
+                                      }
+                                    },
+                                  );
                                 },
-                              );
-                            },
-                          ),
+                              ),
                   ),
                 ],
               ),
