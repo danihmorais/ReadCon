@@ -1837,7 +1837,7 @@ class _LibraryPageState extends State<LibraryPage> {
           borderRadius: BorderRadius.circular(8),
           semanticsLabel: _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
@@ -1920,12 +1920,12 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
             ],
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
         Semantics(
           header: true,
           child: Text(strings.bookCount(visible.length), style: _sectionStyle(context)),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         ..._folderControls(context, children),
         if (books.isEmpty && children.isEmpty)
           _empty()
