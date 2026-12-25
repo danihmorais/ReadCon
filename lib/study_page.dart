@@ -500,7 +500,6 @@ class _StudyPageState extends State<StudyPage> {
     bool isAgain(double distance) => (distance < 0) != reversed;
     final layout = _deck.layout(_revealed);
     final bg = _deck.option('background');
-    final goal = _deck.option('goal');
     final strings = AppLocalizations.of(context)!;
     final card = _currentCard;
     final pauseControl = card == null
@@ -692,15 +691,8 @@ class _StudyPageState extends State<StudyPage> {
                 minimum: const EdgeInsets.all(12),
                 child: Column(
                   children: [
-                    if (goal > 0 || _deck.settings['timer'] == true)
-                      Text(
-                        [
-                          if (goal > 0)
-                            '${strings.dailyGoal}: ${_deck.studiedCards(DateTime.now())}/$goal',
-                          if (_deck.settings['timer'] == true)
-                            _studyDuration(elapsed),
-                        ].join(' · '),
-                      ),
+                    if (_deck.settings['timer'] == true)
+                      Text(_studyDuration(elapsed)),
                     LinearProgressIndicator(
                       value: _index / (_index + run.queue.length),
                       semanticsLabel: strings.progressCounter(
