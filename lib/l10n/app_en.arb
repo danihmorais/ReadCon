@@ -479,6 +479,12 @@
       "error": {}
     }
   },
+  "mediaPlayError": "Could not play the audio: {error}",
+  "@mediaPlayError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
   "pdfZoomError": "Could not adjust PDF zoom: {error}",
   "@pdfZoomError": {
     "placeholders": {

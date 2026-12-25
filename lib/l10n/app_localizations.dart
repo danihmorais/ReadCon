@@ -853,6 +853,8 @@ abstract class AppLocalizations {
 
   String flashcardSaveError(Object error);
 
+  String mediaPlayError(Object error);
+
   String pdfZoomError(Object error);
 
   String get pdfNotReady;
