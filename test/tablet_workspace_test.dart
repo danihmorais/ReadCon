@@ -94,20 +94,15 @@ void main() {
         (null, strings.myLibrary),
         (Icons.style_outlined, strings.flashcardLibraryTitle),
         (Icons.auto_stories_outlined, 'Cadernos'),
-        (Icons.explore_outlined, strings.discover),
       ]) {
         if (icon != null) await tap(tester, find.byIcon(icon).last);
         final board = tester.getCenter(find.byTooltip('Quadro de avisos'));
         final cloud = tester.getCenter(find.byTooltip(strings.backupSyncUpdates));
-        if (icon == Icons.style_outlined) {
-          expect(find.byTooltip('Sobre'), findsNothing);
-        } else {
-          final about = tester.getCenter(find.byTooltip('Sobre'));
-          final brand = tester.getRect(find.text('ReadCon').first);
-          expect(about.dx - brand.right, inInclusiveRange(0, 26));
-          expect(about.dy, closeTo(board.dy, 1));
-          expect(about.dx, lessThan(cloud.dx));
-        }
+        final about = tester.getCenter(find.byTooltip('Sobre'));
+        final brand = tester.getRect(find.text('ReadCon').first);
+        expect(about.dx - brand.right, inInclusiveRange(0, 26));
+        expect(about.dy, closeTo(board.dy, 1));
+        expect(about.dx, lessThan(cloud.dx));
         final heading = find.text(title).first;
         expect(tester.getTopLeft(heading).dx, closeTo(16, 1));
         if (icon == Icons.style_outlined) {
@@ -139,6 +134,65 @@ void main() {
       }
     });
   }
+
+  testWidgets('Flashcards statistics open card study stats, not reading stats', (
+    tester,
+  ) async {
+    await start(tester, const Size(800, 500));
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await tap(tester, find.byIcon(Icons.style_outlined).last);
+    await tap(tester, find.byTooltip(strings.statistics));
+    expect(find.byType(StudyDashboard), findsOneWidget);
+    expect(find.text(strings.weekly), findsWidgets);
+    expect(find.text(strings.readingStatisticsTitle), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text(strings.forecastTitle),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(StudyDashboard),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text(strings.forecastTitle), findsOneWidget);
+    Navigator.of(tester.element(find.byType(StudyDashboard))).pop();
+    await tester.pumpAndSettle();
+    await tap(tester, find.byIcon(Icons.menu_book_outlined).last);
+    await tap(tester, find.byTooltip(strings.readingStatisticsTitle));
+    expect(find.text(strings.readingStatisticsTitle), findsWidgets);
+    expect(find.byType(StudyDashboard), findsNothing);
+  });
+
+  testWidgets('Flashcards mobile more menu opens card study stats', (
+    tester,
+  ) async {
+    await start(tester, const Size(390, 760));
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await tap(tester, find.byIcon(Icons.style_outlined).last);
+    final page = find.byType(FlashcardsPage);
+    await tap(
+      tester,
+      find.byTooltip(
+        MaterialLocalizations.of(tester.element(page)).moreButtonTooltip,
+      ),
+    );
+    expect(find.text(strings.readingStatisticsTitle), findsNothing);
+    await tap(tester, find.text(strings.statistics));
+    expect(find.byType(StudyDashboard), findsOneWidget);
+    expect(find.text(strings.weekly), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text(strings.forecastTitle),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(StudyDashboard),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text(strings.forecastTitle), findsOneWidget);
+  });
 
   testWidgets(
     'A page can be deleted in its list and undone only in its pane for five seconds',
@@ -341,14 +395,18 @@ void main() {
     await tester.drag(divider, const Offset(300, 0));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(divider).dx, greaterThan(1024));
-    expect(
-      find.descendant(
-        of: find.byType(NotebooksPage),
-        matching: find.byIcon(Icons.manage_search),
-      ),
-      findsOneWidget,
+    expect(find.byIcon(Icons.manage_search), findsNothing);
+    expect(find.byIcon(Icons.track_changes), findsNothing);
+    final page = find.byType(LibraryPage);
+    await tap(
+      tester,
+      find.byTooltip(
+        MaterialLocalizations.of(tester.element(page)).moreButtonTooltip,
+      ).first,
     );
-    expect(find.byIcon(Icons.track_changes), findsOneWidget);
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    expect(find.text(strings.searchAnnotations), findsOneWidget);
+    expect(find.text(strings.dailyGoal), findsOneWidget);
   });
 
   testWidgets('Restores the last split and double-tap reset after restart', (
@@ -550,5 +608,232 @@ void main() {
     expect(tester.state(reader), same(reopened));
     expect(tester.getSize(reader).width, 1280);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Discover opens as a modal from the Library menu', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    for (final size in [const Size(390, 760), const Size(1280, 900)]) {
+      await start(tester, size);
+      final page = find.byType(LibraryPage);
+      expect(find.byIcon(Icons.explore_outlined), findsNothing);
+      final more = find.descendant(
+        of: page,
+        matching: find.byTooltip(
+          MaterialLocalizations.of(tester.element(page)).moreButtonTooltip,
+        ),
+      );
+      expect(more, findsOneWidget);
+      await tap(tester, more);
+      expect(find.text(strings.discover), findsOneWidget);
+      await tap(tester, find.text(strings.discover));
+      expect(find.text(strings.webReaderTitle), findsOneWidget);
+      expect(find.text(strings.saveArticleByUrl), findsOneWidget);
+      expect(find.text(strings.opdsCatalogs), findsOneWidget);
+      expect(find.text(strings.addCatalog), findsOneWidget);
+      await tap(tester, find.text(strings.saveArticleByUrl));
+      expect(find.text(strings.saveArticleTitle), findsOneWidget);
+      await tap(tester, find.text(strings.cancel));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('Changing area closes the open folder frame on phone and desktop', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final folder = FlashcardDeck(name: 'Curso', type: 'folder');
+    final deck = FlashcardDeck(
+      name: 'Tema',
+      parentId: folder.id,
+      cards: [BookFlashcard(front: 'Q', back: 'A')],
+    );
+    for (final size in [const Size(390, 760), const Size(1280, 900)]) {
+      await start(
+        tester,
+        size,
+        stored: {
+          'flashcard_decks': [
+            jsonEncode(folder.toJson()),
+            jsonEncode(deck.toJson()),
+          ],
+        },
+      );
+      if (size.width < 600) {
+        await tap(tester, find.byIcon(Icons.style_outlined).last);
+      } else {
+        await tap(tester, find.text(strings.flashcardLibraryTitle).first);
+      }
+      await tap(tester, find.text('Curso').first);
+      expect(find.text('Revisar pasta'), findsOneWidget);
+
+      if (size.width < 600) {
+        await tap(tester, find.byIcon(Icons.menu_book_outlined).last);
+      } else {
+        await tap(tester, find.widgetWithText(ListTile, strings.library));
+      }
+      expect(find.text('Revisar pasta'), findsNothing);
+      expect(find.text('Minha biblioteca'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    }
+  });
+
+  Map<String, dynamic> notebookNode(String name, List<Object> children) => {
+    'id': name,
+    'name': name,
+    'board': false,
+    'blocks': <Object>[],
+    'ink': <Object>[],
+    'children': children,
+  };
+
+  Map<String, dynamic> notebookTree() {
+    final page = notebookNode('Página 1', [])
+      ..['blocks'] = [
+        {
+          'kind': 'text',
+          'x': 0.0,
+          'y': 0.0,
+          'text': 'ab cd',
+          'checked': false,
+        },
+      ]
+      ..['book'] = 'book-1'
+      ..['favorite'] = true
+      ..['links'] = ['outra-pagina']
+      ..['versions'] = [
+        {
+          'time': 1,
+          'name': 'Página 1',
+          'board': false,
+          'blocks': <Object>[],
+          'ink': <Object>[],
+          'links': <Object>[],
+          'book': null,
+          'rich': null,
+          'text': '',
+        },
+      ];
+    return notebookNode('Root', [
+      notebookNode('Estudos', [
+        notebookNode('Seção A', [page]),
+      ]),
+    ])..['path'] = [0, 0, 0];
+  }
+
+  testWidgets('Notebook statistics open from the mobile more menu', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await start(
+      tester,
+      const Size(390, 760),
+      stored: {'readcon_notebooks_v1': jsonEncode(notebookTree())},
+    );
+    await tap(tester, find.byIcon(Icons.auto_stories_outlined).last);
+    final page = find.byType(NotebooksPage);
+    await tap(
+      tester,
+      find.byTooltip(
+        MaterialLocalizations.of(tester.element(page)).moreButtonTooltip,
+      ),
+    );
+    expect(find.text(strings.notebookStatisticsTitle), findsOneWidget);
+    await tap(tester, find.text(strings.notebookStatisticsTitle));
+    expect(find.byType(NotebookStatsPage), findsOneWidget);
+    expect(find.text('Estudos'), findsOneWidget);
+    expect(find.text(strings.notebookStatsWords), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text(strings.notebookStatsBookPages), findsOneWidget);
+    expect(
+      find.text(strings.notebookStatsBreakdown('1', '1', '2', '1')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Notebook statistics open from the desktop header button', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await start(
+      tester,
+      const Size(1280, 900),
+      stored: {'readcon_notebooks_v1': jsonEncode(notebookTree())},
+    );
+    await tap(tester, find.text('Cadernos').first);
+    expect(find.byType(NotebooksPage), findsOneWidget);
+    await tap(tester, find.byTooltip(strings.notebookStatisticsTitle));
+    expect(find.byType(NotebookStatsPage), findsOneWidget);
+    expect(find.text('Estudos'), findsOneWidget);
+  });
+
+  testWidgets('Backup status is shown in the cloud menu, not the library', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await start(tester, const Size(390, 760));
+    expect(find.text(strings.uiNoBackupRecorded), findsNothing);
+    await tap(tester, find.byTooltip(strings.backupSyncUpdates));
+    expect(find.text(strings.uiNoBackupRecorded), findsOneWidget);
+  });
+
+  testWidgets('Cloud menu warns about pending annotations and audio', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final book = Book(name: 'Livro.txt', ext: 'txt', storageId: 'livro-1')
+      ..highlights.addAll(
+        List.generate(
+          20,
+          (i) => BookHighlight(start: i, end: i + 1, quote: 'trecho $i'),
+        ),
+      )
+      ..audioNotes.add(
+        BookAudioNote(
+          id: 'audio-1',
+          page: 1,
+          data: base64Encode([1, 2, 3]),
+          durationMs: 100,
+        ),
+      );
+    await start(
+      tester,
+      const Size(390, 760),
+      book: book,
+      stored: {
+        'lastBackup': DateTime(2026, 1, 2).millisecondsSinceEpoch,
+        'backedUpCount': 0,
+      },
+    );
+    expect(find.textContaining(strings.uiLastBackup), findsNothing);
+    await tap(tester, find.byTooltip(strings.backupSyncUpdates));
+    expect(find.textContaining(strings.uiLastBackup), findsOneWidget);
+    expect(
+      find.textContaining(strings.uiBackUpYourNewAnnotations),
+      findsOneWidget,
+    );
+    expect(find.textContaining(strings.fieldAudio), findsOneWidget);
+  });
+
+  testWidgets('An old Discover workspace falls back to the Library', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await start(
+      tester,
+      const Size(1280, 900),
+      stored: {
+        'readcon_tablet_workspace_v1': jsonEncode({
+          'primary': 'discover',
+          'reversed': false,
+        }),
+      },
+    );
+    expect(find.byType(LibraryPage), findsOneWidget);
+    expect(find.text(strings.myLibrary), findsOneWidget);
+    expect(find.byIcon(Icons.explore_outlined), findsNothing);
   });
 }

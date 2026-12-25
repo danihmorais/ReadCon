@@ -1930,19 +1930,20 @@ class AppLocalizationsPt extends AppLocalizations {
   String get move => 'Mover';
 
   @override
+  String get moveTo => 'Mover para';
+
+  @override
   String get recentDestinations => 'Destinos recentes';
 
   @override
   String get discardChangesTitle => 'Descartar alterações?';
 
   @override
-  String get discardChangesMessage => 'As alterações ainda não salvas serão perdidas.';
+  String get discardChangesMessage =>
+      'As alterações ainda não salvas serão perdidas.';
 
   @override
   String get discardChanges => 'Descartar';
-
-  @override
-  String get moveTo => 'Mover para';
 
   @override
   String movedTo(Object path) {
@@ -2068,7 +2069,9 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String masteredPercent(Object percent) => 'Dominados · $percent%';
+  String masteredPercent(Object percent) {
+    return 'Dominados · $percent%';
+  }
 
   @override
   String get localBackupSection => 'Cópia local';
@@ -2078,10 +2081,11 @@ class AppLocalizationsPt extends AppLocalizations {
       'Pastas selecionadas: arquivar e excluir em lote só se aplicam a decks.';
 
   @override
-  String get importingAnkiPackage => 'Importando e organizando os decks do Anki…';
+  String get reviewMistakes => 'Revisar os erros';
 
   @override
-  String get reviewMistakes => 'Revisar os erros';
+  String get importingAnkiPackage =>
+      'Importando e organizando os decks do Anki…';
 
   @override
   String searchResults(Object count) {
@@ -4015,6 +4019,53 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get noHistory => 'Sem histórico';
+
+  @override
+  String get notebookStatisticsTitle => 'Estatísticas dos cadernos';
+
+  @override
+  String get notebookStatsSections => 'Seções';
+
+  @override
+  String get notebookStatsPages => 'Páginas';
+
+  @override
+  String get notebookStatsWords => 'Palavras';
+
+  @override
+  String get notebookStatsContent => 'Conteúdo';
+
+  @override
+  String get notebookStatsCharacters => 'Caracteres';
+
+  @override
+  String get notebookStatsFavorites => 'Favoritos';
+
+  @override
+  String get notebookStatsBookPages => 'Páginas vinculadas a livros';
+
+  @override
+  String get notebookStatsLinks => 'Links entre páginas';
+
+  @override
+  String get notebookStatsVersions => 'Versões salvas';
+
+  @override
+  String get notebookStatsByNotebook => 'Por caderno';
+
+  @override
+  String get notebookStatsEmpty =>
+      'Crie cadernos e páginas para ver estatísticas aqui.';
+
+  @override
+  String notebookStatsBreakdown(
+    Object sections,
+    Object pages,
+    Object words,
+    Object favorites,
+  ) {
+    return 'Seções: $sections · Páginas: $pages · Palavras: $words · Favoritos: $favorites';
+  }
 
   @override
   String get errorUnexpected => 'Ocorreu um erro inesperado. Tente novamente.';

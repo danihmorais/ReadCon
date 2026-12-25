@@ -255,7 +255,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Timer? dailyMinutesResetTimer;
   bool pwaUpdateCheckInProgress = false;
   int tab = 0;
-  List<int> get _tabs => [0, 1, if (widget.preferences.geminiVisible) 4, 2, 3];
+  List<int> get _tabs => [0, 1, if (widget.preferences.geminiVisible) 4, 3];
 
   @override
   void didUpdateWidget(covariant LibraryPage oldWidget) {
@@ -432,6 +432,18 @@ class _LibraryPageState extends State<LibraryPage> {
       context: context,
       isScrollControlled: true,
       builder: (_) => AppearanceSettingsSheet(
+        preferences: widget.preferences,
+        onChanged: _updatePreferences,
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openThemeSettings() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => AppThemeSettingsSheet(
         preferences: widget.preferences,
         onChanged: _updatePreferences,
       ),
@@ -1033,60 +1045,103 @@ class _LibraryPageState extends State<LibraryPage> {
         _sendFeedback();
       }
     },
-    itemBuilder: (_) => [
-      PopupMenuItem(
-        enabled: false,
-        child: Text(
-          _appStrings(context).localBackupSection,
-          style: Theme.of(context).textTheme.labelLarge,
+    itemBuilder: (_) {
+      final strings = _appStrings(context);
+      final pendingBackup = _newAnnotations >= 20;
+      final audio = _audioBytes > 0
+          ? '${strings.fieldAudio} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB'
+          : null;
+      final backupDetails = [
+        if (pendingBackup) strings.uiBackUpYourNewAnnotations,
+        ?audio,
+      ];
+      return [
+        PopupMenuItem(
+          enabled: false,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                pendingBackup ? Icons.warning_amber : Icons.backup_outlined,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _lastBackup == 0
+                          ? strings.uiNoBackupRecorded
+                          : '${strings.uiLastBackup} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
+                    ),
+                    if (backupDetails.isNotEmpty)
+                      Text(
+                        backupDetails.join(' · '),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-      PopupMenuItem(
-        value: 'backup',
-        child: Text(_appStrings(context).exportCopy),
-      ),
-      PopupMenuItem(
-        value: 'restore',
-        child: Text(_appStrings(context).restoreCopy),
-      ),
-      const PopupMenuDivider(),
-      PopupMenuItem(
-        enabled: false,
-        child: Text('Google Drive', style: Theme.of(context).textTheme.labelLarge),
-      ),
-      PopupMenuItem(
-        value: 'drive-sync',
-        child: Text(_appStrings(context).syncGoogleDrive),
-      ),
-      PopupMenuItem(
-        value: 'drive-interval',
-        child: Text(_appStrings(context).driveInterval),
-      ),
-      const PopupMenuDivider(),
-      PopupMenuItem(
-        enabled: false,
-        child: Text('OneDrive', style: Theme.of(context).textTheme.labelLarge),
-      ),
-      PopupMenuItem(
-        value: 'onedrive-sync',
-        child: Text(_appStrings(context).oneDriveSync),
-      ),
-      PopupMenuItem(
-        value: 'onedrive-interval',
-        child: Text(_appStrings(context).oneDriveInterval),
-      ),
-      if (MediaQuery.sizeOf(context).width >= 600) ...[
         const PopupMenuDivider(),
         PopupMenuItem(
-          value: 'install',
-          child: Text(_appStrings(context).pwaInstall),
+          enabled: false,
+          child: Text(
+            strings.localBackupSection,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
         ),
         PopupMenuItem(
-          value: 'feedback',
-          child: Text(_appStrings(context).sendFeedback),
+          value: 'backup',
+          child: Text(strings.exportCopy),
         ),
-      ],
-    ],
+        PopupMenuItem(
+          value: 'restore',
+          child: Text(strings.restoreCopy),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          enabled: false,
+          child: Text('Google Drive', style: Theme.of(context).textTheme.labelLarge),
+        ),
+        PopupMenuItem(
+          value: 'drive-sync',
+          child: Text(strings.syncGoogleDrive),
+        ),
+        PopupMenuItem(
+          value: 'drive-interval',
+          child: Text(strings.driveInterval),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          enabled: false,
+          child: Text('OneDrive', style: Theme.of(context).textTheme.labelLarge),
+        ),
+        PopupMenuItem(
+          value: 'onedrive-sync',
+          child: Text(strings.oneDriveSync),
+        ),
+        PopupMenuItem(
+          value: 'onedrive-interval',
+          child: Text(strings.oneDriveInterval),
+        ),
+        if (MediaQuery.sizeOf(context).width >= 600) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'install',
+            child: Text(strings.pwaInstall),
+          ),
+          PopupMenuItem(
+            value: 'feedback',
+            child: Text(strings.sendFeedback),
+          ),
+        ],
+      ];
+    },
   );
 
   List<Widget> _cloudActions(BuildContext context) => [
@@ -1121,14 +1176,63 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Widget _moreMenu(BuildContext context, int tab) => PopupMenuButton<String>(
+  void _openStudyStatistics(BuildContext context, [VoidCallback? action]) {
+    if (action != null) {
+      action();
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StudyDashboard(studyScope(flashcardDecks, null)),
+      ),
+    );
+  }
+
+  Future<void> _openNotebookStatistics() async {
+    _notebookKey.currentState?.flush();
+    await _notebookWrites.checkpoint();
+    await _localWrites.checkpoint();
+    if (!mounted) return;
+    NotebookStats stats;
+    try {
+      final prefs = await PreferencesStore.getInstance();
+      stats = await loadNotebookStats(prefs);
+    } catch (e) {
+      debugPrint('Cadernos: $e');
+      stats = const NotebookStats();
+    }
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => NotebookStatsPage(stats)),
+    );
+  }
+
+  Widget _moreMenu(
+    BuildContext context,
+    int tab, [
+    VoidCallback? statistics,
+  ]) => PopupMenuButton<String>(
     tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
     onSelected: (value) {
       switch (value) {
+        case 'discover':
+          _openDiscover();
+        case 'search':
+          _searchAnnotations();
         case 'updates':
           _checkForUpdates();
         case 'stats':
-          _stats();
+          if (tab == 1) {
+            _openStudyStatistics(context, statistics);
+          } else if (tab == 3) {
+            _openNotebookStatistics();
+          } else {
+            _stats();
+          }
+        case 'theme':
+          _openThemeSettings();
         case 'appearance':
           _openAppearanceSettings();
         case 'goal':
@@ -1142,13 +1246,32 @@ class _LibraryPageState extends State<LibraryPage> {
       }
     },
     itemBuilder: (menuContext) => [
+      if (tab == 0)
+        PopupMenuItem(
+          value: 'discover',
+          child: Text(_appStrings(menuContext).discover),
+        ),
+      PopupMenuItem(
+        value: 'search',
+        child: Text(_appStrings(menuContext).searchAnnotations),
+      ),
       PopupMenuItem(
         value: 'updates',
         child: Text(_appStrings(menuContext).checkForUpdates),
       ),
       PopupMenuItem(
         value: 'stats',
-        child: Text(_appStrings(menuContext).readingStatisticsTitle),
+        child: Text(
+          tab == 1
+              ? _appStrings(menuContext).statistics
+              : tab == 3
+              ? _appStrings(menuContext).notebookStatisticsTitle
+              : _appStrings(menuContext).readingStatisticsTitle,
+        ),
+      ),
+      PopupMenuItem(
+        value: 'theme',
+        child: Text(_appStrings(menuContext).appTheme),
       ),
       PopupMenuItem(
         value: 'appearance',
@@ -1167,7 +1290,7 @@ class _LibraryPageState extends State<LibraryPage> {
         value: 'feedback',
         child: Text(_appStrings(menuContext).sendFeedback),
       ),
-      if (_canSplit && !loading && tab != 2 && tab != 4)
+      if (_canSplit && !loading && tab != 4)
         PopupMenuItem(
           value: 'split',
           child: Text(_appStrings(menuContext).uiSplitScreen),
@@ -1175,7 +1298,12 @@ class _LibraryPageState extends State<LibraryPage> {
     ],
   );
 
-  AppBar _homeBar(BuildContext context, int tab, Widget? tabMenu) {
+  AppBar _homeBar(
+    BuildContext context,
+    int tab,
+    Widget? tabMenu, {
+    VoidCallback? statistics,
+  }) {
     final width = MediaQuery.sizeOf(context).width;
     final actionWidth = width < 360 ? 32.0 : width < 390 ? 34.0 : width < 600 ? 36.0 : 40.0;
     return AppBar(
@@ -1209,31 +1337,38 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
           ),
-          if (tab != 1) SizedBox(width: actionWidth, child: _aboutButton(context)),
+          SizedBox(width: actionWidth, child: _aboutButton(context)),
         ],
       ),
       actions: width < 600
           ? [
               SizedBox(width: actionWidth, child: _cloudMenu(context)),
-              IconButton(
-                tooltip: _appStrings(context).searchAnnotations,
-                onPressed: _searchAnnotations,
-                icon: const Icon(Icons.manage_search),
-              ),
               _bulletinButton(context),
               ?tabMenu,
-              _moreMenu(context, tab),
+              _moreMenu(context, tab, statistics),
             ]
           : [
               ..._cloudActions(context),
               _bulletinButton(context),
-              const AppStatisticsButton(),
+              if (tab == 1)
+                IconButton(
+                  tooltip: _appStrings(context).statistics,
+                  icon: const Icon(Icons.insights_outlined, size: 20),
+                  onPressed: () => _openStudyStatistics(context, statistics),
+                )
+              else if (tab == 3)
+                IconButton(
+                  tooltip: _appStrings(context).notebookStatisticsTitle,
+                  icon: const Icon(Icons.analytics_outlined, size: 20),
+                  onPressed: _openNotebookStatistics,
+                )
+              else
+                const AppStatisticsButton(),
               const AppThemeButton(),
               if (_canSplit &&
                   !desktopBars(context) &&
                   !_split &&
                   !loading &&
-                  tab != 2 &&
                   tab != 4)
                 IconButton(
                   tooltip: _appStrings(context).uiSplitScreen,
@@ -1241,20 +1376,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   onPressed: _choosePane,
                 ),
               ?tabMenu,
-              if (tab != 1 && tab != 3) ...[
-                if (_split || !desktopBars(context))
-                  IconButton(
-                    tooltip: _appStrings(context).searchAnnotations,
-                    onPressed: _searchAnnotations,
-                    icon: const Icon(Icons.manage_search),
-                  ),
-                if (width >= 600 && (_split || !desktopBars(context)))
-                  IconButton(
-                    tooltip: _appStrings(context).dailyGoal,
-                    onPressed: _goal,
-                    icon: const Icon(Icons.track_changes),
-                  ),
-              ],
+              _moreMenu(context, tab, statistics),
             ],
     );
   }
@@ -1267,7 +1389,8 @@ class _LibraryPageState extends State<LibraryPage> {
         onReview: _saveDecks,
         moreMenu: _moreMenu(context, tab),
         warnings: _cloudActions(context),
-        frame: (body, menu) => _homeFrame(context, tab, body, menu),
+        frame: (body, menu, statistics) =>
+            _homeFrame(context, tab, body, menu, statistics: statistics),
       );
     }
     if (!loading && tab == 3) {
@@ -1295,81 +1418,80 @@ class _LibraryPageState extends State<LibraryPage> {
     BuildContext context,
     int tab,
     Widget body,
-    Widget? menu,
-  ) => Scaffold(
-    appBar: _homeBar(context, tab, menu),
-    body: Column(
-      children: [
-        if (_syncWarnings() case final warnings when warnings.isNotEmpty)
-          Wrap(children: warnings),
-        if (_loadingRequests > 0) const LinearProgressIndicator(),
-        Expanded(
-          child: Row(
-            children: [
-              if (!_split && desktopBars(context)) ...[
-                _sidebar(),
-                const VerticalDivider(width: 1),
+    Widget? menu, {
+    VoidCallback? statistics,
+  }) => Builder(
+    builder: (frameContext) => Scaffold(
+      appBar: _homeBar(frameContext, tab, menu, statistics: statistics),
+      body: Column(
+        children: [
+          if (_syncWarnings() case final warnings when warnings.isNotEmpty)
+            Wrap(children: warnings),
+          if (_loadingRequests > 0) const LinearProgressIndicator(),
+          Expanded(
+            child: Row(
+              children: [
+                if (!_split && desktopBars(frameContext)) ...[
+                  _sidebar(statistics, frameContext),
+                  const VerticalDivider(width: 1),
+                ],
+                Expanded(
+                  key: ValueKey(tab),
+                  child: ListTileTheme.merge(
+                    titleTextStyle: Theme.of(frameContext).textTheme.titleMedium
+                        ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
+                    subtitleTextStyle: Theme.of(frameContext).textTheme.bodyMedium,
+                    child: body,
+                  ),
+                ),
               ],
-              Expanded(
-                key: ValueKey(tab),
-                child: ListTileTheme.merge(
-                  titleTextStyle: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
-                  subtitleTextStyle: Theme.of(context).textTheme.bodyMedium,
-                  child: body,
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
+      bottomNavigationBar: _split || desktopBars(frameContext)
+          ? null
+          : NavigationBar(
+              height: 64,
+              labelBehavior: MediaQuery.sizeOf(frameContext).width < 380
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : NavigationDestinationLabelBehavior.alwaysShow,
+              selectedIndex: _tabs.indexOf(tab),
+              onDestinationSelected: (index) =>
+                  _selectTab(_tabs[index], frameContext),
+              destinations: [
+                NavigationDestination(
+                  icon: const Icon(Icons.menu_book_outlined),
+                  selectedIcon: const Icon(Icons.menu_book),
+                  label: _appStrings(frameContext).library,
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.style_outlined),
+                  selectedIcon: const Icon(Icons.style),
+                  label: _appStrings(frameContext).flashcardLibraryTitle,
+                  tooltip: _appStrings(frameContext).flashcardLibraryTitle,
+                ),
+                if (widget.preferences.geminiVisible)
+                  const NavigationDestination(
+                    icon: Icon(Icons.auto_awesome_outlined),
+                    selectedIcon: Icon(Icons.auto_awesome),
+                    label: 'Gemini',
+                  ),
+                NavigationDestination(
+                  icon: const Icon(Icons.auto_stories_outlined),
+                  selectedIcon: const Icon(Icons.auto_stories),
+                  label: _appStrings(frameContext).uiNotebooks,
+                ),
+              ],
+            ),
+      floatingActionButton: tab == 0
+          ? FloatingActionButton.extended(
+              onPressed: _import,
+              icon: const Icon(Icons.upload_file),
+              label: Text(_appStrings(frameContext).import),
+            )
+          : null,
     ),
-    bottomNavigationBar: _split || desktopBars(context)
-        ? null
-        : NavigationBar(
-            height: 64,
-            labelBehavior: MediaQuery.sizeOf(context).width < 380
-                ? NavigationDestinationLabelBehavior.onlyShowSelected
-                : NavigationDestinationLabelBehavior.alwaysShow,
-            selectedIndex: _tabs.indexOf(tab),
-            onDestinationSelected: (index) => _selectTab(_tabs[index]),
-            destinations: [
-              NavigationDestination(
-                icon: const Icon(Icons.menu_book_outlined),
-                selectedIcon: const Icon(Icons.menu_book),
-                label: _appStrings(context).library,
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.style_outlined),
-                selectedIcon: const Icon(Icons.style),
-                label: _appStrings(context).flashcardLibraryTitle,
-                tooltip: _appStrings(context).flashcardLibraryTitle,
-              ),
-              if (widget.preferences.geminiVisible)
-                const NavigationDestination(
-                  icon: Icon(Icons.auto_awesome_outlined),
-                  selectedIcon: Icon(Icons.auto_awesome),
-                  label: 'Gemini',
-                ),
-              NavigationDestination(
-                icon: const Icon(Icons.explore_outlined),
-                selectedIcon: const Icon(Icons.explore),
-                label: _appStrings(context).discover,
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.auto_stories_outlined),
-                selectedIcon: const Icon(Icons.auto_stories),
-                label: _appStrings(context).uiNotebooks,
-              ),
-            ],
-          ),
-    floatingActionButton: tab == 0
-        ? FloatingActionButton.extended(
-            onPressed: _import,
-            icon: const Icon(Icons.upload_file),
-            label: Text(_appStrings(context).import),
-          )
-        : null,
   );
 
   List<Widget> _syncWarnings() => [
@@ -1402,18 +1524,22 @@ class _LibraryPageState extends State<LibraryPage> {
         onPressed: () => _syncGoogleDrive(),
       ),
   ];
-  void _selectTab(int index) {
+  void _selectTab(int index, [BuildContext? context]) {
     if (_notebookKey.currentState?.canLeaveEditor() == false) return;
+    final navigator = context == null ? null : Navigator.maybeOf(context);
+    if (navigator != null && navigator.canPop()) {
+      // Folder and deck pages keep the home frame visible, so close the
+      // routes pushed inside this navigator before switching the area.
+      navigator.popUntil((route) => route.isFirst);
+    }
     _updateWorkspace(() => tab = index);
   }
 
   Widget _selectedTab(BuildContext context, int tab) => loading
       ? Center(child: CircularProgressIndicator())
-      : tab == 0
-      ? _library(context)
       : tab == 4 && widget.preferences.geminiVisible
       ? _gemini(context)
-      : _discover();
+      : _library(context);
 
   Future<String> _studyMaterials() async {
     final materials = <Map<String, String>>[];
@@ -1485,7 +1611,7 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Widget _sidebar() {
+  Widget _sidebar(VoidCallback? statistics, BuildContext frameContext) {
     final strings = _appStrings(context);
     final labels = sideLabels(context);
     return SizedBox(
@@ -1498,7 +1624,6 @@ class _LibraryPageState extends State<LibraryPage> {
             (Icons.style_outlined, strings.flashcardLibraryTitle),
             if (widget.preferences.geminiVisible)
               (Icons.auto_awesome_outlined, 'Gemini'),
-            (Icons.explore_outlined, strings.discover),
             (
               Icons.auto_stories_outlined,
               _appStrings(context).uiNotebooks,
@@ -1514,9 +1639,9 @@ class _LibraryPageState extends State<LibraryPage> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              onTap: () => _selectTab(_tabs[i]),
+              onTap: () => _selectTab(_tabs[i], frameContext),
             ),
-          if (_canSplit && !loading && tab != 2 && tab != 4)
+          if (_canSplit && !loading && tab != 4)
             ListTile(
               leading: const Icon(Icons.vertical_split_outlined),
               title: Text(_appStrings(context).uiSplitScreen),
@@ -1530,9 +1655,15 @@ class _LibraryPageState extends State<LibraryPage> {
               onTap: _showInstall,
             ),
           for (final (id, icon, action) in <(String, IconData, VoidCallback)>[
-            ('search', Icons.manage_search, _searchAnnotations),
-            ('stats', Icons.insights_outlined, _stats),
-            ('goal', Icons.track_changes, _goal),
+            (
+              'stats',
+              Icons.insights_outlined,
+              () => tab == 1
+                  ? _openStudyStatistics(context, statistics)
+                  : tab == 3
+                  ? _openNotebookStatistics()
+                  : _stats(),
+            ),
           ])
             if (barVisible(context, id))
               ListTile(
@@ -1583,7 +1714,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _library(BuildContext context) {
     final strings = _appStrings(context);
-    final pendingBackup = _newAnnotations >= 20;
     final collections = books.map((b) => b.collection).toSet().toList()..sort();
     final current = collections.contains(_collection) ? _collection : null;
     final recursive =
@@ -1618,31 +1748,6 @@ class _LibraryPageState extends State<LibraryPage> {
       padding: _pagePadding,
       children: [
         _pageHeading(context, strings.myLibrary),
-        if (books.isNotEmpty)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              pendingBackup
-                  ? Icons.warning_amber
-                  : Icons.backup_outlined,
-            ),
-            title: Text(
-              _lastBackup == 0
-                  ? _appStrings(context).uiNoBackupRecorded
-                  : '${_appStrings(context).uiLastBackup} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
-            ),
-            subtitle: !pendingBackup && _audioBytes == 0
-                ? null
-                : Text(
-                    [
-                      if (pendingBackup)
-                        _appStrings(context).uiBackUpYourNewAnnotations,
-                      if (_audioBytes > 0)
-                        '${_appStrings(context).fieldAudio} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB',
-                    ].join(' · '),
-                  ),
-            titleAlignment: ListTileTitleAlignment.center,
-          ),
         if (updateAvailable) ...[
           _updateAvailableCard(),
           const SizedBox(height: 12),
@@ -1948,49 +2053,88 @@ class _LibraryPageState extends State<LibraryPage> {
     });
   }
 
-  Widget _discover() => ListView(
-    padding: _pagePadding,
-    children: [
-      _pageHeading(context, _appStrings(context).discover),
-      Card(
-        child: ListTile(
-          leading: Icon(Icons.language),
-          title: Text(AppLocalizations.of(context)!.webReaderTitle),
-          subtitle: Text(AppLocalizations.of(context)!.webReaderDescription),
-        ),
-      ),
-      FilledButton.icon(
-        onPressed: _loadingRequests > 0 ? null : _addUrl,
-        icon: const Icon(Icons.link),
-        label: Text(AppLocalizations.of(context)!.saveArticleByUrl),
-      ),
-      const SizedBox(height: 18),
-      Text(
-        AppLocalizations.of(context)!.opdsCatalogs,
-        style: _sectionStyle(context),
-      ),
-      const SizedBox(height: 8),
-      FilledButton.tonalIcon(
-        onPressed: _addCatalog,
-        icon: const Icon(Icons.add),
-        label: Text(AppLocalizations.of(context)!.addCatalog),
-      ),
-      ...catalogs.map(
-        (url) => Card(
-          child: ListTile(
-            leading: const Icon(Icons.rss_feed),
-            title: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
-            onTap: _loadingRequests > 0 ? null : () => _openCatalog(url),
-            trailing: IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: _appStrings(context).deleteButton,
-              onPressed: () => _removeCatalog(url),
-            ),
+  Future<void> _openDiscover() async {
+    final strings = AppLocalizations.of(context)!;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: StatefulBuilder(
+          builder: (sheetContext, setSheetState) => ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            children: [
+              Text(
+                strings.discover,
+                style: _pageTitleStyle(sheetContext),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.language),
+                  title: Text(strings.webReaderTitle),
+                  subtitle: Text(strings.webReaderDescription),
+                ),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: _loadingRequests > 0
+                    ? null
+                    : () {
+                        Navigator.pop(sheetContext);
+                        _addUrl();
+                      },
+                icon: const Icon(Icons.link),
+                label: Text(strings.saveArticleByUrl),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                strings.opdsCatalogs,
+                style: _sectionStyle(sheetContext),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  _addCatalog();
+                },
+                icon: const Icon(Icons.add),
+                label: Text(strings.addCatalog),
+              ),
+              ...catalogs.map(
+                (url) => Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.rss_feed),
+                    title: Text(
+                      url,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: _loadingRequests > 0
+                        ? null
+                        : () {
+                            Navigator.pop(sheetContext);
+                            _openCatalog(url);
+                          },
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: strings.deleteButton,
+                      onPressed: () async {
+                        await _removeCatalog(url);
+                        if (sheetContext.mounted) setSheetState(() {});
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
-    ],
-  );
+    );
+  }
+
   Future<void> _addUrl() async {
     final c = TextEditingController();
     Future<void> cancel(BuildContext dialogContext) async {

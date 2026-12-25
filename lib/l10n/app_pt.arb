@@ -1781,6 +1781,27 @@
   "preparingSearch": "Preparando a pesquisa…",
   "studyByRating": "Estudar por nota",
   "noHistory": "Sem histórico",
+  "notebookStatisticsTitle": "Estatísticas dos cadernos",
+  "notebookStatsSections": "Seções",
+  "notebookStatsPages": "Páginas",
+  "notebookStatsWords": "Palavras",
+  "notebookStatsContent": "Conteúdo",
+  "notebookStatsCharacters": "Caracteres",
+  "notebookStatsFavorites": "Favoritos",
+  "notebookStatsBookPages": "Páginas vinculadas a livros",
+  "notebookStatsLinks": "Links entre páginas",
+  "notebookStatsVersions": "Versões salvas",
+  "notebookStatsByNotebook": "Por caderno",
+  "notebookStatsEmpty": "Crie cadernos e páginas para ver estatísticas aqui.",
+  "notebookStatsBreakdown": "Seções: {sections} · Páginas: {pages} · Palavras: {words} · Favoritos: {favorites}",
+  "@notebookStatsBreakdown": {
+    "placeholders": {
+      "sections": {},
+      "pages": {},
+      "words": {},
+      "favorites": {}
+    }
+  },
   "errorUnexpected": "Ocorreu um erro inesperado. Tente novamente.",
   "errorNetwork": "Falha de conexão. Verifique sua internet.",
   "errorTimeout": "A operação demorou demais. Tente novamente.",

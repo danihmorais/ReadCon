@@ -1285,9 +1285,9 @@ abstract class AppLocalizations {
 
   String get folderSelectionActionWarning;
 
-  String get importingAnkiPackage;
-
   String get reviewMistakes;
+
+  String get importingAnkiPackage;
 
   String searchResults(Object count);
 
@@ -1504,18 +1504,6 @@ abstract class AppLocalizations {
   String get firstRatingHint;
 
   String get freshLabel;
-
-  String get studyByRating;
-
-  String get noHistory;
-
-  String get errorUnexpected;
-
-  String get errorNetwork;
-
-  String get errorTimeout;
-
-  String get errorInvalidFile;
 
   String get todayLabel;
 
@@ -2465,6 +2453,49 @@ abstract class AppLocalizations {
   String get untitledDeck;
 
   String get preparingSearch;
+
+  String get studyByRating;
+
+  String get noHistory;
+
+  String get notebookStatisticsTitle;
+
+  String get notebookStatsSections;
+
+  String get notebookStatsPages;
+
+  String get notebookStatsWords;
+
+  String get notebookStatsContent;
+
+  String get notebookStatsCharacters;
+
+  String get notebookStatsFavorites;
+
+  String get notebookStatsBookPages;
+
+  String get notebookStatsLinks;
+
+  String get notebookStatsVersions;
+
+  String get notebookStatsByNotebook;
+
+  String get notebookStatsEmpty;
+
+  String notebookStatsBreakdown(
+    Object sections,
+    Object pages,
+    Object words,
+    Object favorites,
+  );
+
+  String get errorUnexpected;
+
+  String get errorNetwork;
+
+  String get errorTimeout;
+
+  String get errorInvalidFile;
 }
 
 class _AppLocalizationsDelegate

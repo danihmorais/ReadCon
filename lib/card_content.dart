@@ -271,11 +271,9 @@ class CardContent extends StatelessWidget {
   final TextStyle? style;
   final TextAlign align;
 
-  static const _blockTags = {
-    'address', 'article', 'aside', 'blockquote', 'div', 'dl', 'dt', 'dd',
-    'fieldset', 'figcaption', 'figure', 'footer', 'header', 'h1', 'h2',
-    'h3', 'h4', 'h5', 'h6', 'li', 'main', 'nav', 'ol', 'p', 'section',
-    'table', 'tbody', 'thead', 'tfoot', 'tr', 'td', 'th', 'ul',
+  static const _inlineTags = {
+    'a', 'b', 'code', 'del', 'em', 'font', 'i', 'kbd', 'mark', 's', 'span',
+    'strike', 'strong', 'sub', 'sup', 'u',
   };
 
   @override
@@ -355,7 +353,7 @@ class CardContent extends StatelessWidget {
         widgets.add(_codeBlock(context, node.text, inherited));
         continue;
       }
-      if (_blockTags.contains(tag)) {
+      if (!_inlineTags.contains(tag)) {
         flush();
         final nextStyle = _styleFor(context, node, inherited);
         final nextAlign = _textAlignment(node) ?? textAlign;
@@ -398,9 +396,19 @@ class CardContent extends StatelessWidget {
 
   bool _hasBlockDescendant(dom.Element node) {
     for (final child in node.children) {
-      if (child.localName == 'pre' ||
-          child.localName == 'hr' ||
-          _blockTags.contains(child.localName) ||
+      final tag = child.localName ?? '';
+      if (tag == 'pre' ||
+          tag == 'hr' ||
+          (!_inlineTags.contains(tag) &&
+              !const {
+                'br',
+                'img',
+                'script',
+                'style',
+                'iframe',
+                'object',
+                'embed',
+              }.contains(tag)) ||
           _hasBlockDescendant(child)) {
         return true;
       }
@@ -467,19 +475,7 @@ class CardContent extends StatelessWidget {
       if (child is dom.Text) {
         _appendText(context, child.data, next, spans);
       } else if (child is dom.Element) {
-        if (_blockTags.contains(child.localName)) {
-          spans.add(const TextSpan(text: '\n'));
-          for (final blockChild in child.nodes) {
-            if (blockChild is dom.Text) {
-              _appendText(context, blockChild.data, _styleFor(context, child, next), spans);
-            } else if (blockChild is dom.Element) {
-              _appendInline(context, blockChild, _styleFor(context, child, next), spans);
-            }
-          }
-          spans.add(const TextSpan(text: '\n'));
-        } else {
-          _appendInline(context, child, next, spans);
-        }
+        _appendInline(context, child, next, spans);
       }
     }
   }
@@ -717,28 +713,22 @@ class CardContent extends StatelessWidget {
       final index = parent is dom.Element
           ? parent.children.indexOf(node) + 1
           : 1;
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 24,
-              child: Text(ordered ? '$index.' : '•', style: current),
-            ),
-            Expanded(child: content),
-          ],
-        ),
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 24,
+            child: Text(ordered ? '$index.' : '•', style: current),
+          ),
+          Expanded(child: content),
+        ],
       );
     }
 
     if (tag == 'tr') {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [for (final child in children) Expanded(child: child)],
-        ),
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [for (final child in children) Expanded(child: child)],
       );
     }
 
@@ -758,8 +748,7 @@ class CardContent extends StatelessWidget {
 
     if (tag == 'blockquote') {
       return Container(
-        margin: const EdgeInsets.symmetric(vertical: 6),
-        padding: const EdgeInsetsDirectional.only(start: 12, top: 4, bottom: 4),
+        padding: const EdgeInsetsDirectional.only(start: 12),
         decoration: BoxDecoration(
           border: Border(
             left: BorderSide(
@@ -786,25 +775,8 @@ class CardContent extends StatelessWidget {
     }
 
     if (tag.startsWith('h') && tag.length == 2) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 5),
-        child: DefaultTextStyle.merge(
-          style: current.copyWith(fontWeight: FontWeight.bold),
-          child: content,
-        ),
-      );
-    }
-
-    if (tag == 'p' || tag == 'div' || tag == 'figcaption' || tag == 'dd') {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 7),
-        child: content,
-      );
-    }
-
-    if (tag == 'table' || tag == 'tbody' || tag == 'thead' || tag == 'tfoot') {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+      return DefaultTextStyle.merge(
+        style: current.copyWith(fontWeight: FontWeight.bold),
         child: content,
       );
     }

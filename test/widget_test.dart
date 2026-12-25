@@ -624,7 +624,15 @@ void main() {
 
     expect(find.text('ReadCon'), findsOneWidget);
     expect(find.text('Minha biblioteca'), findsOneWidget);
-    expect(find.byTooltip(strings.searchAnnotations), findsOneWidget);
+    expect(find.byTooltip(strings.searchAnnotations), findsNothing);
+    expect(find.byIcon(Icons.manage_search), findsNothing);
+    expect(find.byIcon(Icons.track_changes), findsNothing);
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    expect(find.text(strings.searchAnnotations), findsOneWidget);
+    expect(find.text(strings.dailyGoal), findsOneWidget);
+    await tester.tapAt(const Offset(4, 300));
+    await tester.pumpAndSettle();
     expect(find.text(strings.flashcardLibraryTitle), findsOneWidget);
     await tester.tap(find.byIcon(Icons.style_outlined));
     await tester.pumpAndSettle();
@@ -693,21 +701,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('My library'), findsOneWidget);
-    await tester.tap(
-      find.byTooltip(
-        lookupAppLocalizations(const Locale('en')).appTheme,
-      ),
-    );
+    final en = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(find.byTooltip(en.appTheme));
     await tester.pumpAndSettle();
 
+    expect(find.byType(AppThemeSettingsSheet), findsOneWidget);
+    expect(find.text(en.uiThemeColorsAndLanguage), findsOneWidget);
+    expect(find.byType(AppearanceSettingsSheet), findsNothing);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(en.appearanceSettings));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppearanceSettingsSheet), findsOneWidget);
     expect(find.text('Appearance settings'), findsOneWidget);
     expect(
-      find.text(lookupAppLocalizations(const Locale('en')).readingSample),
+      find.text(en.readingSample),
       findsOneWidget,
     );
-    final tools = find.text(
-      lookupAppLocalizations(const Locale('en')).markupTools,
-    );
+    final tools = find.text(en.markupTools);
     await tester.scrollUntilVisible(
       tools,
       250,
@@ -760,14 +775,16 @@ void main() {
     expect(find.text('0 livros'), findsOneWidget);
     expect(find.textContaining('Alguns livros não puderam'), findsWidgets);
 
-    await tester.tap(find.byIcon(Icons.track_changes));
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.dailyGoal));
     await tester.pumpAndSettle();
     final goalField = find.descendant(
       of: find.byType(AlertDialog),
       matching: find.byType(TextFormField),
     );
     await tester.enterText(goalField, '35');
-    final strings = lookupAppLocalizations(const Locale('pt'));
     await tester.tap(find.text(strings.saveButton));
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();

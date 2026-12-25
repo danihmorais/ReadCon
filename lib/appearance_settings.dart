@@ -655,7 +655,7 @@ class AppThemeButton extends StatelessWidget {
       onPressed: () => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        builder: (_) => AppearanceSettingsSheet(
+        builder: (_) => AppThemeSettingsSheet(
           preferences: scope.preferences,
           onChanged: scope.onChanged,
         ),

@@ -59,17 +59,18 @@ extension _TabletWorkspace on _LibraryPageState {
       final raw = prefs.getString(_layoutKey);
       if (raw == null) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      final primary = _areas.indexOf(data['primary'] as String);
+      var primary = _areas.indexOf(data['primary'] as String);
       final secondary = data['secondary'] as String?;
-      final other = secondary == null ? null : _areas.indexOf(secondary);
-      final reversed = data['reversed'] as bool;
+      var other = secondary == null ? null : _areas.indexOf(secondary);
+      // Old workspaces may still reference the former Discover tab.
+      if (primary == 2) primary = 0;
+      if (other == 2) other = null;
+      final reversed = other != null && data['reversed'] as bool;
       if (primary == 4 && !widget.preferences.geminiVisible) return;
       if (primary < 0 || (other == null && reversed)) return;
       if (other != null &&
           (other < 0 ||
               other == primary ||
-              primary == 2 ||
-              other == 2 ||
               primary == 4 ||
               other == 4)) {
         return;
@@ -101,7 +102,7 @@ extension _TabletWorkspace on _LibraryPageState {
   };
 
   Future<void> _choosePane() async {
-    if (!_canSplit || _split || loading || tab == 2 || tab == 4) return;
+    if (!_canSplit || _split || loading || tab == 4) return;
     final selected = await showDialog<int>(
       context: context,
       builder: (dialog) => SimpleDialog(

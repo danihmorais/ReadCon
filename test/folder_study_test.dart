@@ -106,4 +106,49 @@ void main() {
     );
     expect(dashboard.decks.single.name, 'Tema');
   });
+
+  testWidgets('frame statistics callback is scoped to the open folder', (
+    tester,
+  ) async {
+    final decks = importDeckPaths([
+      FlashcardDeck(name: 'Curso::Unidade::Tema'),
+      FlashcardDeck(name: 'Outro'),
+    ], []);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('pt'),
+        home: FlashcardsPage(
+          decks: decks,
+          onSave: () async {},
+          frame: (body, menu, statistics) => Scaffold(
+            appBar: AppBar(
+              actions: [
+                IconButton(
+                  tooltip: 'Stats',
+                  icon: const Icon(Icons.insights_outlined),
+                  onPressed: statistics,
+                ),
+              ],
+            ),
+            body: body,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final folder = find.widgetWithText(ListTile, 'Curso');
+    await Scrollable.ensureVisible(tester.element(folder), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(folder.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Stats'));
+    await tester.pumpAndSettle();
+    final dashboard = tester.widget<StudyDashboard>(
+      find.byType(StudyDashboard),
+    );
+    expect(dashboard.decks.single.name, 'Tema');
+    expect(dashboard.title, 'Curso');
+  });
 }
