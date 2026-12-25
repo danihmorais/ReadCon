@@ -553,7 +553,7 @@ class _StudyPageState extends State<StudyPage> {
                       key: const ValueKey('study-progress-controls'),
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (pauseControl != null) pauseControl,
+                        ?pauseControl,
                         ConstrainedBox(
                           constraints: BoxConstraints(
                             maxWidth: MediaQuery.sizeOf(context).width * .48,

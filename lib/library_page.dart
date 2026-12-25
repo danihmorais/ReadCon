@@ -1221,7 +1221,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 icon: const Icon(Icons.manage_search),
               ),
               _bulletinButton(context),
-              if (tabMenu != null) tabMenu,
+              ?tabMenu,
               _moreMenu(context, tab),
             ]
           : [
@@ -1240,7 +1240,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   icon: const Icon(Icons.vertical_split_outlined),
                   onPressed: _choosePane,
                 ),
-              if (tabMenu != null) tabMenu,
+              ?tabMenu,
               if (tab != 1 && tab != 3) ...[
                 if (_split || !desktopBars(context))
                   IconButton(
@@ -2319,7 +2319,7 @@ class _LibraryPageState extends State<LibraryPage> {
       'schema': saveBlock != null && bookPayloads.isNotEmpty ? 4 : 2,
       'schemaVersion': StudySchema.version,
       'books': bookPayloads,
-      if (notes != null) 'notebooks': notes,
+      'notebooks': ?notes,
       'flashcardDecks': _study.exportDecks(),
       'preferences': widget.preferences.toJson(),
       'minutes': minutes,

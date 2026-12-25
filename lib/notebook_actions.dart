@@ -428,7 +428,7 @@ extension _NotebookActions on _NotebooksPageState {
                 'auto': _appStrings(context).readerPageFlowAutomatic,
                 'a4': 'A4 · 210 × 297 mm',
                 'a5': 'A5 · 148 × 210 mm',
-                'letter': _appStrings(context).uiLetter + ' · 216 × 279 mm',
+                'letter': '${_appStrings(context).uiLetter} · 216 × 279 mm',
               };
               final size = await choose(
                 title,
