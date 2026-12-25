@@ -7,6 +7,9 @@ import 'card_voices_stub.dart'
     if (dart.library.js_interop) 'card_voices_web.dart';
 import 'card_render_stub.dart'
     if (dart.library.js_interop) 'card_render_web.dart';
+import 'card_editor_bridge_stub.dart'
+    if (dart.library.js_interop) 'card_editor_bridge_web.dart'
+    as card_editor;
 
 import 'package:html/parser.dart' as html;
 import 'package:html/dom.dart' as dom;
