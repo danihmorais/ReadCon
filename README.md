@@ -45,6 +45,10 @@ Depois do primeiro carregamento completo, você pode ler arquivos locais offline
 
 [Guia de estudo, sincronização e backup](docs/guia.md) · [Privacidade](https://danihmorais.github.io/ReadCon/politica-de-privacidade.html) · [Termos](https://danihmorais.github.io/ReadCon/termos-de-servico.html)
 
+### WebAssembly e JavaScript
+
+Ao abrir o ReadCon, o Flutter verifica se o navegador oferece os recursos necessários para executar o app em WebAssembly. A configuração permite Blink, WebKit (incluindo iPhone e iPad) e Gecko (Firefox). Se o navegador não atender aos requisitos ou usar um motor desconhecido, o Flutter seleciona a versão JavaScript. A escolha é automática.
+
 ## Desenvolvimento local
 
 Use Flutter stable com Dart 3.14.3 ou superior compatível, Node.js 22, npm, Python 3 com Pillow e Chrome. Na raiz do repositório, prepare os recursos web em um terminal Bash.

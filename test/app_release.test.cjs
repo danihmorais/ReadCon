@@ -59,3 +59,16 @@ test('release starts, installs and serves lazy features offline', {timeout: 1500
   })
   assert.deepEqual(features, {math: true, code: true, pdf: 1, ocr: 'function', msal: 'function'})
 })
+
+test('inicia pelo JavaScript quando o Flutter detecta falta de suporte a Dart Wasm', {timeout: 60000}, async t => {
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH})
+  t.after(() => browser.close())
+  const page = await browser.newPage({serviceWorkers: 'block'})
+  await page.addInitScript(() => {
+    window._flutter = {supportsDart2Wasm: false}
+  })
+  await page.goto('http://127.0.0.1:8089/ReadCon/app/')
+  await page.waitForFunction(() => document.querySelector('#loading')?.hidden, null, {timeout: 45000})
+  const scripts = await page.evaluate(() => Array.from(document.scripts, script => script.src))
+  assert.ok(scripts.some(src => /\/main\.dart\.(?:[a-f0-9]+\.)?js$/.test(src)), scripts.join('\n'))
+})

@@ -1,6 +1,12 @@
 {{flutter_js}}
 {{flutter_build_config}}
 
+const startReadCon = () => _flutter.loader.load({
+  config: {
+    wasmAllowList: {blink: true, webkit: true, gecko: true, unknown: false},
+  },
+});
+
 const loadingText = (pt, en) => window.readconDevice?.read('language') === 'en' ? en : pt;
 const loadingLabel = document.querySelector('#loading-content span');
 loadingLabel.textContent = loadingText('Carregando ReadCon…', 'Loading ReadCon…');
@@ -12,7 +18,7 @@ if (navigator.locks?.request) {
   navigator.locks.request('readcon-library-editor', async () => {
     clearTimeout(waiting);
     loadingLabel.textContent = loadingText('Carregando ReadCon…', 'Loading ReadCon…');
-    await _flutter.loader.load();
+    await startReadCon();
     await new Promise(() => {});
   }).catch(() => {
     clearTimeout(waiting);
@@ -20,5 +26,5 @@ if (navigator.locks?.request) {
       loadingText('Não foi possível abrir a biblioteca com segurança. Recarregue a página.', 'Could not open the library safely. Reload the page.');
   });
 } else {
-  _flutter.loader.load();
+  startReadCon();
 }
