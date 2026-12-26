@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
@@ -55,14 +56,16 @@ function setup(t) {
       return Response.json({issuer:iss,jwks_uri:'https://www.googleapis.com/oauth2/v3/certs'});
     if (url === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({keys:[jwk]});
     if (url === 'https://openidconnect.googleapis.com/v1/userinfo')
-      return Response.json({sub:opts.headers.Authorization.slice(7,16), email:'secret@example.test'});
+      return Response.json({sub:opts.headers.Authorization.endsWith('notebook-a') ? 'account-a' : opts.headers.Authorization.slice(7,16), email:'secret@example.test'});
     assert.equal(url,'https://oauth2.googleapis.com/token');
     const code = opts.body.get('code');
-    return Response.json({scope:'openid email https://www.googleapis.com/auth/drive.appdata',
+    const scope = code === 'notebook-a' ? 'https://www.googleapis.com/auth/notebook'
+      : 'https://www.googleapis.com/auth/drive.appdata';
+    return Response.json({scope:(code === 'no-identity' ? '' : 'openid email ') + scope,
       access_token:code, refresh_token:code + '-refresh-token', expires_in:3600});
   });
   const call = (path,body) => worker.fetch(new Request('https://worker.test/' + path,{
-    method:'POST',headers:{Origin:'https://app.test','Content-Type':'application/json'},
+    method:'POST',headers:{Origin:'https://app.test','Content-Type':'application/json','X-Requested-With':'ReadCon'},
     body:JSON.stringify({clientId:aud,...body}),
   }),env);
   async function connect(code) {
@@ -142,4 +145,63 @@ test('both Google refresh token identifiers select the intended grant',async t =
   const value = digest(digest('account-a-mobile02-refresh-token')).toString('base64');
   assert.equal(await revoke('hash_base64_sha512_sha512',value),202);
   assert.equal(await active(b),false);
+});
+
+test('legacy and unidentified Google grants cannot be used or renewed', async t => {
+  const {db,call,connect,active} = setup(t);
+  const refused = await call('exchange',{code:'no-identity',verifier:'a'.repeat(43)});
+  assert.equal(refused.status,403);
+  assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n,0);
+  const session = await connect('account-a');
+  db.exec('UPDATE google_grants SET account=NULL');
+  assert.equal(await active(session),false);
+  assert.equal((await call('refresh',{session})).status,401);
+  db.exec('DELETE FROM google_grants');
+  assert.equal(await active(session),false);
+  assert.equal((await call('refresh',{session})).status,401);
+});
+
+test('Drive and Notebook popup sessions expire, cannot refresh and follow account revocation', async t => {
+  const {db,send,call,active} = setup(t);
+  const popup = async (code,purpose='drive') => {
+    const response = await call('popup',{code,purpose});
+    assert.equal(response.status,200);
+    const data = await response.json();
+    assert.deepEqual(Object.keys(data).sort(),['access_token','expires_in','session']);
+    assert.equal(data.access_token,code);
+    assert.equal(await active(data.session),true);
+    assert.equal((await call('refresh',{session:data.session})).status,401);
+    return data.session;
+  };
+  const drive = await popup('account-a');
+  const notebook = await popup('notebook-a','notebook');
+  const other = await popup('account-b');
+  assert.equal(db.prepare("SELECT count(*) n FROM sessions WHERE ciphertext<>''").get().n,0);
+  assert.equal(await send(signed({[risc+'sessions-revoked']:{subject}})),202);
+  assert.equal(await active(drive),false);
+  assert.equal(await active(notebook),false);
+  assert.equal(await active(other),true);
+  db.exec('UPDATE sessions SET expires=0');
+  assert.equal(await active(other),false);
+});
+
+test('RISC inspection cannot change the receiver or enable a stream', () => {
+  execFileSync('python3', ['-B','-c', `
+from unittest.mock import patch
+import register_risc as r
+for mode in ('check', 'verify'):
+    replies = [{'accessToken':'mock'}, r.CONFIG, {'status':'enabled'}, {}]
+    with patch.object(r.subprocess,'check_output',return_value='mock'), patch.object(r,'api',side_effect=replies) as request:
+        r.register('readcon-test',mode=mode)
+        calls = request.call_args_list
+        assert all('readwrite' not in scope for scope in calls[0].args[2]['scope'])
+        assert [call.args[0] for call in calls[1:]] == [r.API,r.API+'/status'] + ([r.API+':verify'] if mode=='verify' else [])
+for current in (None, {'delivery':{'url':'https://other.test/risc'}}, dict(r.CONFIG,events_requested=[])):
+    with patch.object(r.subprocess,'check_output',return_value='mock'), patch.object(r,'api',side_effect=[{'accessToken':'mock'},current]):
+        try:
+            r.register('readcon-test',mode='verify')
+        except SystemExit:
+            continue
+        raise AssertionError('incomplete configuration accepted')
+`], {cwd:'cloudflare/drive-worker'});
 });

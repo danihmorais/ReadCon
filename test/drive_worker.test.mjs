@@ -338,7 +338,7 @@ for (const microsoft of [true, false]) {
       }}};
     });
     await page.addScriptTag({content: file('web/google_drive_bridge.js')});
-    await page.addScriptTag({content: 'const sdk = createDriveBridge(' + microsoft + '); window.readConDriveWorker="https://worker.test"; window.fetch=async()=>({ok:true,json:async()=>({access_token:"ok",expires_in:3600})}); window.result = sdk.acquire("client", true)'});
+    await page.addScriptTag({content: 'const sdk = createDriveBridge(' + microsoft + '); window.readConDriveWorker="https://worker.test"; window.fetch=async()=>({ok:true,json:async()=>({access_token:"ok",expires_in:3600,session:"popup"})}); window.result = sdk.acquire("client", true)'});
     await page.getByText(/Continuar com/).click({timeout: 4000});
     assert.equal(await page.evaluate(() => window.result), 'ok');
     assert.equal(await page.locator('dialog').count(), 0);
@@ -358,7 +358,7 @@ test('OAuth callbacks bypass the offline shell cache', () => {
   }
 });
 
-test('popup binds the origin and scope and never returns refresh credentials', async t => {
+test('popup binds the origin and scope and rejects missing identity permission', async t => {
   const env = {APP_URL: origin + '/app/', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret'};
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (url, {body}) => {
@@ -382,5 +382,5 @@ test('popup binds the origin and scope and never returns refresh credentials', a
   assert.equal((await send('unknown')).status, 400);
   assert.equal(calls, 0);
   assert.equal((await send('drive')).status, 403);
-  assert.deepEqual(await (await send('notebook')).json(), {access_token:'temporary',expires_in:3600});
+  assert.equal((await send('notebook')).status, 403);
 });

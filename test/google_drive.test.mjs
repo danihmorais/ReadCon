@@ -35,7 +35,7 @@ function browser() {
     } } } };
     vm.runInNewContext(bridge, {
       window, sessionStorage, localStorage, crypto, setTimeout, clearTimeout, Date: { now: () => state.now },
-      AbortSignal, fetch: async url => url.endsWith('/popup') ? {ok:state.granted,json:async () => ({access_token:'token-'+requests.length,expires_in:3600})} : ({ ok: true, json: async () => ({ sub: 'account' }) }),
+      AbortSignal, fetch: async url => url.endsWith('/popup') ? {ok:state.granted,json:async () => ({access_token:'token-'+requests.length,expires_in:3600,session:'popup'})} : ({ ok: true, json: async () => ({ sub: 'account', active: state.active !== false }) }),
     });
     window.readConDriveWorker = 'https://worker.test';
     return window;
@@ -106,3 +106,14 @@ test('an expired offline session reconnects only for an interactive request', as
     assert.deepEqual(events, interactive ? ['/refresh','removed','connect'] : ['/refresh','removed'])
   }
 })
+
+test('revoked Drive popup clears the fallback cache without prompting', async () => {
+  const { reload, requests, state } = browser();
+  assert.equal(await reload().readConDriveToken('id', true), 'token-1');
+  state.active = false;
+  assert.equal(await reload().readConDriveToken('id', false), '');
+  state.active = true;
+  assert.equal(await reload().readConDriveToken('id', false), '');
+  assert.equal(requests.length, 1);
+  assert.equal(await reload().readConDriveToken('id', true), 'token-2');
+});

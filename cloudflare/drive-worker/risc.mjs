@@ -15,12 +15,13 @@ const parse = segment => JSON.parse(new TextDecoder('utf-8', {fatal:true}).decod
 const identifier = value => typeof value === 'string' && value.length > 0 && value.length <= 512;
 const accountKey = sub => hash('google-sub:' + sub);
 
-export async function grantIndex(env, id, token, result, created, ciphertext) {
+export async function grantIndex(env, id, token, result, created, ciphertext, priorAccount = null) {
   let account = null;
   // Only trust Google's server-side response, never an identifier from the PWA.
   const scopes = result.scope?.split(' ') ?? [];
   if (scopes.includes('openid') && (scopes.includes('email') ||
-      scopes.includes('https://www.googleapis.com/auth/userinfo.email'))) {
+      scopes.includes('https://www.googleapis.com/auth/userinfo.email') ||
+      scopes.includes('profile') || scopes.includes('https://www.googleapis.com/auth/userinfo.profile'))) {
     const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: {Authorization:'Bearer ' + result.access_token}, redirect:'manual',
       cache:'no-store', signal:AbortSignal.timeout(5000),
@@ -30,8 +31,10 @@ export async function grantIndex(env, id, token, result, created, ciphertext) {
     if (!identifier(sub)) throw Error('Missing Google subject');
     account = await accountKey(sub);
   }
-  const prefix = await hash('google-prefix:' + token.slice(0,16));
-  const digest = b64(await sha512(await sha512(utf8.encode(token))));
+  if (!account && !priorAccount) return null;
+  if (priorAccount && account && account !== priorAccount) return null;
+  const prefix = token ? await hash('google-prefix:' + token.slice(0,16)) : '';
+  const digest = token ? b64(await sha512(await sha512(utf8.encode(token)))) : '';
   return env.DB.prepare(`INSERT INTO google_grants(session_id,account,token_prefix,token_hash,created)
     SELECT id,?,?,?,? FROM sessions WHERE id=? AND ciphertext=? ON CONFLICT(session_id) DO UPDATE SET
     account=COALESCE(excluded.account,google_grants.account),
