@@ -37,8 +37,9 @@ class FlashcardRepository {
   Future<void> add(
     String deckId,
     BookFlashcard card,
-    Future<void> Function() persist,
-  ) async {
+    Future<void> Function() persist, {
+    Future<void> Function(FlashcardDeck)? persistDeck,
+  }) async {
     final created = !decks.any((d) => d.inbox);
     final fallback = created
         ? FlashcardDeck(name: 'Inbox', id: 'readcon-inbox')
@@ -51,7 +52,7 @@ class FlashcardRepository {
     if (created && deck == fallback) decks.insert(0, deck);
     deck.cards.add(card);
     try {
-      await persist();
+      await (persistDeck?.call(deck) ?? persist());
     } catch (_) {
       deck.cards.remove(card);
       if (created && deck == fallback) decks.remove(deck);

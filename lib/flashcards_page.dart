@@ -66,6 +66,14 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     }
   }
 
+  Future<void> _persistDeck(FlashcardDeck deck) async {
+    try {
+      await (widget.onDeckSave?.call(deck) ?? widget.onSave());
+    } finally {
+      _stats[deck] = null;
+    }
+  }
+
   Future<void> _persist() async {
     _invalidateStats();
     try {
@@ -150,7 +158,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       d.settings = {...d.settings, key: d.settings[key] != true};
     }
     try {
-      await _persist();
+      await (items.length == 1 ? _persistDeck(items.single) : _persist());
     } catch (e) {
       old.forEach((d, v) => d.settings = v);
       if (mounted) _showError(e);
@@ -281,7 +289,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 decks: widget.decks,
                 onSave: _persist,
                 onReview: _persistReview,
-                onDeckSave: widget.onDeckSave,
+                onDeckSave: _persistDeck,
                 warnings: widget.warnings,
                 frame: widget.frame,
                 folder: deck,
@@ -291,7 +299,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 decks: widget.decks,
                 onSave: _persist,
                 onReview: _persistReview,
-                onDeckSave: widget.onDeckSave,
+                onDeckSave: _persistDeck,
               ),
       ),
     );
@@ -369,7 +377,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         )
         ..description = description.text.trim();
       try {
-        await _persist();
+        await _persistDeck(deck);
       } catch (_) {
         deck
           ..name = oldName
@@ -1248,7 +1256,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                                 decks: widget.decks,
                                 onSave: _persist,
                                 onReview: _persistReview,
-                onDeckSave: widget.onDeckSave,
+                                onDeckSave: _persistDeck,
                                 warnings: widget.warnings,
                                 frame: widget.frame,
                                 folder: ancestor,

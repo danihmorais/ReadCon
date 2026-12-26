@@ -676,24 +676,24 @@ class _LibraryPageState extends State<LibraryPage> {
         ..._nextRevision(prefs),
       });
     } else {
-    await prefs.writeBatch({
-      if (kIsWeb && partial && cardIndex != null) ...{
-        'readcon_card:$index:$cardIndex': jsonEncode({
-          'deck': order[index].id,
-          'card': order[index].cards[cardIndex].toJson()..remove('media'),
-        }),
-        'readcon_header:$index': order[index].header(),
-      } else ...{
-        if (kIsWeb) 'readcon_headers': order.map((d) => d.header()).toList(),
-        'flashcard_decks': [
-          for (var i = 0; i < order.length; i++)
-            encodeLocalDeck(order[i]),
-          ..._unreadableDeckEntries,
-        ],
-      },
-      'schemaVersion': StudySchema.version,
-      ..._nextRevision(prefs),
-    });
+      await prefs.writeBatch({
+        if (kIsWeb && partial && cardIndex != null) ...{
+          'readcon_card:$index:$cardIndex': jsonEncode({
+            'deck': order[index].id,
+            'card': order[index].cards[cardIndex].toJson()..remove('media'),
+          }),
+          'readcon_header:$index': order[index].header(),
+        } else ...{
+          if (kIsWeb) 'readcon_headers': order.map((d) => d.header()).toList(),
+          'flashcard_decks': [
+            for (var i = 0; i < order.length; i++)
+              encodeLocalDeck(order[i]),
+            ..._unreadableDeckEntries,
+          ],
+        },
+        'schemaVersion': StudySchema.version,
+        ..._nextRevision(prefs),
+      });
     }
     _savedDeckOrder = order;
     _refreshCloud();
@@ -790,7 +790,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _addFlashcard(String deckId, BookFlashcard card) async {
-    await _study.add(deckId, card, _saveDecks);
+    await _study.add(deckId, card, _saveDecks, persistDeck: _saveDecks);
     if (mounted) setState(() {});
   }
 
@@ -1251,6 +1251,11 @@ class _LibraryPageState extends State<LibraryPage> {
       return;
     final prefs = await PreferencesStore.getInstance();
     if (!mounted) return;
+    if (_contacts.isNotEmpty || _reviewing) {
+      _scheduleGoogleDriveSync(prefs);
+      _scheduleOneDriveSync(prefs);
+      return;
+    }
     if (prefs.getBool('readcon_google_drive_linked') == true &&
         prefs.getInt(DriveSchedule.key) != 0 &&
         _driveStatus != _DriveStatus.reconnect) {
@@ -3261,7 +3266,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   bool _busy() => _contacts.isNotEmpty || _idle.elapsedMilliseconds < 1200 ||
-      _reviewActivity.isRunning && _reviewActivity.elapsedMilliseconds < 5000;
+      _reviewing;
 
   void _scheduleGoogleDriveSync(
     PreferencesStore prefs, {
@@ -3273,7 +3278,6 @@ class _LibraryPageState extends State<LibraryPage> {
         _driveStatus == _DriveStatus.reconnect ||
         !(prefs.getBool('readcon_google_drive_linked') ?? false))
       return;
-    if (mounted) setState(() {});
     _driveSchedule.schedule(
       prefs.getInt(DriveSchedule.key),
       () => unawaited(_syncGoogleDrive(interactiveAuth: false)),
@@ -3326,7 +3330,6 @@ class _LibraryPageState extends State<LibraryPage> {
         _oneStatus == _DriveStatus.reconnect ||
         prefs.getBool('readcon_onedrive_app_linked') != true)
       return;
-    if (mounted) setState(() {});
     _oneSchedule.schedule(
       prefs.getInt(DriveSchedule.oneDriveKey),
       () => unawaited(_syncOneDrive(interactiveAuth: false)),

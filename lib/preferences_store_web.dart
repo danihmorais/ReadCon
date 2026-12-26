@@ -115,6 +115,8 @@ class PreferencesStore {
     return jsonEncode(current);
   }
 
+  final _reviews = <int, ({String base, String header, Map<int, String> patches, String merged})>{};
+
   List<(String, String Function())>? deckIndex() {
     final rows = _values['flashcard_decks'];
     final headers = _values['readcon_headers'];
@@ -127,13 +129,19 @@ class PreferencesStore {
     }
     return [
       for (var i=0; i<rows.length; i++)
-        _indexedRow(rows[i] as String, getString('readcon_header:$i') ?? headers[i] as String, changes[i]),
+        _indexedRow(i, rows[i] as String, getString('readcon_header:$i') ?? headers[i] as String, changes[i]),
     ];
   }
 
-  (String, String Function()) _indexedRow(String row, String header, Map<int,String>? changes) {
+  (String, String Function()) _indexedRow(int index, String row, String header, Map<int,String>? changes) {
     return (header, () {
       if (changes == null) return row;
+      final saved = _reviews[index];
+      if (saved != null && saved.base == row && saved.header == header &&
+          saved.patches.length == changes.length &&
+          changes.entries.every((e) => saved.patches[e.key] == e.value)) {
+        return saved.merged;
+      }
       final data = jsonDecode(row) as Map;
       final cards = data['cards'] as List;
       data['settings'] = jsonDecode(header)['settings'];
@@ -145,7 +153,10 @@ class PreferencesStore {
         }
         cards[entry.key] = patch['card']..['media'] = original['media'] ?? [];
       }
-      return jsonEncode(data);
+      final merged = jsonEncode(data);
+      if (_reviews.length >= 32) _reviews.remove(_reviews.keys.first);
+      _reviews[index] = (base: row, header: header, patches: changes, merged: merged);
+      return merged;
     });
   }
 
@@ -232,6 +243,7 @@ class PreferencesStore {
         }
       }
     });
+    if (batch.containsKey('flashcard_decks')) _reviews.clear();
     for (final e in changes.entries) {
       if (e.key.startsWith('readcon_layers:')) continue;
       if (e.value == null) {
@@ -247,6 +259,7 @@ class PreferencesStore {
 
   Future<void> clear() async {
     await _store.delete(_database);
+    _reviews.clear();
     _values.clear();
   }
 }

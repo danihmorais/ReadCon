@@ -146,19 +146,10 @@ void main() {
     deck.settings['archived'] = true;
     expect(summary.valid(deck, now), isFalse);
   });
-}
-import 'dart:convert';
-import 'dart:typed_data';
-import 'dart:ui';
 
-import 'package:flutter_test/flutter_test.dart';
-import 'package:readcon/main.dart';
-import 'package:readcon/document_backup.dart';
+  InkStroke stroke(int page) => InkStroke(page: page,
+    points: const [Offset.zero, Offset(0.5, 0.5)], widthFactors: const [1, 2]);
 
-InkStroke stroke(int page) => InkStroke(page: page,
-  points: const [Offset.zero, Offset(0.5, 0.5)], widthFactors: const [1, 2]);
-
-void main() {
   test('page order survives separation and failed writes remain dirty', () {
     final book = Book(name: 'A', ext: 'pdf', storageId: 'abc',
       inkStrokes: [stroke(1), stroke(2), stroke(1)]);

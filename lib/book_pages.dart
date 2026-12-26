@@ -30,11 +30,17 @@ class BookPages {
     pending = data != null;
     if (data != null) {
       if (data['pages'] is! Map || data['keys'] is! List || data['order'] is! Map ||
-          (data['pages'] as Map).keys.any((p) => int.tryParse(p.toString()) == null)) {
+          (data['pages'] as Map).entries.any((e) =>
+              e.key is! String || int.tryParse(e.key) == null || e.value is! String ||
+              !RegExp(r'^[a-f0-9]{64}$').hasMatch(e.value)) ||
+          (data['keys'] as List).any((key) => key is! String)) {
         throw FormatException(appMessages.invalidBook);
       }
       for (final field in fields) {
-        if (data['order'][field] is! List) throw FormatException(appMessages.invalidBook);
+        final sequence = data['order'][field];
+        if (sequence is! List || sequence.any((key) => !(data['pages'] as Map).containsKey(key))) {
+          throw FormatException(appMessages.invalidBook);
+        }
       }
     }
   }

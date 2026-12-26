@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:readcon/document_backup.dart';
 import 'package:readcon/document_storage.dart';
+import 'package:readcon/main.dart' show Book, BookPages, AnnotationDigests, InkStroke;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
@@ -23,7 +24,19 @@ void main() {
     });
     await store.writeBatch({'readcon_card:1:0':'{"deck":"b","card":{"id":"c","reviewCount":5}}'});
     await store.writeDeck(0, '{"id":"a","name":"A"}', '{"id":"a"}', {});
+    final book = Book(name: 'Test', ext: 'pdf', storageId: 'test',
+        inkStrokes: [InkStroke(page: 2, points: const [])]);
+    final layers = <String, Object?>{};
+    final snapshot = BookPages.of(book).prepare(book, layers, AnnotationDigests());
+    await store.writeBatch({'books': [snapshot.row], ...layers});
     final reopened = await PreferencesStore.fromDatabase(db);
+    final row = reopened.getStringList('books')!.single;
+    final decoded = jsonDecode(row);
+    final lazy = Book.fromJson(decoded);
+    BookPages.of(lazy).attach(lazy, row, decoded['readconPages']);
+    expect(lazy.inkStrokes, isEmpty);
+    await BookPages.of(lazy).load(lazy, reopened);
+    expect(lazy.inkStrokes.single.page, 2);
     final rows = reopened.getStringList('flashcard_decks')!;
     expect(jsonDecode(rows.first)['name'], 'A');
     expect(jsonDecode(rows.last)['cards'][0], {'id':'c','media':[1],'reviewCount':5});

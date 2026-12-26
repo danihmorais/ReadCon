@@ -2,7 +2,10 @@
 
 part of 'main.dart';
 
-final _reviewActivity = Stopwatch();
+final _reviewsInProgress = <_StudyPageState>{};
+
+bool get _reviewing => _reviewsInProgress.any((state) =>
+    state.mounted && !state.run.paused && state._currentCard != null);
 
 const _gradeIcons = [
   Icons.replay,
@@ -140,6 +143,7 @@ class _StudyPageState extends State<StudyPage> {
   @override
   void initState() {
     super.initState();
+    _reviewsInProgress.add(this);
     keys.HardwareKeyboard.instance.addHandler(_shortcut);
     run =
         widget.run ??
@@ -235,7 +239,6 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   Future<void> _rate(FlashcardRating rating) async {
-    _reviewActivity..reset()..start();
     final card = _currentCard;
     if (card == null || _saving || run.paused || !_revealed) return;
     unawaited(_speech.stop());
@@ -496,6 +499,7 @@ class _StudyPageState extends State<StudyPage> {
 
   @override
   void dispose() {
+    _reviewsInProgress.remove(this);
     keys.HardwareKeyboard.instance.removeHandler(_shortcut);
     listener.dispose();
     _persist();
