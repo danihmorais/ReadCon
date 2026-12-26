@@ -241,6 +241,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _selectionPointers = <int>{};
   VoidCallback? _pendingTextMarkup;
   final _eraserHits = Set<Object>.identity();
+  final _pdfLayers = PdfLayerIndex();
   final _inkIndex = InkPageIndex();
 
   List<InkStroke> _pageInk(int page) =>
@@ -272,6 +273,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Timer? sleepTimer;
   final _inkRepaint = ValueNotifier<int>(0);
+  final _markupRepaint = ValueNotifier<int>(0);
   List<double> _inkWidths = [];
   int? inkPointerId;
   int inkPage = 0;
@@ -517,6 +519,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _hoverReady.dispose();
     _hoverWarning.dispose();
     _inkRepaint.dispose();
+    _markupRepaint.dispose();
     WidgetsBinding.instance.removeObserver(this);
     readingTimer?.cancel();
     sleepTimer?.cancel();
@@ -1330,8 +1333,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _previewEraser(area);
       if (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) {
         activeMarkupPoints = [point];
+        setState(() {});
+      } else {
+        _markupRepaint.value++;
       }
-      setState(() {});
       return;
     }
     if (event.pointer == inkPointerId && activeInkPoints != null) {
@@ -2528,25 +2533,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   late final pageGraphics = ReaderGraphicsIndex(
                     _visibleItems(widget.book.markups),
                   );
-                  final pdfMarkupsByPage = <int, List<BookMarkup>>{};
-                  final pdfImagesByPage =
-                      <int, List<MapEntry<int, BookImage>>>{};
-                  final pdfTextByPage =
-                      <int, List<MapEntry<int, BookTextAnnotation>>>{};
+                  final transient = _eraserHits.isNotEmpty || _markupPreview != null ||
+                      selectedPdfBoxes.isNotEmpty;
+                  final layers = transient ? PdfLayerIndex() : _pdfLayers;
                   if (isPdf) {
-                    for (final markup in _pdfDisplayMarkups) {
-                      (pdfMarkupsByPage[markup.page] ??= []).add(markup);
-                    }
-                    for (final entry in widget.book.images.asMap().entries) {
-                      if (_eraserHits.contains(entry.value)) continue;
-                      (pdfImagesByPage[entry.value.page] ??= []).add(entry);
-                    }
-                    for (final entry
-                        in widget.book.textAnnotations.asMap().entries) {
-                      if (_eraserHits.contains(entry.value)) continue;
-                      (pdfTextByPage[entry.value.page] ??= []).add(entry);
-                    }
+                    layers.update(widget.book, () => _pdfDisplayMarkups, _eraserHits, transient: transient);
                   }
+                  final pdfMarkupsByPage = layers.markups;
+                  final pdfImagesByPage = layers.images;
+                  final pdfTextByPage = layers.text;
                   final pdfViewerParams = PdfViewerParams(
                     panEnabled: !_touchLocked,
                     scaleEnabled: !_touchLocked,
@@ -2663,8 +2658,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 ),
                                 Positioned.fill(
                                   child: IgnorePointer(
-                                    child: _DrawingLayers(
-                                      painter: _MarkupPainter(
+                                    child: ListenableBuilder(
+                                      listenable: _markupRepaint,
+                                      builder: (_, _) => _DrawingLayers(painter: _MarkupPainter(
                                         markups: pageMarkups,
                                         page: page.pageNumber,
                                         active:
@@ -2693,7 +2689,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                 ),
                                               ),
                                       ),
-                                    ),
+                                    )),
                                   ),
                                 ),
                                 ...pageImages.map(
@@ -2980,8 +2976,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     ),
                                     Positioned.fill(
                                       child: IgnorePointer(
-                                        child: _DrawingLayers(
-                                          painter: _MarkupPainter(
+                                        child: ListenableBuilder(
+                                          listenable: _markupRepaint,
+                                          builder: (_, _) => _DrawingLayers(painter: _MarkupPainter(
                                             markups: pageGraphics.page(index),
                                             page: index,
                                             active:
@@ -3010,7 +3007,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                     ),
                                                   ),
                                           ),
-                                        ),
+                                        )),
                                       ),
                                     ),
                                     ...pageNotes.map(
@@ -3151,8 +3148,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   ),
                                   Positioned.fill(
                                     child: IgnorePointer(
-                                      child: _DrawingLayers(
-                                        painter: _MarkupPainter(
+                                      child: ListenableBuilder(
+                                        listenable: _markupRepaint,
+                                        builder: (_, _) => _DrawingLayers(painter: _MarkupPainter(
                                           markups: pageGraphics.page(index),
                                           page: index,
                                           active:
@@ -3180,7 +3178,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                   ),
                                                 ),
                                         ),
-                                      ),
+                                      )),
                                     ),
                                   ),
                                   ...pageNotes.map(
@@ -3399,8 +3397,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                             ),
                                             Positioned.fill(
                                               child: IgnorePointer(
-                                                child: _DrawingLayers(
-                                                  painter: _VirtualPageMarkupPainter(
+                                                child: ListenableBuilder(
+                                                  listenable: _markupRepaint,
+                                                  builder: (_, _) => _DrawingLayers(painter: _VirtualPageMarkupPainter(
                                                     markups: pageGraphics.window(firstPage),
                                                     active:
                                                         activeMarkupPoints ==
@@ -3438,7 +3437,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                     pageHeight: area.height,
                                                     pageOffset: pageOffset,
                                                   ),
-                                                ),
+                                                )),
                                               ),
                                             ),
                                             ...visibleNotes.map(

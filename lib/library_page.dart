@@ -166,13 +166,14 @@ class _LibraryPageState extends State<LibraryPage> {
   void _refreshFolders(VoidCallback change) => setState(change);
   int _lastBackup = 0, _backedUpCount = 0;
   List<String>? _backupKeys;
+  final _digests = AnnotationDigests();
   List<String> get _annotationKeys => [
     for (final b in books)
       for (final item in [
         ...b.inkStrokes, ...b.highlights, ...b.markups, ...b.textAnnotations,
-        for (final audio in b.audioNotes) audio.id,
+        ...b.audioNotes,
       ])
-        sha256.convert(utf8.encode(jsonEncode([b.storageId, item]))).toString(),
+        _digests.key(b.storageId, item),
   ];
   int _newAnnotations = 0;
   int _countNewAnnotations() {
@@ -5062,4 +5063,23 @@ class _AppSelect<T> extends StatelessWidget {
       menuMaxHeight: MediaQuery.sizeOf(context).height * .5,
     ),
   );
+}
+
+class AnnotationDigests {
+  final _cache = Expando<(String,Object?,List<PdfHighlightBox>,String)>();
+  int computed = 0;
+
+  String key(String storage, Object item) {
+    final highlight = item is BookHighlight ? item : null;
+    final state = highlight == null ? null : (highlight.color, highlight.quote, highlight.note, highlight.style);
+    final old = _cache[item];
+    if (old != null && old.$1 == storage && old.$2 == state &&
+        (highlight == null || listEquals(old.$3, highlight.pdfBoxes))) {
+      return old.$4;
+    }
+    computed++;
+    final value = sha256.convert(utf8.encode(jsonEncode([storage, item is BookAudioNote ? item.id : item]))).toString();
+    _cache[item] = (storage, state, highlight?.pdfBoxes.toList() ?? const <PdfHighlightBox>[], value);
+    return value;
+  }
 }
