@@ -54,6 +54,17 @@ function readConDriveReturn() {
 
 window.readConReturningDrive = () => readConDriveReturn()?.provider ?? '';
 
+function driveDeadline(promise, milliseconds, onTimeout) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('drive_timeout'));
+      onTimeout?.();
+    }, milliseconds);
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
 function createDriveBridge(microsoft) {
   const t = (pt, en) => window.readconDevice?.read('language') === 'en' ? en : pt;
   const scope = microsoft ? 'offline_access https://graph.microsoft.com/Files.ReadWrite.AppFolder' : 'https://www.googleapis.com/auth/drive.appdata';
@@ -77,8 +88,13 @@ function createDriveBridge(microsoft) {
       document.body.append(dialog);
       try {
         return await new Promise((resolve, reject) => {
-          dialog.oncancel = cancel.onclick = () => reject(new Error('authorization_cancelled'));
+          const timer = setTimeout(() => reject(new Error('drive_timeout')), 120000);
+          dialog.oncancel = cancel.onclick = () => {
+            clearTimeout(timer);
+            reject(new Error('authorization_cancelled'));
+          };
           retry.onclick = () => {
+            clearTimeout(timer);
             dialog.close();
             resolve(sdkToken(id, true));
           };
@@ -95,19 +111,30 @@ function createDriveBridge(microsoft) {
   let invalidation;
 
   async function transaction(mode, action) {
-    const db = await new Promise((resolve, reject) => {
+    let abandoned = false;
+    const opening = new Promise((resolve, reject) => {
       const open = indexedDB.open('readcon-drive-session', 1);
       open.onupgradeneeded = () => open.result.createObjectStore('sessions');
       open.onerror = () => reject(open.error);
-      open.onblocked = () => reject(new Error('blocked'));
-      open.onsuccess = () => resolve(open.result);
+      open.onblocked = () => {
+        abandoned = true;
+        reject(new Error('blocked'));
+      };
+      open.onsuccess = () => {
+        if (abandoned) open.result.close();
+        else resolve(open.result);
+      };
     });
+    const db = await driveDeadline(opening, 10000, () => { abandoned = true; });
     try {
-      return await new Promise((resolve, reject) => {
-        const tx = db.transaction('sessions', mode);
+      const tx = db.transaction('sessions', mode);
+      const result = new Promise((resolve, reject) => {
         tx.onabort = () => reject(tx.error);
         const request = action(tx.objectStore('sessions'));
         tx.oncomplete = () => resolve(request.result);
+      });
+      return await driveDeadline(result, 10000, () => {
+        try { tx.abort(); } catch {}
       });
     } finally {
       db.close();
@@ -183,7 +210,9 @@ function createDriveBridge(microsoft) {
         return '';
       }
       if (memory?.id) memory = undefined;
-    } catch {}
+    } catch (error) {
+      if (error?.message === 'drive_timeout') throw error;
+    }
     if (valid(memory, clientId)) return memory.token;
     if (valid(previous, clientId)) {
       await save(previous);
@@ -311,7 +340,7 @@ function createDriveBridge(microsoft) {
             if (code || fallback) resolve(code);
             else reject(new Error('authorization_cancelled'));
           };
-          const timeout = setTimeout(() => finish(null), 600000);
+          const timeout = setTimeout(() => finish(null), 180000);
           const check = async (event) => {
             if (checking || document.hidden) return;
             checking = true;
@@ -405,7 +434,8 @@ function createDriveBridge(microsoft) {
     let record;
     try {
       record = await transaction('readonly', store => store.get(name));
-    } catch {
+    } catch (error) {
+      if (error?.message === 'drive_timeout') throw error;
       return direct(clientId, interactive);
     }
     let result;
@@ -502,7 +532,7 @@ function createDriveBridge(microsoft) {
     const hintKey = 'readcon.google.drive.account.' + clientId;
     let hint;
     try { hint = localStorage.getItem(hintKey); } catch {}
-    if (!window.google?.accounts?.oauth2) await window.readConAssets.google();
+    if (!window.google?.accounts?.oauth2) await driveDeadline(window.readConAssets.google(), 15000);
     const response = await window.readConGoogleCode(clientId, 'drive', scope, hint);
     const token = response.access_token;
     const expiresAt = Date.now() + Number(response.expires_in) * 1000;

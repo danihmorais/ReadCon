@@ -341,6 +341,22 @@ abstract class AppLocalizations {
 
   String get driveManualOnly;
 
+  String get driveConnecting;
+
+  String get driveComparing;
+
+  String get driveSaving;
+
+  String get driveListing;
+
+  String get driveSending;
+
+  String get driveReceiving;
+
+  String get driveFinishing;
+
+  String get driveQueued;
+
   String get driveWorking;
 
   String get drivePending;

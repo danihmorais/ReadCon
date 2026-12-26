@@ -11,11 +11,11 @@
   window.readConDisconnectOneDrive = async clientId => {
     await bridge.disconnect(clientId);
     if (!window.msal && window.readConAssets) {
-      await window.readConAssets.microsoft().catch(() => {});
+      await driveDeadline(window.readConAssets.microsoft(), 15000).catch(() => {});
     }
     if (window.msal?.PublicClientApplication) {
       const client = await initializeClient(clientId);
-      await client.clearCache();
+      await driveDeadline(client.clearCache(), 15000);
     }
   };
 
@@ -38,16 +38,19 @@
           cacheLocation: "sessionStorage",
         },
       });
-      clientPromise = client.initialize().then(async () => {
+      clientPromise = driveDeadline(client.initialize().then(async () => {
         await client.handleRedirectPromise();
         return client;
+      }), 15000).catch(error => {
+        clientPromise = undefined;
+        throw error;
       });
     }
     return clientPromise;
   }
 
   window.readConMsalToken = async (clientId, interactiveAuth) => {
-    if (!window.msal) await window.readConAssets.microsoft();
+    if (!window.msal) await driveDeadline(window.readConAssets.microsoft(), 15000);
     const client = await initializeClient(clientId);
     const accounts = client.getAllAccounts();
     let account = client.getActiveAccount() ?? (accounts.length === 1 ? accounts[0] : null);
@@ -56,21 +59,21 @@
       if (!interactiveAuth) {
         throw new Error("READCON_ONEDRIVE_LOGIN_REQUIRED");
       }
-      const login = await client.loginPopup({
+      const login = await driveDeadline(client.loginPopup({
         scopes: requiredScopes,
         prompt: "select_account",
-      });
+      }), 120000);
       account = login.account;
       client.setActiveAccount(account);
       if (login.accessToken) return login.accessToken;
     }
 
     try {
-      const result = await client.acquireTokenSilent({
+      const result = await driveDeadline(client.acquireTokenSilent({
         account,
         forceRefresh,
         scopes: requiredScopes,
-      });
+      }), 20000);
       forceRefresh = false;
       return result.accessToken;
     } catch (error) {
@@ -78,10 +81,10 @@
       if (!interactiveAuth) {
         throw new Error("READCON_ONEDRIVE_AUTH_REQUIRED");
       }
-      const result = await client.acquireTokenPopup({
+      const result = await driveDeadline(client.acquireTokenPopup({
         account,
         scopes: requiredScopes,
-      });
+      }), 120000);
       return result.accessToken;
     }
   };

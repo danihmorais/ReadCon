@@ -401,6 +401,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get driveManualOnly => 'Manual only';
 
   @override
+  String get driveConnecting => 'Checking access';
+
+  @override
+  String get driveComparing => 'Comparing versions';
+
+  @override
+  String get driveSaving => 'Waiting for local changes';
+
+  @override
+  String get driveListing => 'Finding files';
+
+  @override
+  String get driveSending => 'Uploading data';
+
+  @override
+  String get driveReceiving => 'Downloading data';
+
+  @override
+  String get driveFinishing => 'Finishing backup';
+
+  @override
+  String get driveQueued => 'Waiting for another sync';
+
+  @override
   String get driveWorking => 'Syncing with Google Drive';
 
   @override
