@@ -28,11 +28,15 @@
     document.head.appendChild(script)
   }
   function clearCookies() {
-    for (const item of document.cookie.split(';')) {
-      const name = item.split('=')[0].trim()
-      if (name !== '_ga' && !name.startsWith('_ga_')) continue
-      document.cookie = name + '=; Max-Age=0; path=/; SameSite=Lax'
-      document.cookie = name + '=; Max-Age=0; path=/; domain=' + location.hostname + '; SameSite=Lax'
+    try {
+      for (const item of document.cookie.split(';')) {
+        const name = item.split('=')[0].trim()
+        if (name !== '_ga' && !name.startsWith('_ga_')) continue
+        document.cookie = name + '=; Max-Age=0; path=/; SameSite=Lax'
+        document.cookie = name + '=; Max-Age=0; path=/; domain=' + location.hostname + '; SameSite=Lax'
+      }
+    } catch {
+      return
     }
   }
   function start() {
