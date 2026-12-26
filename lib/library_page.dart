@@ -1728,6 +1728,25 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   int _bookOrder = 0, _bookStatus = 0;
+  final _savingFavorites = <Book>{};
+
+  Future<void> _toggleBookFavorite(Book book) async {
+    if (!_savingFavorites.add(book)) return;
+    setState(() => book.favorite = !book.favorite);
+    try {
+      await _saveBook(book);
+    } catch (error) {
+      book.favorite = !book.favorite;
+      if (mounted) {
+        _messages.showTimedNotice(
+          SnackBar(content: Text(_appStrings(context).saveBookmarkError(errorText(error)))),
+        );
+      }
+    } finally {
+      _savingFavorites.remove(book);
+      if (mounted) setState(() {});
+    }
+  }
   String? _collection;
 
   Widget _library(BuildContext context) {
@@ -1941,7 +1960,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 ? strings.emptyBookSearch
                 : _appStrings(context).uiEmptyFolder,
           ),
-        ...visible.map(
+        ...[...visible.where((b) => b.favorite), ...visible.where((b) => !b.favorite)].map(
           (b) => Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(
@@ -1994,10 +2013,19 @@ class _LibraryPageState extends State<LibraryPage> {
                 ],
               ),
               minTileHeight: 76,
-              trailing: IconButton(
-                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                icon: const Icon(Icons.more_vert),
-                onPressed: () => _bookMenu(b),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _FavoriteButton(
+                    b.favorite,
+                    _savingFavorites.contains(b) ? null : () => _toggleBookFavorite(b),
+                  ),
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                    icon: const Icon(Icons.more_vert),
+                    onPressed: () => _bookMenu(b),
+                  ),
+                ],
               ),
               onTap: () => _open(b),
             ),

@@ -1914,6 +1914,10 @@ abstract class AppLocalizations {
 
   String get uiExportValidCardsOnly;
 
+  String get addToFavorites;
+
+  String get removeFromFavorites;
+
   String get uiFavorite;
 
   String uiField(Object name);

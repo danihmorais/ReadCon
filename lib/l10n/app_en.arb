@@ -1397,6 +1397,8 @@
   "uiExportPageAsMarkdown": "Export page as Markdown",
   "uiExportRawData": "Export raw data",
   "uiExportValidCardsOnly": "Export valid cards only",
+  "addToFavorites": "Add to favorites",
+  "removeFromFavorites": "Remove from favorites",
   "uiFavorite": "Favorite",
   "uiField": "Field · {name}",
   "uiFieldUnavailable": "Field unavailable",

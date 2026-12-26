@@ -233,6 +233,7 @@ class BookFlashcard {
     this.reviewCount = 0,
     this.lapses = 0,
     this.suspended = false,
+    this.favorite = false,
     this.lastReviewedAt,
     List<FlashcardReview>? reviews,
     DateTime? createdAt,
@@ -256,6 +257,7 @@ class BookFlashcard {
   int reviewCount;
   int lapses;
   bool suspended;
+  bool favorite;
   DateTime? lastReviewedAt;
   final List<FlashcardReview> reviews;
   final DateTime createdAt;
@@ -380,6 +382,7 @@ class BookFlashcard {
     'reviewCount': reviewCount,
     'lapses': lapses,
     'suspended': suspended,
+    if (favorite) 'favorite': true,
     'lastReviewedAt': lastReviewedAt?.millisecondsSinceEpoch,
     'reviews': reviews.map((review) => review.toJson()).toList(),
     'createdAt': createdAt.millisecondsSinceEpoch,
@@ -404,6 +407,7 @@ class BookFlashcard {
     reviewCount: (json['reviewCount'] as num?)?.toInt() ?? 0,
     lapses: (json['lapses'] as num?)?.toInt() ?? 0,
     suspended: json['suspended'] == true,
+    favorite: json['favorite'] == true,
     lastReviewedAt: _dateFromJson(json['lastReviewedAt']),
     reviews: (json['reviews'] as List? ?? [])
         .map(
@@ -565,6 +569,7 @@ class FlashcardDeck {
       'fresh': summary.fresh,
       'due': summary.due,
       'ratings': summary.ratings,
+      'favoriteRatings': summary.favoriteRatings,
       'next': summary.next?.millisecondsSinceEpoch,
       'nextDue': summary.due > 0 ? 0 : summary.next?.millisecondsSinceEpoch,
     });
@@ -903,6 +908,7 @@ class Book {
     required this.storageId,
     this.pdfOutputStorageId,
     this.pdfOutputDirty = false,
+    this.favorite = false,
     this.collection = '',
     this.folderPath = '',
     this.progress = 0,
@@ -935,6 +941,7 @@ class Book {
   String name, ext, storageId, note, collection, folderPath;
   String? pdfOutputStorageId;
   bool pdfOutputDirty;
+  bool favorite;
   int pdfEditGeneration = 0;
   double progress;
   int? currentPage;
@@ -972,6 +979,7 @@ class Book {
     if (folderPath.isNotEmpty) 'folderPath': folderPath,
     'pdfOutputStorageId': pdfOutputStorageId,
     if (pdfOutputDirty) 'pdfOutputDirty': true,
+    if (favorite) 'favorite': true,
     'progress': progress,
     'currentPage': currentPage,
     'note': note,
@@ -1010,6 +1018,7 @@ class Book {
     folderPath: ReadingFolders.normalize(j['folderPath']),
     pdfOutputStorageId: j['pdfOutputStorageId'],
     pdfOutputDirty: j['pdfOutputDirty'] == true,
+    favorite: j['favorite'] == true,
     images: (j['images'] as List?)
         ?.map((e) => BookImage.fromJson(Map<String, dynamic>.from(e)))
         .toList(),

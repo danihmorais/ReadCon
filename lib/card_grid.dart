@@ -431,8 +431,17 @@ class _GridState extends State<_Grid> {
                         null => Theme.of(context).colorScheme.outline,
                       };
 
+                      final star = _FavoriteButton(c.favorite, () async {
+                        setState(() => busy = true);
+                        try {
+                          await _toggleCardFavorite(context, c, widget.save);
+                        } finally {
+                          if (mounted) setState(() => busy = false);
+                        }
+                      });
                       if (narrow) {
                         return ListTile(
+                          trailing: star,
                           onTap: open,
                           onLongPress: () => toggle(c),
                           leading: Checkbox(
@@ -495,6 +504,7 @@ class _GridState extends State<_Grid> {
                               value: selected.contains(c),
                               onChanged: (_) => toggle(c),
                             ),
+                            star,
                             for (final cell in [
                               _clean(c.front),
                               _clean(c.back),

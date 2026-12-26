@@ -3102,6 +3102,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uiExportValidCardsOnly => 'Export valid cards only';
 
   @override
+  String get addToFavorites => 'Add to favorites';
+
+  @override
+  String get removeFromFavorites => 'Remove from favorites';
+
+  @override
   String get uiFavorite => 'Favorite';
 
   @override

@@ -609,7 +609,7 @@ void main() {
   test('English localization covers settings, search and reader tools', () {
     final strings = lookupAppLocalizations(const Locale('en'));
 
-    expect(strings.appearanceSettings, 'Appearance settings');
+    expect(strings.appearanceSettings, 'Reading customization');
     expect(strings.searchInBook, 'Search in book');
     expect(strings.dictionaryLookup, 'Look up English term');
     expect(strings.readerPageIndicator(2, 8), 'Page 2 of 8');
@@ -742,7 +742,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AppearanceSettingsSheet), findsOneWidget);
-    expect(find.text('Appearance settings'), findsOneWidget);
+    expect(find.text('Reading customization'), findsOneWidget);
     expect(
       find.text(en.readingSample),
       findsOneWidget,

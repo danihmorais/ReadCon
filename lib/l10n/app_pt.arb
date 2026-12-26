@@ -1509,6 +1509,8 @@
   "uiExportPageAsMarkdown": "Exportar página em Markdown",
   "uiExportRawData": "Exportar dados brutos",
   "uiExportValidCardsOnly": "Exportar somente os válidos",
+  "addToFavorites": "Adicionar aos favoritos",
+  "removeFromFavorites": "Remover dos favoritos",
   "uiFavorite": "Favorito",
   "uiField": "Campo · {name}",
   "uiFieldUnavailable": "Campo indisponível",
