@@ -266,6 +266,27 @@ class ReadConTts {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await pdfrxFlutterInitialize();
   runApp(const ReadConApp());
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(pdfStartup.ready().catchError((Object error) {
+      debugPrint('PDF initialization: ${error.runtimeType}');
+    }));
+  });
+}
+
+final pdfStartup = PdfStartup(() async {
+  await pdfrxFlutterInitialize();
+});
+
+class PdfStartup {
+  PdfStartup(this.initialize);
+  final Future<void> Function() initialize;
+  Future<void>? _pending;
+
+  Future<void> ready() => _pending ??= Future.sync(initialize).catchError(
+    (Object error, StackTrace trace) {
+      _pending = null;
+      Error.throwWithStackTrace(error, trace);
+    },
+  );
 }

@@ -2441,9 +2441,9 @@ class _LibraryPageState extends State<LibraryPage> {
         for (final note in book.audioNotes.toList())
           await (audio ?? _portableNote)(note),
       ];
-      payload['documentBytes'] = await backupStoredFile(book.storageId, saveBlock);
+      payload['documentBytes'] = saveBlock == null ? PortableFile(book.storageId) : await backupStoredFile(book.storageId, saveBlock);
       if (output != null) {
-        payload['pdfOutputBytes'] = await backupStoredFile(output, saveBlock);
+        payload['pdfOutputBytes'] = saveBlock == null ? PortableFile(output) : await backupStoredFile(output, saveBlock);
       }
       bookPayloads.add(payload);
     }
@@ -2595,9 +2595,9 @@ class _LibraryPageState extends State<LibraryPage> {
       return;
     }
     final count = _annotationKeys;
-    late final String payload;
+    late final Uint8List payload;
     try {
-      payload = jsonEncode(await _backupPayload());
+      payload = await portableBytes(await _backupPayload());
     } catch (error) {
       if (mounted) _messages.showTimedNotice(SnackBar(content: Text(_appStrings(context).exportFailureDetails(errorText(error)))));
       return;
@@ -2605,7 +2605,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final saved = await FilePicker.saveFile(
       fileName: 'readcon-backup.json',
       mimeType: 'application/json',
-      bytes: Uint8List.fromList(utf8.encode(payload)),
+      bytes: payload,
     );
     if (kIsWeb || saved != null) await _recordBackup(count);
   }
@@ -4896,6 +4896,7 @@ class _PdfBookCoverState extends State<_PdfBookCover> {
         PdfDocument? document;
         ui.Image? image;
         try {
+          await pdfStartup.ready();
           final fileSize = await DocumentStorage.length(storageId);
           document = kIsWeb
               ? await PdfDocument.openData(
