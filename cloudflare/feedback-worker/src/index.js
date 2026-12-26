@@ -352,7 +352,7 @@ async function createFeedbackIssue(request, env) {
       "Plataforma: " + platform,
       "Navegador: " + userAgent,
     ].join("\n")), "",
-    image ? "A captura de tela foi anexada à Issue como artefato HTML." : "Nenhuma captura de tela foi anexada.",
+    image ? "O envio incluiu uma captura de tela. Confira os artefatos da Issue." : "Nenhuma captura de tela foi anexada.",
     "", "---", "Enviado pelo formulário interno de feedback do ReadCon.",
   ].join("\n");
 
@@ -378,8 +378,8 @@ async function createFeedbackIssue(request, env) {
             }),
           },
         );
-      } catch (error) {
-        console.error("Feedback issue created, but its screenshot artifact could not be attached:", error);
+      } catch {
+        return jsonResponse({ success: true, attachmentFailed: true }, 201, { "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN });
       }
     }
 

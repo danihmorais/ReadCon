@@ -1339,6 +1339,8 @@
   "ui30DaysInARow": "30 days in a row",
   "ui365DaysInARow": "365 days in a row",
   "ui7DaysInARow": "7 days in a row",
+  "automaticConflict": "Open cloud sync and sync to choose which version to keep.",
+  "feedbackAttachmentFailed": "Feedback sent, but the screenshot was not attached.",
   "uiAbout": "About",
   "uiAboutTheEditor": "About ReadCon",
   "buildTesting": "Testing",

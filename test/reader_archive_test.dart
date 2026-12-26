@@ -7,6 +7,13 @@ import 'package:readcon/document_storage.dart';
 import 'package:readcon/reader_archive.dart';
 
 void main() {
+  test('HTML keeps paragraph boundaries without shifting legacy highlights', () {
+    const markup = '<p>Um <i>dois</i></p> \n <div>três<br>quatro</div>';
+    final text = readerHtmlText(markup);
+    expect(text, 'Um dois\ntrês\nquatro');
+    expect(text.indexOf('quatro'), 'Um dois três quatro'.indexOf('quatro'));
+  });
+
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
 
   test('Read chapters in spine order and fetch comic pages independently', () async {

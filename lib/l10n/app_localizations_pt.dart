@@ -2921,6 +2921,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get ui7DaysInARow => '7 dias seguidos';
 
   @override
+  String get automaticConflict => 'Abra a nuvem e sincronize para escolher qual versão manter.';
+
+  @override
+  String get feedbackAttachmentFailed => 'Feedback enviado, mas a captura de tela não foi anexada.';
+
+  @override
   String get uiAbout => 'Sobre';
 
   @override

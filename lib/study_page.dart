@@ -159,11 +159,12 @@ class _StudyPageState extends State<StudyPage> {
     _persist();
   }
 
+  bool _replaced = false;
   String? _checkpointId;
 
   void _persist({bool tick = false}) {
     final save = widget.checkpoint;
-    if (save == null || _saving) return;
+    if (_replaced || save == null || _saving) return;
     final offset = run.elapsedMs;
     run.elapsedMs = elapsed.inMilliseconds;
     final clock = widget.saveClock;
@@ -359,6 +360,7 @@ class _StudyPageState extends State<StudyPage> {
 
   void _reviewMistakes() {
     if (_againTargets.isEmpty || !mounted) return;
+    _replaced = true;
     final targets = List<StudyTarget>.of(_againTargets);
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -366,8 +368,6 @@ class _StudyPageState extends State<StudyPage> {
           deck: targets.first.deck,
           onSave: widget.onSave,
           onReview: widget.onReview,
-          onFinish: widget.onFinish,
-          undoFinish: widget.undoFinish,
           voices: widget.voices,
           run: StudyRun(targets),
           checkpoint: widget.checkpoint,

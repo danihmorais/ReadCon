@@ -506,7 +506,8 @@ class _LibraryPageState extends State<LibraryPage> {
           if (position != null) {
             final pair = jsonDecode(position) as List;
             book.currentPage = pair.first as int?;
-            book.progress = (pair.last as num).toDouble();
+            book.progress = (pair[1] as num).toDouble();
+            book.textOffset = pair.length > 2 ? pair[2] as int? : null;
           }
           loadedBooks.add(book);
         } catch (_) {
@@ -606,7 +607,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     if (positionOnly && kIsWeb) {
       await prefs.writeBatch({
-        'readcon_position:${book.storageId}': jsonEncode([book.currentPage, book.progress]),
+        'readcon_position:${book.storageId}': jsonEncode([book.currentPage, book.progress, book.textOffset]),
         ..._nextRevision(prefs),
       });
     } else {
@@ -725,17 +726,10 @@ class _LibraryPageState extends State<LibraryPage> {
       final imported = await openedDecks(name, bytes, rejected: rejected);
       if (!mounted || !await _confirmRows(context, rejected)) return;
       if (!mounted) return;
-      final added = importDeckPaths(imported, flashcardDecks);
-      flashcardDecks.addAll(added);
-      try {
-        await _save();
-      } catch (_) {
-        flashcardDecks.removeWhere(added.contains);
-        rethrow;
-      }
+      final result = await saveImportedDecks(imported, flashcardDecks, _save);
       if (!mounted) return;
       if (!_split && !_paneBusy) _selectTab(1);
-      final count = added.fold<int>(0, (n, deck) => n + deck.cards.length);
+      final count = result.count;
       _messages.showTimedNotice(
         SnackBar(
           content: Text(
@@ -893,6 +887,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Uint8List _makeEpub(String title, String text) {
+    final language = appMessages.localeName.replaceAll('_', '-');
     final safeTitle = const HtmlEscape().convert(title);
     final escaped = text
         .split(RegExp(r'\n+'))
@@ -915,11 +910,11 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     add(
       'OEBPS/content.opf',
-      '<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">readcon-${DateTime.now().millisecondsSinceEpoch}</dc:identifier><dc:title>$safeTitle</dc:title><dc:language>pt</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>',
+      '<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">readcon-${DateTime.now().millisecondsSinceEpoch}</dc:identifier><dc:title>$safeTitle</dc:title><dc:language>$language</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>',
     );
     add(
       'OEBPS/chapter.xhtml',
-      '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>$safeTitle</title><meta charset="utf-8"/></head><body><h1>$safeTitle</h1>$escaped</body></html>',
+      '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="$language"><head><title>$safeTitle</title><meta charset="utf-8"/></head><body><h1>$safeTitle</h1>$escaped</body></html>',
     );
     return Uint8List.fromList(ZipEncoder().encode(archive));
   }
@@ -2255,7 +2250,7 @@ class _LibraryPageState extends State<LibraryPage> {
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
         );
       }
-      final html = utf8.decode(response.bodyBytes);
+      final html = decodeArticle(response.bodyBytes, response.headers['content-type']);
       final title =
           RegExp(r'<title[^>]*>([\s\S]*?)</title>', caseSensitive: false)
               .firstMatch(html)
@@ -3871,8 +3866,12 @@ class _LibraryPageState extends State<LibraryPage> {
                               )
                               ..fields['category'] = category
                               ..fields['description'] = description
-                              ..fields['platform'] = 'Web/PWA'
-                              ..fields['appVersion'] = '1.0.0'
+                              ..fields['platform'] = kIsWeb
+                                  ? 'Web/PWA (${defaultTargetPlatform.name})'
+                                  : defaultTargetPlatform.name
+                              ..fields['appVersion'] = readConVersionLabel(
+                                _appStrings(context), Uri.base,
+                              )
                               ..fields['website'] = '';
 
                         final selectedAttachment = attachment;
@@ -3909,7 +3908,10 @@ class _LibraryPageState extends State<LibraryPage> {
                         _messages.showTimedNotice(
                           SnackBar(
                             content: Text(
-                              AppLocalizations.of(context)!.feedbackSent,
+                              responseBody.trim().startsWith('{') &&
+                                      jsonDecode(responseBody)['attachmentFailed'] == true
+                                  ? _appStrings(context).feedbackAttachmentFailed
+                                  : _appStrings(context).feedbackSent,
                             ),
                           ),
                         );
@@ -4195,6 +4197,11 @@ class _LibraryPageState extends State<LibraryPage> {
       if (remoteData != null && localChanged && remoteChanged) {
         if (!interactiveAuth) {
           _showDriveStatus(_DriveStatus.failed);
+          if (mounted) {
+            _messages.showTimedNotice(
+              SnackBar(content: Text('Google Drive · ${_appStrings(context).automaticConflict}')),
+            );
+          }
           return;
         }
         final choice = await showSyncConflictDialog(
@@ -4597,6 +4604,11 @@ class _LibraryPageState extends State<LibraryPage> {
       if (remoteData != null && localChanged && remoteChanged) {
         if (!interactiveAuth) {
           _showDriveStatus(_DriveStatus.failed, oneDrive: true);
+          if (mounted) {
+            _messages.showTimedNotice(
+              SnackBar(content: Text('OneDrive · ${_appStrings(context).automaticConflict}')),
+            );
+          }
           return;
         }
         final choice = await showSyncConflictDialog(
@@ -5125,4 +5137,29 @@ class AnnotationDigests {
     _cache[item] = (storage, state, highlight?.pdfBoxes.toList() ?? const <PdfHighlightBox>[], value);
     return value;
   }
+}
+
+String decodeArticle(List<int> bytes, String? contentType) {
+  if (bytes.length >= 3 && bytes[0] == 239 && bytes[1] == 187 && bytes[2] == 191) {
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+  final charset = RegExp(r'''charset\s*=\s*["']?([\w.-]+)''', caseSensitive: false);
+  final head = latin1.decode(bytes.take(4096).toList());
+  final encoding = (charset.firstMatch(contentType ?? '')?[1] ??
+      RegExp(r'<meta\b[^>]*>', caseSensitive: false)
+          .allMatches(head)
+          .map((m) => charset.firstMatch(m[0]!)?[1])
+          .whereType<String>()
+          .firstOrNull)?.toLowerCase();
+  if (!const {'windows-1252', 'cp1252', 'iso-8859-1', 'latin1', 'iso8859-1'}.contains(encoding)) {
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      if (encoding != null) return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+  const windows = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+  return String.fromCharCodes(bytes.map(
+    (b) => b >= 128 && b < 160 ? windows.codeUnitAt(b - 128) : b,
+  ));
 }

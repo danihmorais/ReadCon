@@ -72,3 +72,18 @@ test("quotes feedback and environment and uploads a 7 MiB screenshot", async t =
   const encoded = artifact.body.split("base64,")[1].split('"')[0];
   assert.equal(Buffer.from(encoded, "base64").length, 7 * mb);
 });
+
+test("reports a missing artifact without creating a second issue", async t => {
+  env.GITHUB_APP_PRIVATE_KEY = generateKeyPairSync("rsa", {
+    modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  }).privateKey;
+  let issues = 0;
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.endsWith("/issues")) issues++;
+    if (url.endsWith("/artifacts")) return new Response("", {status: 503});
+    return Response.json({id: 1, token: "mock", number: 2});
+  });
+  const response = await submit(feedback(1024));
+  assert.equal((await response.json()).attachmentFailed, true);
+  assert.equal(issues, 1);
+});

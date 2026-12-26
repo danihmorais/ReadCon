@@ -6,6 +6,13 @@ O ReadCon reúne **biblioteca, leitor, cadernos e flashcards em um só aplicativ
 
 Abra **Sobre o ReadCon** pelo ícone de informações para consultar o ambiente e a versão em uso, mesmo offline. A linha mostra **Testes** em `/app-teste/` e **Produção** em `/app/`, com a numeração de cada publicação. Compilações sem versão informada exibem **Versão local**.
 
+## Leitura, revisão e sincronização
+
+- A leitura de HTML e EPUB mantém os parágrafos e preserva a posição dos realces existentes. O leitor usa a posição no texto para reabrir páginas após mudanças de fonte ou de tela. Para livros antigos sem essa posição, usa o progresso salvo.
+- Ao criar uma frente com `{{c1::A}}` e `{{c2::B}}`, o ReadCon cria dois cartões. Repetir o mesmo número oculta os trechos juntos. Fórmulas entre `\(` e `\)` ficam na linha do texto.
+- A reimportação de um APKG usa o GUID da nota e o número do cartão para atualizar conteúdo, mídias e etiquetas, mantendo o histórico e o agendamento locais. Importações anteriores que não guardaram o GUID precisam de uma primeira importação com a nova versão para estabelecer o vínculo.
+- Se as duas cópias mudarem, a sincronização automática avisa que é preciso abrir a nuvem e escolher a versão. Se uma captura falhar ao enviar feedback, a mensagem informa que o texto foi recebido.
+
 ## Recursos para estudar
 
 - **Biblioteca e leitor** — cada pasta e cada livro têm seu próprio cartão. Organize coleções, destaque trechos e ouça o texto em voz alta.

@@ -35,7 +35,7 @@ void main() {
       final width = t.view.physicalSize.width / t.view.devicePixelRatio;
       expect(b.dx, closeTo(width / 2, 1));
       expect(
-        find.descendant(of: page, matching: find.byTooltip('Sobre')),
+        find.descendant(of: page, matching: find.byTooltip('Sobre o ReadCon')),
         findsNothing,
       );
       expect(

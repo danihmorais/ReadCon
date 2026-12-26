@@ -462,6 +462,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
         final position = _readerScrollPosition;
         if (position != null) {
+          final offset = widget.book.textOffset;
+          if (offset != null && _editable != null) {
+            unawaited(_goToOffset(offset));
+            return;
+          }
           final target =
               widget.book.progress > 0 || widget.book.currentPage == null
               ? position.maxScrollExtent * widget.book.progress
@@ -503,8 +508,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final position = _readerScrollPosition;
         if (!mounted || position == null) return;
-        final target =
-            ((widget.book.currentPage ?? 1) - 1) * position.viewportDimension;
+        final offset = widget.book.textOffset;
+        if (offset != null && _editable != null) {
+          unawaited(_goToOffset(offset));
+          return;
+        }
+        final target = widget.book.progress * position.maxScrollExtent;
         scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
       });
     }
@@ -582,6 +591,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } else {
       final position = _readerScrollPosition;
       if (position != null && position.viewportDimension > 0) {
+        if (_editable != null) widget.book.textOffset = _visibleOffset();
         widget.book.currentPage =
             (position.pixels / position.viewportDimension).floor() + 1;
         if (position.maxScrollExtent > 0) {
@@ -1056,7 +1066,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return pages;
   }
 
-  void _scheduleTextPageRestoration(int pageCount) {
+  void _scheduleTextPageRestoration() {
     if (_textPageRestorationScheduled) return;
     _textPageRestorationScheduled = true;
     _isRestoringTextPage = true;
@@ -1065,13 +1075,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _isRestoringTextPage = false;
         return;
       }
-      final target = ((widget.book.currentPage ?? 1) - 1)
-          .clamp(0, pageCount - 1)
-          .toInt();
+      if (!_usesHorizontalTextFlow || _textPageRanges.isEmpty) return;
+      final target = restoredTextPage(
+        _textPageRanges,
+        widget.book.textOffset,
+        widget.book.progress,
+        widget.book.currentPage,
+      );
+      widget.book.textOffset ??= _textPageRanges[target].start;
       comicController.jumpToPage(target);
       comicPageIndex = target;
       widget.book.currentPage = target + 1;
-      widget.book.progress = (target + 1) / pageCount;
+      widget.book.progress = (target + 1) / _textPageRanges.length;
       _isRestoringTextPage = false;
       unawaited((widget.onPosition ?? widget.onSave)());
       if (mounted) setState(() {});
@@ -1082,6 +1097,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (_isRestoringTextPage || pageCount == 0) return;
     _clearObjectSelection();
     comicPageIndex = page;
+    widget.book.textOffset = _textPageRanges[page].start;
     widget.book.currentPage = page + 1;
     widget.book.progress = (page + 1) / pageCount;
     unawaited((widget.onPosition ?? widget.onSave)());
@@ -2521,8 +2537,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ? _paginateText(constraints.biggest)
                       : const <TextRange>[];
                   if (horizontalTextFlow) {
+                    if (!listEquals(_textPageRanges, textPageRanges)) {
+                      _textPageRestorationScheduled = false;
+                    }
                     _textPageRanges = textPageRanges;
-                    _scheduleTextPageRestoration(textPageRanges.length);
+                    _scheduleTextPageRestoration();
                   } else if (!isPdf &&
                       widget.book.ext != 'cbz' &&
                       !_pageMetricsInitialized) {
@@ -3237,8 +3256,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                         .floor() +
                                     1;
                               }
-                              if (notification is ScrollEndNotification)
+                              if (notification is ScrollEndNotification) {
+                                if (_editable != null) widget.book.textOffset = _visibleOffset();
                                 (widget.onPosition ?? widget.onSave)();
+                              }
                             }
                             return false;
                           },
@@ -6599,4 +6620,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _goToTextMatch(0);
     }
   }
+}
+
+int restoredTextPage(List<TextRange> ranges, int? offset, double progress, int? page) {
+  if (ranges.isEmpty) return 0;
+  if (offset != null) {
+    final index = ranges.lastIndexWhere((range) => range.start <= offset);
+    return math.max(0, index);
+  }
+  final index = progress > 0 ? (progress * ranges.length).ceil() - 1 : (page ?? 1) - 1;
+  return index.clamp(0, ranges.length - 1);
 }

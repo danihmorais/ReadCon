@@ -17,3 +17,17 @@ Future<String> takeCardPhoto() async => (await _photo().toDart).toDart;
 external JSPromise<JSNumber> _cache(JSBoolean clear);
 Future<int> cardCache(bool clear) async =>
     (await _cache(clear.toJS).toDart).toDartInt;
+
+@JS('readconRender')
+external void _inline(
+  JSObject element, JSString text, JSBoolean math, JSNumber size,
+  JSFunction measure, JSString color,
+);
+
+void renderInlineFormula(Object element, String text, double size, int color,
+    void Function(double, double) measure) {
+  final css = '#${(color & 0xffffff).toRadixString(16).padLeft(6, '0')}';
+  _inline(element as JSObject, text.toJS, true.toJS, size.toJS,
+      ((JSNumber width, JSNumber height) =>
+          measure(width.toDartDouble, height.toDartDouble)).toJS, css.toJS);
+}

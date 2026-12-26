@@ -666,20 +666,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       if (imported.isEmpty) {
         throw FormatException(appMessages.noAnkiCards);
       }
-      final added = importDeckPaths(imported, widget.decks);
-      widget.decks.addAll(added);
-      try {
-        await _persist();
-      } catch (_) {
-        for (final deck in added) {
-          widget.decks.remove(deck);
-        }
-        rethrow;
-      }
+      final result = await saveImportedDecks(imported, widget.decks, _persist);
       if (mounted) {
         setState(_invalidateStats);
-        final cardDecks = added.where((deck) => !deck.folder && deck.cards.isNotEmpty).toList();
-        final count = cardDecks.fold(0, (total, deck) => total + deck.cards.length);
+        final cardDecks = result.decks.where((deck) => !deck.folder && deck.cards.isNotEmpty).toList();
+        final count = result.count;
         final names = cardDecks.map((deck) => deck.name).take(4).join(', ');
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
@@ -2396,6 +2387,8 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       _lastCardType = type;
       final next = BookFlashcard(
         id: card?.id,
+        ankiGuid: card?.ankiGuid,
+        ankiOrdinal: card?.ankiOrdinal ?? 0,
         fields: card?.fields,
         templateId: card?.templateId,
         fsrsState: card?.fsrsState,
@@ -2422,19 +2415,15 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         createdAt: card?.createdAt,
       );
       final oldIndex = card == null ? -1 : widget.deck.cards.indexOf(card);
-      if (oldIndex < 0) {
-        widget.deck.cards.add(next);
-      } else {
-        widget.deck.cards[oldIndex] = next;
-      }
+      final replacements = splitClozeCards(next);
+      final start = oldIndex < 0 ? widget.deck.cards.length : oldIndex;
+      widget.deck.cards.replaceRange(start, start + (oldIndex < 0 ? 0 : 1), replacements);
       try {
         await widget.onSave();
       } catch (_) {
-        if (oldIndex < 0) {
-          widget.deck.cards.remove(next);
-        } else {
-          widget.deck.cards[oldIndex] = card!;
-        }
+        widget.deck.cards.replaceRange(start, start + replacements.length, [
+          if (oldIndex >= 0) card!,
+        ]);
         rethrow;
       }
       if (mounted) setState(() {});

@@ -324,7 +324,7 @@ class _StudyLibraryState extends State<_StudyLibrary> {
     }
 
     String details(StudyFilter f) => [
-      s.deckCount(f.ids.length),
+      s.deckCount(active.where((d) => f.ids.contains(d.id)).length),
       if (f.limit > 0) '${s.sessionLimit} · ${f.limit}',
       if (f.tags.isNotEmpty) f.tags,
     ].join(' · ');

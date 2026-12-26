@@ -1451,6 +1451,8 @@
   "ui30DaysInARow": "30 dias seguidos",
   "ui365DaysInARow": "365 dias seguidos",
   "ui7DaysInARow": "7 dias seguidos",
+  "automaticConflict": "Abra a nuvem e sincronize para escolher qual versão manter.",
+  "feedbackAttachmentFailed": "Feedback enviado, mas a captura de tela não foi anexada.",
   "uiAbout": "Sobre",
   "uiAboutTheEditor": "Sobre o ReadCon",
   "buildTesting": "Testes",

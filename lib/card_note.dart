@@ -71,7 +71,7 @@ class CardNote {
         return switch (field.kind) {
           'image' => '<img src="${field.value}">',
           'audio' => '[sound:${field.value}]',
-          'cloze' => '{{c1::${field.value}}}',
+          'cloze' => '{{c${fields.where((f) => f.kind == 'cloze').toList().indexOf(field) + 1}::${field.value}}}',
           'blank' || 'choice' => '[...]',
           _ => field.value,
         };
@@ -131,7 +131,7 @@ class CardNote {
     }
     final id = group ?? _newFlashcardId();
     final cloze = fields.any((f) => f.kind == 'cloze');
-    if (cloze && (reverse || !front.contains('{{c1::'))) {
+    if (cloze && (reverse || _ankiClozeOrdinals(front).isEmpty)) {
       throw FormatException(
         strings.clozeFront,
       );
@@ -145,12 +145,13 @@ class CardNote {
         .toList();
     return [
       for (final reversed in [false, if (reverse) true])
+        for (final ordinal in (cloze ? _ankiClozeOrdinals(front) : [0]))
         BookFlashcard(
-          front: reversed ? back : front,
+          front: cloze ? _selectCloze(front, ordinal + 1, false) : reversed ? back : front,
           back: reversed ? front : back,
           fields: {
             ...encode(),
-            '@side': reversed ? 'reverse' : 'normal',
+            '@side': reversed ? 'reverse' : ordinal == 0 ? 'normal' : 'cloze$ordinal',
             '@group': id,
           },
           media: [
@@ -549,7 +550,7 @@ Future<void> editNote(
                 item.fields?['@side'] == c.fields?['@side'],
           );
     if (i < 0) {
-      if (card == null) deck.cards.add(c);
+      if (card == null || c.isCloze) deck.cards.add(c);
     } else {
       deck.cards[i] = BookFlashcard.fromJson({
         ...deck.cards[i].toJson(),

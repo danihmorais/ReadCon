@@ -1,6 +1,7 @@
 const cardRenders = new WeakMap()
-window.readconRender = async function (host, source, math, size) {
+window.readconRender = async function (host, source, math, size, measure, color) {
   host.style.cssText = 'overflow:auto;box-sizing:border-box;padding:10px;border-radius:8px;background:#0d1117;color:#eee'
+  if (measure) host.style.cssText = 'white-space:nowrap;overflow:auto;color:' + color
   host.style.fontSize = size + 'px'
   host.textContent = source
   const render = {}
@@ -15,7 +16,7 @@ window.readconRender = async function (host, source, math, size) {
     if (cardRenders.get(host) !== render) return
   }
   if (math && window.katex) {
-    katex.render(source, host, {displayMode:true, throwOnError:false, trust:false, maxSize:20, maxExpand:500})
+    katex.render(source, host, {displayMode:!measure, throwOnError:false, trust:false, maxSize:20, maxExpand:500})
   } else if (!math && window.hljs) {
     const code = document.createElement('code')
     code.style.whiteSpace = 'pre-wrap'
@@ -25,6 +26,24 @@ window.readconRender = async function (host, source, math, size) {
     code.textContent = source
     host.replaceChildren(code)
     hljs.highlightElement(code)
+  }
+  if (measure) {
+    const sample = host.cloneNode(true)
+    sample.style.cssText += ';position:fixed;visibility:hidden;width:max-content;height:auto;left:0;top:0'
+    document.body.append(sample)
+    try {
+      const resize = () => {
+        const rect = sample.getBoundingClientRect()
+        if (cardRenders.get(host) === render) measure(Math.ceil(rect.width), Math.ceil(rect.height))
+      }
+      resize()
+      if (document.fonts) {
+        await document.fonts.ready
+        resize()
+      }
+    } finally {
+      sample.remove()
+    }
   }
 }
 

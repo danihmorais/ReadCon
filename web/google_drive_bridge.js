@@ -402,7 +402,7 @@ function createDriveBridge(microsoft) {
       result = await request('/refresh', clientId, {session});
       if (!result) {
         await removeRecord(name, record.id);
-        return '';
+        return interactive ? remember(clientId, await connect(clientId)) : '';
       }
     } else {
       if (microsoft && !(await request('/status', clientId, {})).enabled) {

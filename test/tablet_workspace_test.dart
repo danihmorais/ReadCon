@@ -136,7 +136,7 @@ void main() {
         if (icon != null) await tap(tester, find.byIcon(icon).last);
         final board = tester.getCenter(find.byTooltip('Quadro de avisos'));
         final cloud = tester.getCenter(find.byTooltip(strings.backupSyncUpdates));
-        final about = tester.getCenter(find.byTooltip('Sobre'));
+        final about = tester.getCenter(find.byTooltip('Sobre o ReadCon'));
         final brand = tester.getRect(find.text('ReadCon').first);
         expect(about.dx - brand.right, inInclusiveRange(0, 26));
         expect(about.dy, closeTo(board.dy, 1));

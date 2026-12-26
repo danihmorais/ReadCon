@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {nextSlot,parseStudy,studyMessage} from './study.mjs'
+import {dispatchStudy,nextSlot,parseStudy,studyMessage} from './study.mjs'
 
 const plan = {start:540,end:1080,interval:45,days:'12345',zone:'America/Sao_Paulo',
   pause:0,goal:false,cards:false,completed:'',review:-1,version:'b'.repeat(32)}
@@ -51,4 +51,24 @@ test('study alerts honor English and keep Portuguese for existing schedules', ()
   assert.match(studyMessage({...english,cards:true,review:0},at),/review/)
   assert.match(studyMessage({...english,cards:true,review:0,goal:true},at),/reading goal/)
   assert.match(studyMessage(parseStudy(plan,at),at),/Hora de estudar/)
+})
+
+test('only transient failures and unsent reminders return to the queue', async () => {
+  const at = utc('2026-12-21T12:00')
+  const results = Array.from({length:6},(_,fid) => ({
+    fid, next_due:at, revision:7, settings:JSON.stringify(plan)
+  }))
+  const batches = []
+  const DB = {
+    prepare: () => ({bind: (...args) => ({args, all:async () => ({results})})}),
+    batch: async statements => {
+      batches.push(statements.map(s => s.args))
+      return statements.map(() => ({meta:{changes:1}}))
+    }
+  }
+  await assert.rejects(dispatchStudy({DB,FCM_SERVICE_ACCOUNT:true},at,async ({row}) => {
+    if (row.fid === 1) throw Error('offline')
+    return row.fid === 2 ? 'pause' : 'accepted'
+  }), /FCM/)
+  assert.deepEqual(batches[1],[1,2,4,5].map(id => [at,id,at+2700,7]))
 })
