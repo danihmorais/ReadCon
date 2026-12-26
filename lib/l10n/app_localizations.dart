@@ -2547,6 +2547,8 @@ abstract class AppLocalizations {
   String get supportPixCopyFailed;
   String get supportContactFailed;
   String get supportEmailSubject;
+
+  String get geminiNotebookPwa;
 }
 
 class _AppLocalizationsDelegate
