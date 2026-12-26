@@ -1132,7 +1132,8 @@ class _LibraryPageState extends State<LibraryPage> {
         const PopupMenuDivider(),
         PopupMenuItem(
           enabled: false,
-          child: Text('Google Drive', style: Theme.of(context).textTheme.labelLarge),
+          height: 32,
+          child: Semantics(header: true, child: Text('Google Drive')),
         ),
         PopupMenuItem(
           value: 'drive-sync',
@@ -1145,7 +1146,8 @@ class _LibraryPageState extends State<LibraryPage> {
         const PopupMenuDivider(),
         PopupMenuItem(
           enabled: false,
-          child: Text('OneDrive', style: Theme.of(context).textTheme.labelLarge),
+          height: 32,
+          child: Semantics(header: true, child: Text('OneDrive')),
         ),
         PopupMenuItem(
           value: 'onedrive-sync',
@@ -1157,10 +1159,11 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         if (MediaQuery.sizeOf(context).width >= 600) ...[
           const PopupMenuDivider(),
-          PopupMenuItem(
-            value: 'install',
-            child: Text(strings.pwaInstall),
-          ),
+          if (_canInstall)
+            PopupMenuItem(
+              value: 'install',
+              child: Text(strings.pwaInstall),
+            ),
           PopupMenuItem(
             value: 'feedback',
             child: Text(strings.sendFeedback),
@@ -2797,59 +2800,17 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _stats() {
-    var streak = 0;
-    var day = DateTime.now();
-    if (!readingDays.contains(day.toIso8601String().substring(0, 10)))
-      day = day.subtract(const Duration(days: 1));
-    while (readingDays.contains(day.toIso8601String().substring(0, 10))) {
-      streak++;
-      day = day.subtract(const Duration(days: 1));
-    }
-    final highlights = books.fold<int>(0, (n, b) => n + b.highlights.length);
-    final cards = flashcardDecks.fold<int>(
-      0,
-      (count, deck) => count + deck.cards.length,
-    );
-    final totalReviews = flashcardDecks.fold<int>(
-      0,
-      (count, deck) =>
-          count +
-          deck.cards.fold<int>(0, (sum, card) => sum + card.reviewCount),
-    );
-    showDialog<void>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.readingStatisticsTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(AppLocalizations.of(context)!.readingTimeRecorded(minutes)),
-            Text(
-              streak == 1
-                  ? AppLocalizations.of(context)!.currentStreakSingle(streak)
-                  : AppLocalizations.of(context)!.currentStreakPlural(streak),
-            ),
-            Text(
-              AppLocalizations.of(context)!
-                  .readingDaysCount(readingDays.length),
-            ),
-            Text(AppLocalizations.of(context)!.libraryBooksCount(books.length)),
-            Text(AppLocalizations.of(context)!.highlightsCount(highlights)),
-            Text(AppLocalizations.of(context)!.flashcardsCount(cards)),
-            Text(
-              AppLocalizations.of(context)!.flashcardReviewsCount(totalReviews),
-            ),
-            const SizedBox(height: 10),
-            Text(AppLocalizations.of(context)!.readingTimeExplanation),
-          ],
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ReadingStatsPage(
+          books: books,
+          minutes: minutes,
+          dailyGoal: dailyGoal,
+          days: readingDays,
+          dailyMinutes: readingMinutesByDay,
+          today: DateTime.now(),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d),
-            child: Text(_appStrings(context).close),
-          ),
-        ],
       ),
     );
   }

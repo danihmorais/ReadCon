@@ -147,32 +147,7 @@ class NotebookStatsPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          LayoutBuilder(
-            builder: (ctx, box) => Wrap(
-              children: [
-                for (final (label, value, icon) in summary)
-                  SizedBox(
-                    width: box.maxWidth / (box.maxWidth >= 540 ? 4 : 2),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Column(
-                          children: [
-                            Icon(icon, size: 20),
-                            const SizedBox(height: 4),
-                            Text(
-                              format(value),
-                              style: theme.textTheme.headlineSmall,
-                            ),
-                            Text(label, textAlign: TextAlign.center),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          _StatsSummary(summary),
           const SizedBox(height: 16),
           Text(
             strings.notebookStatsContent,

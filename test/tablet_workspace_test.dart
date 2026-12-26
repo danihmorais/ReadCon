@@ -202,7 +202,11 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byIcon(Icons.menu_book_outlined).last);
     await tap(tester, find.byTooltip(strings.readingStatisticsTitle));
-    expect(find.text(strings.readingStatisticsTitle), findsWidgets);
+    expect(find.byType(ReadingStatsPage), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(strings.readingStatisticsTitle), findsOneWidget);
+    expect(find.text(strings.flashcardsCount(0)), findsNothing);
+    expect(find.text(strings.flashcardReviewsCount(0)), findsNothing);
     expect(find.byType(StudyDashboard), findsNothing);
   });
 
@@ -224,6 +228,27 @@ void main() {
     await tester.tapAt(const Offset(12, 500));
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'Wide cloud menu keeps provider headings and hides unavailable installation',
+    (tester) async {
+      await start(tester, const Size(1200, 900));
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      await tap(tester, find.byTooltip(strings.backupSyncUpdates));
+      expect(find.text(strings.pwaInstall), findsNothing);
+      expect(find.text(strings.sendFeedback), findsOneWidget);
+      for (final provider in ['Google Drive', 'OneDrive']) {
+        final header = tester.widget<PopupMenuItem<String>>(
+          find.ancestor(
+            of: find.text(provider),
+            matching: find.byType(PopupMenuItem<String>),
+          ),
+        );
+        expect(header.enabled, isFalse);
+        expect(header.height, 32);
+      }
+    },
+  );
 
   testWidgets(
     'A page can be deleted in its list and undone only in its pane for five seconds',
