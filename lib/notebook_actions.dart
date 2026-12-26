@@ -274,6 +274,10 @@ extension _NotebookActions on _NotebooksPageState {
 
   Future<void> exportNotes() async {
     final items = path.length == 1 ? path.first.children : [path[1]];
+    for (final item in items) {
+      await _expandBranch(item, history:true);
+    }
+    if (!mounted) return;
     final data = jsonEncode({
       'format': 'readcon-notebooks',
       'version': 1,
@@ -418,6 +422,11 @@ extension _NotebookActions on _NotebooksPageState {
   Future<void> _runAction(Map<String, String> actions, String key) async {
         final title = actions[key]!;
         try {
+          if (key == 'copy' || key == 'history') {
+            final target = page;
+            await _hydrate(target, history:true);
+            if (!mounted || page != target) return;
+          }
           switch (key) {
             case 'import':
               await importNotes();

@@ -320,6 +320,14 @@ class _LibraryPageState extends State<LibraryPage> {
     for (final deck in flashcardDecks) {
       if (review == 0) break;
       if (deck.archived) continue;
+      if (!deck.loaded) {
+        final ms = deck.deferredDue;
+        if (ms != null) {
+          final due = ms <= now.millisecondsSinceEpoch ? 0 : (ms + 999) ~/ 1000;
+          if (review < 0 || due < review) review = due;
+        }
+        continue;
+      }
       for (final card in deck.cards) {
         if (card.isNew || card.suspended) continue;
         if (card.isDue(now)) {
@@ -536,6 +544,9 @@ class _LibraryPageState extends State<LibraryPage> {
       _readingFolders.addAll(ReadingFolders.restore(loadedFolders, books));
       _unreadableBookEntries.addAll(unreadableBooks);
       flashcardDecks.addAll(withInbox(loadedFlashcardDecks));
+      if (_study.indexed && listEquals(loadedFlashcardDecks, flashcardDecks)) {
+        _savedDeckOrder = flashcardDecks.toList();
+      }
       catalogs.addAll(loadedCatalogs);
       readingDays.addAll(loadedReadingDays);
       readingMinutesByDay.addAll(loadedMinutesByDay);
@@ -612,7 +623,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   });
 
-  Future<void> _saveDecks([FlashcardDeck? changed]) => _localWrites.run(() async {
+  Future<void> _saveDecks([FlashcardDeck? changed, int? cardIndex]) => _localWrites.run(() async {
     if (_libraryLoadFailed) throw StateError(appMessages.unavailableLibrary);
     final prefs = await PreferencesStore.getInstance();
     final index = changed == null ? -1 : flashcardDecks.indexOf(changed);
@@ -624,14 +635,20 @@ class _LibraryPageState extends State<LibraryPage> {
     final order = flashcardDecks.toList();
     final rows = partial && !kIsWeb ? prefs.getStringList('flashcard_decks') : null;
     await prefs.writeBatch({
-      if (kIsWeb && partial)
-        'readcon_review:$index': encodeLocalDeck(order[index], omitMedia: true)
-      else
+      if (kIsWeb && partial && cardIndex != null) ...{
+        'readcon_card:$index:$cardIndex': jsonEncode({
+          'deck': order[index].id,
+          'card': order[index].cards[cardIndex].toJson()..remove('media'),
+        }),
+        'readcon_header:$index': order[index].header(),
+      } else ...{
+        if (kIsWeb) 'readcon_headers': order.map((d) => d.header()).toList(),
         'flashcard_decks': [
           for (var i = 0; i < order.length; i++)
             if (rows != null && i != index) rows[i] else encodeLocalDeck(order[i]),
           ..._unreadableDeckEntries,
         ],
+      },
       'schemaVersion': StudySchema.version,
       ..._nextRevision(prefs),
     });
@@ -672,6 +689,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (imported != null) jsonEncode(imported.toJson()),
         ..._unreadableBookEntries,
       ],
+      if (kIsWeb) 'readcon_headers': order.map((d) => d.header()).toList(),
       'flashcard_decks': [
         ...flashcardDecks.map(encodeLocalDeck),
         ..._unreadableDeckEntries,
@@ -3973,6 +3991,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ..._notebookBatch(prefs, notebookData, bookPayloads, restored),
           for (final b in [...books, ...restored]) 'readcon_position:${b.storageId}': null,
           'books': restored.map((b) => jsonEncode(b.toJson())).toList(),
+          if (kIsWeb) 'readcon_headers': incoming.map((d) => d.header()).toList(),
           'flashcard_decks': [
             ...incoming.map(encodeLocalDeck),
             ...restoredUnreadableDecks,

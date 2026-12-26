@@ -99,12 +99,48 @@ class PreferencesStore {
     return jsonEncode(current);
   }
 
+  List<(String, String Function())>? deckIndex() {
+    final rows = _values['flashcard_decks'];
+    final headers = _values['readcon_headers'];
+    if (rows is! List || headers is! List || rows.length != headers.length || rows.isEmpty) return null;
+    final changes = <int, Map<int,String>>{};
+    for (final key in _values.keys) {
+      if (!key.startsWith('readcon_card:')) continue;
+      final parts = key.split(':');
+      (changes[int.parse(parts[1])] ??= {})[int.parse(parts[2])] = getString(key)!;
+    }
+    return [
+      for (var i=0; i<rows.length; i++)
+        _indexedRow(rows[i] as String, getString('readcon_header:$i') ?? headers[i] as String, changes[i]),
+    ];
+  }
+
+  (String, String Function()) _indexedRow(String row, String header, Map<int,String>? changes) {
+    return (header, () {
+      if (changes == null) return row;
+      final data = jsonDecode(row) as Map;
+      final cards = data['cards'] as List;
+      data['settings'] = jsonDecode(header)['settings'];
+      for (final entry in changes.entries) {
+        final patch = jsonDecode(entry.value);
+        final original = cards[entry.key];
+        if (patch['deck'] != data['id'] || original['id'] != patch['card']['id']) {
+          throw StateError(appMessages.savedReviewCardMismatch);
+        }
+        cards[entry.key] = patch['card']..['media'] = original['media'] ?? [];
+      }
+      return jsonEncode(data);
+    });
+  }
+
   String? getString(String key) => _values[key] as String?;
   int? getInt(String key) => (_values[key] as num?)?.toInt();
   bool? getBool(String key) => _values[key] as bool?;
   List<String>? getStringList(String key) {
     final value = _values[key];
     if (key == 'flashcard_decks' && value is List) {
+      final indexed = deckIndex();
+      if (indexed != null) return [for (final row in indexed) row.$2()];
       return [for (var i = 0; i < value.length; i++) _withReview(value[i].toString(), i)];
     }
     return value is List ? value.map((item) => item.toString()).toList() : null;
@@ -133,6 +169,12 @@ class PreferencesStore {
     const root = 'readcon_notebooks_v1';
     final expected = _values[root];
     final changes = Map<String, Object?>.of(batch);
+    if (batch.containsKey('flashcard_decks')) {
+      if (!batch.containsKey('readcon_headers')) changes['readcon_headers'] = null;
+      for (final key in _values.keys) {
+        if (key.startsWith('readcon_card:') || key.startsWith('readcon_header:')) changes[key] = null;
+      }
+    }
     for (final key in _collections) {
       if (!batch.containsKey(key)) continue;
       final before = _values[key];

@@ -518,7 +518,7 @@ class FlashcardDeck {
     DateTime? createdAt,
   }) : id = id ?? _newFlashcardId(),
        settings = settings ?? {},
-       cards = cards ?? [],
+       _cards = cards ?? [],
        createdAt = createdAt ?? DateTime.now();
   String? parentId;
   Map<String, Object?> settings;
@@ -528,7 +528,47 @@ class FlashcardDeck {
   String description;
   String frontTemplate;
   String backTemplate;
-  final List<BookFlashcard> cards;
+  List<BookFlashcard> _cards;
+  List<BookFlashcard> Function()? _loadCards;
+  bool get loaded => _loadCards == null;
+  Map<String,dynamic>? _summary;
+  int get cardCount => _summary?['length'] as int? ?? cards.length;
+  int? get deferredDue => _summary?['nextDue'] as int?;
+  List<BookFlashcard> get cards {
+    final load = _loadCards;
+    if (load != null) {
+      _cards = load();
+      _loadCards = null;
+      _summary = null;
+    }
+    return _cards;
+  }
+
+  factory FlashcardDeck.deferred(Map<String,dynamic> header, String Function() read) {
+    final deck = FlashcardDeck.fromJson(header);
+    deck._summary = header;
+    deck._loadCards = () {
+      final full = FlashcardDeck.fromJson(jsonDecode(read()));
+      if (full.id != deck.id) throw StateError(appMessages.savedReviewDeckMismatch);
+      return full.cards;
+    };
+    return deck;
+  }
+
+  String header() {
+    final summary = DeckSummary(this, DateTime.now());
+    return jsonEncode({
+      ..._metadata(),
+      'length': summary.length,
+      'at': summary.at.millisecondsSinceEpoch,
+      'last': summary.last,
+      'fresh': summary.fresh,
+      'due': summary.due,
+      'ratings': summary.ratings,
+      'next': summary.next?.millisecondsSinceEpoch,
+      'nextDue': summary.due > 0 ? 0 : summary.next?.millisecondsSinceEpoch,
+    });
+  }
   final DateTime createdAt;
 
   bool get inbox => id == 'readcon-inbox';
@@ -540,7 +580,7 @@ class FlashcardDeck {
       ? 0
       : cards.where((card) => !card.isNew && card.isDue(now)).length;
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> _metadata() => {
     'parentId': parentId,
     'settings': settings,
     'type': type,
@@ -549,8 +589,12 @@ class FlashcardDeck {
     'description': description,
     'frontTemplate': frontTemplate,
     'backTemplate': backTemplate,
-    'cards': cards.map((card) => card.toJson()).toList(),
     'createdAt': createdAt.millisecondsSinceEpoch,
+  };
+
+  Map<String, dynamic> toJson() => {
+    ..._metadata(),
+    'cards': cards.map((card) => card.toJson()).toList(),
   };
 
   factory FlashcardDeck.fromJson(Map<String, dynamic> json) => FlashcardDeck(

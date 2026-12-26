@@ -20,6 +20,8 @@ class PreferencesStore {
     await writeBatch({'books': books, ...meta});
   }
 
+  List<(String, String Function())>? deckIndex() => null;
+
   String? getString(String key) => _preferences.getString(key);
   int? getInt(String key) => _preferences.getInt(key);
   bool? getBool(String key) => _preferences.getBool(key);
