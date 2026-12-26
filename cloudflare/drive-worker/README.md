@@ -6,11 +6,17 @@ A renovação ocorre sob demanda durante uma sincronização. Não há processo 
 
 ## Ativar
 
-1. No Google Cloud, abra o cliente OAuth **Aplicativo da Web** usado em `GOOGLE_OAUTH_WEB_CLIENT_ID`. Mantenha a origem JavaScript `https://danihmorais.github.io` e adicione a URI de redirecionamento exata `https://danihmorais.github.io/ReadCon/app/drive-callback.html`. Mantenha a API Drive ativada e o escopo `https://www.googleapis.com/auth/drive.appdata`. Guarde o segredo do cliente fora do repositório.
+1. No Google Cloud, abra o cliente OAuth **Aplicativo da Web** usado em `GOOGLE_OAUTH_WEB_CLIENT_ID`. Mantenha a origem JavaScript `https://danihmorais.github.io` e cadastre as duas URIs de redirecionamento exatas, `https://danihmorais.github.io/ReadCon/app/drive-callback.html` e `https://danihmorais.github.io/ReadCon/app-teste/drive-callback.html`. Mantenha a API Drive ativada e o escopo `https://www.googleapis.com/auth/drive.appdata`. Guarde o segredo do cliente fora do repositório.
 2. Crie o D1 `readcon-drive` no painel da Cloudflare. No GitHub, em **Settings → Secrets and variables → Actions → Variables**, configure `READCON_DRIVE_D1_ID` com o UUID do D1, `CLOUDFLARE_ACCOUNT_ID` com o ID da conta e `GOOGLE_OAUTH_WEB_CLIENT_ID` com o ID público do cliente. Em **Secrets**, configure `CLOUDFLARE_API_TOKEN` com um token restrito à conta para editar Workers Scripts e D1. O workflow gera o arquivo do Wrangler durante a execução.
 3. Após o merge, execute **Actions → ReadCon Drive Worker → Run workflow** na main. O fluxo cria as tabelas e publica o Worker. No painel do Worker, em **Settings → Variables and Secrets**, adicione dois segredos do tipo Secret, `GOOGLE_CLIENT_SECRET` e `SESSION_KEY`. Use o segredo do cliente OAuth e uma chave gerada localmente com `openssl rand -base64 32`, respectivamente. Salve e publique. Mantenha a chave nas próximas publicações para preservar as sessões.
 4. Em `web/drive-config.js`, substitua a string vazia pela origem HTTPS publicada, por exemplo `window.readConDriveWorker = 'https://readcon-drive.sua-conta.workers.dev';`. Use a URL sem barra final. Nunca coloque segredos nesse arquivo. Publique a PWA pelo fluxo normal **ReadCon PWA — Deploy**.
 5. Confirme que a página de retorno e o script estão disponíveis em `/ReadCon/app/`. Em **Sincronizar Google Drive**, conclua o consentimento. Para testar imediatamente com um token antigo ainda válido, desconecte o dispositivo antes de sincronizar. Use uma biblioteca de teste. Reabra a PWA depois de uma hora e verifique o check sem outra janela de autorização.
+
+## Retorno da autorização no app-teste
+
+Mantenha `APP_URL` em produção. O Worker aceita o caminho de retorno do provedor em `app/` ou `app-teste/` e usa a mesma URI na troca do código. Clientes antigos sem esse campo continuam usando produção. Para OneDrive, cadastre também `https://danihmorais.github.io/ReadCon/app-teste/onedrive-callback.html` como URI Web no Entra.
+
+Após o merge, execute **ReadCon Drive Worker** na main e aguarde também a publicação do Pages e do Worker do app-teste. Reabra o app-teste e inicie uma nova autorização. Se voltar à tela de entrada do teste, digite a senha na mesma aba para concluir. O retorno pendente expira em dez minutos e o código do provedor pode expirar antes.
 
 ## Operação
 
