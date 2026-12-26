@@ -1,6 +1,7 @@
 part of 'main.dart';
 
 const readConPixKey = String.fromEnvironment('READCON_PIX_KEY');
+const readConSupportEmail = String.fromEnvironment('READCON_SUPPORT_EMAIL');
 
 List<({String id, String title, String body})> _bulletins(
   BuildContext context,
@@ -29,10 +30,17 @@ Widget _bulletinButton(BuildContext context) => IconButton(
   onPressed: () => _openBulletins(context),
 );
 
+bool supportUsesPix(Locale locale) => locale.languageCode == 'pt';
+
+bool _supportConfigured(BuildContext context) {
+  final locale = Localizations.localeOf(context);
+  return supportUsesPix(locale)
+      ? readConPixKey.trim().isNotEmpty
+      : readConSupportEmail.trim().isNotEmpty;
+}
+
 String _supportLabel(BuildContext context) =>
-    Localizations.localeOf(context).languageCode == 'en'
-    ? 'Support ReadCon'
-    : 'Apoiar o ReadCon';
+    _appStrings(context).supportReadCon;
 
 Widget _supportButton(BuildContext context) => IconButton(
   tooltip: _supportLabel(context),
@@ -41,63 +49,72 @@ Widget _supportButton(BuildContext context) => IconButton(
 );
 
 void _openSupportDialog(BuildContext context) {
-  final key = readConPixKey.trim();
-  if (key.isEmpty) return;
-  final english = Localizations.localeOf(context).languageCode == 'en';
+  final strings = _appStrings(context);
+  final usesPix = supportUsesPix(Localizations.localeOf(context));
+  final value = (usesPix ? readConPixKey : readConSupportEmail).trim();
+  if (value.isEmpty) return;
   showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: Text(english ? 'Support ReadCon' : 'Apoie o ReadCon'),
+      title: Text(strings.supportReadCon),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            english
-                ? 'If ReadCon helps with your studies, consider supporting its development.'
-                : 'Se o ReadCon ajuda nos seus estudos, considere apoiar o desenvolvimento do projeto.',
-          ),
+          Text(strings.supportDescription),
           const SizedBox(height: 16),
           Text(
-            english ? 'Pix key' : 'Chave Pix',
+            strings.supportPixLabel,
             style: Theme.of(dialog).textTheme.labelLarge,
           ),
           const SizedBox(height: 6),
-          SelectableText(key),
+          SelectableText(value),
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: () async {
-            try {
-              await keys.Clipboard.setData(keys.ClipboardData(text: key));
-              if (!context.mounted) return;
-              Navigator.of(dialog).pop();
-              ScaffoldMessenger.of(context).showTimedNotice(
-                SnackBar(
-                  content: Text(
-                    english ? 'Pix key copied.' : 'Chave Pix copiada.',
+        if (usesPix)
+          TextButton(
+            onPressed: () async {
+              try {
+                await keys.Clipboard.setData(keys.ClipboardData(text: value));
+                if (!context.mounted) return;
+                Navigator.of(dialog).pop();
+                ScaffoldMessenger.of(context).showTimedNotice(
+                  SnackBar(content: Text(strings.supportPixCopied)),
+                );
+              } catch (_) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showTimedNotice(
+                  SnackBar(content: Text(strings.supportPixCopyFailed)),
+                );
+              }
+            },
+            child: Text(strings.supportContactAction),
+          )
+        else
+          TextButton(
+            onPressed: () async {
+              var opened = false;
+              try {
+                opened = await openLibraryLink(
+                  Uri(
+                    scheme: 'mailto',
+                    path: value,
+                    queryParameters: {'subject': strings.supportEmailSubject},
                   ),
-                ),
-              );
-            } catch (_) {
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showTimedNotice(
-                SnackBar(
-                  content: Text(
-                    english
-                        ? 'Could not copy the Pix key.'
-                        : 'Não foi possível copiar a chave Pix.',
-                  ),
-                ),
-              );
-            }
-          },
-          child: Text(english ? 'Copy Pix key' : 'Copiar chave Pix'),
-        ),
+                );
+              } catch (_) {}
+              if (!opened && context.mounted) {
+                ScaffoldMessenger.of(context).showTimedNotice(
+                  SnackBar(content: Text(strings.supportContactFailed)),
+                );
+              }
+            },
+            child: Text(strings.supportContactAction),
+          ),
         TextButton(
           onPressed: () => Navigator.of(dialog).pop(),
-          child: Text(_appStrings(context).close),
+          child: Text(strings.close),
         ),
       ],
     ),
@@ -112,7 +129,7 @@ List<Widget> _infoActions(
   if (includeStatistics) const AppStatisticsButton(),
   const AppThemeButton(),
   _bulletinButton(context),
-  if (readConPixKey.trim().isNotEmpty) _supportButton(context),
+  if (_supportConfigured(context)) _supportButton(context),
   if (includeEditorInfo) _aboutButton(context),
 ];
 
