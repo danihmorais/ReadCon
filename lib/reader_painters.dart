@@ -673,3 +673,45 @@ class _VirtualPageInkPainter extends CustomPainter {
       pageOffset != oldDelegate.pageOffset ||
       !listEquals(strokes, oldDelegate.strokes);
 }
+
+class PdfLayerIndex {
+  final _images = <BookImage>[];
+  final _text = <BookTextAnnotation>[];
+  final _markups = <BookMarkup>[];
+  final _highlights = <Object>[];
+  Map<int,List<MapEntry<int,BookImage>>> images = {};
+  Map<int,List<MapEntry<int,BookTextAnnotation>>> text = {};
+  Map<int,List<BookMarkup>> markups = {};
+
+  void update(Book book, List<BookMarkup> Function() render, Set<Object> hidden, {bool transient = false}) {
+    if (!listEquals(_images, book.images)) {
+      _images..clear()..addAll(book.images);
+      images = {};
+      for (final entry in _images.asMap().entries) {
+        if (!hidden.contains(entry.value)) (images[entry.value.page] ??= []).add(entry);
+      }
+    }
+    if (!listEquals(_text, book.textAnnotations)) {
+      _text..clear()..addAll(book.textAnnotations);
+      text = {};
+      for (final entry in _text.asMap().entries) {
+        if (!hidden.contains(entry.value)) (text[entry.value.page] ??= []).add(entry);
+      }
+    }
+    final keys = <Object>[
+      for (final h in book.highlights) ...[(h,h.color,h.quote), ...h.pdfBoxes],
+    ];
+    if (transient || !listEquals(_markups, book.markups) || !listEquals(_highlights, keys)) {
+      _markups..clear()..addAll(book.markups);
+      _highlights..clear()..addAll(keys);
+      final next = <int,List<BookMarkup>>{};
+      for (final m in render()) {
+        (next[m.page] ??= []).add(m);
+      }
+      for (final page in next.keys) {
+        if (listEquals(next[page],markups[page])) next[page] = markups[page]!;
+      }
+      markups = next;
+    }
+  }
+}
