@@ -90,6 +90,59 @@ async function notebook(t, options = {}) {
   return { p, mount, errors };
 }
 
+test('Ajustes do traço mostram a cor e a espessura das próximas marcas', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const panel = frame.getByRole('region', { name: 'Ajustes do traço' });
+  const choose = async key => {
+    await frame.getByRole('button', { name: 'Ferramentas', exact: true }).click();
+    await frame.getByRole('dialog').locator('button[value="' + key + '"]').click();
+  };
+  const draw = async x => {
+    await p.mouse.move(x, 230);
+    await p.mouse.down();
+    await p.mouse.move(x + 80, 310, { steps: 4 });
+    await p.mouse.up();
+  };
+  assert.equal(await panel.isVisible(), false);
+  await choose('brush');
+  assert.ok(await panel.isVisible());
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await panel.getByRole('button', { name: 'Vermelho' }).click();
+  const width = panel.getByRole('slider', { name: /Espessura/ });
+  await width.press('End');
+  assert.equal(await width.inputValue(), '40');
+  await width.press('Home');
+  assert.equal(await width.inputValue(), '1');
+  await width.fill('5');
+  assert.deepEqual(await panel.locator('.sample').evaluate(el =>
+    [getComputedStyle(el).backgroundColor, el.offsetHeight]), ['rgb(198, 40, 40)', 5]);
+  await panel.getByLabel('Fechar ajustes do traço').click();
+  assert.equal(await panel.isVisible(), false);
+  await draw(60);
+  await frame.getByRole('button', { name: 'Traço', exact: true }).click();
+  assert.equal(await width.inputValue(), '5');
+  await choose('rect');
+  await panel.getByLabel('Cor personalizada').fill('#3478ac');
+  await width.fill('12');
+  await draw(190);
+  assert.deepEqual(await frame.locator('.paper-marks g[data-mark]').evaluateAll(nodes =>
+    nodes.map(el => [el.getAttribute('stroke'), el.getAttribute('stroke-width')])),
+    [['#c62828', '5'], ['#3478ac', '12']]);
+  for (const key of ['ellipse', 'triangle', 'diamond', 'connector', 'map']) {
+    await choose(key);
+    assert.equal(await width.inputValue(), '12');
+  }
+  for (const key of ['eraser', 'lasso', 'default', 'pan', 'sticky-blue']) {
+    await choose(key);
+    assert.equal(await panel.isVisible(), false);
+  }
+  await choose('brush');
+  await frame.getByRole('button', { name: 'Escrever', exact: true }).click();
+  assert.equal(await panel.isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
 test('ReadCon editor embeds locally and round-trips text, assets, database, paper drawings and S Pen', async (t) => {
   const { p, mount, errors } = await notebook(t);
   let frame = await mount();
@@ -103,8 +156,6 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   assert.equal(await frame.locator('nav a').count(), 0);
   assert.equal(await frame.getByText('Quadro livre', {exact:true}).count(),0);
   assert.equal(await frame.locator('.paper-marks g').count(),0);
-  await frame.getByLabel('Cor da caneta').fill('#c62828');
-  await choose('Espessura da caneta', '5');
   assert.equal(await editor().evaluate(e => e.std.getService('affine:paragraph').placeholderGenerator({type:'text'})), 'Escreva aqui…');
   await frame.locator('affine-paragraph').first().click();
   assert.deepEqual(await p.evaluate(() => {

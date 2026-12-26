@@ -138,7 +138,7 @@ test('empty recordings are rejected before storage and release the recorder',asy
     Blob,t:s=>s,notify(){},notice:v=>message=v,console:{error(){}},
     doc:{blobSync:{set:()=>assert.fail('empty attachment')}},
   }
-  vm.runInNewContext(js.slice(js.indexOf('let recording,'),js.indexOf('let penColor')),context)
+  vm.runInNewContext(js.slice(js.indexOf('let recording,'),js.indexOf('const stroke =')),context)
   const button={isConnected:true}
   await context.audio(button)
   recording.ondataavailable({data:new Blob([])})

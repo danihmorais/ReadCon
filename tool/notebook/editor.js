@@ -339,7 +339,7 @@ window.readconStart = async (config, notify) => {
     const block = event.target.closest('affine-paragraph,affine-list,affine-image,affine-attachment');
     let at = block?.model && !block.closest('affine-database')
       ? { id: block.model.id, after: true } : undefined;
-    paperEditor.select('text');
+    selectTool('text');
     for (const file of images) at = await attach(file, 'image', at);
   }, true);
   function insert(type) {
@@ -465,8 +465,55 @@ window.readconStart = async (config, notify) => {
       requesting = false;
     }
   }
-  let penColor = config.penColor ?? '#185d9b';
-  let penWidth = config.penWidth ?? 3;
+  const stroke = $('#stroke');
+  const color = stroke.querySelector('input[type=color]');
+  const thickness = $('#thickness');
+  const sample = stroke.querySelector('.sample');
+  const closeStroke = stroke.querySelector('button');
+  const strokeTools = new Set(['brush', 'rect', 'ellipse', 'diamond', 'triangle', 'connector', 'map']);
+  stroke.setAttribute('aria-label', t('Ajustes do traço', 'Stroke settings'));
+  closeStroke.setAttribute('aria-label', t('Fechar ajustes do traço', 'Close stroke settings'));
+  color.setAttribute('aria-label', t('Cor personalizada', 'Custom color'));
+  color.value = config.penColor ?? '#185d9b';
+  thickness.value = config.penWidth ?? 3;
+  const swatches = [
+    ['#185d9b', t('Azul', 'Blue')],
+    ['#202020', t('Preto', 'Black')],
+    ['#c62828', t('Vermelho', 'Red')],
+    ['#2e7d32', t('Verde', 'Green')],
+    ['#6a1b9a', t('Roxo', 'Purple')],
+    ['#ff9800', t('Laranja', 'Orange')],
+    ['#ffeb3b', t('Amarelo', 'Yellow')],
+  ].map(([value, name]) => {
+    const button = document.createElement('button');
+    button.setAttribute('aria-label', name);
+    button.style.setProperty('--swatch', value);
+    button.value = value;
+    button.onclick = () => {
+      color.value = value;
+      previewStroke();
+    };
+    color.before(button);
+    return button;
+  });
+  function previewStroke() {
+    for (const button of swatches)
+      button.setAttribute('aria-pressed', String(button.value === color.value));
+    stroke.querySelector('label').textContent = t('Espessura', 'Width') + ' · ' + thickness.value;
+    sample.style.backgroundColor = color.value;
+    sample.style.height = thickness.value + 'px';
+  }
+  color.oninput = thickness.oninput = previewStroke;
+  previewStroke();
+  function showStroke(open) {
+    stroke.hidden = !open;
+    strokeToggle.setAttribute('aria-expanded', String(open));
+  }
+  function selectTool(key) {
+    paperEditor.select(key);
+    strokeToggle.hidden = !strokeTools.has(key);
+    showStroke(!strokeToggle.hidden);
+  }
   doc.history.addToScope([layout]);
   const pageWidths = [1200, 1600, 2400, 3200, 4800];
   function expandPage(minimum) {
@@ -474,10 +521,10 @@ window.readconStart = async (config, notify) => {
     const width = pageWidths.find(w => w >= minimum) ?? pageWidths.at(-1);
     if (width > (Number(layout.get('width')) || 0)) layout.set('width', String(width));
   }
-  const paperEditor = paperTools(doc, () => ({ color: penColor, width: penWidth }), t, expandPage);
+  const paperEditor = paperTools(doc, () => ({ color: color.value, width: thickness.valueAsNumber }), t, expandPage);
   paperEditor.mount();
   installPen(paperEditor, config.eraser);
-  action(t('Escrever', 'Write'), () => paperEditor.select('text'));
+  action(t('Escrever', 'Write'), () => selectTool('text'));
   action('↶', () => doc.undo()).title = t('Desfazer', 'Undo');
   action('↷', () => doc.redo()).title = t('Refazer', 'Redo');
   {
@@ -500,25 +547,20 @@ window.readconStart = async (config, notify) => {
         'sticky-green': t('Nota verde', 'Green note'),
         'sticky-purple': t('Nota roxa', 'Purple note'),
       },
-      paperEditor.select,
+      selectTool,
     );
   }
-  {
-    const color = document.createElement('input');
-    color.type = 'color';
-    color.setAttribute('aria-label', t('Cor da caneta', 'Pen color'));
-    color.value = penColor;
-    color.oninput = () => {
-      penColor = color.value;
-    };
-    toolbar.append(color);
-    menu(
-      t('Espessura da caneta', 'Pen width'),
-      Object.fromEntries([1, 2, 3, 5, 8, penWidth].map((n) => [n, String(n)])),
-      (value) => { penWidth = Number(value); },
-      penWidth,
-    );
-  }
+  const strokeToggle = action(t('Traço', 'Stroke'), () => showStroke(stroke.hidden));
+  strokeToggle.setAttribute('aria-controls', stroke.id);
+  strokeToggle.hidden = true;
+  showStroke(false);
+  closeStroke.onclick = () => {
+    showStroke(false);
+    strokeToggle.focus();
+  };
+  stroke.onkeydown = event => {
+    if (event.key === 'Escape') closeStroke.click();
+  };
   {
     menu(
       t('Inserir', 'Insert'),
@@ -534,7 +576,7 @@ window.readconStart = async (config, notify) => {
         file: t('Anexo', 'Attachment'),
       },
       (type) => {
-        paperEditor.select('text');
+        selectTool('text');
         insert(type);
       },
     );
