@@ -543,8 +543,6 @@ class AppThemeSettingsSheet extends StatefulWidget {
   State<AppThemeSettingsSheet> createState() => _AppThemeSettingsSheetState();
 }
 
-class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
-
 String _analyticsConsentSummary(AppLocalizations strings) =>
     switch (deviceValue('analyticsConsent')) {
       'full' => strings.analyticsPrivacyFullStatus,
@@ -619,6 +617,9 @@ Future<void> _showAnalyticsConsentPreferences(BuildContext context) async {
   }
 }
 
+
+
+class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
 
   late AppPreferences preferences = widget.preferences;
   bool saving = false;
