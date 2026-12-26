@@ -29,6 +29,15 @@ void main() {
     expect(decks.single.cards.first.displayFront(reveal:true), r'\frac{a}{b} x{} z');
   });
 
+  test('each cloze field has its own question and repeated references stay together', () {
+    final cards = CardNote([
+      FieldDraft('A', 'cloze', 'um'),
+      FieldDraft('B', 'cloze', 'dois'),
+    ], '{{A}} {{B}} {{A}}', 'Extra', false).generate([]);
+    expect(cards.map((c) => c.displayFront(reveal: false)), ['[...] dois [...]', 'um [...] um']);
+    expect(cards.first.id, isNot(cards.last.id));
+  });
+
   test('reimport matches GUID and ordinal, keeps scheduling and rolls back', () async {
     FlashcardDeck source(String text) => FlashcardDeck(name:'A', cards:[
       for (final ord in [0, 1]) BookFlashcard(

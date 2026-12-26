@@ -506,8 +506,8 @@ class _LibraryPageState extends State<LibraryPage> {
           if (position != null) {
             final pair = jsonDecode(position) as List;
             book.currentPage = pair.first as int?;
-            book.progress = (pair[1] as num).toDouble();
-            book.textOffset = pair.length > 2 ? pair[2] as int? : null;
+            book.progress = (pair.last as num).toDouble();
+            book.textOffset = pair.length > 2 ? pair[1] as int? : null;
           }
           loadedBooks.add(book);
         } catch (_) {
@@ -607,7 +607,9 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     if (positionOnly && kIsWeb) {
       await prefs.writeBatch({
-        'readcon_position:${book.storageId}': jsonEncode([book.currentPage, book.progress, book.textOffset]),
+        'readcon_position:${book.storageId}': jsonEncode([
+          book.currentPage, if (book.textOffset != null) book.textOffset, book.progress,
+        ]),
         ..._nextRevision(prefs),
       });
     } else {

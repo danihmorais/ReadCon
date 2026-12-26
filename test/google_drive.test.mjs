@@ -87,3 +87,22 @@ test('a mismatched popup state never creates a Drive session', async () => {
   await assert.rejects(reload().readConDriveToken('id', true), /access_denied/);
   assert.equal(await reload().readConDriveToken('id', false), '');
 });
+
+test('an expired offline session reconnects only for an interactive request', async () => {
+  const code = bridge.slice(bridge.indexOf('  async function offlineToken('),
+    bridge.indexOf('  async function cacheToken('))
+  for (const interactive of [false,true]) {
+    const events = []
+    const acquire = vm.runInNewContext(code + '\nofflineToken', {
+      deviceKey: id => id,
+      transaction: async () => ({id:1}),
+      decrypt: async () => ({session:'expired'}),
+      request: async path => { events.push(path); return null },
+      removeRecord: async () => { events.push('removed') },
+      connect: async () => { events.push('connect'); return 'fresh' },
+      remember: async (_,value) => value,
+    })
+    assert.equal(await acquire('id',interactive),interactive ? 'fresh' : '')
+    assert.deepEqual(events, interactive ? ['/refresh','removed','connect'] : ['/refresh','removed'])
+  }
+})

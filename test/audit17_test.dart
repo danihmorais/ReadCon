@@ -49,7 +49,7 @@ void main() {
           function: (a, b) => (a ?? '').compareTo(b ?? ''),
         );
         db.execute("""
-          UPDATE col SET models = '{}';
+          UPDATE col SET models = '{}', crt = 1767268800;
           CREATE TABLE decks(id INTEGER, name TEXT);
           INSERT INTO decks VALUES (3, 'Study::Empty');
           CREATE TABLE notetypes(id INTEGER, config BLOB);
@@ -70,7 +70,8 @@ void main() {
           -- Unused metadata left behind by deleted note types.
           INSERT INTO fields VALUES (-1, 0, 'Orphan');
           INSERT INTO templates VALUES (-1, 0, 'Orphan', x'ff');
-          UPDATE cards SET ord = 1;
+          UPDATE cards SET ord = 1, odid = did, did = 987654, odue = 12,
+            due = 1, queue = -2, type = 2, factor = 0, reps = 3;
           INSERT INTO revlog SELECT 1000,id,0,0,1,1,2500,0,4 FROM cards;
         """);
         db.execute('UPDATE notes SET flds=?', ['A\x1f\x1fParis']);
@@ -90,6 +91,11 @@ void main() {
       final decks = await parseAnkiApkg(Uint8List.fromList(ZipEncoder().encode(archive)));
       expect(decks.map((d) => d.name), contains('Study::Empty'));
       final card = decks.expand((d) => d.cards).single;
+      expect(decks.singleWhere((d) => d.cards.isNotEmpty).name, 'Study');
+      expect(card.easeFactor, 2.5);
+      expect(card.dueAt, isNotNull);
+      final creation = DateTime.fromMillisecondsSinceEpoch(1767268800000);
+      expect(card.dueAt, DateTime(creation.year, creation.month, creation.day + 12));
       expect(card.front, 'OK');
       expect(card.back, 'Paris');
       expect(card.reviews, isEmpty);

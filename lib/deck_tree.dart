@@ -733,7 +733,7 @@ Future<({List<FlashcardDeck> decks, int count})> saveImportedDecks(
       }
       if (targets.isEmpty) {
         if (source.cards.isNotEmpty || !existing.any((d) =>
-            d.folder == source.folder && d.name == source.name.split('::').last)) {
+            d.folder == source.folder && d.pathIn(existing) == source.name.replaceAll('\x1f', '::'))) {
           fresh.add(source);
         }
       } else if (targets.length == 1) {

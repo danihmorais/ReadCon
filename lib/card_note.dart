@@ -62,6 +62,9 @@ class CardNote {
     if (values)
       for (final f in fields) f.name: f.value,
   };
+  int _clozeNumber(FieldDraft field) =>
+      fields.where((f) => f.kind == 'cloze').toList().indexOf(field) + 1;
+
   String expand(String text, [AppLocalizations? language]) =>
       text.replaceAllMapped(RegExp(r'\{\{([^{}]+)\}\}'), (m) {
         final field = fields.where((f) => f.name == m[1]).firstOrNull;
@@ -71,7 +74,7 @@ class CardNote {
         return switch (field.kind) {
           'image' => '<img src="${field.value}">',
           'audio' => '[sound:${field.value}]',
-          'cloze' => '{{c${fields.where((f) => f.kind == 'cloze').toList().indexOf(field) + 1}::${field.value}}}',
+          'cloze' => '{{c${_clozeNumber(field)}::${field.value}}}',
           'blank' || 'choice' => '[...]',
           _ => field.value,
         };
@@ -146,30 +149,30 @@ class CardNote {
     return [
       for (final reversed in [false, if (reverse) true])
         for (final ordinal in (cloze ? _ankiClozeOrdinals(front) : [0]))
-        BookFlashcard(
-          front: cloze ? _selectCloze(front, ordinal + 1, false) : reversed ? back : front,
-          back: reversed ? front : back,
-          fields: {
-            ...encode(),
-            '@side': reversed ? 'reverse' : ordinal == 0 ? 'normal' : 'cloze$ordinal',
-            '@group': id,
-          },
-          media: [
-            for (final m in attachments)
-              FlashcardMedia(
-                name: m.name,
-                data: m.data,
-                mimeType: m.mimeType,
-                side: front.contains(m.name) && back.contains(m.name)
-                    ? 'both'
-                    : (reversed ? back : front).contains(m.name)
-                    ? 'front'
-                    : 'back',
-              ),
-          ],
-          templateId: 'fields-v1',
-          type: cloze ? 'cloze' : 'basic',
-        ),
+          BookFlashcard(
+            front: cloze ? _selectCloze(front, ordinal + 1, false) : reversed ? back : front,
+            back: reversed ? front : back,
+            fields: {
+              ...encode(),
+              '@side': reversed ? 'reverse' : ordinal == 0 ? 'normal' : 'cloze$ordinal',
+              '@group': id,
+            },
+            media: [
+              for (final m in attachments)
+                FlashcardMedia(
+                  name: m.name,
+                  data: m.data,
+                  mimeType: m.mimeType,
+                  side: front.contains(m.name) && back.contains(m.name)
+                      ? 'both'
+                      : (reversed ? back : front).contains(m.name)
+                      ? 'front'
+                      : 'back',
+                ),
+            ],
+            templateId: 'fields-v1',
+            type: cloze ? 'cloze' : 'basic',
+          ),
     ];
   }
 }
