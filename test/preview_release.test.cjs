@@ -14,6 +14,13 @@ test('login do app-teste e dados da mesma origem nos dois sentidos', {timeout:12
   const endpoint = 'https://readcon-app-teste.daniel-assis-morais.workers.dev/app-teste/bridge.js'
   const bridge = readFileSync('build/private/app-teste/bridge.js')
   const testVersion = readFileSync('test_version.txt','utf8').trim()
+  let publishedVersion = testVersion
+  await page.route('**/ReadCon/app-teste/version.json*', route => route.fulfill({
+    status:200,
+    contentType:'application/json',
+    headers:{'cache-control':'no-store'},
+    body:JSON.stringify({version:publishedVersion}),
+  }))
   const secret = 'example-only-12'
   const auth = 'Basic '+Buffer.from('readcon:'+secret).toString('base64')
   let tamper = true
@@ -68,6 +75,11 @@ test('login do app-teste e dados da mesma origem nos dois sentidos', {timeout:12
   assert.equal(page.url(),preview)
   assert.equal(await page.evaluate(() => window.readconDevice.read('preview-check')),'production')
   assert.equal(await page.evaluate(() => !!(window.readconGoogle || window.readconPush || navigator.serviceWorker.controller)),false)
+  assert.equal(await page.evaluate(() => window.readConBuildVersion),testVersion)
+  assert.equal(await page.evaluate(() => window.readConCheckForUpdates()),'current')
+  publishedVersion = '999.0.0'
+  assert.equal(await page.evaluate(() => window.readConCheckForUpdates()),'available')
+  publishedVersion = testVersion
   assert.ok(requests.includes(preview+'flutter_bootstrap.js'))
   const versionInfo = await page.evaluate(async () => (await fetch(new URL('version.json',document.baseURI))).json())
   assert.equal(versionInfo.version,testVersion)

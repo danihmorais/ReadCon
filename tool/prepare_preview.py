@@ -51,6 +51,10 @@ if html.count(bootstrap) != 1:
     raise SystemExit('Unexpected Flutter bootstrap')
 login = Path('cloudflare/app-teste/login.html').read_text()
 digest = b64encode(sha256(bundle).digest()).decode()
+if html.count('</head>') != 1:
+    raise SystemExit('Unexpected preview document head')
+version_script = f'<script>window.readConBuildVersion={json.dumps(test_version)};</script>'
+html = html.replace('</head>', version_script + '\n</head>')
 (target / 'index.html').write_text(html.replace(bootstrap, login.replace('__DIGEST__', digest)))
 manifest = json.loads((web / 'manifest.json').read_text())
 manifest.update(name='ReadCon Teste', short_name='ReadCon Teste')

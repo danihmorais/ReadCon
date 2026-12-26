@@ -48,13 +48,27 @@
     }
   }
 
-  const sw = window.location?.pathname?.startsWith('/ReadCon/app-teste/')
-    ? null : navigator.serviceWorker
+  const preview = window.location?.pathname?.startsWith('/ReadCon/app-teste/') === true
+  const sw = preview ? null : navigator.serviceWorker
   let registration
   let worker
   let completed = 0
   let total = 0
   let check
+  async function checkPreviewVersion() {
+    try {
+      const installedVersion = window.readConBuildVersion
+      if (typeof installedVersion !== 'string' || !installedVersion) return 'error'
+      const url = new URL('version.json?check=' + Date.now(), document.baseURI)
+      const response = await fetch(url, {cache:'no-store', credentials:'same-origin'})
+      if (!response.ok) return 'error'
+      const metadata = await response.json()
+      if (typeof metadata?.version !== 'string' || !metadata.version) return 'error'
+      return metadata.version === installedVersion ? 'current' : 'available'
+    } catch (_) {
+      return 'error'
+    }
+  }
   function watch(next) {
     if (!next || worker === next) return
     worker = next
@@ -71,6 +85,10 @@
     return 'current'
   }
   async function checkUpdate(expired) {
+    if (preview) {
+      const result = await checkPreviewVersion()
+      return expired() ? 'error' : result
+    }
     if (!sw) return 'unavailable'
     try {
       // Promise.race cannot cancel a pending registration lookup or update.
@@ -107,13 +125,20 @@
     return check
   }
   window.readConActivatePwaUpdate = async () => {
+    if (preview) {
+      if (await checkPreviewVersion() !== 'available') return false
+      window.location.reload()
+      return true
+    }
     const active = await sw?.getRegistration('./')
     if (!active?.waiting) return false
     active.waiting.postMessage({type:'SKIP_WAITING'})
     return true
   }
-  window.readConIsPwaUpdateAvailable = async () =>
-    Boolean((await sw?.getRegistration('./'))?.waiting && sw.controller)
+  window.readConIsPwaUpdateAvailable = async () => {
+    if (preview) return (await checkPreviewVersion()) === 'available'
+    return Boolean((await sw?.getRegistration('./'))?.waiting && sw.controller)
+  }
 
   if (!sw) return
   let hadController = Boolean(sw.controller)
