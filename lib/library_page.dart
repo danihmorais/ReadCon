@@ -246,6 +246,53 @@ class _LibraryPageState extends State<LibraryPage> {
   _DriveStatus _driveStatus = _DriveStatus.idle;
   final _cloudChanges = ValueNotifier<int>(0);
   String? _cloudDescription;
+  Timer? _driveNotice;
+  String? _drivePhase;
+  int _transferred = 0;
+
+  String get _driveProgress {
+    final phase = _drivePhase ?? appMessages.driveConnecting;
+    final provider = _oneStatus == _DriveStatus.syncing ? 'OneDrive' : 'Google Drive';
+    return _transferred == 0 ? '$provider · $phase' : '$provider · $phase · $_transferred';
+  }
+
+  void _phase(String phase) {
+    if (!mounted) return;
+    _drivePhase = phase;
+    _transferred = 0;
+    _refreshCloud(_driveProgress);
+  }
+
+  void _transferredBlock() {
+    if (!mounted) return;
+    _transferred++;
+    _refreshCloud(_driveProgress);
+  }
+
+  Widget _syncAction(bool oneDrive) => ListenableBuilder(
+    listenable: _cloudChanges,
+    builder: (context, _) {
+      final strings = _appStrings(context);
+      final status = oneDrive ? _oneStatus : _driveStatus;
+      if (status == _DriveStatus.syncing) return Text(_driveProgress);
+      if (oneDrive ? _oneQueued : _driveQueued) return Text(strings.driveQueued);
+      return Text(oneDrive ? strings.oneDriveSync : strings.syncGoogleDrive);
+    },
+  );
+
+  void _syncNotice(String message) {
+    if (mounted) _messages.showTimedNotice(SnackBar(content: Text(message)));
+  }
+
+  bool _driveTimedOut(Object error) =>
+      error is TimeoutException || error.toString().toLowerCase().contains('timeout');
+
+  Future<int> _driveCheckpoint() async {
+    _phase(appMessages.driveSaving);
+    _notebookKey.currentState?.flush();
+    await _notebookWrites.checkpoint().timeout(const Duration(seconds: 30));
+    return _localWrites.checkpoint().timeout(const Duration(seconds: 30));
+  }
 
   void _refreshCloud([String? description]) {
     if (!mounted) return;
@@ -435,6 +482,7 @@ class _LibraryPageState extends State<LibraryPage> {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackInput);
     _appStatisticsAction.value = null;
     _driveSchedule.cancel();
+    _driveNotice?.cancel();
     _cloudChanges.dispose();
     _oneSchedule.cancel();
     pwaUpdatePollingTimer?.cancel();
@@ -1196,7 +1244,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         PopupMenuItem(
           value: 'drive-sync',
-          child: Text(strings.syncGoogleDrive),
+          child: _syncAction(false),
         ),
         PopupMenuItem(
           value: 'drive-interval',
@@ -1210,7 +1258,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         PopupMenuItem(
           value: 'onedrive-sync',
-          child: Text(strings.oneDriveSync),
+          child: _syncAction(true),
         ),
         PopupMenuItem(
           value: 'onedrive-interval',
@@ -2577,7 +2625,7 @@ class _LibraryPageState extends State<LibraryPage> {
     CloudWriter? saveBlock,
   }) async {
     _notebookKey.currentState?.flush();
-    await _notebookWrites.checkpoint();
+    await _notebookWrites.checkpoint().timeout(const Duration(seconds: 30));
     final prefs = await PreferencesStore.getInstance();
     _checkNotebookExport();
     final notebookRevision = prefs.getString(_NotebooksPageState.storageKey);
@@ -2603,9 +2651,10 @@ class _LibraryPageState extends State<LibraryPage> {
       if (saveBlock != null && index != null) {
         final pages = Map<String, String>.from(index['pages'] as Map);
         payload['layerBlocks'] = {'pages': pages, 'order': index['order']};
-        for (final entry in pages.entries) {
-          await saveBlock(entry.value, () async => utf8.encode(await state.read(book, entry.key, prefs.readLayer)));
-        }
+        await uploadDrivePairs(pages.entries, (entry) => saveBlock(
+          entry.value,
+          () async => utf8.encode(await state.read(book, entry.key, prefs.readLayer)),
+        ));
       }
       // Snapshot the output ID with the annotations. A dirty derivative
       // can be regenerated from the original after restoring this backup.
@@ -3300,6 +3349,13 @@ class _LibraryPageState extends State<LibraryPage> {
         _driveStatus = status;
       }
     });
+    _driveNotice?.cancel();
+    if (status == _DriveStatus.syncing) {
+      _driveNotice = Timer(const Duration(seconds: 12), () => _syncNotice(_driveProgress));
+    } else {
+      _drivePhase = null;
+      _transferred = 0;
+    }
     final done = status == _DriveStatus.done;
     if (done) {
       final key = oneDrive
@@ -3557,6 +3613,7 @@ class _LibraryPageState extends State<LibraryPage> {
           name: name,
         );
       }
+      _transferredBlock();
     }
   }
 
@@ -3572,6 +3629,10 @@ class _LibraryPageState extends State<LibraryPage> {
             downloads.putIfAbsent(entry.value, () => entry.key);
           }
         }
+      } on _DriveAuthorizationExpired {
+        rethrow;
+      } on TimeoutException {
+        rethrow;
       } catch (_) {
         // Providers may reject listing or the optional URL field.
         downloads.clear();
@@ -3583,13 +3644,17 @@ class _LibraryPageState extends State<LibraryPage> {
       final cached = downloads[name];
       if (cached != null) {
         try {
-          return await _getBlob(name, token, folder, cached: cached);
-        } catch (_) {
+          final payload = await _getBlob(name, token, folder, cached: cached);
+          _transferredBlock();
+          return payload;
+        } on FormatException {
           // Refresh an expired link or a file replaced during the restore.
           downloads.remove(name);
         }
       }
-      return _getBlob(name, token, folder);
+      final payload = await _getBlob(name, token, folder);
+      _transferredBlock();
+      return payload;
     };
   }
 
@@ -3725,6 +3790,24 @@ class _LibraryPageState extends State<LibraryPage> {
     final path = fileId == null
         ? '/upload/drive/v3/files'
         : '/upload/drive/v3/files/$fileId';
+    final multipart = googleDriveMultipart(metadata, media);
+    if (multipart != null) {
+      final result = await _googleDriveJson(
+        fileId == null ? 'POST' : 'PATCH',
+        Uri.https('www.googleapis.com', path, {
+          'uploadType': 'multipart',
+          'fields': 'id,name,modifiedTime,md5Checksum',
+        }),
+        token,
+        body: multipart,
+        contentType: 'multipart/related; boundary=$driveMultipartBoundary',
+      );
+      final id = result['id'];
+      if (id is! String || id.isEmpty || (fileId != null && id != fileId)) {
+        throw FormatException(appMessages.invalidUploadAck);
+      }
+      return result;
+    }
     final initUri = Uri.https('www.googleapis.com', path, {
       'uploadType': 'resumable',
       'fields': 'id,name,modifiedTime,md5Checksum',
@@ -4280,15 +4363,19 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _syncGoogleDrive({bool interactiveAuth = true}) async {
     if (!mounted) return;
     if (_driveQueued) {
+      if (interactiveAuth) _syncNotice(_driveStatus == _DriveStatus.syncing
+          ? _driveProgress : appMessages.driveQueued);
       if (!interactiveAuth) _driveFollowUp = true;
       return;
     }
     _driveQueued = true;
+    _refreshCloud(_cloudDescription);
     _driveSchedule.cancel();
     try {
       await _cloudSync.run(() => _syncGoogleDriveNow(interactiveAuth));
     } finally {
       _driveQueued = false;
+      _refreshCloud(_cloudDescription);
       if (_driveFollowUp && mounted) {
         _driveFollowUp = false;
         final prefs = await PreferencesStore.getInstance();
@@ -4321,7 +4408,8 @@ class _LibraryPageState extends State<LibraryPage> {
           (prefs.getInt(DriveSchedule.key) == 0 ||
               prefs.getBool('readcon_google_drive_linked') != true))
         return;
-      if (interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
+      _showDriveStatus(_DriveStatus.syncing);
+      _phase(appMessages.driveConnecting);
       final token = await getGoogleDriveToken(
         clientId,
         interactiveAuth && !retry,
@@ -4331,7 +4419,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (!interactiveAuth || retry) throw _DriveAuthorizationExpired();
         throw StateError(AppLocalizations.of(context)!.driveTapToAuthorize);
       }
-      if (!interactiveAuth) _showDriveStatus(_DriveStatus.syncing);
+      _phase(appMessages.driveComparing);
       if (prefs.getBool('readcon_google_drive_linked') != true) {
         await prefs.setBool('readcon_google_drive_linked', true);
       }
@@ -4343,10 +4431,9 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteData?['md5Checksum']?.toString() ??
           remoteData?['modifiedTime']?.toString();
       final lastTag = prefs.getString('readcon_google_drive_checksum');
-      _notebookKey.currentState?.flush();
-      await _notebookWrites.checkpoint();
-      final checkpoint = await _localWrites.checkpoint();
-      if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
+      final checkpoint = await _driveCheckpoint();
+      if (!mounted) return;
+      if (!_localWrites.isCurrent(checkpoint)) throw StateError(appMessages.libraryBusy);
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt('readcon_google_drive_synced_revision');
       final localChanged = lastRevision == null
@@ -4404,6 +4491,7 @@ class _LibraryPageState extends State<LibraryPage> {
         return;
       }
       if (direction == 'remote') {
+        _phase(appMessages.driveReceiving);
         final fileId = remoteData!['id']?.toString();
         if (fileId == null || fileId.isEmpty)
           throw FormatException(
@@ -4438,7 +4526,9 @@ class _LibraryPageState extends State<LibraryPage> {
           data, checkpoint, loadBlock: (hash) => read('ReadCon-block-$hash.json'),
         );
       } else {
+        _phase(appMessages.driveListing);
         final inventory = await _blobNames(token);
+        _phase(appMessages.driveSending);
         final count = _annotationKeys;
         final payload = jsonEncode(
           await _backupPayload(
@@ -4447,11 +4537,12 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         );
         if (!mounted) return;
-        if (!_localWrites.isCurrent(checkpoint)) return;
+        if (!_localWrites.isCurrent(checkpoint)) throw StateError(appMessages.libraryBusy);
         // A large block upload may have taken minutes. A decision made
         // against the old manifest cannot authorize replacing a newer one.
         final latest = await _findGoogleDriveBackup(token);
-        if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
+        if (!mounted) return;
+        if (!_localWrites.isCurrent(checkpoint)) throw StateError(appMessages.libraryBusy);
         if (latest?['id'] != remoteData?['id'] ||
             latest?['md5Checksum'] != remoteData?['md5Checksum'] ||
             latest?['modifiedTime'] != remoteData?['modifiedTime']) {
@@ -4461,6 +4552,7 @@ class _LibraryPageState extends State<LibraryPage> {
           }
           throw StateError(appMessages.changedBackup);
         }
+        _phase(appMessages.driveFinishing);
         final uploaded = await _uploadGoogleDriveBackup(
           token,
           payload,
@@ -4470,24 +4562,17 @@ class _LibraryPageState extends State<LibraryPage> {
         final tag =
             uploaded['md5Checksum']?.toString() ??
             uploaded['modifiedTime']?.toString();
-        if (tag != null)
-          await prefs.setString('readcon_google_drive_checksum', tag);
-        await prefs.setInt(
-          'readcon_google_drive_synced_revision',
-          localRevision,
-        );
+        await prefs.writeBatch({
+          'readcon_google_drive_checksum': tag,
+          'readcon_google_drive_synced_revision': localRevision,
+        });
         await _cleanupBackup(prefs, inventory, token, uploaded, interactiveAuth);
       }
       if (direction == 'remote') {
-        final tag =
-            remoteData?['md5Checksum']?.toString() ??
-            remoteData?['modifiedTime']?.toString();
-        if (tag != null)
-          await prefs.setString('readcon_google_drive_checksum', tag);
-        await prefs.setInt(
-          'readcon_google_drive_synced_revision',
-          localRevision + 1,
-        );
+        await prefs.writeBatch({
+          'readcon_google_drive_checksum': remoteTag,
+          'readcon_google_drive_synced_revision': localRevision + 1,
+        });
       }
       if (!mounted) return;
       final strings = _appStrings(context);
@@ -4506,7 +4591,12 @@ class _LibraryPageState extends State<LibraryPage> {
       _showDriveStatus(_DriveStatus.reconnect);
     } catch (e) {
       if (mounted) {
+        final progress = _driveProgress;
         _showDriveStatus(_DriveStatus.failed);
+        if (_driveTimedOut(e)) {
+          _syncNotice('$progress · ${appMessages.errorTimeout}');
+          return;
+        }
         if (!interactiveAuth) return;
         final details = e.toString().toLowerCase();
         final message =
@@ -4690,15 +4780,19 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _syncOneDrive({bool interactiveAuth = true}) async {
     if (!mounted) return;
     if (_oneQueued) {
+      if (interactiveAuth) _syncNotice(_oneStatus == _DriveStatus.syncing
+          ? _driveProgress : appMessages.driveQueued);
       if (!interactiveAuth) _oneFollowUp = true;
       return;
     }
     _oneQueued = true;
+    _refreshCloud(_cloudDescription);
     _oneSchedule.cancel();
     try {
       await _cloudSync.run(() => _syncOneDriveNow(interactiveAuth));
     } finally {
       _oneQueued = false;
+      _refreshCloud(_cloudDescription);
       if (_oneFollowUp && mounted) {
         _oneFollowUp = false;
         final prefs = await PreferencesStore.getInstance();
@@ -4727,6 +4821,8 @@ class _LibraryPageState extends State<LibraryPage> {
           (prefs.getInt(DriveSchedule.oneDriveKey) == 0 ||
               prefs.getBool('readcon_onedrive_app_linked') != true))
         return;
+      _showDriveStatus(_DriveStatus.syncing, oneDrive: true);
+      _phase(appMessages.driveConnecting);
       final token = await _getOneDriveAccessToken(
         interactiveAuth: interactiveAuth && !retry,
       );
@@ -4736,7 +4832,7 @@ class _LibraryPageState extends State<LibraryPage> {
         _showDriveStatus(_DriveStatus.reconnect, oneDrive: true);
         return;
       }
-      _showDriveStatus(_DriveStatus.syncing, oneDrive: true);
+      _phase(appMessages.driveComparing);
       if (prefs.getBool('readcon_onedrive_app_linked') != true) {
         await prefs.setBool('readcon_onedrive_app_linked', true);
       }
@@ -4749,10 +4845,9 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteData?['eTag']?.toString() ??
           remoteData?['lastModifiedDateTime']?.toString();
       final lastTag = prefs.getString('readcon_onedrive_app_checksum');
-      _notebookKey.currentState?.flush();
-      await _notebookWrites.checkpoint();
-      final checkpoint = await _localWrites.checkpoint();
-      if (!mounted || !_localWrites.isCurrent(checkpoint)) return;
+      final checkpoint = await _driveCheckpoint();
+      if (!mounted) return;
+      if (!_localWrites.isCurrent(checkpoint)) throw StateError(appMessages.libraryBusy);
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt('readcon_onedrive_app_synced_revision');
       final localChanged = lastRevision == null
@@ -4815,6 +4910,7 @@ class _LibraryPageState extends State<LibraryPage> {
       }
 
       if (direction == 'remote') {
+        _phase(appMessages.driveReceiving);
         final url = Uri.tryParse(
           remoteData!['@microsoft.graph.downloadUrl']?.toString() ?? '',
         );
@@ -4845,7 +4941,9 @@ class _LibraryPageState extends State<LibraryPage> {
           data, checkpoint, loadBlock: (hash) => read('ReadCon-block-$hash.json'),
         );
       } else {
+        _phase(appMessages.driveListing);
         final inventory = await _blobNames(token, folderId);
+        _phase(appMessages.driveSending);
         final count = _annotationKeys;
         final payload = jsonEncode(
           await _backupPayload(
@@ -4854,7 +4952,8 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         );
         if (!mounted) return;
-        if (!_localWrites.isCurrent(checkpoint)) return;
+        if (!_localWrites.isCurrent(checkpoint)) throw StateError(appMessages.libraryBusy);
+        _phase(appMessages.driveFinishing);
         final uploaded = await _uploadOneDriveBackup(
           token,
           payload,
@@ -4866,24 +4965,18 @@ class _LibraryPageState extends State<LibraryPage> {
         final tag =
             uploaded['eTag']?.toString() ??
             uploaded['lastModifiedDateTime']?.toString();
-        if (tag != null) {
-          await prefs.setString('readcon_onedrive_app_checksum', tag);
-        }
-        await prefs.setInt(
-          'readcon_onedrive_app_synced_revision',
-          localRevision,
-        );
+        await prefs.writeBatch({
+          'readcon_onedrive_app_checksum': tag,
+          'readcon_onedrive_app_synced_revision': localRevision,
+        });
         await _cleanupBackup(prefs, inventory, token, uploaded, interactiveAuth, folder: folderId);
       }
 
       if (direction == 'remote') {
-        if (remoteTag != null) {
-          await prefs.setString('readcon_onedrive_app_checksum', remoteTag);
-        }
-        await prefs.setInt(
-          'readcon_onedrive_app_synced_revision',
-          localRevision + 1,
-        );
+        await prefs.writeBatch({
+          'readcon_onedrive_app_checksum': remoteTag,
+          'readcon_onedrive_app_synced_revision': localRevision + 1,
+        });
       }
       if (!mounted) return;
       final strings = _appStrings(context);
@@ -4903,6 +4996,12 @@ class _LibraryPageState extends State<LibraryPage> {
       _showDriveStatus(_DriveStatus.reconnect, oneDrive: true);
     } catch (error) {
       if (!mounted) return;
+      if (_driveTimedOut(error)) {
+        final progress = _driveProgress;
+        _showDriveStatus(_DriveStatus.failed, oneDrive: true);
+        _syncNotice('$progress · ${appMessages.errorTimeout}');
+        return;
+      }
       final details = error.toString().toLowerCase();
       final reconnect =
           details.contains('readcon_onedrive_login_required') ||

@@ -7,6 +7,38 @@ import 'l10n/active_messages.dart';
 // This controls individual requests, never the total size of the backup.
 const driveChunkSize = 5 * 1024 * 1024;
 
+const driveMultipartBoundary = 'readcon_drive_json_7d8c4b';
+
+Uint8List? googleDriveMultipart(String metadata, Uint8List media) {
+  if (media.length > 4500000) return null;
+  final body = BytesBuilder(copy: false)
+    ..add(utf8.encode(
+      '--$driveMultipartBoundary\r\n'
+      'Content-Type: application/json; charset=UTF-8\r\n\r\n'
+      '$metadata\r\n'
+      '--$driveMultipartBoundary\r\n'
+      'Content-Type: application/json\r\n\r\n',
+    ))
+    ..add(media)
+    ..add(utf8.encode('\r\n--$driveMultipartBoundary--\r\n'));
+  return body.takeBytes();
+}
+
+Future<void> uploadDrivePairs<T>(
+  Iterable<T> items,
+  Future<void> Function(T item) send,
+) async {
+  final batch = <Future<void>>[];
+  for (final item in items) {
+    batch.add(Future<void>.sync(() => send(item)));
+    if (batch.length == 2) {
+      await Future.wait(batch);
+      batch.clear();
+    }
+  }
+  if (batch.isNotEmpty) await Future.wait(batch);
+}
+
 enum DriveProvider { google, microsoft }
 
 typedef DriveChunkResponse = ({int status, String body, String? range});

@@ -401,6 +401,30 @@ class AppLocalizationsPt extends AppLocalizations {
   String get driveManualOnly => 'Somente manual';
 
   @override
+  String get driveConnecting => 'Verificando acesso';
+
+  @override
+  String get driveComparing => 'Comparando versões';
+
+  @override
+  String get driveSaving => 'Aguardando alterações locais';
+
+  @override
+  String get driveListing => 'Localizando arquivos';
+
+  @override
+  String get driveSending => 'Enviando dados';
+
+  @override
+  String get driveReceiving => 'Baixando dados';
+
+  @override
+  String get driveFinishing => 'Finalizando backup';
+
+  @override
+  String get driveQueued => 'Aguardando outra sincronização';
+
+  @override
   String get driveWorking => 'Sincronizando com o Google Drive';
 
   @override
