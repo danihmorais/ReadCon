@@ -38,6 +38,19 @@ void main() {
     );
   });
 
+  test('support contact method follows the interface language', () {
+    expect(supportUsesPix(const Locale('pt')), isTrue);
+    expect(supportUsesPix(const Locale('pt', 'BR')), isTrue);
+    expect(supportUsesPix(const Locale('en')), isFalse);
+    expect(supportUsesPix(const Locale('es')), isFalse);
+    expect(pt.supportReadCon, 'Apoiar o ReadCon');
+    expect(en.supportReadCon, 'Support ReadCon');
+    expect(pt.supportPixLabel, 'Chave Pix');
+    expect(en.supportPixLabel, 'Contact email');
+    expect(en.supportDescription, contains('email address'));
+    expect(pt.geminiNotebookPwa, 'Gemini Notebook · PWA');
+  });
+
   test(
     'switching language keeps existing templates and localizes new cards',
     () {
