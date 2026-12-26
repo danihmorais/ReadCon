@@ -54,10 +54,12 @@ void main() {
     final id = DocumentStorage.createId();
     await DocumentStorage.writeBytes(id, bytes);
     var active = 0, peak = 0;
+    final pair = Completer<void>();
     final manifest = await backupStoredFile(id, (hash, read) async {
       active++;
       if (active > peak) peak = active;
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      if (active == 2 && !pair.isCompleted) pair.complete();
+      await pair.future.timeout(const Duration(seconds: 5));
       active--;
     }) as Map;
     expect(peak, 2);
