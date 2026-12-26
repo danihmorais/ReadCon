@@ -6,6 +6,12 @@
 
 Na **Biblioteca**, abra o menu do livro e escolha **Coleção**. É possível usar uma coleção existente, digitar um nome novo ou retirar o livro da coleção. Combine esse filtro com a busca e o estado de leitura. A ordenação por título ou progresso mantém a ordem original dos dados salvos.
 
+### Estatísticas de leitura
+
+Na Biblioteca, abra **Estatísticas de leitura** para acompanhar o tempo total, a sequência de dias, a meta de hoje e o progresso dos livros. A sequência inclui ontem se você ainda não leu hoje. As barras dos últimos sete dias comparam os minutos registrados em cada data com a meta atual. O tempo de backups antigos sem detalhamento diário entra apenas no total. As revisões ficam em **Flashcards → Estatísticas**.
+
+No menu da nuvem, os títulos Google Drive e OneDrive separam as ações de cada serviço. Em telas largas, a opção de instalação fica oculta quando o ReadCon está aberto como aplicativo instalado.
+
 ### Flashcards e compatibilidade
 
 A [arquitetura de estudo](ARQUITETURA.md) descreve como o leitor, os baralhos e a fila de revisão se comunicam. A partir da versão 2 dos dados de estudo, cada nova resposta registra o tempo até a nota e o agendamento anterior e posterior. O histórico acompanha o cartão no backup JSON e pode crescer além de 200 revisões. O aplicativo não reconstrói medições ausentes em revisões antigas.

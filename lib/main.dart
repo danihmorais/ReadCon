@@ -119,6 +119,7 @@ part 'tablet_workspace.dart';
 part 'notebooks.dart';
 part 'notebook_actions.dart';
 part 'notebook_stats.dart';
+part 'reading_stats.dart';
 part 'pwa_dialogs.dart';
 part 'reader_utils.dart';
 part 'reader_page.dart';
