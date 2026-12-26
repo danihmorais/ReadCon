@@ -1827,5 +1827,13 @@
   "errorUnexpected": "Ocorreu um erro inesperado. Tente novamente.",
   "errorNetwork": "Falha de conexão. Verifique sua internet.",
   "errorTimeout": "A operação demorou demais. Tente novamente.",
-  "errorInvalidFile": "Arquivo ou dados inválidos ou corrompidos."
+  "errorInvalidFile": "Arquivo ou dados inválidos ou corrompidos.",
+  "supportReadCon": "Apoiar o ReadCon",
+  "supportDescription": "Se o ReadCon ajuda nos seus estudos, considere apoiar o desenvolvimento do projeto.",
+  "supportPixLabel": "Chave Pix",
+  "supportContactAction": "Copiar chave Pix",
+  "supportPixCopied": "Chave Pix copiada.",
+  "supportPixCopyFailed": "Não foi possível copiar a chave Pix.",
+  "supportContactFailed": "Não foi possível abrir o aplicativo de e-mail.",
+  "supportEmailSubject": "Apoio ao ReadCon"
 }
