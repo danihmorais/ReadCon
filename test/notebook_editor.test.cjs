@@ -209,6 +209,8 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   const width = await resized();
   assert.ok(width);
   await choose('Ferramentas', 'brush');
+  await frame.getByRole('button', {name: 'Vermelho', exact: true}).click();
+  await frame.getByRole('slider', {name: /Espessura/}).fill('5');
   await frame.locator('.affine-page-viewport').evaluate(e => e.scrollTop = 0);
   await p.mouse.move(70,200);
   await p.mouse.down();
@@ -380,6 +382,7 @@ test('Consecutive inserts stay at the split, mouse pan scrolls and maps fit near
   assert.equal(await viewport.evaluate(v => v.scrollLeft), 200);
   await choose('Largura da página', 'auto');
   await choose('Ferramentas', 'map');
+  await frame.getByLabel('Fechar ajustes do traço').click();
   p.once('dialog', d => d.accept('Minha ideia'));
   await p.mouse.click(375,65);
   const map = await frame.locator('.paper-marks g').boundingBox();

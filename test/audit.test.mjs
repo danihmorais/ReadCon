@@ -70,7 +70,7 @@ test('rapid microphone requests start only one recorder',async()=>{
     navigator:{mediaDevices:{async getUserMedia(){opened++;return {}}}},
     MediaRecorder:class {start(){}},t:s=>s,notify(){},
   }
-  vm.runInNewContext(editor.slice(editor.indexOf('let recording,'),editor.indexOf('let penColor')),context)
+  vm.runInNewContext(editor.slice(editor.indexOf('let recording,'),editor.indexOf('const stroke =')),context)
   const button={isConnected:true}
   await Promise.all([context.audio(button),context.audio(button)])
   assert.equal(opened,1)
@@ -115,7 +115,7 @@ test('audio stays busy until the attachment has been saved',async()=>{
     },
     doc:{blobSync:{set:()=>new Promise(resolve=>release=resolve)}},
   }
-  vm.runInNewContext(editor.slice(editor.indexOf('let recording,'),editor.indexOf('let penColor')),context)
+  vm.runInNewContext(editor.slice(editor.indexOf('let recording,'),editor.indexOf('const stroke =')),context)
   const button={isConnected:true}
   await context.audio(button,{id:'paragraph',offset:3})
   rec.ondataavailable({data:'audio'})
