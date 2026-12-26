@@ -1723,5 +1723,6 @@
   "supportPixCopied": "Pix key copied.",
   "supportPixCopyFailed": "Could not copy the Pix key.",
   "supportContactFailed": "Could not open an email app.",
-  "supportEmailSubject": "ReadCon support"
+  "supportEmailSubject": "ReadCon support",
+  "geminiNotebookPwa": "Gemini Notebook · PWA"
 }
