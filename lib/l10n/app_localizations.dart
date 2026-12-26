@@ -2538,6 +2538,15 @@ abstract class AppLocalizations {
   String get errorTimeout;
 
   String get errorInvalidFile;
+
+  String get supportReadCon;
+  String get supportDescription;
+  String get supportPixLabel;
+  String get supportContactAction;
+  String get supportPixCopied;
+  String get supportPixCopyFailed;
+  String get supportContactFailed;
+  String get supportEmailSubject;
 }
 
 class _AppLocalizationsDelegate
