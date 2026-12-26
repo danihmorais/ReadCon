@@ -15,6 +15,49 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get appTheme => 'App theme';
 
+
+  @override
+  String get analyticsPrivacySettings => 'Privacy and usage metrics';
+
+  @override
+  String get analyticsPrivacyBasicStatus =>
+      'Basic cookie-free measurement is active';
+
+  @override
+  String get analyticsPrivacyFullStatus => 'Full metrics are enabled';
+
+  @override
+  String get analyticsPrivacyOffStatus => 'Measurement is disabled';
+
+  @override
+  String get analyticsConsentTitle => 'How ReadCon measures usage';
+
+  @override
+  String get analyticsConsentDescription =>
+      'Basic measurement starts by default and sends Google Analytics access signals without cookies or persistent analytics identifiers to understand usage volume. These signals may include IP address, browser and screen resolution; they record access events but cannot reliably distinguish unique people. The ReadCon version is included in both measurement modes. If you allow full metrics, analytics cookies may also recognize returning visits. We do not send book names, reading content, notes, flashcards, notebooks or in-app searches. You can change or disable measurement at any time in App theme → Privacy and usage metrics.';
+
+  @override
+  String get analyticsConsentFull => 'Allow full metrics';
+
+  @override
+  String get analyticsConsentBasic => 'Keep basic metrics only';
+
+  @override
+  String get analyticsConsentOff => 'Disable all metrics';
+
+  @override
+  String get analyticsConsentClose => 'Close';
+
+  @override
+  String get analyticsPrivacyPolicy => 'Read privacy policy';
+
+  @override
+  String get analyticsConsentSaved => 'Metrics preference saved.';
+
+  @override
+  String get analyticsConsentSaveFailed =>
+      'Could not save this preference in the browser.';
+
   @override
   String get followSystem => 'Follow system';
 

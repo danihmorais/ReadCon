@@ -99,6 +99,32 @@ abstract class AppLocalizations {
 
   String get appTheme;
 
+  String get analyticsPrivacySettings;
+
+  String get analyticsPrivacyBasicStatus;
+
+  String get analyticsPrivacyFullStatus;
+
+  String get analyticsPrivacyOffStatus;
+
+  String get analyticsConsentTitle;
+
+  String get analyticsConsentDescription;
+
+  String get analyticsConsentFull;
+
+  String get analyticsConsentBasic;
+
+  String get analyticsConsentOff;
+
+  String get analyticsConsentClose;
+
+  String get analyticsPrivacyPolicy;
+
+  String get analyticsConsentSaved;
+
+  String get analyticsConsentSaveFailed;
+
   String get followSystem;
 
   String get lightTheme;

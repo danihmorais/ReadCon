@@ -117,7 +117,6 @@ jobs:
       - run: python3 tool/prepare_app.py
         env:
           READCON_GA4_ID: ${{ vars.READCON_GA4_ID }}
-          READCON_ADSENSE_CLIENT: ${{ vars.READCON_ADSENSE_CLIENT }}
           READCON_PUSH_CONFIG: ${{ vars.READCON_PUSH_CONFIG }}
 
       - name: Gerar manifesto de cache offline

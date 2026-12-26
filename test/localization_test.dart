@@ -9,6 +9,10 @@ void main() {
   final en = lookupAppLocalizations(const Locale('en'));
 
   test('reader, notebook and study messages follow the selected language', () {
+    expect(pt.analyticsPrivacySettings, 'Privacidade e métricas');
+    expect(en.analyticsPrivacySettings, 'Privacy and usage metrics');
+    expect(pt.analyticsConsentOff, 'Desativar todas as métricas');
+    expect(en.analyticsConsentOff, 'Disable all metrics');
     expect(pt.uiNotebooks, 'Cadernos');
     expect(en.uiNotebooks, 'Notebooks');
     expect(pt.uiStudyReminders, 'Lembretes de estudo');

@@ -543,7 +543,84 @@ class AppThemeSettingsSheet extends StatefulWidget {
   State<AppThemeSettingsSheet> createState() => _AppThemeSettingsSheetState();
 }
 
+String _analyticsConsentSummary(AppLocalizations strings) =>
+    switch (deviceValue('analyticsConsent')) {
+      'full' => strings.analyticsPrivacyFullStatus,
+      'off' => strings.analyticsPrivacyOffStatus,
+      _ => strings.analyticsPrivacyBasicStatus,
+    };
+
+Future<void> _showAnalyticsConsentPreferences(BuildContext context) async {
+  if (!analyticsAvailable()) return;
+  final strings = _appStrings(context);
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(strings.analyticsConsentTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(strings.analyticsConsentDescription),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, 'full'),
+              icon: const Icon(Icons.analytics_outlined),
+              label: Text(strings.analyticsConsentFull),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, 'basic'),
+              icon: const Icon(Icons.shield_outlined),
+              label: Text(strings.analyticsConsentBasic),
+            ),
+            const SizedBox(height: 4),
+            TextButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, 'off'),
+              icon: const Icon(Icons.block_outlined),
+              label: Text(strings.analyticsConsentOff),
+            ),
+            TextButton.icon(
+              onPressed: () => unawaited(
+                launchUrl(
+                  Uri.base.resolve('../politica-de-privacidade.html'),
+                ),
+              ),
+              icon: const Icon(Icons.policy_outlined),
+              label: Text(strings.analyticsPrivacyPolicy),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: Text(strings.analyticsConsentClose),
+        ),
+      ],
+    ),
+  );
+  if (choice == null) return;
+  if (!setAnalyticsConsent(choice)) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showTimedNotice(
+        SnackBar(content: Text(strings.analyticsConsentSaveFailed)),
+      );
+    }
+    return;
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showTimedNotice(
+      SnackBar(content: Text(strings.analyticsConsentSaved)),
+    );
+  }
+}
+
+
+
 class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
+
   late AppPreferences preferences = widget.preferences;
   bool saving = false;
 
@@ -747,6 +824,22 @@ class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
                             }
                           },
                   ),
+                  if (analyticsAvailable()) ...[
+                    const Divider(height: 28),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.privacy_tip_outlined),
+                      title: Text(strings.analyticsPrivacySettings),
+                      subtitle: Text(_analyticsConsentSummary(strings)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: saving
+                          ? null
+                          : () async {
+                              await _showAnalyticsConsentPreferences(context);
+                              if (mounted) setState(() {});
+                            },
+                    ),
+                  ],
                 ],
               ),
             ),

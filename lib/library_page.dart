@@ -414,6 +414,9 @@ class _LibraryPageState extends State<LibraryPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _announceBulletin(context);
+        if (analyticsAvailable() && deviceValue('analyticsConsent').isEmpty) {
+          unawaited(_showAnalyticsConsentPreferences(context));
+        }
         unawaited(_refreshPwaUpdateAvailability());
       });
       pwaUpdatePollingTimer = Timer.periodic(
