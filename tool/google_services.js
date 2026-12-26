@@ -2,7 +2,7 @@
 (() => {
   if (location.origin !== 'https://danihmorais.github.io' ||
       !location.pathname.startsWith('/ReadCon/app/')) return
-  const {measurement, publisher} = READCON_GOOGLE
+  const {measurement} = READCON_GOOGLE
   const loaded = new Set()
   function load(src) {
     if (loaded.has(src)) return
@@ -15,7 +15,7 @@
     document.head.appendChild(script)
   }
   window.readconGoogle = {
-    enable({analytics,ads} = {}) {
+    enable({analytics} = {}) {
       if (analytics === true && measurement) {
         window.dataLayer ??= []
         function gtag() { window.dataLayer.push(arguments) }
@@ -31,8 +31,6 @@
         }
         load('https://www.googletagmanager.com/gtag/js?id=' + measurement)
       }
-      if (ads === true && publisher)
-        load('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + publisher)
     }
   }
 })()
