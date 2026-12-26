@@ -36,7 +36,7 @@ test('prévia exige senha, restringe CORS e remove credenciais antes de buscar o
   assert.equal(res.headers.get('Access-Control-Allow-Origin'),origin)
   assert.match(res.headers.get('cache-control'),/no-store/)
 })
-test('GA4 e AdSense exigem origem de produção e adesão independente',()=>{
+test('GA4 exige origem de produção e adesão; anúncios nunca são carregados',()=>{
   const script = readFileSync('tool/google_services.js','utf8')
   for (const [origin,pathname,allowed] of [
     ['https://danihmorais.github.io','/ReadCon/app/',true],
@@ -52,7 +52,8 @@ test('GA4 e AdSense exigem origem de produção e adesão independente',()=>{
     window.readconGoogle?.enable({analytics:true})
     assert.equal(loaded.length,allowed ? 1 : 0)
     window.readconGoogle?.enable({analytics:true,ads:true})
-    assert.equal(loaded.length,allowed ? 2 : 0)
+    assert.equal(loaded.length,allowed ? 1 : 0)
+    assert.ok(!loaded.some(src => /googlesyndication|adsbygoogle/.test(src)))
   }
 })
 test('preview não registra o service worker offline',()=>{
