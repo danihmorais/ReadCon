@@ -228,49 +228,52 @@ extension _ReadingLibrary on _LibraryPageState {
         ),
       ]),
       for (final path in children)
-        ListTile(
-          contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
-          leading: const Icon(Icons.folder_outlined),
-          title: Text(path.split('/').last),
-          onTap: _editingFolders ? null : () => _refreshFolders(() => _readingPath = path),
-          trailing: PopupMenuButton<String>(
-            enabled: enabled,
-            onSelected: (action) => _editReadingFolder(path, action),
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'rename',
-                child: Row(
-                  children: [
-                    const Icon(Icons.drive_file_rename_outline),
-                    const SizedBox(width: 12),
-                    Text(s.renameFolder),
-                  ],
+        Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ListTile(
+            contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(path.split('/').last),
+            onTap: _editingFolders ? null : () => _refreshFolders(() => _readingPath = path),
+            trailing: PopupMenuButton<String>(
+              enabled: enabled,
+              onSelected: (action) => _editReadingFolder(path, action),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'rename',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.drive_file_rename_outline),
+                      const SizedBox(width: 12),
+                      Text(s.renameFolder),
+                    ],
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: 'move',
-                child: Row(
-                  children: [
-                    const Icon(Icons.drive_file_move_outline),
-                    const SizedBox(width: 12),
-                    Text(s.moveTo),
-                  ],
+                PopupMenuItem(
+                  value: 'move',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.drive_file_move_outline),
+                      const SizedBox(width: 12),
+                      Text(s.moveTo),
+                    ],
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    const Icon(Icons.delete_outline),
-                    const SizedBox(width: 12),
-                    Text(s.deleteFolder),
-                  ],
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.delete_outline),
+                      const SizedBox(width: 12),
+                      Text(s.deleteFolder),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      const SizedBox(height: 8),
+      if (children.isEmpty) const SizedBox(height: 8),
     ];
   }
 }

@@ -58,6 +58,15 @@ void main() {
     await tester.enterText(find.byType(TextFormField).last, 'Direito');
     await tester.pumpAndSettle();
     await tap(find.text('Salvar'));
+    final folderCard = find.widgetWithText(Card, 'Direito');
+    final bookCard = find.widgetWithText(Card, 'Leitura.txt');
+    expect(folderCard, findsOneWidget);
+    expect(bookCard, findsOneWidget);
+    expect(
+      tester.widget<Card>(folderCard).margin,
+      tester.widget<Card>(bookCard).margin,
+    );
+    expect(tester.getRect(folderCard).width, tester.getRect(bookCard).width);
     await tap(find.descendant(
       of: find.widgetWithText(ListTile, 'Leitura.txt'),
       matching: find.byIcon(Icons.more_vert),

@@ -8,7 +8,7 @@ Abra **Sobre o ReadCon** pelo ícone de informações para consultar o ambiente 
 
 ## Recursos para estudar
 
-- **Biblioteca e leitor** — organize coleções, destaque trechos e ouça o texto em voz alta.
+- **Biblioteca e leitor** — cada pasta e cada livro têm seu próprio cartão. Organize coleções, destaque trechos e ouça o texto em voz alta.
 - **Cadernos** — digite ou escreva à mão enquanto consulta a apostila.
 - **Flashcards** — revise com repetição espaçada e acompanhe seu progresso.
 - **Sincronização** — use Google Drive ou OneDrive para continuar em outro dispositivo ou mantenha a biblioteca local sem conta.
