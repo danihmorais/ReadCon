@@ -1715,5 +1715,13 @@
   "errorUnexpected": "Something unexpected happened. Try again.",
   "errorNetwork": "Connection failed. Check your internet.",
   "errorTimeout": "The operation took too long. Try again.",
-  "errorInvalidFile": "Invalid or corrupted file or data."
+  "errorInvalidFile": "Invalid or corrupted file or data.",
+  "supportReadCon": "Support ReadCon",
+  "supportDescription": "To support ReadCon, please contact us using the email address below.",
+  "supportPixLabel": "Contact email",
+  "supportContactAction": "Contact by email",
+  "supportPixCopied": "Pix key copied.",
+  "supportPixCopyFailed": "Could not copy the Pix key.",
+  "supportContactFailed": "Could not open an email app.",
+  "supportEmailSubject": "ReadCon support"
 }
