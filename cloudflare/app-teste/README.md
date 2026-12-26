@@ -19,6 +19,6 @@ A senha restringe a entrada de teste. A biblioteca continua acessível na produ�
 
 ## Integrações futuras do PWA
 
-Apenas a compilação normal aceita as variáveis públicas READCON_GA4_ID (G-…) e READCON_ADSENSE_CLIENT (ca-pub- seguido de 16 dígitos). Deixe ambas vazias por enquanto. A ponte só funciona em https://danihmorais.github.io/ReadCon/app/. Nenhum serviço inicia com a simples inclusão dos IDs.
+Apenas a compilação normal aceita a variável pública READCON_GA4_ID (G-…). Deixe-a vazia por enquanto. A ponte só funciona em https://danihmorais.github.io/ReadCon/app/. Nenhum serviço inicia com a simples inclusão do ID. O ReadCon não tem suporte a anúncios.
 
-Antes de ativar, implementar a interface de consentimento e revogação, revisar a política de privacidade e a configuração de medição aprimorada. Após autorização individual, a interface poderá chamar window.readconGoogle?.enable({analytics:true}) ou window.readconGoogle?.enable({ads:true}). A chamada é cumulativa. A ponte não implementa revogação. A visualização automática inicial do GA4 está desativada. Definir eventos sem conteúdo pessoal e validar os espaços publicitários antes de qualquer veiculação. Não testar cliques em anúncios reais.
+Antes de ativar, implementar a interface de consentimento e revogação, revisar a política de privacidade e a configuração de medição aprimorada. Após autorização individual, a interface poderá chamar window.readconGoogle?.enable({analytics:true}). A ponte não implementa revogação. A visualização automática inicial do GA4 está desativada. Definir eventos sem conteúdo pessoal.
