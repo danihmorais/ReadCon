@@ -19,10 +19,12 @@ A senha restringe a entrada de teste. A biblioteca continua acessível na produ�
 
 ## Métricas de uso do PWA
 
-Apenas a compilação normal aceita a variável pública READCON_GA4_ID (G-…). A ponte só funciona em https://danihmorais.github.io/ReadCon/app/ e só inicia após autorização explícita por window.readconGoogle?.enable({analytics:true}). O ReadCon não tem suporte a anúncios.
+Apenas a compilação normal aceita a variável pública READCON_GA4_ID (G-…). A ponte só funciona em https://danihmorais.github.io/ReadCon/app/. O ReadCon não tem suporte a anúncios.
 
-Quando autorizada, a medição envia a visualização inicial da PWA com título e endereço fixos, sem parâmetros de URL ou referência anterior. O parâmetro readcon_version acompanha a versão declarada em pubspec.yaml. O GA4 também calcula sessões, usuários ativos, recorrência, engajamento, horário, navegador e sistema operacional. Nenhuma ação interna de leitura, livro aberto, anotação, flashcard, caderno ou busca é enviada.
+A medição básica usa o Consent Mode avançado: envia sinais sem cookies ou identificadores persistentes, mantendo analytics_storage como denied. Esses sinais podem incluir endereço IP, agente do navegador e resolução da tela; permitem contar acessos, mas não identificar com precisão usuários únicos. A dimensão readcon_version é incluída também nessa modalidade.
 
-Para visualizar a versão do ReadCon nos relatórios, crie em Administrador → Exibição de dados → Definições personalizadas uma dimensão personalizada com nome Versão do ReadCon, escopo Evento e parâmetro readcon_version. A versão do navegador e a versão do sistema operacional já são dimensões padrão; a dimensão App version do GA4 é voltada a apps móveis.
+Ao permitir métricas completas em Tema do aplicativo → Privacidade e métricas, o GA4 passa a usar armazenamento analítico para reconhecer visitas recorrentes. A escolha pode ser alterada a qualquer momento; a revogação nega novamente analytics_storage e remove os cookies _ga locais. Nenhum dado sobre livros, textos, marcações, flashcards, cadernos ou pesquisas internas é enviado.
 
-No fluxo de dados da Web, mantenha a Medição otimizada desativada para não registrar rolagens, cliques externos, downloads ou buscas. A visualização inicial continua sendo enviada pela tag do GA4. Antes de ativar, implementar a interface de consentimento e revogação e revisar a política de privacidade. A ponte não implementa revogação.
+Para visualizar a versão do ReadCon nos relatórios, crie em Administrador → Exibição de dados → Definições personalizadas uma dimensão personalizada com nome Versão do ReadCon, escopo Evento e parâmetro readcon_version. A versão do navegador e a versão do sistema operacional já são dimensões padrão.
+
+No fluxo de dados da Web, mantenha a Medição otimizada desativada para não registrar rolagens, cliques externos, downloads ou buscas. A medição básica não fornece uma contagem exata de usuários únicos; a modelagem do GA4 depende dos requisitos mínimos da propriedade.
