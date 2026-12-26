@@ -1,3 +1,4 @@
+import {diagnostic} from './diagnostics.mjs'
 import {dispatchStudy, nextSlot, parseStudy} from './study.mjs'
 import {authorize, accessToken} from './auth.mjs'
 import {base64url} from 'jose'
@@ -73,7 +74,7 @@ async function register(request, env, preferences) {
   return reply(204, null, cors)
 }
 
-async function sendOne(env, token, item, body, validate, study = null) {
+async function sendOne(env, token, item, body, validate, study = null, report = null) {
   const data = study ? {type:'study',body,version:study.version,expiry:String(study.expiry)} : {type:'bulletin',body}
   const TTL = study ? String(Math.max(0,study.expiry-now())) : '86400'
   const response = await fetch('https://fcm.googleapis.com/v1/projects/' + env.PROJECT_ID + '/messages:send', {
@@ -84,9 +85,13 @@ async function sendOne(env, token, item, body, validate, study = null) {
       message:{fid:item.fid, data, webpush:{headers:{TTL}}}
     })
   })
-  if (response.status >= 300 && response.status < 400) return 'pause'
-  const result = await response.json()
-  if (response.ok) return 'accepted'
+  if (response.ok) {
+    await response.json()
+    return 'accepted'
+  }
+  const result = await response.json().catch(() => null)
+  if (report) report.diagnostic = diagnostic(response.status, result?.error)
+  if (!result || response.status < 400) return 'pause'
   if (response.status === 404 && result.error?.details?.some(d => d.errorCode === 'UNREGISTERED')) {
     if (!validate) await env.DB.prepare('DELETE FROM subscriptions WHERE id=? AND updated=?').bind(item.id, item.updated).run()
     return 'invalid'
@@ -110,8 +115,10 @@ async function send(request, env, auth, getToken) {
     ).bind(run,now()).run()
     if (!result.meta.changes) return reply(409)
   }
+  // A project migration can leave older registrations in D1. Probe only the latest opt-in.
+  const order = validate ? 'updated DESC, id DESC' : 'id'
   const {results} = await env.DB.prepare(
-    'SELECT id,fid,updated FROM subscriptions WHERE id>? AND id<=(SELECT ceiling FROM deliveries WHERE run=? AND cursor=?) AND updated>=? AND NOT EXISTS (SELECT 1 FROM study_schedules WHERE study_schedules.fid=subscriptions.fid AND bulletin=0) ORDER BY id LIMIT ?'
+    `SELECT id,fid,updated FROM subscriptions WHERE id>? AND id<=(SELECT ceiling FROM deliveries WHERE run=? AND cursor=?) AND updated>=? AND NOT EXISTS (SELECT 1 FROM study_schedules WHERE study_schedules.fid=subscriptions.fid AND bulletin=0) ORDER BY ${order} LIMIT ?`
   ).bind(cursor,run,cursor,now()-lifetime,validate ? 1 : pageSize+1).all()
   const more = results.length > pageSize
   const batch = results.slice(0,pageSize)
@@ -122,7 +129,7 @@ async function send(request, env, auth, getToken) {
   const counts = {accepted:0, invalid:0, failed:0, next}
   for (let i = 0; i < batch.length; i += 4) {
     const statuses = await Promise.all(batch.slice(i,i+4).map(item =>
-      sendOne(env,token,item,body.trim(),validate).catch(() => 'pause')))
+      sendOne(env,token,item,body.trim(),validate,null,validate ? counts : null).catch(() => 'pause')))
     for (const status of statuses) counts[status === 'pause' ? 'failed' : status]++
     if (statuses.includes('pause')) return reply(503,{...counts, next:null, error:'interrupted'})
   }

@@ -13,7 +13,7 @@ A PWA envia a inscrição para o Worker `readcon-push`. O envio é manual e exig
 ## Enviar um aviso
 
 1. Abra [ReadCon Push — Enviar aviso](https://github.com/danihmorais/ReadCon/actions/workflows/push-send.yml) na main. Digite uma mensagem pública de até 240 caracteres. O texto pode aparecer nos logs públicos do GitHub e na tela bloqueada dos inscritos.
-2. Use **Validar sem enviar**. O FCM verifica a requisição com uma inscrição ativa, sem exibir a notificação. Sem inscritos o teste avisa que é preciso cadastrar um aparelho.
+2. Use **Validar sem enviar**. O FCM verifica a requisição com a inscrição de avisos renovada mais recentemente, sem exibir a notificação. Em caso de recusa, confira o código HTTP e o diagnóstico do FCM no log. Os códigos são filtrados para não expor identificadores. Sem inscritos o teste avisa que é preciso cadastrar um aparelho.
 3. Para entrega real, inicie uma nova execução, selecione **Todos os inscritos** e digite `ENVIAR`. Não existe envio individual neste formulário. Para testar a entrega com um único aparelho, use um ambiente separado ou confira antes se só há um inscrito.
 4. Confira os totais por lote. `accepted` significa aceitação pelo FCM, sem garantia de visualização. `invalid` conta instalações descadastradas. `failed` conta falhas de envio. Em caso de interrupção, confira os lotes já processados. A repetição da mesma execução é bloqueada após o primeiro lote. Uma nova execução pode repetir avisos já aceitos.
 
