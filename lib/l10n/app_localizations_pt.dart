@@ -4144,4 +4144,28 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get errorInvalidFile => 'Arquivo ou dados inválidos ou corrompidos.';
+
+  @override
+  String get supportReadCon => "Apoiar o ReadCon";
+
+  @override
+  String get supportDescription => "Se o ReadCon ajuda nos seus estudos, considere apoiar o desenvolvimento do projeto.";
+
+  @override
+  String get supportPixLabel => "Chave Pix";
+
+  @override
+  String get supportContactAction => "Copiar chave Pix";
+
+  @override
+  String get supportPixCopied => "Chave Pix copiada.";
+
+  @override
+  String get supportPixCopyFailed => "Não foi possível copiar a chave Pix.";
+
+  @override
+  String get supportContactFailed => "Não foi possível abrir o aplicativo de e-mail.";
+
+  @override
+  String get supportEmailSubject => "Apoio ao ReadCon";
 }
