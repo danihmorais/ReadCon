@@ -4168,4 +4168,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get supportEmailSubject => "Apoio ao ReadCon";
+
+  @override
+  String get geminiNotebookPwa => "Gemini Notebook · PWA";
 }
