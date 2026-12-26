@@ -48,7 +48,7 @@
     }
   }
 
-  const sw = window.location?.pathname?.startsWith('/app-teste/')
+  const sw = window.location?.pathname?.startsWith('/ReadCon/app-teste/')
     ? null : navigator.serviceWorker
   let registration
   let worker

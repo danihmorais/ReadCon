@@ -1,0 +1,82 @@
+<style>
+  #gate { height:100%; overflow:auto; display:grid; place-items:center; color:#173b68; color-scheme:light }
+  #gate form { width:min(22rem,82vw); padding:2rem 0 }
+  #gate img { width:3.5rem; border-radius:14px }
+  #gate h1 { margin:.8rem 0; font-size:1.6rem }
+  #gate p { line-height:1.5; margin-bottom:1.5rem }
+  #gate label { font-weight:600 }
+  #gate input, #gate button { display:block; box-sizing:border-box; width:100%; padding:.85rem; margin:.5rem 0 1rem; font:inherit; border-radius:10px; border:1px solid #758ca8 }
+  #gate button { background:#173b68; color:white; cursor:pointer; font-weight:600 }
+  #gate button:disabled { opacity:.65 }
+  #gate output { display:block; min-height:3em; color:#922c22 }
+</style>
+<main id="gate">
+  <form method="post">
+    <img src="icons/readcon-192.png" alt="">
+    <h1>ReadCon Teste</h1>
+    <p>Esta versão usa a mesma biblioteca do ReadCon. Alterações e exclusões valem nas duas versões.</p>
+    <label for="password">Senha de teste</label>
+    <input id="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password">
+    <button>Entrar</button>
+    <output role="status"></output>
+  </form>
+</main>
+<script>
+(() => {
+  const gate = document.querySelector('#gate')
+  if (window.top !== window.self) { gate.remove(); return }
+  const form = gate.querySelector('form')
+  const input = form.querySelector('input')
+  const button = form.querySelector('button')
+  const status = form.querySelector('output')
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (button.disabled) return
+    if (!/^[!-~]{12,128}$/.test(input.value)) {
+      status.textContent = 'Use de 12 a 128 caracteres ASCII visíveis, sem espaços.'
+      return
+    }
+    button.disabled = true
+    button.textContent = 'Verificando…'
+    status.textContent = ''
+    try {
+      const auth = 'Basic ' + btoa('readcon:' + input.value)
+      input.value = ''
+      const response = await fetch('https://readcon-app-teste.daniel-assis-morais.workers.dev/app-teste/bridge.js', {
+        headers:{Authorization:auth}, credentials:'omit', redirect:'error',
+        referrerPolicy:'no-referrer', cache:'no-store', signal:AbortSignal.timeout(20000)
+      })
+      if (response.status === 401) {
+        status.textContent = 'Senha incorreta. Tente novamente.'
+        input.focus()
+        return
+      }
+      if (!response.ok) throw Error()
+      const bytes = await response.arrayBuffer()
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+      if (btoa(String.fromCharCode(...digest)) !== '__DIGEST__') {
+        status.textContent = 'Versões diferentes. Recarregue a página após a publicação.'
+        return
+      }
+      const bridge = document.createElement('script')
+      bridge.textContent = new TextDecoder().decode(bytes)
+      document.head.appendChild(bridge)
+      bridge.remove()
+      if (!window.readconDevice) throw Error()
+      gate.remove()
+      document.getElementById('loading').hidden = false
+      const flutter = document.createElement('script')
+      flutter.src = 'flutter_bootstrap.js'
+      flutter.onerror = () => {
+        document.querySelector('#loading-content span').textContent = 'Falha ao carregar. Recarregue a página.'
+      }
+      document.head.appendChild(flutter)
+    } catch {
+      status.textContent = 'Não foi possível abrir a versão de teste. Confira a conexão e tente de novo.'
+    } finally {
+      button.disabled = false
+      button.textContent = 'Entrar'
+    }
+  }
+})()
+</script>
