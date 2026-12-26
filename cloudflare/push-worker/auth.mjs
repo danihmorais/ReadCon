@@ -31,7 +31,7 @@ export async function accessToken(env) {
     .setIssuer(account.client_email).setAudience(tokenUrl)
     .setIssuedAt().setExpirationTime('55m').sign(key)
   const response = await fetch(tokenUrl, {
-    method:'POST', redirect:'error', signal: AbortSignal.timeout(10000),
+    method:'POST', redirect:'manual', signal: AbortSignal.timeout(10000),
     body: new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion})
   })
   if (!response.ok) throw Error('oauth')
