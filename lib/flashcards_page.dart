@@ -15,7 +15,7 @@ class FlashcardsPage extends StatefulWidget {
   final Widget Function(Widget body, HomeTabMenu? menu, VoidCallback? statistics)? frame;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
-  final Future<void> Function(FlashcardDeck)? onReview;
+  final Future<void> Function(FlashcardDeck, int)? onReview;
 
   @override
   State<FlashcardsPage> createState() => _FlashcardsPageState();
@@ -56,9 +56,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     _invalidateStats();
   }
 
-  Future<void> _persistReview(FlashcardDeck deck) async {
+  Future<void> _persistReview(FlashcardDeck deck, int cardIndex) async {
     try {
-      await (widget.onReview?.call(deck) ?? widget.onSave());
+      await (widget.onReview?.call(deck, cardIndex) ?? widget.onSave());
     } finally {
       _stats[deck] = null;
     }
@@ -1354,7 +1354,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           if (!searching &&
               !showArchived &&
               folder == null &&
-              widget.decks.every((d) => d.inbox && d.cards.isEmpty))
+              widget.decks.every((d) => d.inbox && d.cardCount == 0))
             Column(
               children: [
                 const Icon(Icons.style_outlined, size: 44),
@@ -1409,7 +1409,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                           if (deck.folder)
                             strings.deckCount(counts[deck.id] ?? 0)
                           else
-                            strings.deckCardCount(deck.cards.length),
+                            strings.deckCardCount(deck.cardCount),
                         ].join('\n'),
                       ),
                       if (!showArchived &&
@@ -1722,7 +1722,7 @@ class FlashcardDeckPage extends StatefulWidget {
   final FlashcardDeck deck;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
-  final Future<void> Function(FlashcardDeck)? onReview;
+  final Future<void> Function(FlashcardDeck, int)? onReview;
 
   @override
   State<FlashcardDeckPage> createState() => _FlashcardDeckPageState();
@@ -3024,7 +3024,17 @@ String exportAnkiText(FlashcardDeck deck, {bool csv = false}) {
 /// including when the system clock moves backwards.
 class DeckSummary {
   DeckSummary(FlashcardDeck deck, this.at)
-      : length = deck.cards.length, archived = deck.archived {
+      : length = deck.cardCount, archived = deck.archived {
+    final saved = deck._summary;
+    if (saved != null && saved['at'] <= at.millisecondsSinceEpoch &&
+        (saved['next'] == null || saved['next'] > at.millisecondsSinceEpoch)) {
+      last = saved['last'];
+      fresh = saved['fresh'];
+      due = saved['due'];
+      next = _dateFromJson(saved['next']);
+      ratings.setAll(0, List<int>.from(saved['ratings']));
+      return;
+    }
     for (final card in deck.cards) {
       last = math.max(last, card.lastReviewedAt?.millisecondsSinceEpoch ?? 0);
       if (archived || card.suspended) continue;
@@ -3048,6 +3058,6 @@ class DeckSummary {
   final ratings = List.filled(6, 0);
 
   bool valid(FlashcardDeck deck, DateTime now) =>
-      deck.archived == archived && deck.cards.length == length &&
+      deck.archived == archived && deck.cardCount == length &&
       !now.isBefore(at) && (next == null || now.isBefore(next!));
 }

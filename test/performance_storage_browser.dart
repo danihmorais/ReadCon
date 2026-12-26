@@ -8,6 +8,40 @@ import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
 
 void main() {
+  test('individual card patches survive restart, undo and compaction', () async {
+    final name = 'card-patch-${DateTime.now().microsecondsSinceEpoch}';
+    final db = await databaseFactoryWeb.openDatabase(name);
+    addTearDown(() async {
+      await db.close();
+      await databaseFactoryWeb.deleteDatabase(name);
+    });
+    final first = await PreferencesStore.fromDatabase(db);
+    const base = '{"id":"d","cards":[{"id":"a","media":["image"]},{"id":"b"}]}';
+    await first.writeBatch({
+      'flashcard_decks':[base],
+      'readcon_headers':['{"id":"d"}'],
+    });
+    await first.writeBatch({
+      'readcon_card:0:0':'{"deck":"d","card":{"id":"a","reviewCount":4}}',
+      'readcon_header:0':'{"id":"d","settings":{"awards":1}}',
+    });
+    final second = await PreferencesStore.fromDatabase(db);
+    final deck = jsonDecode(second.deckIndex()!.single.$2());
+    expect(deck['cards'][0]['media'], ['image']);
+    expect(deck['cards'][0]['reviewCount'], 4);
+    expect(deck['cards'][1]['id'], 'b');
+    expect(deck['settings']['awards'], 1);
+    await second.writeBatch({
+      'readcon_card:0:0':'{"deck":"d","card":{"id":"a","reviewCount":3}}',
+    });
+    expect(jsonDecode(second.deckIndex()!.single.$2())['cards'][0]['reviewCount'],3);
+    await second.setStringList('flashcard_decks',[base]);
+    final third = await PreferencesStore.fromDatabase(db);
+    expect(third.deckIndex(),isNull);
+    expect(third.getString('readcon_card:0:0'),isNull);
+    expect(third.getStringList('flashcard_decks'),[base]);
+  });
+
   test('web review rows preserve media, then compact on replacement', () async {
     final name = 'review-test-${DateTime.now().microsecondsSinceEpoch}';
     final db = await databaseFactoryWeb.openDatabase(name);

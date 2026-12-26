@@ -71,6 +71,9 @@ class _NoteBlock {
 class _NoteNode {
   _NoteNode(this.name, {String? id}) : id = id ?? DocumentStorage.createId();
   String id;
+  static final _deferredMarker = Object();
+  bool deferred = false;
+  List<String> pendingHistory = [];
   bool favorite = false;
   String sheetSize = 'auto';
 
@@ -177,6 +180,7 @@ class _NoteNode {
 
     final node = _NoteNode(m['name'], id: m['id'])
       ..restore(unpack(m))
+      ..deferred = identical(m['deferred'], _deferredMarker)
       ..favorite = m['favorite'] ?? false
       ..versions.addAll(
         List<Map<String, dynamic>>.from(m['versions'] ?? []).map((v) {
@@ -256,9 +260,10 @@ class _NotebooksPageState extends State<NotebooksPage>
       for (final child in children.whereType<Map<String, dynamic>>()) {
         final id = child['pageRef'];
         if (id is String) {
-          keys.add('$pagePrefix$id');
           final refs = List<String>.from(child['versionRefs'] ?? const []);
           loadedVersions?[id] = refs;
+          if (loadedVersions != null && child['summary'] is Map) continue;
+          keys.add('$pagePrefix$id');
           for (final ref in refs) {
             keys.add('$versionPrefix$ref');
           }
@@ -280,6 +285,13 @@ class _NotebooksPageState extends State<NotebooksPage>
         final child = children[i];
         if (child is! Map<String, dynamic>) continue;
         if (child['pageRef'] is String) {
+          if (loadedVersions != null && child['summary'] is Map) {
+            children[i] = <String,dynamic>{
+              ...child['summary'] as Map<String,dynamic>,
+              'id':child['pageRef'], 'children':[], 'blocks':[], 'deferred':_NoteNode._deferredMarker,
+            };
+            continue;
+          }
           final value = store.getString('$pagePrefix${child['pageRef']}');
           if (value != null) {
             try {
@@ -418,21 +430,26 @@ class _NotebooksPageState extends State<NotebooksPage>
       final root = data == null
           ? _NoteNode('')
           : _NoteNode.read(data, onInvalid: () => invalid++);
-      if (invalid != 0) original = jsonEncode(data);
-      if (invalid == 0) {
+      if (invalid != 0) {
+        original = jsonEncode(await expanded(store));
+      } else {
         original = null;
-        for (final p in walk([root])) {
-          if (p.length == 4 &&
-              store.getString('$pagePrefix${p.last.id}') != null) {
-            final versions = p.last.versions;
-            final ids = refs[p.last.id] ?? const <String>[];
-            for (var i = 0; i < ids.length; i++) {
-              _versionIds[versions[i]] = ids[i];
-            }
-            known.add(p.last);
+      }
+      for (final p in walk([root])) {
+        if (p.length == 4 && p.last.deferred) {
+          p.last.pendingHistory = refs[p.last.id] ?? [];
+          known.add(p.last);
+        } else if (p.length == 4 &&
+            store.getString('$pagePrefix${p.last.id}') != null) {
+          final versions = p.last.versions;
+          final ids = refs[p.last.id] ?? const <String>[];
+          for (var i = 0; i < ids.length; i++) {
+            _versionIds[versions[i]] = ids[i];
           }
+          known.add(p.last);
         }
       }
+      if (!mounted) return;
       path.add(root);
       if (data != null && invalid == 0 && data['path'] is List) {
         for (final index in data['path'] as List) {
@@ -442,24 +459,80 @@ class _NotebooksPageState extends State<NotebooksPage>
           path.add(page.children[index]);
         }
       }
-      setState(() => failed = false);
+      if (path.length == 4) await _hydrate(page);
+      if (mounted) setState(() => failed = false);
     } catch (error) {
-      if (recovery != null) original = jsonEncode(recovery);
+      if (recovery != null) original ??= jsonEncode(recovery, toEncodable: (_) => null);
       path.clear();
       if (mounted) setState(() => failed = true);
     }
   }
 
-  Future<void> save({bool rebuild = true}) {
+  Future<void> _hydrate(_NoteNode node, {bool history = false}) async {
+    if (!node.deferred && (!history || node.pendingHistory.isEmpty)) return;
+    final store = await PreferencesStore.getInstance();
+    final key = '$pagePrefix${node.id}';
+    final refs = node.pendingHistory;
+    await store.loadPages([key, if (history) for (final id in refs) '$versionPrefix$id']);
+    final raw = jsonDecode(store.getString(key)!) as Map<String,dynamic>;
+    if (raw['id'] != node.id) throw const FormatException();
+    if (history) {
+      raw['versions'] = [for (final id in refs) jsonDecode(store.getString('$versionPrefix$id')!)];
+    }
+    final full = _NoteNode.read(raw);
+    if (node.deferred) {
+      node.restore(full.snapshot());
+      node.unreadable.addAll(full.unreadable);
+      node.deferred = false;
+    }
+    if (history && node.pendingHistory.isNotEmpty) {
+      for (final (i,version) in full.versions.indexed) {
+        node.versions.add(version);
+        _versionIds[version] = refs[i];
+      }
+      if (node.versions.length > 10) node.versions.length = 10;
+      node.pendingHistory = [];
+    }
+  }
+
+  Future<void> _expandBranch(_NoteNode root, {bool history = false}) async {
+    for (final node in [root, for (final p in walk([root])) p.last]) {
+      if (node.deferred || history && node.pendingHistory.isNotEmpty) {
+        await _hydrate(node, history: history);
+      }
+    }
+  }
+
+  Future<void> _searchPages(String value) async {
+    final next = foldReaderSearch(value.trim());
+    final request = ++_searchRequest;
+    try {
+      if (next.isNotEmpty) await _expandBranch(page);
+      if (mounted && request == _searchRequest) setState(() => query = next);
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  int _searchRequest = 0;
+  int _navigation = 0;
+
+  Future<void> save({bool rebuild = true, bool mark = true}) {
     pending?.cancel();
     pending = null;
     final version = ++revision;
     final persist = widget.persist;
-    dirty.add(page);
+    if (mark) dirty.add(page);
     if (rebuild) setState(() => saving = true);
     return writes
         .run(() async {
           if (version != revision) return;
+          for (final node in dirty.toList()) {
+            if (node.deferred || node.pendingHistory.isNotEmpty) {
+              await _hydrate(node, history: true);
+              if (version != revision) return;
+            }
+          }
           final batch = <String, String?>{};
           final pages = <_NoteNode>{};
           final nextVersions = Map<Map<String, dynamic>, String>.identity();
@@ -470,9 +543,12 @@ class _NotebooksPageState extends State<NotebooksPage>
                 throw FormatException(appMessages.duplicatePageId);
               }
               pages.add(node);
-              final refs = <String>[];
+              final refs = <String>[...node.pendingHistory];
               final changed = !known.contains(node) || dirty.contains(node) ||
                   node.versions.any((v) => !_versionIds.containsKey(v));
+              if (changed && (node.deferred || node.pendingHistory.isNotEmpty)) {
+                throw StateError(appMessages.reopenToEdit);
+              }
               final body = changed ? node.toJson() : null;
               final snapshots = body?.remove('versions') as List?;
               for (var i = 0; i < node.versions.length; i++) {
@@ -490,6 +566,7 @@ class _NotebooksPageState extends State<NotebooksPage>
               }
               return {
                 'pageRef': node.id,
+                'summary': {'name': node.name, 'favorite': node.favorite, 'links': node.links.toList()},
                 if (refs.isNotEmpty) 'versionRefs': refs,
               };
             }
@@ -550,7 +627,18 @@ class _NotebooksPageState extends State<NotebooksPage>
     });
   }
 
-  void navigate(List<_NoteNode> next) {
+  void navigate(List<_NoteNode> next) async {
+    final request = ++_navigation;
+    _searchRequest++;
+    if (next.last.deferred) {
+      try {
+        await _hydrate(next.last);
+      } catch (_) {
+        if (mounted) setState(() => failed = true);
+        return;
+      }
+      if (!mounted || request != _navigation) return;
+    }
     _flushEditor();
     final leaving = path.length == 4 && page != next.last;
     FocusScope.of(context).unfocus();
@@ -562,7 +650,7 @@ class _NotebooksPageState extends State<NotebooksPage>
     editorFrame = null;
     editorFailed = false;
     lastVersion = null;
-    final saved = save();
+    final saved = save(mark:false);
     if (leaving) {
       unawaited(
         saved.then((_) async {
@@ -689,7 +777,13 @@ class _NotebooksPageState extends State<NotebooksPage>
     if (!menuOpen && editorFrame != null) enableNotebook(editorFrame!, true);
     final index = parent.children.indexOf(removed);
     if (ok != true || index < 0) return;
-    parent.children.removeAt(index);
+    try {
+      await _expandBranch(removed, history:true);
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+      return;
+    }
+    if (!mounted || !parent.children.remove(removed)) return;
     if (target == null) {
       navigate(path.sublist(0, path.length - 1));
     } else {
@@ -743,8 +837,7 @@ class _NotebooksPageState extends State<NotebooksPage>
               hintText: _appStrings(context).uiSearchNamesAndContent,
               border: const OutlineInputBorder(),
             ),
-            onChanged: (s) =>
-                setState(() => query = foldReaderSearch(s.trim())),
+            onChanged: _searchPages,
           ),
         ),
         Expanded(

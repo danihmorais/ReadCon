@@ -4,12 +4,31 @@ class StudyTarget {
   StudyTarget(this.deck, this.cardId);
   final FlashcardDeck deck;
   final String cardId;
-  BookFlashcard? get card =>
-      deck.cards.where((c) => c.id == cardId).firstOrNull;
+  int? position;
+  BookFlashcard? get card {
+    final index = position;
+    final cards = deck.cards;
+    if (index != null && index < cards.length && cards[index].id == cardId) {
+      return cards[index];
+    }
+    final found = cards.indexWhere((c) => c.id == cardId);
+    if (found < 0) return null;
+    position = found;
+    return cards[found];
+  }
 }
 
 class StudyRun {
-  StudyRun(this.queue);
+  StudyRun(this.queue) {
+    final positions = <FlashcardDeck,Map<String,int>>{};
+    for (final target in queue) {
+      final deck = target.deck;
+      final index = positions.putIfAbsent(deck, () => {
+        for (final (i,card) in deck.cards.indexed) card.id:i,
+      });
+      target.position = index[target.cardId];
+    }
+  }
   final List<StudyTarget> queue;
   List<int> grades = List.filled(4, 0);
   int completedMs = 0, elapsedMs = 0;
@@ -18,14 +37,11 @@ class StudyRun {
   static String _content(BookFlashcard? card) =>
       jsonEncode([card?.front, card?.back, card?.fields, card?.type]);
 
-  String snapshot() {
-    final versions = {
-      for (final deck in queue.map((t) => t.deck).toSet())
-        for (final card in deck.cards) (deck.id, card.id): card.reviewCount,
-    };
+  String snapshot({String? checkpointId}) {
     return jsonEncode({
+      'checkpointId': ?checkpointId,
       'queue': [
-        for (final t in queue) [t.deck.id, t.cardId, versions[(t.deck.id, t.cardId)]],
+        for (final t in queue) [t.deck.id, t.cardId, t.card?.reviewCount],
       ],
       'content': _content(queue.firstOrNull?.card),
       'version': queue.firstOrNull?.card?.reviewCount,
@@ -38,7 +54,7 @@ class StudyRun {
     });
   }
 
-  static StudyRun? restore(String? data, List<FlashcardDeck> decks) {
+  static StudyRun? restore(String? data, List<FlashcardDeck> decks, {String? clock}) {
     if (data == null) return null;
     try {
       final m = jsonDecode(data);
@@ -75,6 +91,12 @@ class StudyRun {
           ..paused = m['paused']
           ..revealed = m['shown']
           ..answers = m['answers'];
+        if (clock != null && m['checkpointId'] is String) {
+          final parts = clock.split('|');
+          if (parts.length == 2 && parts.first == m['checkpointId']) {
+            run.elapsedMs = int.tryParse(parts.last) ?? run.elapsedMs;
+          }
+        }
       }
       return run;
     } catch (_) {
@@ -89,13 +111,15 @@ Future<bool?> launchStudy(
   List<StudyTarget> queue,
   String id,
   Future<void> Function() save, {
-  Future<void> Function(FlashcardDeck)? onReview,
+  Future<void> Function(FlashcardDeck, int)? onReview,
   Future<void> Function()? finish,
   Future<void> Function()? undoFinish,
 }) async {
   final prefs = await PreferencesStore.getInstance();
   final key = 'study.run.$id';
-  var previous = StudyRun.restore(prefs.getString(key), decks);
+  final clockKey = 'study.clock.$id';
+  final writes = SerialTasks();
+  var previous = StudyRun.restore(prefs.getString(key), decks, clock: prefs.getString(clockKey));
   if (!context.mounted) return null;
   if (previous != null) {
     final resume = await showDialog<bool>(
@@ -147,8 +171,8 @@ Future<bool?> launchStudy(
         onFinish: finish,
         undoFinish: undoFinish,
         run: run,
-        checkpoint: (s) =>
-            s == null ? prefs.remove(key) : prefs.setString(key, s),
+        checkpoint: (s) => writes.run(() => prefs.writeBatch({key:s, clockKey:null})),
+        saveClock: (value) => writes.run(() => prefs.setString(clockKey, value)),
       ),
     ),
   );

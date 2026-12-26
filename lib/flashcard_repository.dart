@@ -4,7 +4,17 @@ class FlashcardRepository {
   final decks = <FlashcardDeck>[];
   final unreadable = <String>[];
 
+  bool indexed = false;
+
   List<FlashcardDeck> load(PreferencesStore prefs, List<String> invalid) {
+    final rows = prefs.deckIndex();
+    indexed = rows != null;
+    if (rows != null) {
+      StudySchema.migrate({'schemaVersion': prefs.getInt('schemaVersion') ?? 1});
+      return [
+        for (final row in rows) FlashcardDeck.deferred(jsonDecode(row.$1), row.$2),
+      ];
+    }
     final study = StudySchema.migrate({
       'schemaVersion': prefs.getInt('schemaVersion') ?? 1,
       'flashcardDecks': prefs.getStringList('flashcard_decks'),

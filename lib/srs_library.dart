@@ -52,7 +52,7 @@ class StudyFilter {
 
 class _StudyLibrary extends StatefulWidget {
   const _StudyLibrary(this.decks, this.save, this.onReview);
-  final Future<void> Function(FlashcardDeck)? onReview;
+  final Future<void> Function(FlashcardDeck, int)? onReview;
   final List<FlashcardDeck> decks;
   final Future<void> Function() save;
   @override

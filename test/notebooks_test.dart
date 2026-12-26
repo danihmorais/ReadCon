@@ -6,6 +6,42 @@ import 'package:readcon/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('opening one indexed page skips sibling bodies and history', (tester) async {
+    Map<String,dynamic> node(String id,List children) => {
+      'name':id,'id':id,'children':children,'blocks':[],
+    };
+    final root=node('root',[
+      node('Book',[
+        node('Section',[
+          {'pageRef':'a','summary':{'name':'Ready'},'versionRefs':['old']},
+          {'pageRef':'b','summary':{'name':'Other'}},
+        ])
+      ])
+    ])..['path']=[0,0];
+    SharedPreferences.setMockInitialValues({
+      'readcon_notebooks_v1':jsonEncode(root),
+      'readcon_notebook_page_a':jsonEncode(node('a',[])..['name']='Ready'),
+      'readcon_notebook_page_b':'invalid',
+      'readcon_notebook_version_old':'invalid',
+    });
+    await tester.pumpWidget(const MaterialApp(
+      locale:Locale('en'),
+      localizationsDelegates:AppLocalizations.localizationsDelegates,
+      supportedLocales:AppLocalizations.supportedLocales,
+      home:Scaffold(body:NotebooksPage()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Other'),findsOneWidget);
+    await tester.tap(find.text('Ready'));
+    await tester.pumpAndSettle();
+    final prefs=await SharedPreferences.getInstance();
+    final saved=jsonDecode(prefs.getString('readcon_notebooks_v1')!);
+    expect(saved['path'],[0,0,0]);
+    final pages=saved['children'][0]['children'][0]['children'];
+    expect(pages[0]['versionRefs'],['old']);
+    expect(pages[1]['pageRef'],'b');
+    expect(prefs.getString('readcon_notebook_page_b'),'invalid');
+  });
   testWidgets('New pages copy the size of their own section', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final saved = <String, String?>{};

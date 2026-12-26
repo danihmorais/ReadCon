@@ -70,14 +70,16 @@ class StudyPage extends StatefulWidget {
     this.voices = installedVoices,
     this.run,
     this.checkpoint,
+    this.saveClock,
   });
   final Future<void> Function()? onFinish, undoFinish;
   final List<CardVoice> Function() voices;
   final StudyRun? run;
   final Future<void> Function(String?)? checkpoint;
+  final Future<void> Function(String)? saveClock;
   final FlashcardDeck deck;
   final Future<void> Function() onSave;
-  final Future<void> Function(FlashcardDeck)? onReview;
+  final Future<void> Function(FlashcardDeck, int)? onReview;
 
   @override
   State<StudyPage> createState() => _StudyPageState();
@@ -152,20 +154,26 @@ class _StudyPageState extends State<StudyPage> {
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || run.paused || _saving || _currentCard == null) return;
       if (_deck.settings['timer'] == true) setState(() {});
-      if (_timer.elapsed.inSeconds % 5 == 0) _persist();
+      if (_timer.elapsed.inSeconds % 5 == 0) _persist(tick: true);
     });
     _persist();
   }
 
-  void _persist() {
+  String? _checkpointId;
+
+  void _persist({bool tick = false}) {
     final save = widget.checkpoint;
     if (save == null || _saving) return;
     final offset = run.elapsedMs;
     run.elapsedMs = elapsed.inMilliseconds;
-    final data = run.queue.isEmpty ? null : run.snapshot();
+    final clock = widget.saveClock;
+    final onlyClock = tick && clock != null && _checkpointId != null;
+    if (!onlyClock) _checkpointId = DocumentStorage.createId();
+    final data = onlyClock || run.queue.isEmpty ? null : run.snapshot(checkpointId:_checkpointId);
     run.elapsedMs = offset;
     unawaited(
-      save(data).catchError((Object e) {
+      (onlyClock ? clock('$_checkpointId|${elapsed.inMilliseconds}') : save(data)).catchError((Object e) {
+        _checkpointId = null;
         if (mounted)
           ScaffoldMessenger.of(
             context,
@@ -245,7 +253,7 @@ class _StudyPageState extends State<StudyPage> {
       if (finishing) {
         await widget.onFinish!();
       } else {
-        await (widget.onReview?.call(deck) ?? widget.onSave());
+        await (widget.onReview?.call(deck, cardIndex) ?? widget.onSave());
       }
       if (!mounted) return;
       vibrateReview();
@@ -287,7 +295,7 @@ class _StudyPageState extends State<StudyPage> {
                   if (finishing) {
                     await widget.undoFinish!();
                   } else {
-                    await (widget.onReview?.call(deck) ?? widget.onSave());
+                    await (widget.onReview?.call(deck, cardIndex) ?? widget.onSave());
                   }
                   if (!mounted) return;
                   if (repeat) run.queue.removeLast();
@@ -362,6 +370,7 @@ class _StudyPageState extends State<StudyPage> {
           voices: widget.voices,
           run: StudyRun(targets),
           checkpoint: widget.checkpoint,
+          saveClock: widget.saveClock,
         ),
       ),
     );
