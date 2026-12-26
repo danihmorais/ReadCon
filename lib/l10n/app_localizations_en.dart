@@ -34,7 +34,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get analyticsConsentDescription =>
-      'To understand usage volume, ReadCon sends Google Analytics basic access signals without cookies or persistent analytics identifiers. These signals may include IP address, browser and screen resolution; they record access events but cannot reliably distinguish unique people. The ReadCon version is included in both measurement modes. If you allow full metrics, analytics cookies may also recognize returning visits. We do not send book names, reading content, notes, flashcards, notebooks or in-app searches. You can change or disable measurement at any time in App theme → Privacy and usage metrics.';
+      'Basic measurement starts by default and sends Google Analytics access signals without cookies or persistent analytics identifiers to understand usage volume. These signals may include IP address, browser and screen resolution; they record access events but cannot reliably distinguish unique people. The ReadCon version is included in both measurement modes. If you allow full metrics, analytics cookies may also recognize returning visits. We do not send book names, reading content, notes, flashcards, notebooks or in-app searches. You can change or disable measurement at any time in App theme → Privacy and usage metrics.';
 
   @override
   String get analyticsConsentFull => 'Allow full metrics';
