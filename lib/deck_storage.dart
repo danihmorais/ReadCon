@@ -18,6 +18,10 @@ Map<String, Object?>? _expandReview(Object? value) {
 }
 
 String encodeLocalDeck(FlashcardDeck deck, {bool omitMedia = false}) {
+  if (!omitMedia) {
+    final row = deck.deferredRow;
+    if (row != null) return row;
+  }
   final data = deck.toJson();
   for (final card in data['cards']) {
     if (omitMedia) card.remove('media');

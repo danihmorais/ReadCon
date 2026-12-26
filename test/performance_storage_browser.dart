@@ -8,6 +8,29 @@ import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
 
 void main() {
+  test('editing a deck preserves another deck review and lazy book layers', () async {
+    final name = 'deck-edit-${DateTime.now().microsecondsSinceEpoch}';
+    final db = await databaseFactoryWeb.openDatabase(name);
+    addTearDown(() async {
+      await db.close();
+      await databaseFactoryWeb.deleteDatabase(name);
+    });
+    final store = await PreferencesStore.fromDatabase(db);
+    await store.writeBatch({
+      'flashcard_decks': ['{"id":"a"}', '{"id":"b","cards":[{"id":"c","media":[1]}]}'],
+      'readcon_headers': ['{"id":"a"}', '{"id":"b"}'],
+      'readcon_layers:A:1': 'page',
+    });
+    await store.writeBatch({'readcon_card:1:0':'{"deck":"b","card":{"id":"c","reviewCount":5}}'});
+    await store.writeDeck(0, '{"id":"a","name":"A"}', '{"id":"a"}', {});
+    final reopened = await PreferencesStore.fromDatabase(db);
+    final rows = reopened.getStringList('flashcard_decks')!;
+    expect(jsonDecode(rows.first)['name'], 'A');
+    expect(jsonDecode(rows.last)['cards'][0], {'id':'c','media':[1],'reviewCount':5});
+    expect(reopened.getString('readcon_layers:A:1'), isNull);
+    expect(await reopened.readLayer('readcon_layers:A:1'), 'page');
+  });
+
   test('individual card patches survive restart, undo and compaction', () async {
     final name = 'card-patch-${DateTime.now().microsecondsSinceEpoch}';
     final db = await databaseFactoryWeb.openDatabase(name);

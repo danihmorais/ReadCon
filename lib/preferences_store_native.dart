@@ -14,10 +14,18 @@ class PreferencesStore {
 
   Future<void> loadPages(List<String> keys) async {}
 
+  Future<String?> readLayer(String key) async => null;
+
   Future<void> writeBook(int index, String value, Map<String, Object?> meta) async {
     final books = List.of(getStringList('books')!);
     books[index] = value;
     await writeBatch({'books': books, ...meta});
+  }
+
+  Future<void> writeDeck(int index, String row, String header, Map<String, Object?> meta) async {
+    final rows = List.of(getStringList('flashcard_decks')!);
+    rows[index] = row;
+    await writeBatch({'flashcard_decks': rows, ...meta});
   }
 
   List<(String, String Function())>? deckIndex() => null;

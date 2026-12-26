@@ -2,6 +2,8 @@
 
 part of 'main.dart';
 
+final _reviewActivity = Stopwatch();
+
 const _gradeIcons = [
   Icons.replay,
   Icons.priority_high,
@@ -233,6 +235,7 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   Future<void> _rate(FlashcardRating rating) async {
+    _reviewActivity..reset()..start();
     final card = _currentCard;
     if (card == null || _saving || run.paused || !_revealed) return;
     unawaited(_speech.stop());

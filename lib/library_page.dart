@@ -168,12 +168,14 @@ class _LibraryPageState extends State<LibraryPage> {
   List<String>? _backupKeys;
   final _digests = AnnotationDigests();
   List<String> get _annotationKeys => [
-    for (final b in books)
+    for (final b in books) ...[
+      ...?BookPages.of(b).digests,
       for (final item in [
         ...b.inkStrokes, ...b.highlights, ...b.markups, ...b.textAnnotations,
         ...b.audioNotes,
       ])
         _digests.key(b.storageId, item),
+    ],
   ];
   int _newAnnotations = 0;
   int _countNewAnnotations() {
@@ -198,6 +200,7 @@ class _LibraryPageState extends State<LibraryPage> {
     0,
     (n, b) =>
         n +
+        (BookPages.of(b).digests?.length ?? 0) +
         b.inkStrokes.length +
         b.highlights.length +
         b.markups.length +
@@ -407,6 +410,7 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void initState() {
     super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_trackInput);
     _appStatisticsAction.value = _stats;
     _load();
     _scheduleDailyMinutesReset();
@@ -428,6 +432,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackInput);
     _appStatisticsAction.value = null;
     _driveSchedule.cancel();
     _cloudChanges.dispose();
@@ -490,7 +495,10 @@ class _LibraryPageState extends State<LibraryPage> {
       _installHidden = prefs.getBool('install.reminder.hidden') ?? false;
       final savedBooks = prefs.getStringList('books') ?? [];
       final slice = Stopwatch()..start();
-      for (final item in savedBooks) {
+      final migrated = savedBooks.toList();
+      final layers = <String, Object?>{};
+      final commits = <void Function()>[];
+      for (final (i, item) in savedBooks.indexed) {
         if (kIsWeb && slice.elapsedMilliseconds >= 12) {
           await Future<void>.delayed(Duration.zero);
           if (!mounted) return;
@@ -502,6 +510,7 @@ class _LibraryPageState extends State<LibraryPage> {
             throw FormatException(appMessages.invalidBook);
           }
           final book = Book.fromJson(Map<String, dynamic>.from(decoded));
+          BookPages.of(book).attach(book, item, decoded['readconPages'] as Map<String,dynamic>?);
           final position = prefs.getString('readcon_position:${book.storageId}');
           if (position != null) {
             final pair = jsonDecode(position) as List;
@@ -509,9 +518,27 @@ class _LibraryPageState extends State<LibraryPage> {
             book.progress = (pair.last as num).toDouble();
             book.textOffset = pair.length > 2 ? pair[1] as int? : null;
           }
+          if (kIsWeb && decoded['readconPages'] == null &&
+              BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true)) {
+            final changes = <String, Object?>{};
+            final snapshot = BookPages.of(book).prepare(book, changes, _digests, dirty: true);
+            migrated[i] = snapshot.row;
+            layers.addAll(changes);
+            commits.add(snapshot.commit);
+          }
           loadedBooks.add(book);
         } catch (_) {
           unreadableBooks.add(item);
+        }
+      }
+      if (commits.isNotEmpty) {
+        try {
+          await prefs.writeBatch({'books': migrated, ...layers, 'readcon_book_pages_version': 1});
+          for (final commit in commits) {
+            commit();
+          }
+        } catch (error) {
+          debugPrint(error.toString());
         }
       }
       loadedFlashcardDecks = _study.load(prefs, unreadableDecks);
@@ -602,7 +629,7 @@ class _LibraryPageState extends State<LibraryPage> {
     // Damaged rows may be interleaved with valid books until compaction.
     if (_unreadableBookEntries.isNotEmpty ||
         prefs.getStringList('books')?.length != books.length) {
-      await _saveNow(scheduleSync: true);
+      await _saveNow(scheduleSync: true, dirty: book);
       return;
     }
     if (positionOnly && kIsWeb) {
@@ -616,16 +643,20 @@ class _LibraryPageState extends State<LibraryPage> {
       for (final note in book.audioNotes.toList()) {
         await note.store();
       }
-      await prefs.writeBook(index, jsonEncode(book.toJson()), {
+      final layers = <String,Object?>{};
+      final snapshot = BookPages.of(book).prepare(book, layers, _digests, dirty: true);
+      await prefs.writeBook(index, snapshot.row, {
+        ...layers,
         'readcon_position:${book.storageId}': null,
         ..._nextRevision(prefs),
       });
+      snapshot.commit();
       _newAnnotations = _countNewAnnotations();
     }
     _refreshCloud();
     if (!_backupBlocked) {
-      _scheduleGoogleDriveSync(prefs);
-      _scheduleOneDriveSync(prefs);
+      _scheduleGoogleDriveSync(prefs, positionOnly: positionOnly);
+      _scheduleOneDriveSync(prefs, positionOnly: positionOnly);
     }
   });
 
@@ -639,7 +670,12 @@ class _LibraryPageState extends State<LibraryPage> {
         _savedDeckOrder != null &&
         listEquals(_savedDeckOrder, flashcardDecks);
     final order = flashcardDecks.toList();
-    final rows = partial && !kIsWeb ? prefs.getStringList('flashcard_decks') : null;
+    if (partial && cardIndex == null) {
+      await prefs.writeDeck(index, encodeLocalDeck(order[index]), order[index].header(), {
+        'schemaVersion': StudySchema.version,
+        ..._nextRevision(prefs),
+      });
+    } else {
     await prefs.writeBatch({
       if (kIsWeb && partial && cardIndex != null) ...{
         'readcon_card:$index:$cardIndex': jsonEncode({
@@ -651,13 +687,14 @@ class _LibraryPageState extends State<LibraryPage> {
         if (kIsWeb) 'readcon_headers': order.map((d) => d.header()).toList(),
         'flashcard_decks': [
           for (var i = 0; i < order.length; i++)
-            if (rows != null && i != index) rows[i] else encodeLocalDeck(order[i]),
+            encodeLocalDeck(order[i]),
           ..._unreadableDeckEntries,
         ],
       },
       'schemaVersion': StudySchema.version,
       ..._nextRevision(prefs),
     });
+    }
     _savedDeckOrder = order;
     _refreshCloud();
     _refreshStudyProgress();
@@ -669,7 +706,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _save() => _localWrites.run(() => _saveNow(scheduleSync: true));
 
-  Future<void> _saveNow({required bool scheduleSync, Book? imported}) async {
+  Future<void> _saveNow({required bool scheduleSync, Book? imported, Book? dirty, Book? removed}) async {
     if (_libraryLoadFailed) {
       debugPrint('Library save skipped because loading was incomplete.');
       if (mounted) {
@@ -684,21 +721,26 @@ class _LibraryPageState extends State<LibraryPage> {
       throw StateError(appMessages.libraryWriteUnavailable);
     }
     final p = await PreferencesStore.getInstance();
-    for (final note in books.expand((b) => b.audioNotes).toList()) {
-      await note.store();
+    final order = [...books, ?imported];
+    final layers = <String,Object?>{
+      if (removed != null) for (final key in BookPages.of(removed).keys(removed)) key: null,
+    };
+    for (final book in order) {
+      if (book != dirty && BookPages.of(book).row != null) continue;
+      for (final note in book.audioNotes.toList()) {
+        await note.store();
+      }
     }
-    final order = flashcardDecks.toList();
+    final snapshots = [
+      for (final b in order) BookPages.of(b).prepare(b, layers, _digests, dirty: b == dirty),
+    ];
     await p.writeBatch({
-      for (final b in books) 'readcon_position:${b.storageId}': null,
+      ...layers,
+      for (final b in order) 'readcon_position:${b.storageId}': null,
+      if (removed != null) 'readcon_position:${removed.storageId}': null,
       'books': [
-        ...books.map((book) => jsonEncode(book.toJson())),
-        if (imported != null) jsonEncode(imported.toJson()),
+        for (final snapshot in snapshots) snapshot.row,
         ..._unreadableBookEntries,
-      ],
-      if (kIsWeb) 'readcon_headers': order.map((d) => d.header()).toList(),
-      'flashcard_decks': [
-        ...flashcardDecks.map(encodeLocalDeck),
-        ..._unreadableDeckEntries,
       ],
       'schemaVersion': StudySchema.version,
       'readcon_document_storage_version': 2,
@@ -710,11 +752,10 @@ class _LibraryPageState extends State<LibraryPage> {
       'goal': dailyGoal > 0 ? dailyGoal : 20,
       ..._nextRevision(p),
     });
-    _savedDeckOrder = order;
+    for (final snapshot in snapshots) { snapshot.commit(); }
     _newAnnotations = _countNewAnnotations();
     if (imported != null) return;
     _refreshCloud();
-    _refreshStudyProgress();
     if (scheduleSync && !_backupBlocked) {
       _scheduleGoogleDriveSync(p);
       _scheduleOneDriveSync(p);
@@ -728,7 +769,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final imported = await openedDecks(name, bytes, rejected: rejected);
       if (!mounted || !await _confirmRows(context, rejected)) return;
       if (!mounted) return;
-      final result = await saveImportedDecks(imported, flashcardDecks, _save);
+      final result = await saveImportedDecks(imported, flashcardDecks, _saveDecks);
       if (!mounted) return;
       if (!_split && !_paneBusy) _selectTab(1);
       final count = result.count;
@@ -921,7 +962,28 @@ class _LibraryPageState extends State<LibraryPage> {
     return Uint8List.fromList(ZipEncoder().encode(archive));
   }
 
-  void _open(Book b) {
+  Future<void> _loadAllLayers() async {
+    final prefs = await PreferencesStore.getInstance();
+    for (final b in books.toList()) {
+      if (BookPages.of(b).pending) await BookPages.of(b).load(b, prefs);
+    }
+  }
+
+  final _openingBooks = <Book>{};
+
+  Future<void> _open(Book b) async {
+    if (BookPages.of(b).pending) {
+      if (!_openingBooks.add(b)) return;
+      try {
+        await BookPages.of(b).load(b, await PreferencesStore.getInstance());
+      } catch (error) {
+        if (mounted) _messages.showTimedNotice(SnackBar(content: Text(errorText(error))));
+        return;
+      } finally {
+        _openingBooks.remove(b);
+      }
+      if (!mounted || !books.contains(b)) return;
+    }
     var readingSessionChanged = false;
     final useSecondary = _secondTab == 0 || (tab != 0 && _secondTab == 3);
     final index = useSecondary ? 1 - _primary : _primary;
@@ -1435,6 +1497,7 @@ class _LibraryPageState extends State<LibraryPage> {
       return FlashcardsPage(
         decks: flashcardDecks,
         onSave: _saveDecks,
+        onDeckSave: _saveDecks,
         onReview: _saveDecks,
         warnings: _cloudActions(context),
         frame: (body, menu, statistics) =>
@@ -1590,6 +1653,7 @@ class _LibraryPageState extends State<LibraryPage> {
       : _library(context);
 
   Future<String> _studyMaterials() async {
+    await _loadAllLayers();
     final materials = <Map<String, String>>[];
     void add(String name, Iterable<String> parts) {
       final text = parts.where((part) => part.trim().isNotEmpty).join('\n');
@@ -2501,6 +2565,8 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  final _cloudJson = CloudJsonCache();
+
   Future<Map<String, dynamic>> _backupPayload({
     Future<Map<String, dynamic>> Function(BookAudioNote)? audio,
     CloudWriter? saveBlock,
@@ -2510,10 +2576,32 @@ class _LibraryPageState extends State<LibraryPage> {
     final prefs = await PreferencesStore.getInstance();
     _checkNotebookExport();
     final notebookRevision = prefs.getString(_NotebooksPageState.storageKey);
-    final notes = await _NotebooksPageState.expanded(prefs);
+    if (saveBlock == null) await _loadAllLayers();
+    final notes = await _NotebooksPageState.expanded(prefs,
+      savePage: saveBlock == null ? null : (key, value) => _cloudJson.put(key, value, saveBlock),
+    );
+    final decks = <Map<String, dynamic>>[];
+    if (saveBlock != null) {
+      final saved = _unreadableDeckEntries.isEmpty && listEquals(_savedDeckOrder, flashcardDecks)
+          ? prefs.getStringList('flashcard_decks') : null;
+      for (final (i, deck) in flashcardDecks.toList().indexed) {
+        final row = saved != null && saved.length == flashcardDecks.length
+            ? saved[i] : encodeLocalDeck(deck);
+        decks.add(await _cloudJson.put('deck:${deck.id}', row, saveBlock));
+      }
+    }
     final bookPayloads = <Map<String, dynamic>>[];
     for (final book in books) {
-      final payload = book.toJson(includeAudioNotes: false);
+      final state = BookPages.of(book);
+      final index = state.index;
+      final payload = book.toJson(includeAudioNotes: false, includeLayers: saveBlock == null || index == null);
+      if (saveBlock != null && index != null) {
+        final pages = Map<String, String>.from(index['pages'] as Map);
+        payload['layerBlocks'] = {'pages': pages, 'order': index['order']};
+        for (final entry in pages.entries) {
+          await saveBlock(entry.value, () async => utf8.encode(await state.read(book, entry.key, prefs)));
+        }
+      }
       // Snapshot the output ID with the annotations. A dirty derivative
       // can be regenerated from the original after restoring this backup.
       final output = book.pdfOutputDirty ? null : book.pdfOutputStorageId;
@@ -2533,11 +2621,16 @@ class _LibraryPageState extends State<LibraryPage> {
       throw StateError(appMessages.notebookRetry);
     }
     return {
-      'schema': saveBlock != null && bookPayloads.isNotEmpty ? 4 : 2,
+      'schema': saveBlock == null ? 2 : 5,
       'schemaVersion': StudySchema.version,
       'books': bookPayloads,
-      'notebooks': ?notes,
-      'flashcardDecks': _study.exportDecks(),
+      if (saveBlock == null) ...{
+        'notebooks': ?notes,
+        'flashcardDecks': _study.exportDecks(),
+      } else ...{
+        if (notes != null) 'notebookBlock': await _cloudJson.put('notebooks', jsonEncode(notes), saveBlock),
+        'deckBlocks': decks,
+      },
       'preferences': widget.preferences.toJson(),
       'minutes': minutes,
       'goal': dailyGoal,
@@ -2813,6 +2906,12 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _searchAnnotations() async {
+    try {
+      await _loadAllLayers();
+    } catch (error) {
+      if (mounted) _messages.showTimedNotice(SnackBar(content: Text(errorText(error))));
+      return;
+    }
     final notebookStore = await PreferencesStore.getInstance();
     final notebookData = await _NotebooksPageState.expanded(notebookStore);
     if (!mounted) return;
@@ -3150,9 +3249,24 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
+  final _contacts = <int>{};
+  final _idle = Stopwatch()..start();
+
+  void _trackInput(PointerEvent event) {
+    if (event is PointerDownEvent) _contacts.add(event.pointer);
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _contacts.remove(event.pointer);
+      _idle.reset();
+    }
+  }
+
+  bool _busy() => _contacts.isNotEmpty || _idle.elapsedMilliseconds < 1200 ||
+      _reviewActivity.isRunning && _reviewActivity.elapsedMilliseconds < 5000;
+
   void _scheduleGoogleDriveSync(
     PreferencesStore prefs, {
     bool startup = false,
+    bool positionOnly = false,
   }) {
     if (!mounted ||
         _backupBlocked ||
@@ -3164,6 +3278,8 @@ class _LibraryPageState extends State<LibraryPage> {
       prefs.getInt(DriveSchedule.key),
       () => unawaited(_syncGoogleDrive(interactiveAuth: false)),
       startup: startup,
+      busy: _busy,
+      positionOnly: positionOnly,
     );
   }
 
@@ -3204,7 +3320,7 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  void _scheduleOneDriveSync(PreferencesStore prefs, {bool startup = false}) {
+  void _scheduleOneDriveSync(PreferencesStore prefs, {bool startup = false, bool positionOnly = false}) {
     if (!mounted ||
         _backupBlocked ||
         _oneStatus == _DriveStatus.reconnect ||
@@ -3215,6 +3331,8 @@ class _LibraryPageState extends State<LibraryPage> {
       prefs.getInt(DriveSchedule.oneDriveKey),
       () => unawaited(_syncOneDrive(interactiveAuth: false)),
       startup: startup,
+      busy: _busy,
+      positionOnly: positionOnly,
     );
   }
 
@@ -3516,6 +3634,49 @@ class _LibraryPageState extends State<LibraryPage> {
     Map<String, dynamic> data,
     LoadBlock read,
   ) async {
+    if (data['schema'] == 5) {
+      Future<String> block(String hash) => read('ReadCon-block-$hash.json');
+      Future<Map<String, dynamic>> restore(Object? ref) => CloudJsonCache.restore(ref, block);
+      data['flashcardDecks'] = [
+        for (final ref in data.remove('deckBlocks') as List) await restore(ref),
+      ];
+      Future<void> expand(Map<String, dynamic> node) async {
+        final children = node['children'] as List? ?? [];
+        for (final (i, child) in children.indexed) {
+          if (child is! Map<String, dynamic>) continue;
+          if (!child.containsKey('pageBlock')) {
+            await expand(child);
+            continue;
+          }
+          final body = await restore(child['pageBlock']);
+          if (child.containsKey('versionBlocks')) {
+            body['versions'] = [
+              for (final ref in child['versionBlocks'] as List) await restore(ref),
+            ];
+          }
+          children[i] = body;
+        }
+      }
+      if (data.containsKey('notebookBlock')) {
+        final notes = await restore(data.remove('notebookBlock'));
+        await expand(notes);
+        data['notebooks'] = notes;
+      }
+      for (final book in data['books'] as List) {
+        final layers = book.remove('layerBlocks');
+        if (layers == null) continue;
+        final pages = <String, dynamic>{};
+        for (final entry in Map<String, String>.from(layers['pages'] as Map).entries) {
+          if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(entry.value)) {
+            throw FormatException(appMessages.invalidBlockId);
+          }
+          final value = verifiedAudioData(await block(entry.value), entry.value);
+          pages[entry.key] = jsonDecode(utf8.decode(base64Decode(value)));
+        }
+        book.addAll(BookPages.combine(layers['order'], pages));
+      }
+      data['schema'] = 4;
+    }
     if (data['schema'] != 3 && data['schema'] != 4) return;
     for (final book in data['books'] as List) {
       for (final note in book['audioNotes'] as List? ?? []) {
@@ -4014,10 +4175,17 @@ class _LibraryPageState extends State<LibraryPage> {
       }
       if (!canApply()) throw StateError(message);
       await _localWrites.run(() async {
+        final layers = <String,Object?>{
+          for (final old in books) for (final key in BookPages.of(old).keys(old)) key: null,
+        };
+        final snapshots = [
+          for (final book in restored) BookPages.of(book).prepare(book, layers, _digests),
+        ];
         await prefs.writeBatch({
+          ...layers,
           ..._notebookBatch(prefs, notebookData, bookPayloads, restored),
           for (final b in [...books, ...restored]) 'readcon_position:${b.storageId}': null,
-          'books': restored.map((b) => jsonEncode(b.toJson())).toList(),
+          'books': snapshots.map((b) => b.row).toList(),
           if (kIsWeb) 'readcon_headers': incoming.map((d) => d.header()).toList(),
           'flashcard_decks': [
             ...incoming.map(encodeLocalDeck),
@@ -4035,6 +4203,7 @@ class _LibraryPageState extends State<LibraryPage> {
             'readcon_appearance_preferences': jsonEncode(preferences.toJson()),
           ..._nextRevision(prefs),
         });
+        for (final snapshot in snapshots) { snapshot.commit(); }
       });
     } catch (_) {
       for (final book in restored) {
@@ -4184,7 +4353,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 flashcardDecks.any(
                   (deck) =>
                       (!deck.inbox && deck.name != 'Default') ||
-                      deck.cards.isNotEmpty,
+                      deck.cardCount > 0,
                 ) ||
                 _readingFolders.isNotEmpty ||
                 catalogs.isNotEmpty ||
@@ -4590,7 +4759,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 flashcardDecks.any(
                   (deck) =>
                       (!deck.inbox && deck.name != 'Default') ||
-                      deck.cards.isNotEmpty,
+                      deck.cardCount > 0,
                 ) ||
                 _readingFolders.isNotEmpty ||
                 catalogs.isNotEmpty ||
@@ -4869,7 +5038,7 @@ class _LibraryPageState extends State<LibraryPage> {
               final index = books.indexOf(b);
               setState(() => books.removeAt(index));
               try {
-                await _save();
+                await _localWrites.run(() => _saveNow(scheduleSync: true, removed: b));
               } catch (error) {
                 if (mounted) {
                   setState(

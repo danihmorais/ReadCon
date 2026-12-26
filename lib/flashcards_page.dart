@@ -6,6 +6,7 @@ class FlashcardsPage extends StatefulWidget {
     required this.decks,
     required this.onSave,
     this.onReview,
+    this.onDeckSave,
     this.folder,
     this.warnings = const [],
     this.frame,
@@ -16,6 +17,7 @@ class FlashcardsPage extends StatefulWidget {
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
   final Future<void> Function(FlashcardDeck, int)? onReview;
+  final Future<void> Function(FlashcardDeck)? onDeckSave;
 
   @override
   State<FlashcardsPage> createState() => _FlashcardsPageState();
@@ -279,6 +281,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 decks: widget.decks,
                 onSave: _persist,
                 onReview: _persistReview,
+                onDeckSave: widget.onDeckSave,
                 warnings: widget.warnings,
                 frame: widget.frame,
                 folder: deck,
@@ -288,6 +291,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 decks: widget.decks,
                 onSave: _persist,
                 onReview: _persistReview,
+                onDeckSave: widget.onDeckSave,
               ),
       ),
     );
@@ -1244,6 +1248,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                                 decks: widget.decks,
                                 onSave: _persist,
                                 onReview: _persistReview,
+                onDeckSave: widget.onDeckSave,
                                 warnings: widget.warnings,
                                 frame: widget.frame,
                                 folder: ancestor,
@@ -1712,11 +1717,13 @@ class FlashcardDeckPage extends StatefulWidget {
     this.decks = const [],
     required this.onSave,
     this.onReview,
+    this.onDeckSave,
   });
   final FlashcardDeck deck;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
   final Future<void> Function(FlashcardDeck, int)? onReview;
+  final Future<void> Function(FlashcardDeck)? onDeckSave;
 
   @override
   State<FlashcardDeckPage> createState() => _FlashcardDeckPageState();
@@ -1842,7 +1849,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     if (!mounted || confirmed != true) return;
     widget.deck.cards.removeWhere(items.containsKey);
     try {
-      await widget.onSave();
+      await _saveCurrentDeck();
       if (!mounted) return;
       setState(selectedCards.clear);
       _undoCards(
@@ -1908,7 +1915,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         card.updatedAt = DateTime.now();
       }
       try {
-        await widget.onSave();
+        await _saveCurrentDeck();
         if (mounted) setState(selectedCards.clear);
       } catch (error) {
         previous.forEach((card, value) {
@@ -1982,7 +1989,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     widget.deck.settings = next;
     widget.deck.migrateSchedules(DateTime.now());
     try {
-      await widget.onSave();
+      await _saveCurrentDeck();
     } catch (e) {
       widget.deck.settings = old;
       for (final (i, card) in widget.deck.cards.indexed) {
@@ -2178,7 +2185,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         ..frontTemplate = front.text
         ..backTemplate = back.text;
       try {
-        await widget.onSave();
+        await _saveCurrentDeck();
       } catch (_) {
         widget.deck
           ..type = oldKind
@@ -2196,9 +2203,12 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     }
   }
 
+  Future<void> _saveCurrentDeck() =>
+      widget.onDeckSave?.call(widget.deck) ?? widget.onSave();
+
   Future<void> _note([BookFlashcard? card]) async {
     try {
-      await editNote(context, widget.deck, widget.onSave, card);
+      await editNote(context, widget.deck, _saveCurrentDeck, card);
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) _showError(e);
@@ -2419,7 +2429,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       final start = oldIndex < 0 ? widget.deck.cards.length : oldIndex;
       widget.deck.cards.replaceRange(start, start + (oldIndex < 0 ? 0 : 1), replacements);
       try {
-        await widget.onSave();
+        await _saveCurrentDeck();
       } catch (_) {
         widget.deck.cards.replaceRange(start, start + replacements.length, [
           if (oldIndex >= 0) card!,
@@ -2442,7 +2452,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     if (index < 0) return;
     widget.deck.cards.remove(card);
     try {
-      await widget.onSave();
+      await _saveCurrentDeck();
       if (mounted) {
         setState(() {});
         _undoCards(
@@ -2468,7 +2478,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     card.updatedAt = DateTime.now();
     card.suspended = !original;
     try {
-      await widget.onSave();
+      await _saveCurrentDeck();
       if (mounted) setState(() {});
     } catch (error) {
       card.suspended = original;

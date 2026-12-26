@@ -147,3 +147,92 @@ void main() {
     expect(summary.valid(deck, now), isFalse);
   });
 }
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:readcon/main.dart';
+import 'package:readcon/document_backup.dart';
+
+InkStroke stroke(int page) => InkStroke(page: page,
+  points: const [Offset.zero, Offset(0.5, 0.5)], widthFactors: const [1, 2]);
+
+void main() {
+  test('page order survives separation and failed writes remain dirty', () {
+    final book = Book(name: 'A', ext: 'pdf', storageId: 'abc',
+      inkStrokes: [stroke(1), stroke(2), stroke(1)]);
+    final state = BookPages.of(book);
+    final hashes = AnnotationDigests();
+    final changes = <String, Object?>{};
+    final first = state.prepare(book, changes, hashes, paged: true);
+    expect(changes.length, 2);
+    first.commit();
+    final index = jsonDecode(first.row)['readconPages'];
+    expect(BookPages.combine(index['order'], {
+      for (final page in ['1', '2']) page: jsonDecode(changes[BookPages.key(book, page)] as String),
+    })['inkStrokes'], book.toJson()['inkStrokes']);
+    changes.clear();
+    expect(state.prepare(book, changes, hashes, paged: true).row, same(first.row));
+    book.inkStrokes.add(stroke(2));
+    for (var i = 0; i < 2; i++) {
+      changes.clear();
+      state.prepare(book, changes, hashes, paged: true, dirty: true);
+      expect(changes.keys, [BookPages.key(book, '2')]);
+    }
+  });
+
+  test('deferred deck retains raw data without loading cards', () {
+    final deck = FlashcardDeck(name: 'A', cards: [BookFlashcard(front: 'B', back: 'C')]);
+    final row = encodeLocalDeck(deck);
+    final lazy = FlashcardDeck.deferred(jsonDecode(deck.header()), () => row);
+    expect(encodeLocalDeck(lazy), same(row));
+    expect(lazy.loaded, isFalse);
+    lazy.name = 'D';
+    expect(jsonDecode(encodeLocalDeck(lazy))['name'], 'D');
+  });
+
+  testWidgets('pdf generation waits for flush and takes latest edit', (tester) async {
+    final queue = PdfSaveQueue();
+    final writes = <int>[];
+    final first = queue.schedule(() async => writes.add(1), deferred: true);
+    final next = queue.schedule(() async => writes.add(2), deferred: true);
+    await tester.pump(const Duration(minutes: 1));
+    expect(writes, isEmpty);
+    await queue.finish();
+    await Future.wait([first, next]);
+    expect(writes, [2]);
+  });
+
+  test('completed ink reuses picture until stroke changes', () {
+    final pictures = InkPagePictures();
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+    final ink = stroke(1);
+    for (final s in [ink, ink, stroke(1)]) {
+      pictures.paint(canvas, 1, const Size.square(100), [s]);
+    }
+    expect(pictures.recordings, 2);
+    recorder.endRecording().dispose();
+    pictures.dispose();
+  });
+
+  test('cloud rows reuse uploads and reject damaged blocks', () async {
+    final cache = CloudJsonCache();
+    final remote = <String, String>{};
+    var uploads = 0;
+    Future<void> save(String hash, Future<Uint8List> Function() read) async {
+      if (remote.containsKey(hash)) return;
+      uploads++;
+      remote[hash] = jsonEncode({'data': base64Encode(await read())});
+    }
+    Future<String> read(String hash) async => remote[hash]!;
+    const source = '{"name":"Revisão"}';
+    final ref = await cache.put('deck', source, save);
+    expect(await cache.put('deck', source, save), ref);
+    expect(uploads, 1);
+    expect(await CloudJsonCache.restore(ref, read), jsonDecode(source));
+    remote[remote.keys.first] = '{"data":"AQ=="}';
+    await expectLater(CloudJsonCache.restore(ref, read), throwsFormatException);
+  });
+}

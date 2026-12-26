@@ -24,6 +24,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
     show
+        GestureBinding,
         DragStartBehavior,
         EagerGestureRecognizer,
         kPrimaryStylusButton,
@@ -86,6 +87,7 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'book_pages.dart';
 part 'srs_course.dart';
 part 'srs_awards.dart';
 part 'srs_calendar.dart';

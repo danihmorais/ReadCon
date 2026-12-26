@@ -123,3 +123,13 @@ Sem a variável pública `READCON_PUSH_CONFIG`, a compilação omite o SDK de me
 ## Indexação do site
 
 Após publicar, envie [sitemap.xml](https://danihmorais.github.io/ReadCon/sitemap.xml) ao Search Console e ao Bing Webmaster Tools. O controle de rastreadores por robots.txt é feito na raiz de danihmorais.github.io, fora deste projeto.
+
+## Desempenho e compatibilidade dos dados
+
+Na PWA, a primeira abertura separa as anotações antigas por página em uma transação. A Biblioteca lê os cabeçalhos e recupera os traços, realces, textos e imagens ao abrir o livro, pesquisar ou exportar. O leitor salva as alterações locais sem esperar a geração do PDF anotado. Ao sair, exportar ou compartilhar, o aplicativo pode reconstruir o arquivo a partir do original. A tinta pronta usa um cache de até oito páginas.
+
+As mudanças de posição ficam salvas localmente e, sozinhas, aguardam pelo menos cinco minutos para sincronizar automaticamente. Outras edições seguem o intervalo configurado. O modo manual permanece manual. O agendamento automático aguarda a pausa nos gestos e nas avaliações.
+
+Os backups do Google Drive e OneDrive usam o formato 5, com blocos verificados por SHA-256 para baralhos, cadernos e anotações. O ReadCon continua lendo os formatos anteriores e o arquivo portátil permanece no formato 2. Atualize o aplicativo em todos os dispositivos antes de sincronizar e feche abas antigas antes da migração.
+
+Para avaliar desempenho em modo profile, compare a abertura a frio e a segunda abertura do mesmo acervo, o tempo de quadro durante rolagem e uso da borracha e o volume enviado na segunda sincronização após alterar uma página. Confira a ordem dos traços e as revisões após restaurar em outro perfil.

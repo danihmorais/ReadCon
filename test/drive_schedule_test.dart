@@ -2,6 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/drive_schedule.dart';
 
 void main() {
+  testWidgets('position waits longer, edits win and contacts delay sync', (tester) async {
+    final schedule = DriveSchedule();
+    var calls = 0;
+    var busy = true;
+    void sync() => calls++;
+    schedule.schedule(6, sync, positionOnly: true);
+    await tester.pump(const Duration(minutes: 4));
+    expect(calls, 0);
+    schedule.schedule(6, sync, busy: () => busy);
+    await tester.pump(const Duration(seconds: 6));
+    expect(calls, 0);
+    busy = false;
+    await tester.pump(const Duration(seconds: 3));
+    expect(calls, 1);
+  });
+
   testWidgets('OneDrive and Google keep independent deadlines', (tester) async {
     expect(DriveSchedule.oneDriveKey, isNot(DriveSchedule.key));
     final google = DriveSchedule();

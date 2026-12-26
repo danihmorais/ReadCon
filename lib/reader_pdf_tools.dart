@@ -171,10 +171,11 @@ class PdfSaveQueue {
   Timer? _deadline;
   bool _due = false;
 
-  Future<void> schedule(Future<void> Function() write) {
+  Future<void> schedule(Future<void> Function() write, {bool deferred = false}) {
     _write = write;
     final batch = _pending ??= Completer<void>();
     _idle?.cancel();
+    if (deferred) return batch.future;
     _idle = Timer(delay, flush);
     _deadline ??= Timer(const Duration(seconds: 5), flush);
     return batch.future;
@@ -526,7 +527,7 @@ extension _ReaderPdfTools on _ReaderPageState {
       if (book.pdfOutputDirty) {
         await _rebuildPdfOnce(reader, strings, pages, book.pdfEditGeneration);
       }
-    });
+    }, deferred: true);
     if (!identical(_observedPdfSave, result)) {
       _observedPdfSave = result;
       unawaited(

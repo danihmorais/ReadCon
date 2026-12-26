@@ -28,7 +28,8 @@ class PreferencesStore {
     final records = await store.find(
       database,
       finder: Finder(filter: Filter.custom(
-        (record) => !record.key.toString().startsWith('readcon_notebook_page_') &&
+        (record) => !record.key.toString().startsWith('readcon_layers:') &&
+            !record.key.toString().startsWith('readcon_notebook_page_') &&
             !record.key.toString().startsWith('readcon_notebook_version_'),
       )),
     );
@@ -68,6 +69,9 @@ class PreferencesStore {
     }
   }
 
+  Future<String?> readLayer(String key) async =>
+      (await _store.record(key).get(_database)) as String?;
+
   Future<void> writeBook(
     int index, String value, Map<String, Object?> meta,
   ) async {
@@ -78,6 +82,18 @@ class PreferencesStore {
 
   // Reviews never change card media. Keep the last full row as the media
   // source until an edit, reordering or library replacement compacts it.
+  Future<void> writeDeck(int index, String row, String header, Map<String, Object?> meta) async {
+    final rows = _values['flashcard_decks'] as List;
+    await writeBatch({
+      ...meta,
+      _row('flashcard_decks', index): row,
+      'readcon_header:$index': header,
+      for (final key in _values.keys)
+        if (key.startsWith('readcon_card:$index:') || key == _review(index)) key: null,
+    });
+    rows[index] = row;
+  }
+
   static String _review(int index) => 'readcon_review:$index';
 
   String _withReview(String base, int index) {
@@ -186,7 +202,7 @@ class PreferencesStore {
         }
       }
       if (after is List && before.length == after.length &&
-          !batch.containsKey(root)) {
+          !batch.containsKey(root) && !batch.containsKey('readcon_book_pages_version')) {
         changes.remove(key);
         for (var i = 0; i < after.length; i++) {
           if (before[i] != after[i]) changes[_row(key, i)] = after[i];
@@ -199,6 +215,10 @@ class PreferencesStore {
       }
     }
     await _database.transaction((txn) async {
+      if (batch.containsKey('readcon_book_pages_version') &&
+          await _store.record('readcon_local_revision').get(txn) != _values['readcon_local_revision']) {
+        throw StateError(appMessages.reopenToEdit);
+      }
       if (batch.containsKey(root) &&
           await _store.record(root).get(txn) != expected) {
         throw StateError(appMessages.reopenToEdit);
@@ -213,6 +233,7 @@ class PreferencesStore {
       }
     });
     for (final e in changes.entries) {
+      if (e.key.startsWith('readcon_layers:')) continue;
       if (e.value == null) {
         _values.remove(e.key);
       } else {

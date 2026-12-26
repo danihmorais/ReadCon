@@ -10,18 +10,38 @@ double polygonArea(List<Offset> points) {
   return sum.abs() / 2;
 }
 
-// Keep only the last geometry per live stroke. The vertical scroll offset
-// is applied separately so scrolling does not rebuild paths.
-class _InkGeometry {
-  _InkGeometry(this.size, List<Offset> source)
-      : points = List<Offset>.of(source),
-        projected = [for (final p in source) Offset(p.dx * size.width, p.dy * size.height)];
-  final Size size;
-  final List<Offset> points, projected;
-  late final path = Path()..addPolygon(projected, false);
-}
+class InkPagePictures {
+  final _pages = <int, (Size, List<InkStroke>, ui.Picture)>{};
+  int recordings = 0;
 
-final _inkGeometry = Expando<_InkGeometry>();
+  void paint(Canvas canvas, int page, Size size, List<InkStroke> strokes) {
+    if (strokes.isEmpty) return;
+    final previous = _pages.remove(page);
+    if (previous != null && previous.$1 == size && listEquals(previous.$2, strokes)) {
+      _pages[page] = previous;
+      canvas.drawPicture(previous.$3);
+      return;
+    }
+    previous?.$3.dispose();
+    final recorder = ui.PictureRecorder();
+    final layer = Canvas(recorder);
+    for (final stroke in strokes) {
+      _paintInk(layer, stroke, size, inkScale(size.width));
+    }
+    final picture = recorder.endRecording();
+    recordings++;
+    _pages[page] = (size, List.of(strokes), picture);
+    if (_pages.length > 8) _pages.remove(_pages.keys.first)!.$3.dispose();
+    canvas.drawPicture(picture);
+  }
+
+  void dispose() {
+    for (final entry in _pages.values) {
+      entry.$3.dispose();
+    }
+    _pages.clear();
+  }
+}
 
 void _paintInk(
   Canvas canvas,
@@ -29,7 +49,6 @@ void _paintInk(
   Size size,
   double scale, {
   double top = 0,
-  bool finished = false,
 }) {
   if (stroke.points.isEmpty) return;
   Offset position(Offset p) =>
@@ -52,26 +71,6 @@ void _paintInk(
     return;
   }
   paint.style = PaintingStyle.stroke;
-  if (finished) {
-    var geometry = _inkGeometry[stroke];
-    if (geometry == null || geometry.size != size ||
-        !listEquals(geometry.points, stroke.points)) {
-      geometry = _InkGeometry(size, stroke.points);
-      _inkGeometry[stroke] = geometry;
-    }
-    canvas.save();
-    canvas.translate(0, top);
-    if (variable) {
-      for (var i = 1; i < geometry.projected.length; i++) {
-        paint.strokeWidth = base * (factors[i - 1] + factors[i]) / 2;
-        canvas.drawLine(geometry.projected[i - 1], geometry.projected[i], paint);
-      }
-    } else {
-      canvas.drawPath(geometry.path, paint);
-    }
-    canvas.restore();
-    return;
-  }
   if (!variable) {
     final path = Path()..moveTo(previous.dx, previous.dy);
     for (final point in stroke.points.skip(1)) {
@@ -98,10 +97,11 @@ class _DrawingLayers extends StatelessWidget {
     final current = painter;
     final (saved, live) = switch (current) {
       _InkPainter p => (
-        _InkPainter(strokes: p.strokes, page: p.page),
+        _InkPainter(pictures: p.pictures, strokes: p.strokes, page: p.page),
         p.active == null
             ? null
             : _InkPainter(
+                pictures: p.pictures,
                 strokes: const [],
                 page: p.page,
                 active: p.active,
@@ -116,6 +116,7 @@ class _DrawingLayers extends StatelessWidget {
       ),
       _VirtualPageInkPainter p => (
         _VirtualPageInkPainter(
+          pictures: p.pictures,
           strokes: p.strokes,
           firstPage: p.firstPage,
           pageHeight: p.pageHeight,
@@ -124,6 +125,7 @@ class _DrawingLayers extends StatelessWidget {
         p.active == null
             ? null
             : _VirtualPageInkPainter(
+                pictures: p.pictures,
                 strokes: const [],
                 firstPage: p.firstPage,
                 pageHeight: p.pageHeight,
@@ -163,20 +165,20 @@ class _DrawingLayers extends StatelessWidget {
 
 class _InkPainter extends CustomPainter {
   _InkPainter({
+    required this.pictures,
     this.signal,
     required this.strokes,
     required this.page,
     this.active,
   }) : super(repaint: signal);
+  final InkPagePictures pictures;
   final Listenable? signal;
   final List<InkStroke> strokes;
   final int page;
   final InkStroke? active;
   @override
   void paint(Canvas canvas, Size size) {
-    for (final stroke in strokes) {
-      _paintInk(canvas, stroke, size, inkScale(size.width), finished: true);
-    }
+    pictures.paint(canvas, page, size, strokes);
     if (active != null) _paintInk(canvas, active!, size, inkScale(size.width));
   }
 
@@ -628,6 +630,7 @@ class _VirtualPageMarkupPainter extends CustomPainter {
 
 class _VirtualPageInkPainter extends CustomPainter {
   _VirtualPageInkPainter({
+    required this.pictures,
     this.signal,
     required this.strokes,
     required this.firstPage,
@@ -635,6 +638,7 @@ class _VirtualPageInkPainter extends CustomPainter {
     required this.pageOffset,
     this.active,
   }) : super(repaint: signal);
+  final InkPagePictures pictures;
   final Listenable? signal;
 
   final List<InkStroke> strokes;
@@ -645,22 +649,20 @@ class _VirtualPageInkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final visible = [
-      ...strokes.where(
-        (stroke) =>
-            stroke.page >= firstPage - 1 && stroke.page <= firstPage + 2,
-      ),
-      ?active,
-    ];
-    for (final stroke in visible) {
-      _paintInk(
-        canvas,
-        stroke,
-        Size(size.width, pageHeight),
-        inkScale(size.width),
-        finished: !identical(stroke, active),
-        top: (stroke.page - firstPage) * pageHeight - pageOffset,
-      );
+    final area = Size(size.width, pageHeight);
+    double top(int page) => (page - firstPage) * pageHeight - pageOffset;
+    final pages = <int, List<InkStroke>>{};
+    for (final stroke in strokes) {
+      (pages[stroke.page] ??= []).add(stroke);
+    }
+    for (final entry in pages.entries) {
+      canvas.save();
+      canvas.translate(0, top(entry.key));
+      pictures.paint(canvas, entry.key, area, entry.value);
+      canvas.restore();
+    }
+    if (active != null) {
+      _paintInk(canvas, active!, area, inkScale(size.width), top: top(active!.page));
     }
   }
 
@@ -675,6 +677,7 @@ class _VirtualPageInkPainter extends CustomPainter {
 }
 
 class PdfLayerIndex {
+  final _hidden = Set<Object>.identity();
   final _images = <BookImage>[];
   final _text = <BookTextAnnotation>[];
   final _markups = <BookMarkup>[];
@@ -684,14 +687,19 @@ class PdfLayerIndex {
   Map<int,List<BookMarkup>> markups = {};
 
   void update(Book book, List<BookMarkup> Function() render, Set<Object> hidden, {bool transient = false}) {
-    if (!listEquals(_images, book.images)) {
+    final changed = _hidden.length != hidden.length || !_hidden.containsAll(hidden);
+    final affected = changed
+        ? {...hidden.difference(_hidden), ..._hidden.difference(hidden)}
+        : const <Object>{};
+    if (changed) _hidden..clear()..addAll(hidden);
+    if (affected.any((v) => v is BookImage) || !listEquals(_images, book.images)) {
       _images..clear()..addAll(book.images);
       images = {};
       for (final entry in _images.asMap().entries) {
         if (!hidden.contains(entry.value)) (images[entry.value.page] ??= []).add(entry);
       }
     }
-    if (!listEquals(_text, book.textAnnotations)) {
+    if (affected.any((v) => v is BookTextAnnotation) || !listEquals(_text, book.textAnnotations)) {
       _text..clear()..addAll(book.textAnnotations);
       text = {};
       for (final entry in _text.asMap().entries) {
@@ -701,7 +709,8 @@ class PdfLayerIndex {
     final keys = <Object>[
       for (final h in book.highlights) ...[(h,h.color,h.quote), ...h.pdfBoxes],
     ];
-    if (transient || !listEquals(_markups, book.markups) || !listEquals(_highlights, keys)) {
+    if (affected.any((v) => v is BookMarkup || v is BookHighlight) ||
+        transient || !listEquals(_markups, book.markups) || !listEquals(_highlights, keys)) {
       _markups..clear()..addAll(book.markups);
       _highlights..clear()..addAll(keys);
       final next = <int,List<BookMarkup>>{};
