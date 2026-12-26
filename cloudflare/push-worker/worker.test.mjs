@@ -85,6 +85,7 @@ test('OAuth usa o projeto configurado e o escopo de mensagens', async t => {
   const account = {client_email:'test@example.org',project_id:'demo-test',private_key:await exportPKCS8(privateKey)}
   t.mock.method(globalThis,'fetch',async (url,opts) => {
     assert.equal(url,'https://oauth2.googleapis.com/token')
+    assert.equal(opts.redirect,'manual')
     const {payload} = await jwtVerify(opts.body.get('assertion'),publicKey,{audience:url,issuer:account.client_email})
     assert.equal(payload.scope,'https://www.googleapis.com/auth/firebase.messaging')
     return Response.json({access_token:'mock',expires_in:3600})
@@ -217,4 +218,18 @@ test('cron concorrente entrega uma vez e avança para o próximo horário', asyn
   db.exec('UPDATE study_schedules SET next_due='+at/1000)
   await tick()
   assert.equal(calls.mock.callCount(),1)
+})
+
+test('FCM interrompe o lote em redirecionamento sem remover a inscrição', async t => {
+  const {send,count} = fixture(t,1)
+  const calls = t.mock.method(globalThis,'fetch',async () => Response.json(
+    {error:{details:[{errorCode:'UNREGISTERED'}]}},
+    {status:307,headers:{Location:'https://example.org/other'}}
+  ))
+  const response = await send({...message,validate:true})
+  assert.equal(response.status,503)
+  assert.equal((await response.json()).error,'interrupted')
+  assert.equal(calls.mock.callCount(),1)
+  assert.equal(calls.mock.calls[0].arguments[1].redirect,'manual')
+  assert.equal(count(),1)
 })

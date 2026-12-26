@@ -77,13 +77,14 @@ async function sendOne(env, token, item, body, validate, study = null) {
   const data = study ? {type:'study',body,version:study.version,expiry:String(study.expiry)} : {type:'bulletin',body}
   const TTL = study ? String(Math.max(0,study.expiry-now())) : '86400'
   const response = await fetch('https://fcm.googleapis.com/v1/projects/' + env.PROJECT_ID + '/messages:send', {
-    method:'POST', redirect:'error', signal:AbortSignal.timeout(10000),
+    method:'POST', redirect:'manual', signal:AbortSignal.timeout(10000),
     headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json'},
     body: JSON.stringify({
       validate_only:validate,
       message:{fid:item.fid, data, webpush:{headers:{TTL}}}
     })
   })
+  if (response.status >= 300 && response.status < 400) return 'pause'
   const result = await response.json()
   if (response.ok) return 'accepted'
   if (response.status === 404 && result.error?.details?.some(d => d.errorCode === 'UNREGISTERED')) {
