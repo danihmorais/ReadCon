@@ -15,6 +15,48 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get appTheme => 'Tema do aplicativo';
 
+
+  @override
+  String get analyticsPrivacySettings => 'Privacidade e métricas';
+
+  @override
+  String get analyticsPrivacyBasicStatus => 'Medição básica sem cookies ativa';
+
+  @override
+  String get analyticsPrivacyFullStatus => 'Métricas completas autorizadas';
+
+  @override
+  String get analyticsPrivacyOffStatus => 'Medição desativada';
+
+  @override
+  String get analyticsConsentTitle => 'Como o ReadCon mede o uso';
+
+  @override
+  String get analyticsConsentDescription =>
+      'Para entender o volume de utilização, o ReadCon envia ao Google Analytics sinais básicos de acesso sem cookies nem identificadores analíticos persistentes. Esses sinais podem incluir endereço IP, navegador e resolução da tela; registram acessos, mas não distinguem com precisão pessoas únicas. Ao permitir métricas completas, cookies analíticos poderão reconhecer visitas recorrentes e a versão do ReadCon será enviada. Não enviamos nomes de livros, textos lidos, anotações, flashcards, cadernos ou pesquisas internas. Você pode alterar ou desativar a medição a qualquer momento em Tema do aplicativo → Privacidade e métricas.';
+
+  @override
+  String get analyticsConsentFull => 'Permitir métricas completas';
+
+  @override
+  String get analyticsConsentBasic => 'Manter apenas métricas básicas';
+
+  @override
+  String get analyticsConsentOff => 'Desativar todas as métricas';
+
+  @override
+  String get analyticsConsentClose => 'Fechar';
+
+  @override
+  String get analyticsPrivacyPolicy => 'Ler política de privacidade';
+
+  @override
+  String get analyticsConsentSaved => 'Preferência de métricas salva.';
+
+  @override
+  String get analyticsConsentSaveFailed =>
+      'Não foi possível salvar a preferência neste navegador.';
+
   @override
   String get followSystem => 'Seguir sistema';
 
