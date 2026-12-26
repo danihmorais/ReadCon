@@ -965,7 +965,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _loadAllLayers() async {
     final prefs = await PreferencesStore.getInstance();
     for (final b in books.toList()) {
-      if (BookPages.of(b).pending) await BookPages.of(b).load(b, prefs);
+      if (BookPages.of(b).pending) await BookPages.of(b).load(b, prefs.readLayer);
     }
   }
 
@@ -975,7 +975,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (BookPages.of(b).pending) {
       if (!_openingBooks.add(b)) return;
       try {
-        await BookPages.of(b).load(b, await PreferencesStore.getInstance());
+        await BookPages.of(b).load(b, (await PreferencesStore.getInstance()).readLayer);
       } catch (error) {
         if (mounted) _messages.showTimedNotice(SnackBar(content: Text(errorText(error))));
         return;
@@ -2604,7 +2604,7 @@ class _LibraryPageState extends State<LibraryPage> {
         final pages = Map<String, String>.from(index['pages'] as Map);
         payload['layerBlocks'] = {'pages': pages, 'order': index['order']};
         for (final entry in pages.entries) {
-          await saveBlock(entry.value, () async => utf8.encode(await state.read(book, entry.key, prefs)));
+          await saveBlock(entry.value, () async => utf8.encode(await state.read(book, entry.key, prefs.readLayer)));
         }
       }
       // Snapshot the output ID with the annotations. A dirty derivative

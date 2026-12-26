@@ -35,7 +35,7 @@ void main() {
     final lazy = Book.fromJson(decoded);
     BookPages.of(lazy).attach(lazy, row, decoded['readconPages']);
     expect(lazy.inkStrokes, isEmpty);
-    await BookPages.of(lazy).load(lazy, reopened);
+    await BookPages.of(lazy).load(lazy, reopened.readLayer);
     expect(lazy.inkStrokes.single.page, 2);
     final rows = reopened.getStringList('flashcard_decks')!;
     expect(jsonDecode(rows.first)['name'], 'A');

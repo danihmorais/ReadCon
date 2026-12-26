@@ -173,6 +173,38 @@ void main() {
     }
   });
 
+  test('lazy layers retry atomically and share concurrent reads', () async {
+    final book = Book(
+      name: 'A', ext: 'pdf', storageId: 'abc',
+      inkStrokes: [stroke(1), stroke(2), stroke(1)],
+    );
+    final layers = <String, Object?>{};
+    final row = BookPages.of(book)
+        .prepare(book, layers, AnnotationDigests(), paged: true).row;
+    final data = jsonDecode(row) as Map<String, dynamic>;
+    final lazy = Book.fromJson(data);
+    final state = BookPages.of(lazy)..attach(lazy, row, data['readconPages']);
+    final second = BookPages.key(book, '2');
+    await expectLater(
+      state.load(lazy, (key) async => key == second ? 'damaged' : layers[key] as String),
+      throwsFormatException,
+    );
+    expect(lazy.inkStrokes, isEmpty);
+    expect(state.pending, isTrue);
+
+    var reads = 0;
+    Future<String?> read(String key) async {
+      reads++;
+      return layers[key] as String?;
+    }
+
+    await Future.wait([state.load(lazy, read), state.load(lazy, read)]);
+    await state.load(lazy, read);
+    expect(reads, 2);
+    expect(state.pending, isFalse);
+    expect(lazy.toJson()['inkStrokes'], book.toJson()['inkStrokes']);
+  });
+
   test('deferred deck retains raw data without loading cards', () {
     final deck = FlashcardDeck(name: 'A', cards: [BookFlashcard(front: 'B', back: 'C')]);
     final row = encodeLocalDeck(deck);

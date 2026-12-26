@@ -1,5 +1,7 @@
 part of 'main.dart';
 
+typedef _ReadLayer = Future<String?> Function(String key);
+
 class BookPages {
   static final _states = Expando<BookPages>();
   static BookPages of(Book book) => _states[book] ??= BookPages();
@@ -45,8 +47,8 @@ class BookPages {
     }
   }
 
-  Future<String> read(Book book, String page, PreferencesStore store) async {
-    final source = await store.readLayer(key(book, page));
+  Future<String> read(Book book, String page, _ReadLayer readLayer) async {
+    final source = await readLayer(key(book, page));
     if (source == null || sha256.convert(utf8.encode(source)).toString() != index!['pages'][page]) {
       throw FormatException(appMessages.corruptBlock);
     }
@@ -73,14 +75,14 @@ class BookPages {
     return result;
   }
 
-  Future<void> load(Book book, PreferencesStore store) =>
-      _loading ??= _load(book, store).whenComplete(() => _loading = null);
+  Future<void> load(Book book, _ReadLayer readLayer) =>
+      _loading ??= _load(book, readLayer).whenComplete(() => _loading = null);
 
-  Future<void> _load(Book b, PreferencesStore store) async {
+  Future<void> _load(Book b, _ReadLayer readLayer) async {
     if (!pending) return;
     final pages = <String, dynamic>{};
     for (final page in (index!['pages'] as Map).keys.cast<String>()) {
-      pages[page] = jsonDecode(await read(b, page, store));
+      pages[page] = jsonDecode(await read(b, page, readLayer));
       if (pages.length % 8 == 0) await Future<void>.delayed(Duration.zero);
     }
     final data = Book.fromJson({
@@ -162,7 +164,7 @@ class BookPages {
     }
     final value = jsonEncode({
       ...b.toJson(includeLayers: !paged),
-      if (next != null) 'readconPages': next,
+      'readconPages': ?next,
     });
     return (row: value, commit: () {
       row = value;
