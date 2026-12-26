@@ -1835,5 +1835,6 @@
   "supportPixCopied": "Chave Pix copiada.",
   "supportPixCopyFailed": "Não foi possível copiar a chave Pix.",
   "supportContactFailed": "Não foi possível abrir o aplicativo de e-mail.",
-  "supportEmailSubject": "Apoio ao ReadCon"
+  "supportEmailSubject": "Apoio ao ReadCon",
+  "geminiNotebookPwa": "Gemini Notebook · PWA"
 }
