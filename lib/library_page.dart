@@ -1628,7 +1628,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Widget _gemini(BuildContext context) {
-    if (!kIsWeb) return const Center(child: Text('Gemini Notebook · PWA'));
+    if (!kIsWeb) return Center(child: Text(_appStrings(context).geminiNotebookPwa));
     final account = widget.preferences.geminiAccount;
     final language = Localizations.localeOf(context).languageCode;
     final dark = Theme.of(context).brightness == Brightness.dark;
