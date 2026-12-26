@@ -23,13 +23,18 @@ for (const mode of ['chrome', 'fallback', 'cancel', 'blocked', 'standalone', 'iP
   }
 }
 
-async function exercise(t, microsoft, mode) {
+for (const mode of [undefined, 'Android', 'chrome']) {
+  test('Google app-teste ' + (mode ?? 'popup'), {timeout: 30000},
+    t => exercise(t, false, mode, origin + '/ReadCon/app-teste/'));
+}
+
+async function exercise(t, microsoft, mode, app = origin + '/ReadCon/app/') {
   const db = new DatabaseSync(':memory:');
   db.exec(file('cloudflare/drive-worker/schema.sql'));
   const env = {
     MICROSOFT_CLIENT_ID: 'client', MICROSOFT_CLIENT_SECRET: 'ms-secret',
     GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret',
-    APP_URL: origin + '/app/', SESSION_KEY: btoa('k'.repeat(32)),
+    APP_URL: origin + '/ReadCon/app/', SESSION_KEY: btoa('k'.repeat(32)),
     DB: {batch: statements => Promise.all(statements.map(s => s.run())), prepare(sql) {
       const stmt = db.prepare(sql);
       return {bind: (...params) => ({
@@ -66,7 +71,7 @@ async function exercise(t, microsoft, mode) {
     if (first) {
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fields.get('code_verifier')));
       assert.equal(Buffer.from(digest).toString('base64url'), challenge);
-      assert.equal(fields.get('redirect_uri'), origin + '/app/' + callbackName);
+      assert.equal(fields.get('redirect_uri'), app + callbackName);
       assert.equal(fields.get('code'), 'example-code');
       verified = true;
     } else {
@@ -106,6 +111,7 @@ async function exercise(t, microsoft, mode) {
       assert.equal(q.has('code_verifier'), false);
       challenge = q.get('code_challenge');
       const callback = new URL(q.get('redirect_uri'));
+      assert.equal(callback.href, app + callbackName);
       callback.search = new URLSearchParams({
         ...(mode === 'denied' ? {error: 'access_denied'} : {code: 'example-code'}),
         state: mode === 'mismatch' ? 'x'.repeat(43) : q.get('state'),
@@ -143,7 +149,7 @@ async function exercise(t, microsoft, mode) {
     return route.fulfill({contentType: 'text/html', body: '<!doctype html><title>Test</title>'});
   });
   async function open(hours) {
-    await page.goto(origin + '/app/');
+    await page.goto(app);
     await inject(hours);
   }
   async function inject(hours) {
@@ -193,11 +199,11 @@ async function exercise(t, microsoft, mode) {
       await chrome.goto(chromeUrl.href.replace(/^googlechromes:/, 'https:'));
     } else {
       const navigation = login.catch(error => assert.match(error.message, /context was destroyed/));
-      const returned = page.waitForRequest(origin + '/app/');
+      const returned = page.waitForRequest(app);
       await page.getByText('Continuar na janela atual', {exact: true}).click();
       await returned;
       await navigation;
-      await page.waitForURL(origin + '/app/');
+      await page.waitForURL(app);
       await inject(0);
       login = null;
     }
@@ -214,13 +220,13 @@ async function exercise(t, microsoft, mode) {
       };
       if (expired) Date.now = () => 0;
     }, mode === 'expired');
-    const returned = page.waitForRequest(origin + '/app/');
+    const returned = page.waitForRequest(app);
     await page.evaluate(ms => {
       const acquire = ms ? readConOneDriveAcquireToken : readConDriveToken;
       void acquire('client', true);
     }, microsoft);
     await returned;
-    await page.waitForURL(origin + '/app/');
+    await page.waitForURL(app);
     await inject(0);
     assert.equal(await page.evaluate(() => sessionStorage.getItem('attempt')), mobile ? null : 'yes');
     assert.equal(await page.evaluate(() => sessionStorage.getItem('readcon.oauth.pending')), null);

@@ -343,7 +343,7 @@ function createDriveBridge(microsoft) {
           location.assign(target);
         });
         if (!code) return connect(clientId, false);
-        return request('/exchange', clientId, {code, verifier});
+        return request('/exchange', clientId, {code, verifier, callback: callback.pathname});
       } finally {
         dialog?.remove();
         if (!choose) sessionStorage.removeItem('readcon.oauth.pending');
@@ -361,7 +361,7 @@ function createDriveBridge(microsoft) {
         popup.opener = null;
         popup.location.replace(target);
       });
-      return await request('/exchange', clientId, {code, verifier});
+      return await request('/exchange', clientId, {code, verifier, callback: callback.pathname});
     } finally {
       clearTimeout(timer);
       channel.close();
@@ -383,7 +383,7 @@ function createDriveBridge(microsoft) {
     sessionStorage.removeItem('readcon.oauth.return');
     if (saved.clientId !== clientId || !saved.code) throw new Error('access_denied');
     const result = await request('/exchange', clientId, {
-      code: saved.code, verifier: saved.verifier,
+      code: saved.code, verifier: saved.verifier, callback: saved.callback,
     });
     return remember(clientId, result);
   }

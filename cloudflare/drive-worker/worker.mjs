@@ -119,9 +119,14 @@ async function handle(request, env) {
   if (exchange) {
     if (!valid(body.verifier) || typeof body.code !== 'string' ||
         !body.code || body.code.length > 4096) return reply(400);
+    const file = microsoft ? 'onedrive-callback.html' : 'drive-callback.html';
+    const production = new URL(file, env.APP_URL);
+    const preview = new URL('../app-teste/' + file, env.APP_URL);
+    const callback = body.callback === undefined ? production.pathname : body.callback;
+    if (callback !== production.pathname && callback !== preview.pathname) return reply(400);
     grant = {
       grant_type: 'authorization_code', code: body.code, code_verifier: body.verifier,
-      redirect_uri: new URL(microsoft ? 'onedrive-callback.html' : 'drive-callback.html', env.APP_URL).href,
+      redirect_uri: callback === preview.pathname ? preview.href : production.href,
     };
   } else {
     row = await db(`SELECT s.ciphertext,g.session_id,g.account FROM sessions s
