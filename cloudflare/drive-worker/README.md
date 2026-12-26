@@ -45,3 +45,13 @@ O identificador aleatório local permite atualizar ou excluir uma única nota po
 Publique o Worker com a rota POST `/popup` antes de disponibilizar o PWA atualizado. A rota atende o Gemini Notebook e a alternativa do Drive quando o IndexedDB está indisponível. Ela confere a origem e o cabeçalho de proteção contra CSRF, usa a origem de `APP_URL` na troca do código e entrega apenas o token de acesso temporário e sua validade. O navegador verifica o parâmetro `state` antes do envio. A conexão persistente do Drive continua em `/exchange` com PKCE.
 
 Confira no cliente Web a origem JavaScript `https://danihmorais.github.io`, a URL de retorno do Drive e os escopos efetivamente usados. Teste o consentimento e a reconexão de cada integração separadamente. Se o aviso “Usar fluxos seguros” permanecer, confira os clientes destacados na verificação do projeto. Atestado e propriedade de clientes nativos são configurações separadas.
+
+## Proteção entre contas do Google
+
+O aviso no Google Auth Platform refere-se ao [Cross-Account Protection (RISC)](https://developers.google.com/identity/protocols/risc). Hoje o Worker descarta a sessão quando o Google rejeita a renovação. O projeto ainda não recebe avisos proativos de revogação. As rotas de retorno do OAuth e `/handoff` são exclusivas do fluxo de autorização.
+
+Para ativar a proteção em uma implantação futura, será preciso fazer o seguinte.
+
+1. Associar as sessões do Google a identificadores verificáveis de conta ou de token compatíveis com os eventos escolhidos. O hash atual identifica uma sessão local. Ele não identifica a conta Google.
+2. Criar um receptor HTTPS no Worker para validar assinatura, emissor, audiência e evento antes de invalidar somente as sessões afetadas. Tratar entregas repetidas de forma idempotente e preservar as sessões da Microsoft.
+3. Registrar o receptor no projeto Google Cloud do cliente OAuth, selecionar os eventos tratados, enviar uma verificação e conferir o estado do fluxo. Manter as credenciais administrativas fora da PWA.

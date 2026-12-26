@@ -32,3 +32,6 @@ Future<bool> installPwa() async => (await _install().toDart).toDart;
 external String _progress();
 
 String pwaUpdateProgress() => _progress();
+
+@JS('readConFinishInstall')
+external void finishPwaInstall();

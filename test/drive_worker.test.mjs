@@ -43,6 +43,7 @@ async function exercise(t, microsoft, mode) {
   const installed = ['chrome', 'fallback', 'cancel'].includes(mode);
   const mobile = installed || ['iPhone', 'Android'].includes(mode);
   let chromeUrl;
+  const returnedFromBrowser = Promise.withResolvers();
   const context = await browser.newContext(mobile ? {userAgent: 'Mozilla/5.0 ' + (installed ? 'iPhone' : mode)} : {});
   const page = await context.newPage();
   let challenge;
@@ -83,6 +84,9 @@ async function exercise(t, microsoft, mode) {
       const response = await worker.fetch(new Request(url, {
         method: req.method(), headers: req.headers(), body: req.postData(),
       }), env);
+      if (url.pathname.endsWith('/handoff') && response.ok) {
+        assert.ok(!row().ciphertext.includes('example-code'));
+      }
       const body = await response.text();
       assert.ok(!body.includes('private-grant'));
       return route.fulfill({status: response.status, headers: Object.fromEntries(response.headers), body});
@@ -106,16 +110,20 @@ async function exercise(t, microsoft, mode) {
       if (mode === 'standalone' || mode === 'chrome') {
         await route.fulfill({status: mode === 'chrome' ? 200 : 204});
         const external = await context.newPage();
+        await external.addInitScript(() => {
+          window.close = () => { window.attemptedClose = true; };
+        });
         await external.goto(callback.href);
         await external.waitForFunction(() => document.querySelector('p').textContent.startsWith('Volte'));
-        assert.ok(!row().ciphertext.includes('example-code'));
+        assert.equal(await external.evaluate(() => window.attemptedClose), true);
         const claim = proof => worker.fetch(new Request(endpoint + (microsoft ? '/microsoft' : '') + '/claim', {
           method: 'POST', headers: {Origin: origin, 'Content-Type': 'application/json'},
           body: JSON.stringify({clientId: 'client', proof}),
         }), env).then(response => response.json());
         assert.deepEqual(await claim('x'.repeat(43)), {ready: false});
         await external.close();
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        if (mode === 'chrome') await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        returnedFromBrowser.resolve();
         return;
       }
       return route.fulfill({contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(callback.href) + ')</script>'});
@@ -188,7 +196,7 @@ async function exercise(t, microsoft, mode) {
     }
   } else if (mode === 'standalone') {
     await page.evaluate(() => {
-      window.navigator.standalone = true;
+      window.matchMedia = query => ({matches: query === '(display-mode: fullscreen)'});
       window.open = () => { throw new Error('unexpected popup'); };
     });
   } else if (mode) {
@@ -224,6 +232,7 @@ async function exercise(t, microsoft, mode) {
     }
   }
   assert.equal(await (login ?? token(true)), 'access-1');
+  if (mode === 'chrome' || mode === 'standalone') await returnedFromBrowser.promise;
   assert.equal(await page.locator('dialog').count(), 0);
   assert.equal(await page.evaluate(() => readConReturningDrive()), '');
   assert.ok(verified);

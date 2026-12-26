@@ -228,7 +228,7 @@ function createDriveBridge(microsoft) {
     chrome.referrerPolicy = 'no-referrer';
     chrome.onclick = () => {
       start();
-      message.textContent = t('Conclua o login no Chrome e volte ao ReadCon. Se o Chrome não abrir, continue na janela atual.', 'Finish signing in to Chrome and return to ReadCon. If Chrome does not open, continue in this window.');
+      message.textContent = t('Conclua o login no Chrome. Se o retorno não for automático, volte ao ReadCon. Se o Chrome não abrir, continue na janela atual.', 'Finish signing in to Chrome. Return to ReadCon if it does not reopen automatically. If Chrome does not open, continue in this window.');
     };
     here.textContent = t('Continuar na janela atual', 'Continue in this window');
     here.onclick = fallback;
@@ -247,7 +247,9 @@ function createDriveBridge(microsoft) {
   }
 
   async function connect(clientId, offerChrome = true) {
-    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    const standalone = navigator.standalone ||
+      ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay']
+        .some(mode => matchMedia('(display-mode: ' + mode + ')').matches);
     const proof = standalone ? nonce() : null;
     const state = proof ? 's.' + encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(proof))) : nonce();
     const verifier = nonce();
@@ -316,6 +318,15 @@ function createDriveBridge(microsoft) {
           };
           const start = () => {
             if (poll) return;
+            // Only signal readiness. The original app still proves ownership to /claim.
+            try {
+              const ready = new BroadcastChannel('readcon-drive-' + state);
+              controller.signal.addEventListener('abort', () => ready.close());
+              ready.onmessage = () => {
+                window.focus();
+                void check();
+              };
+            } catch {} // Separate browser storage still uses focus and polling.
             poll = setInterval(check, 5000);
             window.addEventListener('focus', check, options);
             document.addEventListener('visibilitychange', check, options);

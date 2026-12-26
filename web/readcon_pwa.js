@@ -2,8 +2,16 @@
   let prompt = null
   let installed = false
   const displayModes = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay']
-  const isApp = () => installed || navigator.standalone === true ||
+  const inApp = () => navigator.standalone === true ||
     displayModes.some(mode => matchMedia('(display-mode: ' + mode + ')').matches)
+  const isApp = () => installed || inApp()
+  // Leave the editor document to surrender its Web Lock even when close() is blocked.
+  let leaving = false
+  window.readConFinishInstall = () => {
+    if (leaving || inApp()) return
+    leaving = true
+    window.location.replace(new URL('installed.html', document.baseURI).href)
+  }
   window.addEventListener('beforeinstallprompt', event => {
     if (isApp()) return
     event.preventDefault()
@@ -11,6 +19,7 @@
   })
   window.addEventListener('appinstalled', () => {
     installed = true
+    window.readConFinishInstall()
     prompt = null
   })
   window.readConInstallMode = () => {
@@ -31,7 +40,9 @@
     prompt = null
     try {
       await request.prompt()
-      return (await request.userChoice).outcome === 'accepted'
+      if ((await request.userChoice).outcome !== 'accepted') return false
+      // Acceptance alone does not confirm installation.
+      return true
     } catch (_) {
       return false
     }

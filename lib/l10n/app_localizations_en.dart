@@ -316,6 +316,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pwaFiles => 'files';
 
   @override
+  String get pwaInstalling => 'Confirm installation in your browser…';
+
+  @override
+  String get pwaPending => 'Waiting for browser confirmation…';
+
+  @override
+  String get pwaAdded => 'I installed it';
+
+  @override
   String get pwaInstalled => 'ReadCon is already installed.';
 
   @override

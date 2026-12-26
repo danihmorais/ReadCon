@@ -287,6 +287,12 @@ abstract class AppLocalizations {
 
   String get pwaFiles;
 
+  String get pwaInstalling;
+
+  String get pwaPending;
+
+  String get pwaAdded;
+
   String get pwaInstalled;
 
   String get checkingUpdates;
