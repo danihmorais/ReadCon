@@ -17,8 +17,12 @@ O Pages hospeda a tela de entrada e os arquivos comuns do Flutter. O Worker read
 
 A senha restringe a entrada de teste. A biblioteca continua acessível na produção, e o código-fonte do repositório é público. A versão de teste não instala o service worker offline nem inicializa o cliente de push de produção. As permissões do navegador são comuns à origem.
 
-## Integrações futuras do PWA
+## Métricas de uso do PWA
 
-Apenas a compilação normal aceita a variável pública READCON_GA4_ID (G-…). Deixe-a vazia por enquanto. A ponte só funciona em https://danihmorais.github.io/ReadCon/app/. Nenhum serviço inicia com a simples inclusão do ID. O ReadCon não tem suporte a anúncios.
+Apenas a compilação normal aceita a variável pública READCON_GA4_ID (G-…). A ponte só funciona em https://danihmorais.github.io/ReadCon/app/ e só inicia após autorização explícita por window.readconGoogle?.enable({analytics:true}). O ReadCon não tem suporte a anúncios.
 
-Antes de ativar, implementar a interface de consentimento e revogação, revisar a política de privacidade e a configuração de medição aprimorada. Após autorização individual, a interface poderá chamar window.readconGoogle?.enable({analytics:true}). A ponte não implementa revogação. A visualização automática inicial do GA4 está desativada. Definir eventos sem conteúdo pessoal.
+Quando autorizada, a medição envia a visualização inicial da PWA com título e endereço fixos, sem parâmetros de URL ou referência anterior. O parâmetro readcon_version acompanha a versão declarada em pubspec.yaml. O GA4 também calcula sessões, usuários ativos, recorrência, engajamento, horário, navegador e sistema operacional. Nenhuma ação interna de leitura, livro aberto, anotação, flashcard, caderno ou busca é enviada.
+
+Para visualizar a versão do ReadCon nos relatórios, crie em Administrador → Exibição de dados → Definições personalizadas uma dimensão personalizada com nome Versão do ReadCon, escopo Evento e parâmetro readcon_version. A versão do navegador e a versão do sistema operacional já são dimensões padrão; a dimensão App version do GA4 é voltada a apps móveis.
+
+No fluxo de dados da Web, mantenha a Medição otimizada desativada para não registrar rolagens, cliques externos, downloads ou buscas. A visualização inicial continua sendo enviada pela tag do GA4. Antes de ativar, implementar a interface de consentimento e revogação e revisar a política de privacidade. A ponte não implementa revogação.
