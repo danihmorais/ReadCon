@@ -13,6 +13,8 @@ Future<String> shareCsv(String name, String csv) async => 'download';
 Future<Uint8List?> pickAnkiBytes() async => null;
 void consumeFiles(Future<void> Function(String, Uint8List) receive) {}
 bool recordDeviceReview(bool finished) => false;
+bool analyticsAvailable() => false;
+bool setAnalyticsConsent(String choice) => false;
 
 void Function() observePenHover(PenHoverButton shortcut) => () {};
 
