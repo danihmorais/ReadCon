@@ -27,7 +27,7 @@
       throw new Error("Microsoft Authentication Library did not load.");
     }
     if (!clientPromise) {
-      const redirectUri = new URL(".", window.location.href).href.split("#")[0];
+      const redirectUri = new URL(".", document.baseURI || window.location.href).href.split("#")[0];
       const client = new window.msal.PublicClientApplication({
         auth: {
           clientId: clientId.trim(),

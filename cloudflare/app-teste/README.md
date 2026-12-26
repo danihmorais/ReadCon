@@ -1,10 +1,21 @@
 # ReadCon Teste
 
-1. Em Settings → Secrets and variables → Actions, cadastre o secret READCON_TEST_PASSWORD. Use uma senha aleatória exclusiva com 12 a 128 caracteres ASCII visíveis, sem espaços. O workflow reutiliza a variável CLOUDFLARE_ACCOUNT_ID e o secret CLOUDFLARE_API_TOKEN com acesso de edição de Workers.
-2. Após o merge, abra Actions → ReadCon CI — PWA → Run workflow na main e marque app_teste. A execução com essa opção pula a publicação do Pages. Repita esse processo para atualizar a versão privada ou trocar a senha.
-3. Abra a URL do Worker readcon-app-teste exibida no log, em /app-teste/. Use o usuário readcon e a senha cadastrada. Prefira uma janela privada e feche todas as janelas privadas ao terminar, pois o navegador pode memorizar a autenticação HTTP.
+Acesse [a versão de teste](https://danihmorais.github.io/ReadCon/app-teste/) no mesmo perfil do navegador usado para [produção](https://danihmorais.github.io/ReadCon/app/). Feche a outra versão antes de editar. O bloqueio de edição é compartilhado.
 
-O Worker verifica todos os arquivos antes da entrega. Sem senha a publicação falha. Use somente HTTPS. A versão de teste exige conexão, tem armazenamento local separado e não registra o service worker offline nem envia inscrições ao Firebase de produção. É possível testar a permissão do navegador. A entrega remota de avisos exige uma configuração própria. Integrações OAuth podem precisar de autorização para a nova origem. Use dados e contas de teste.
+**É a mesma biblioteca.** Livros, cartões, cadernos, preferências e credenciais armazenadas na origem podem ser usados pelas duas versões. Alterações e exclusões também podem ser sincronizadas com a nuvem. Outros perfis, janelas privadas e alguns aplicativos instalados podem usar armazenamento separado.
+
+## Publicação
+
+1. Em Settings → Secrets and variables → Actions, cadastre o secret READCON_TEST_PASSWORD com 12 a 128 caracteres ASCII visíveis, sem espaços. Use uma senha aleatória exclusiva. Reutilize a variável CLOUDFLARE_ACCOUNT_ID e o secret CLOUDFLARE_API_TOKEN com permissão de edição de Workers.
+2. Quando o CI publicar a main, acompanhe os jobs deploy e Publicar Worker do app-teste. Após a compilação e os testes, os dois rodam em paralelo. Uma falha no deploy da Cloudflare não bloqueia o deploy do Pages.
+3. Abra /ReadCon/app-teste/ e digite a senha. O usuário readcon é preenchido pelo código de entrada. É necessário estar online e autenticar novamente ao recarregar.
+4. Para trocar a senha, altere o secret e execute Actions → ReadCon CI — PWA → Run workflow na main marcando app_teste. Essa opção atualiza apenas o Worker. Sem marcar a opção, a execução manual publica os dois.
+
+## Limites da proteção
+
+O Pages hospeda a tela de entrada e os arquivos comuns do Flutter. O Worker readcon-app-teste valida a senha e entrega o script de inicialização específico do teste. A página verifica o SHA-256 esperado antes de executá-lo. Se os deploys estiverem em versões diferentes, aguarde ambos e recarregue a página. A aplicação não grava a senha em IndexedDB ou localStorage.
+
+A senha restringe a entrada de teste. A biblioteca continua acessível na produção, e o código-fonte do repositório é público. A versão de teste não instala o service worker offline nem inicializa o cliente de push de produção. As permissões do navegador são comuns à origem.
 
 ## Integrações futuras do PWA
 
