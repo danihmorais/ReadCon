@@ -181,8 +181,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                   ),
                   ButtonTheme(
                     alignedDropdown: true,
-                    child: DropdownButtonFormField<String>(
-                      isExpanded: true,
+                    child: _AppSelect<String>(
                       decoration: const InputDecoration(
                         border: OutlineInputBorder(),
                         isDense: true,
@@ -224,8 +223,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                   ),
                   ButtonTheme(
                     alignedDropdown: true,
-                    child: DropdownButtonFormField<ReaderPageFlow>(
-                      isExpanded: true,
+                    child: _AppSelect<ReaderPageFlow>(
                       decoration: const InputDecoration(
                         border: OutlineInputBorder(),
                         isDense: true,
@@ -316,8 +314,7 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     ),
                     children: [
                       Text(strings.stylusButtonTool),
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
+                      _AppSelect<String>(
                         decoration: const InputDecoration(
                           border: OutlineInputBorder(),
                           isDense: true,
@@ -621,8 +618,7 @@ class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<ThemeMode>(
-                    isExpanded: true,
+                  _AppSelect<ThemeMode>(
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
                       isDense: true,
@@ -722,8 +718,7 @@ class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
+                  _AppSelect<String>(
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
                       isDense: true,

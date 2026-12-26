@@ -97,6 +97,10 @@ class _ReadConAppState extends State<ReadConApp> {
       brightness: brightness,
     ),
     useMaterial3: true,
+    popupMenuTheme: const PopupMenuThemeData(
+      shape: RoundedRectangleBorder(borderRadius: _menuRadius),
+      elevation: 4,
+    ),
     scaffoldBackgroundColor:
         preferences.pureBlack && brightness == Brightness.dark
         ? Colors.black
@@ -1213,7 +1217,7 @@ class _LibraryPageState extends State<LibraryPage> {
     BuildContext context,
     int tab, [
     VoidCallback? statistics,
-    _TabMenu? tabMenu,
+    HomeTabMenu? tabMenu,
   ]) => PopupMenuButton<Object>(
     tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
     onOpened: tabMenu?.onOpened,
@@ -1269,7 +1273,7 @@ class _LibraryPageState extends State<LibraryPage> {
         value: 'updates',
         child: Text(_appStrings(menuContext).checkForUpdates),
       ),
-      if (tab != 1 && tab != 3)
+      if (tab != 1 && tab != 3 && (tab != 0 || MediaQuery.sizeOf(context).width < 600))
         PopupMenuItem(
           value: 'stats',
           child: Text(_appStrings(menuContext).readingStatisticsTitle),
@@ -1299,7 +1303,7 @@ class _LibraryPageState extends State<LibraryPage> {
   AppBar _homeBar(
     BuildContext context,
     int tab,
-    _TabMenu? tabMenu, {
+    HomeTabMenu? tabMenu, {
     VoidCallback? statistics,
   }) {
     final width = MediaQuery.sizeOf(context).width;
@@ -1413,7 +1417,7 @@ class _LibraryPageState extends State<LibraryPage> {
     BuildContext context,
     int tab,
     Widget body,
-    _TabMenu? menu, {
+    HomeTabMenu? menu, {
     VoidCallback? statistics,
   }) => Builder(
     builder: (frameContext) => Scaffold(
@@ -1725,6 +1729,43 @@ class _LibraryPageState extends State<LibraryPage> {
       padding: _pagePadding,
       children: [
         _pageHeading(context, strings.myLibrary),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: _SearchBox(
+                  strings.searchLibrary,
+                  (v) => setState(() => searchQuery = v.toLowerCase()),
+                  initial: searchQuery,
+                ),
+              ),
+              PopupMenuButton<int>(
+                tooltip: strings.sortBy,
+                initialValue: _bookOrder,
+                onSelected: (v) => setState(() => _bookOrder = v),
+                itemBuilder: (_) => [
+                  for (final (i, title) in [
+                    strings.importOrder,
+                    strings.sortTitle,
+                    strings.sortProgress,
+                  ].indexed)
+                    PopupMenuItem(value: i, child: Text(title)),
+                ],
+                child: const SizedBox.square(
+                  dimension: 48,
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(end: 4),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Icon(Icons.sort, size: 24),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
         if (updateAvailable) ...[
           _updateAvailableCard(),
           const SizedBox(height: 12),
@@ -1786,60 +1827,6 @@ class _LibraryPageState extends State<LibraryPage> {
               ],
             ),
           ),
-        Semantics(
-          header: true,
-          child: Text(
-            _appStrings(context).nextChapterStarts,
-            style: _sectionStyle(context),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 12),
-        LinearProgressIndicator(
-          value: (_todayMinutes / dailyGoal).clamp(0.0, 1.0),
-          minHeight: 5,
-          borderRadius: BorderRadius.circular(8),
-          semanticsLabel: _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _SearchBox(
-                strings.searchLibrary,
-                (v) => setState(() => searchQuery = v.toLowerCase()),
-                initial: searchQuery,
-              ),
-            ),
-            PopupMenuButton<int>(
-              tooltip: strings.sortBy,
-              initialValue: _bookOrder,
-              onSelected: (v) => setState(() => _bookOrder = v),
-              itemBuilder: (_) => [
-                for (final (i, title) in [
-                  strings.importOrder,
-                  strings.sortTitle,
-                  strings.sortProgress,
-                ].indexed)
-                  PopupMenuItem(value: i, child: Text(title)),
-              ],
-              child: const SizedBox.square(
-                dimension: 48,
-                child: Padding(
-                  padding: EdgeInsetsDirectional.only(end: 4),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Icon(Icons.sort, size: 24),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
         if (books.isNotEmpty)
           Wrap(
             spacing: 8,
@@ -1894,6 +1881,18 @@ class _LibraryPageState extends State<LibraryPage> {
           child: Text(strings.bookCount(visible.length), style: _sectionStyle(context)),
         ),
         const SizedBox(height: 8),
+        Text(
+          _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 12),
+        LinearProgressIndicator(
+          value: (_todayMinutes / dailyGoal).clamp(0.0, 1.0),
+          minHeight: 5,
+          borderRadius: BorderRadius.circular(8),
+          semanticsLabel: _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
+        ),
+        const SizedBox(height: 12),
         ..._folderControls(context, children),
         if (books.isEmpty && children.isEmpty)
           _empty()
@@ -1907,6 +1906,8 @@ class _LibraryPageState extends State<LibraryPage> {
           (b) => Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(
+              contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
+              titleAlignment: ListTileTitleAlignment.center,
               leading: b.ext == 'pdf'
                   ? _PdfBookCover(storageId: b.storageId)
                   : Container(
@@ -1953,7 +1954,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                 ],
               ),
-              isThreeLine: true,
+              minTileHeight: 76,
               trailing: IconButton(
                 tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
                 icon: const Icon(Icons.more_vert),
@@ -2775,6 +2776,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _searchAnnotations() async {
     final notebookStore = await PreferencesStore.getInstance();
     final notebookData = await _NotebooksPageState.expanded(notebookStore);
+    if (!mounted) return;
     final notebookRoot = notebookData == null
         ? null
         : _NoteNode.read(notebookData);
@@ -3651,7 +3653,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  DropdownButtonFormField<String>(
+                  _AppSelect<String>(
                     initialValue: category,
                     decoration: InputDecoration(
                       labelText: AppLocalizations.of(context)!.feedbackCategory,
@@ -5025,6 +5027,39 @@ Future<void> _editBookNote(BuildContext context, Book book, Future<void> Functio
           ],
         ),
       ),
+    ),
+  );
+}
+
+const _menuRadius = BorderRadius.all(Radius.circular(16));
+
+class _AppSelect<T> extends StatelessWidget {
+  const _AppSelect({
+    super.key,
+    required this.initialValue,
+    required this.items,
+    required this.onChanged,
+    this.decoration = const InputDecoration(),
+  });
+
+  final T? initialValue;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?>? onChanged;
+  final InputDecoration decoration;
+
+  @override
+  Widget build(BuildContext context) => ButtonTheme(
+    alignedDropdown: true,
+    child: DropdownButtonFormField<T>(
+      initialValue: initialValue,
+      items: items,
+      onChanged: onChanged,
+      decoration: decoration,
+      isExpanded: true,
+      borderRadius: _menuRadius,
+      dropdownColor: Theme.of(context).colorScheme.surfaceContainer,
+      elevation: 4,
+      menuMaxHeight: MediaQuery.sizeOf(context).height * .5,
     ),
   );
 }

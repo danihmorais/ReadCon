@@ -146,6 +146,28 @@ void main() {
     expect(d.cards.first, same(c));
     expect(c.reviews, hasLength(1));
   });
+  testWidgets('card type options stay inside a narrow editor', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(360, 780);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final deck = FlashcardDeck(name: 'Teste');
+    await t.pumpWidget(host(FlashcardDeckPage(deck: deck, onSave: () async {})));
+    await t.tap(find.text(s.newCard));
+    await t.pumpAndSettle();
+    await t.tap(find.text(s.simpleCard));
+    await t.pumpAndSettle();
+    final dialog = t.getRect(find.byType(DropdownButtonFormField<String>));
+    await t.tap(find.text(s.basicCard).first);
+    await t.pumpAndSettle();
+    final menu = t.getRect(find.byType(ListView).last);
+    expect(menu.left, greaterThanOrEqualTo(dialog.left));
+    expect(menu.right, lessThanOrEqualTo(dialog.right));
+    await t.tap(find.text(s.clozeCard).last);
+    await t.pumpAndSettle();
+    expect(find.text(s.clozeSyntaxHelp), findsOneWidget);
+  });
+
   testWidgets('draft answer remains until a non-empty front can be saved', (
     t,
   ) async {

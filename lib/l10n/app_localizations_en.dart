@@ -376,9 +376,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get import => 'Import';
 
   @override
-  String get nextChapterStarts => 'Your next chapter starts here.';
-
-  @override
   String minutesAndGoal(Object minutes, Object goal) {
     return '$minutes min read today · Goal: $goal min';
   }
@@ -696,11 +693,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get textInsertionDisabled => 'Text insertion is off.';
 
   @override
-  String undoStrokeError(Object error) {
-    return 'Could not undo the stroke: $error';
-  }
-
-  @override
   String saveHandwritingError(Object error) {
     return 'Could not save the handwriting: $error';
   }
@@ -728,7 +720,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readAloud => 'Read aloud';
 
   @override
-  String get voiceSpeed => 'Speech rate';
+  String get readerVoiceHint =>
+      'Download voices in your device’s speech or accessibility settings and refresh this list. Your browser may limit the available voices.';
+
+  @override
+  String get voiceSpeed => 'Voice and speed';
 
   @override
   String get readingTimer => 'Reading timer';
@@ -857,7 +853,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get readAloudSpeedTitle => 'Read-aloud speed';
+  String get readAloudSpeedTitle => 'Read aloud';
 
   @override
   String get stopVoiceAfter => 'Stop speech after';
@@ -3647,9 +3643,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uiWhenToNotify => 'When to notify';
-
-  @override
-  String get undoPageHandwriting => 'Undo pen mode handwriting on this page';
 
   @override
   String get unreadableRecordsPreserved =>

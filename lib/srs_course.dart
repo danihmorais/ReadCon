@@ -93,8 +93,7 @@ Future<StudyCourse?> _createCourse(
                             ? _appStrings(context).uiEnterATopic
                             : null,
                       ),
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
+                      _AppSelect<String>(
                         initialValue: s.deckId,
                         items: [
                           for (final d in available)

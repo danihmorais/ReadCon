@@ -321,10 +321,9 @@ Future<void> editNote(
                                   ),
                                 ],
                               ),
-                              DropdownButtonFormField<String>(
+                              _AppSelect<String>(
                                 key: UniqueKey(),
                                 initialValue: f.kind,
-                                isExpanded: true,
                                 items: [
                                   for (final e in fieldTypes.entries)
                                     DropdownMenuItem(

@@ -135,13 +135,6 @@ class _PenSurfaceState extends State<_PenSurface> {
               _cursor(reader._isStylus(event) ? event.localPosition : null),
           onPointerDown: (event) {
             _cursor(null);
-            if (reader._penPaging &&
-                (event.kind == PointerDeviceKind.touch ||
-                    reader.activeTool == ReaderTool.pan) &&
-                !reader._isStylusButtonPressed(event)) {
-              reader.fingerPointerId = event.pointer;
-              reader.fingerDownPosition = event.localPosition;
-            }
             if (reader._isStylusButtonPressed(event)) {
               reader._pointerDown(event, widget.area, pageNumber: widget.page);
             }
@@ -153,23 +146,6 @@ class _PenSurfaceState extends State<_PenSurface> {
             }
           },
           onPointerUp: (event) {
-            if (reader._penPaging && reader.fingerPointerId == event.pointer) {
-              final start = reader.fingerDownPosition;
-              reader.fingerPointerId = null;
-              reader.fingerDownPosition = null;
-              if (start != null &&
-                  reader.selectedText.isEmpty &&
-                  reader._pendingTextMarkup == null) {
-                final delta = event.localPosition - start;
-                if (delta.dx.abs() > 36 && delta.dx.abs() > delta.dy.abs()) {
-                  reader._turnPageByFinger(
-                    event.localPosition,
-                    widget.area,
-                    step: delta.dx < 0 ? 1 : -1,
-                  );
-                }
-              }
-            }
             if (reader._activeMarkupPointerId == event.pointer) {
               reader._pointerUp(event, widget.area, pageNumber: widget.page);
             }
@@ -303,4 +279,72 @@ class _PenCursor extends CustomPainter {
       point != oldDelegate.point ||
       ready != oldDelegate.ready ||
       action != oldDelegate.action;
+}
+
+class _PenZoom extends StatefulWidget {
+  const _PenZoom({required this.locked, required this.child});
+  final bool locked;
+  final Widget child;
+
+  @override
+  State<_PenZoom> createState() => _PenZoomState();
+}
+
+class _PenZoomState extends State<_PenZoom> {
+  final points = <int, Offset>{};
+  double zoom = 1;
+  Offset translation = Offset.zero;
+
+  @override
+  void didUpdateWidget(_PenZoom oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.locked) {
+      points.clear();
+      zoom = 1;
+      translation = Offset.zero;
+    }
+  }
+
+  void move(PointerMoveEvent event) {
+    final previous = points[event.pointer];
+    if (previous == null) return;
+    points[event.pointer] = event.localPosition;
+    if (points.length != 2) return;
+    final other = points.entries.firstWhere((e) => e.key != event.pointer).value;
+    final distance = (previous - other).distance;
+    if (distance < 1) return;
+    final next = (zoom * (event.localPosition - other).distance / distance)
+        .clamp(1.0, 5.0).toDouble();
+    final size = context.size!;
+    final offset = other + (translation - other) * (next / zoom);
+    setState(() {
+      zoom = next;
+      translation = Offset(
+        offset.dx.clamp(size.width * (1 - next), 0.0).toDouble(),
+        offset.dy.clamp(size.height * (1 - next), 0.0).toDouble(),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (event) {
+      if (widget.locked && event.kind == PointerDeviceKind.touch && event.radiusMajor < 30) {
+        points[event.pointer] = event.localPosition;
+      }
+    },
+    onPointerMove: move,
+    onPointerUp: (event) => points.remove(event.pointer),
+    onPointerCancel: (event) => points.remove(event.pointer),
+    child: ClipRect(
+      child: Transform.translate(
+        offset: translation,
+        child: Transform.scale(
+          scale: zoom,
+          alignment: Alignment.topLeft,
+          child: widget.child,
+        ),
+      ),
+    ),
+  );
 }

@@ -332,3 +332,26 @@ test('local reminders follow the device language after switching', async () => {
   await api.tick()
   assert.equal(messages[1][1].body,'Hora de revisar seus cartões.')
 })
+
+test('leitor usa a voz local escolhida e tolera sua remoção', async () => {
+  const voice = { name: 'Maria', lang: 'pt-PT', localService: true }
+  const voices = [voice]
+  const spoken = []
+  const {api} = browser({
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text } },
+    speechSynthesis: { getVoices: () => voices, speak: u => spoken.push(u), cancel(){}, pause(){}, resume(){} },
+    setTimeout(){}, clearTimeout(){},
+  })
+  api.write('readerVoice', JSON.stringify([voice.name, voice.lang]))
+  const first = api.narrate('Texto', 'pt-BR')
+  assert.equal(spoken[0].voice, voice)
+  assert.equal(spoken[0].lang, 'pt-PT')
+  spoken[0].onend()
+  await first
+  voices.pop()
+  const second = api.narrate('Outro', 'pt-BR')
+  assert.equal(spoken[1].voice, undefined)
+  assert.equal(spoken[1].lang, 'pt-BR')
+  spoken[1].onend()
+  await second
+})

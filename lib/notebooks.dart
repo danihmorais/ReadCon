@@ -226,7 +226,7 @@ class NotebooksPage extends StatefulWidget {
   final Future<void> Function(Map<String, String?>)? persist;
   final SerialTasks? writes;
   final List<Widget> cloudActions;
-  final Widget Function(Widget body, _TabMenu? menu)? frame;
+  final Widget Function(Widget body, HomeTabMenu? menu)? frame;
   final Future<void> Function()? onExitPage;
   final AppPreferences preferences;
   @override
@@ -1021,6 +1021,15 @@ class _NotebooksPageState extends State<NotebooksPage>
                   rawExport,
                 ],
               ),
+            if (path.length == 1 && widget.frame != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(children: [
+                  Expanded(child: _pageHeading(context, labels.first)),
+                  AbsorbPointer(absorbing: audioBusy, child: tools),
+                ]),
+              )
+            else
             AbsorbPointer(
               absorbing: audioBusy,
               child: ListTile(

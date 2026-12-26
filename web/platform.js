@@ -178,6 +178,15 @@
     job.utterance = utterance
     utterance.rate = rate
     utterance.lang = job.language
+    const selected = read('readerVoice')
+    if (selected && speechSynthesis.getVoices) {
+      const voice = speechSynthesis.getVoices().find(v =>
+        v.localService && JSON.stringify([v.name, v.lang]) === selected)
+      if (voice) {
+        utterance.voice = voice
+        utterance.lang = voice.lang
+      }
+    }
     const current = () => narration === job && job.utterance === utterance
     function finish(error) {
       if (!current()) return

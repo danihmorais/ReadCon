@@ -152,7 +152,6 @@
   "library": "Biblioteca",
   "discover": "Descobrir",
   "import": "Importar",
-  "nextChapterStarts": "Seu próximo capítulo começa aqui.",
   "minutesAndGoal": "{minutes} min lidos hoje · Meta: {goal} min",
   "@minutesAndGoal": {
     "placeholders": {
@@ -257,7 +256,6 @@
   "stylusModeDisabled": "Modo Caneta desativado.",
   "textInsertionTapHint": "Toque no local da página em que deseja inserir o texto.",
   "textInsertionDisabled": "Inserção de texto desativada.",
-  "undoStrokeError": "Não foi possível desfazer o traço: {error}",
   "saveHandwritingError": "Não foi possível salvar a escrita: {error}",
   "saveBookmarkError": "Não foi possível salvar o marcador: {error}",
   "bookmarkAdded": "Marcador adicionado à página {page}.",
@@ -265,7 +263,8 @@
   "freehandWriting": "Escrever à mão livre",
   "undoLastStroke": "Desfazer último traço",
   "readAloud": "Ler em voz alta",
-  "voiceSpeed": "Velocidade da voz",
+  "readerVoiceHint": "Para adicionar vozes, baixe-as nos ajustes de fala ou acessibilidade do dispositivo e atualize a lista. O navegador pode limitar as vozes disponíveis.",
+  "voiceSpeed": "Voz e velocidade",
   "readingTimer": "Temporizador de leitura",
   "bookAnnotation": "Anotação do livro",
   "insertTextPageTitle": "Inserir texto na página",
@@ -300,7 +299,7 @@
   "ocrForReadAloudHint": "Execute o OCR da página para disponibilizar o texto para leitura em voz alta.",
   "noReadableTextFound": "Não foi encontrado texto legível nesta página ou documento.",
   "startReadAloudError": "Não foi possível iniciar a leitura em voz alta: {error}",
-  "readAloudSpeedTitle": "Velocidade da leitura em voz alta",
+  "readAloudSpeedTitle": "Leitura em voz alta",
   "stopVoiceAfter": "Parar a voz após",
   "voiceStopsInMinutes": "A voz vai parar em {minutes} minutos.",
   "occurrenceCounter": "{current} de {count} ocorrências",
@@ -615,11 +614,6 @@
   "@conversionError": {
     "placeholders": {
       "name": {},
-      "error": {}
-    }
-  },
-  "@undoStrokeError": {
-    "placeholders": {
       "error": {}
     }
   },
@@ -1684,7 +1678,6 @@
   "uiWed": "Qua",
   "uiWhatToRead": "O que ler",
   "uiWhenToNotify": "Quando avisar",
-  "undoPageHandwriting": "Desfazer escrita do modo caneta nesta página",
   "unreadableRecordsPreserved": "Alguns registros não puderam ser lidos e foram preservados sem alterações.",
   "unreadableRecordsWarning": "Alguns registros não puderam ser lidos e foram preservados sem alterações. Exporte uma cópia de segurança antes de tentar recuperá-los.",
   "unusedBackupFilesWarning": "O backup atual não usa {count} arquivos de documentos ou áudio identificados há pelo menos 7 dias. A exclusão pode ser permanente. Se outro aparelho estiver sincronizando, cancele.",

@@ -229,6 +229,7 @@ extension _ReadingLibrary on _LibraryPageState {
       ]),
       for (final path in children)
         ListTile(
+          contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
           leading: const Icon(Icons.folder_outlined),
           title: Text(path.split('/').last),
           onTap: _editingFolders ? null : () => _refreshFolders(() => _readingPath = path),
