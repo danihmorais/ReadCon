@@ -1615,6 +1615,8 @@ abstract class AppLocalizations {
 
   String get editorBold;
 
+  String get editorInlineCode;
+
   String get editorItalic;
 
   String get editorList;
@@ -1911,6 +1913,10 @@ abstract class AppLocalizations {
   String get uiExportRawData;
 
   String get uiExportValidCardsOnly;
+
+  String get addToFavorites;
+
+  String get removeFromFavorites;
 
   String get uiFavorite;
 

@@ -288,6 +288,7 @@ class _StudyPageState extends State<StudyPage> {
                 unawaited(_speech.stop());
                 unawaited(_audioPlayer.stop());
                 final after = deck.cards[cardIndex];
+                before.favorite = after.favorite;
                 final settings = deck.settings;
                 deck.cards[cardIndex] = before;
                 deck.settings = old;
@@ -564,7 +565,7 @@ class _StudyPageState extends State<StudyPage> {
                         ?pauseControl,
                         ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth: MediaQuery.sizeOf(context).width * .48,
+                            maxWidth: math.max(0.0, MediaQuery.sizeOf(context).width - 216),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -580,6 +581,23 @@ class _StudyPageState extends State<StudyPage> {
                       ],
                     ),
                   ),
+                  if (card != null && !run.paused)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _FavoriteButton(
+                        card.favorite,
+                        _saving ? null : () async {
+                          setState(() => _saving = true);
+                          try {
+                            await _toggleCardFavorite(
+                              context, card, _deck, widget.onSave, widget.onReview,
+                            );
+                          } finally {
+                            if (mounted) setState(() => _saving = false);
+                          }
+                        },
+                      ),
+                    ),
                   if (detailsControl != null)
                     Align(
                       alignment: Alignment.centerRight,

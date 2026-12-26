@@ -1,5 +1,54 @@
 part of 'main.dart';
 
+const _favoriteFilter = 6;
+const _favoriteColor = Color(0xFFFFC107);
+
+class _FavoriteButton extends StatelessWidget {
+  const _FavoriteButton(this.favorite, this.toggle);
+  final bool favorite;
+  final VoidCallback? toggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _appStrings(context);
+    return IconButton(
+      tooltip: favorite ? s.removeFromFavorites : s.addToFavorites,
+      icon: Icon(favorite ? Icons.star : Icons.star_border),
+      color: favorite ? _favoriteColor : null,
+      onPressed: toggle,
+    );
+  }
+}
+
+Future<void> _toggleCardFavorite(
+  BuildContext context,
+  BookFlashcard card,
+  FlashcardDeck deck,
+  Future<void> Function() save,
+  Future<void> Function(FlashcardDeck, int)? saveCard,
+) async {
+  final previous = card.updatedAt;
+  final favorite = card.favorite;
+  card.favorite = !favorite;
+  card.updatedAt = DateTime.now();
+  try {
+    final index = deck.cards.indexOf(card);
+    if (saveCard != null && index >= 0) {
+      await saveCard(deck, index);
+    } else {
+      await save();
+    }
+  } catch (error) {
+    card.favorite = favorite;
+    card.updatedAt = previous;
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showTimedNotice(
+        SnackBar(content: Text(_appStrings(context).flashcardSaveError(errorText(error)))),
+      );
+    }
+  }
+}
+
 /// 0 = novo, 1–4 = última resposta, 5 = já estudado sem histórico.
 int ratingBucket(BookFlashcard card) {
   if (card.isNew) return 0;
@@ -10,7 +59,10 @@ int ratingBucket(BookFlashcard card) {
 /// Inclui cartões ainda não vencidos; suspensos ficam de fora.
 List<String> ratingQueue(FlashcardDeck deck, Set<int> buckets) => [
   for (final card in deck.cards)
-    if (!card.suspended && buckets.contains(ratingBucket(card))) card.id,
+    if (!card.suspended &&
+        (buckets.contains(ratingBucket(card)) ||
+            (card.favorite && buckets.contains(_favoriteFilter))))
+      card.id,
 ];
 
 /// Cartões das notas escolhidas em todos os baralhos do escopo.
@@ -39,8 +91,10 @@ Color _ratingColor(BuildContext context, int bucket) {
       return grades[FlashcardRating.easy.index];
     case 5:
       return scheme.outline;
+    case _favoriteFilter:
+      return _favoriteColor;
     default:
-      throw RangeError.range(bucket, 0, 5, 'bucket');
+      throw RangeError.range(bucket, 0, _favoriteFilter, 'bucket');
   }
 }
 
@@ -88,8 +142,8 @@ class _RatingBar extends StatelessWidget {
 }
 
 class _RatingFilter extends StatelessWidget {
-  const _RatingFilter(this.counts, this.selected, this.toggle, this.study);
-  final List<int> counts;
+  const _RatingFilter(this.ratings, this.favorites, this.selected, this.toggle, this.study);
+  final List<int> ratings, favorites;
   final Set<int> selected;
   final void Function(int) toggle;
 
@@ -99,7 +153,8 @@ class _RatingFilter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = _appStrings(context);
-    final total = counts.fold(0, (a, b) => a + b);
+    final total = ratings.fold(0, (a, b) => a + b);
+    final counts = [...ratings, favorites.fold(0, (a, b) => a + b)];
     final labels = [
       s.freshLabel,
       s.again,
@@ -107,8 +162,17 @@ class _RatingFilter extends StatelessWidget {
       s.good,
       s.easy,
       s.noHistory,
+      s.notebookStatsFavorites,
     ];
-    final count = selected.fold(0, (n, i) => n + counts[i]);
+    // Favorites overlap the grade buckets. Each selected card counts once.
+    var count = 0;
+    for (var i = 0; i < ratings.length; i++) {
+      if (selected.contains(i)) {
+        count += ratings[i];
+      } else if (selected.contains(_favoriteFilter)) {
+        count += favorites[i];
+      }
+    }
     return ExpansionTile(
       key: const PageStorageKey('rating-filter'),
       tilePadding: EdgeInsets.zero,
@@ -118,12 +182,12 @@ class _RatingFilter extends StatelessWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _RatingBar(counts),
+          _RatingBar(ratings),
           const SizedBox(height: 4),
           Wrap(
             spacing: 12,
             children: [
-              for (var i = 0; i < 6; i++)
+              for (var i = 0; i < counts.length; i++)
                 if (counts[i] > 0)
                   Text.rich(
                     TextSpan(
@@ -141,13 +205,15 @@ class _RatingFilter extends StatelessWidget {
         ],
       ),
       children: [
-        for (var i = 0; i < 6; i++)
-          if (i < 5 || counts[i] > 0)
+        for (var i = 0; i < counts.length; i++)
+          if (i != 5 || counts[i] > 0)
             CheckboxListTile(
               key: ValueKey('rating-$i'),
               contentPadding: EdgeInsets.zero,
               dense: true,
               controlAffinity: ListTileControlAffinity.leading,
+              activeColor: i == _favoriteFilter ? _favoriteColor : null,
+              checkColor: i == _favoriteFilter ? Colors.black : null,
               value: selected.contains(i),
               onChanged: counts[i] == 0 && !selected.contains(i)
                   ? null

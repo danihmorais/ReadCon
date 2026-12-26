@@ -10,7 +10,7 @@ class AppLocalizationsPt extends AppLocalizations {
   AppLocalizationsPt([String locale = 'pt']) : super(locale);
 
   @override
-  String get appearanceSettings => 'Aparência de leitura';
+  String get appearanceSettings => 'Personalização de leitura';
 
   @override
   String get appTheme => 'Tema do aplicativo';
@@ -37,7 +37,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get english => 'Inglês';
 
   @override
-  String get readerAppearance => 'Aparência de leitura';
+  String get readerAppearance => 'Personalização de leitura';
 
   @override
   String get readerPageFlow => 'Modo de navegação';
@@ -2596,6 +2596,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get editorBold => 'Negrito';
 
   @override
+  String get editorInlineCode => 'Código em linha';
+
+  @override
   String get editorItalic => 'Itálico';
 
   @override
@@ -3111,6 +3114,12 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get uiExportValidCardsOnly => 'Exportar somente os válidos';
+
+  @override
+  String get addToFavorites => 'Adicionar aos favoritos';
+
+  @override
+  String get removeFromFavorites => 'Remover dos favoritos';
 
   @override
   String get uiFavorite => 'Favorito';

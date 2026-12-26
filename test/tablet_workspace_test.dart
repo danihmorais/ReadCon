@@ -59,6 +59,40 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('mobile theme opens from each home menu', (tester) async {
+    await start(tester, const Size(320, 760));
+    final s = lookupAppLocalizations(const Locale('pt'));
+    for (final icon in [null, Icons.style_outlined, Icons.auto_stories_outlined]) {
+      if (icon != null) await tap(tester, find.byIcon(icon).last);
+      final material = MaterialLocalizations.of(tester.element(find.byType(LibraryPage)));
+      await tap(tester, find.byTooltip(material.moreButtonTooltip));
+      if (icon == null) {
+        expect(find.text('Personalização de leitura'), findsOneWidget);
+      }
+      await tap(tester, find.text(s.appTheme));
+      final sheet = find.byType(AppThemeSettingsSheet);
+      expect(sheet, findsOneWidget);
+      Navigator.of(tester.element(sheet)).pop();
+      await tester.pumpAndSettle();
+    }
+    expect(find.widgetWithText(FloatingActionButton, s.uiNewNotebook), findsOneWidget);
+  });
+
+  testWidgets('wrapped book filters have a compact gap', (tester) async {
+    await start(
+      tester,
+      const Size(320, 760),
+      book: Book(name: 'Livro.txt', ext: 'txt', storageId: 'filters'),
+    );
+    final s = lookupAppLocalizations(const Locale('pt'));
+    final first = tester.getRect(find.widgetWithText(ChoiceChip, s.allBooks));
+    final next = find.byType(ChoiceChip).evaluate()
+        .map((e) => tester.getRect(find.byWidget(e.widget)))
+        .firstWhere((rect) => rect.top > first.top);
+    expect(next.top - first.bottom, inInclusiveRange(0, 8));
+    expect(first.height, lessThan(48));
+  });
+
   testWidgets('Tab menus use horizontal dots on iOS', (tester) async {
     await start(tester, const Size(390, 760));
     await tap(tester, find.byIcon(Icons.style_outlined).last);

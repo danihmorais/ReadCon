@@ -951,6 +951,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     final counts = <String, int>{};
     final ratings = <FlashcardDeck, List<int>>{};
     final scopeRatings = List.filled(6, 0);
+    final scopeFavorites = List.filled(6, 0);
     for (final d in scope) {
       var summary = _stats[d];
       if (summary == null || !summary.valid(d, today)) {
@@ -961,6 +962,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       final last = summary.last;
       for (var i = 0; i < 6; i++) {
         scopeRatings[i] += summary.ratings[i];
+        scopeFavorites[i] += summary.favoriteRatings[i];
       }
       for (final parent in [d, ...hierarchy.ancestorsOf(d)]) {
         final total = ratings.putIfAbsent(parent, () => List.filled(6, 0));
@@ -1304,6 +1306,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             if (scopeRatings.any((n) => n > 0))
               _RatingFilter(
                 scopeRatings,
+                scopeFavorites,
                 _ratings,
                 (i) => setState(() {
                   if (!_ratings.remove(i)) _ratings.add(i);
@@ -1945,6 +1948,20 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   }
 
   final _cardList = DeckListCache();
+  final _savingFavorites = <BookFlashcard>{};
+
+  Future<void> _favorite(BookFlashcard card) async {
+    if (!_savingFavorites.add(card)) return;
+    try {
+      await _toggleCardFavorite(
+        context, card, widget.deck, widget.onSave, widget.onReview,
+      );
+    } finally {
+      _savingFavorites.remove(card);
+      if (mounted) setState(() {});
+    }
+  }
+
   Timer? _queryTimer;
 
   void _changeQuery(String value) {
@@ -2399,6 +2416,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         reviewCount: card?.reviewCount ?? 0,
         lapses: card?.lapses ?? 0,
         suspended: card?.suspended ?? false,
+        favorite: card?.favorite ?? false,
         lastReviewedAt: card?.lastReviewedAt,
         reviews: card?.reviews,
         createdAt: card?.createdAt,
@@ -2485,6 +2503,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final now = DateTime.now();
+    final summary = DeckSummary(widget.deck, now);
     final visibleCards = _cardList.visible(widget.deck.cards, query, sort, now);
     final selectedVisible = visibleCards.where(selectedCards.contains).length;
     return Scaffold(
@@ -2640,7 +2659,8 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                 ),
                 if (widget.deck.cards.isNotEmpty)
                   _RatingFilter(
-                    DeckSummary(widget.deck, now).ratings,
+                    summary.ratings,
+                    summary.favoriteRatings,
                     _ratings,
                     (i) => setState(() {
                       if (!_ratings.remove(i)) _ratings.add(i);
@@ -2667,6 +2687,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                               widget.deck,
                               widget.onSave,
                               widget.decks,
+                              widget.onReview,
                               (card) => _editCard(card: card),
                             ),
                           ),
@@ -2770,51 +2791,57 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
               onLongPress: () => _toggleCardSelection(card),
               trailing: selectedCards.isNotEmpty
                   ? null
-                  : PopupMenuButton<String>(
-                onSelected: (action) {
-                  if (action == 'move') {
-                    _moveCards(
-                      context,
-                      widget.decks,
-                      widget.deck,
-                      [card],
-                      widget.onSave,
-                      () {
-                        if (mounted) setState(() {});
-                      },
-                    );
-                  } else if (action == 'suspend') {
-                    unawaited(_toggleSuspended(card));
-                  } else if (action == 'delete') {
-                    unawaited(_deleteCard(card));
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (widget.decks.any(
-                    (d) => d != widget.deck && !d.folder && !d.archived,
-                  ))
-                    _action(
-                      'move',
-                      Icons.drive_file_move_outline,
-                      strings.move,
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _FavoriteButton(card.favorite, () => _favorite(card)),
+                        PopupMenuButton<String>(
+                          onSelected: (action) {
+                            if (action == 'move') {
+                              _moveCards(
+                                context,
+                                widget.decks,
+                                widget.deck,
+                                [card],
+                                widget.onSave,
+                                () {
+                                  if (mounted) setState(() {});
+                                },
+                              );
+                            } else if (action == 'suspend') {
+                              unawaited(_toggleSuspended(card));
+                            } else if (action == 'delete') {
+                              unawaited(_deleteCard(card));
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            if (widget.decks.any(
+                              (d) => d != widget.deck && !d.folder && !d.archived,
+                            ))
+                              _action(
+                                'move',
+                                Icons.drive_file_move_outline,
+                                strings.move,
+                              ),
+                            _action(
+                              'suspend',
+                              card.suspended
+                                  ? Icons.play_circle_outline
+                                  : Icons.pause_circle_outline,
+                              card.suspended
+                                  ? strings.unsuspendCard
+                                  : strings.suspendCard,
+                            ),
+                            _action(
+                              'delete',
+                              Icons.delete_outline,
+                              strings.deleteFlashcard,
+                              Theme.of(context).colorScheme.error,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  _action(
-                    'suspend',
-                    card.suspended
-                        ? Icons.play_circle_outline
-                        : Icons.pause_circle_outline,
-                    card.suspended
-                        ? strings.unsuspendCard
-                        : strings.suspendCard,
-                  ),
-                  _action(
-                    'delete',
-                    Icons.delete_outline,
-                    strings.deleteFlashcard,
-                    Theme.of(context).colorScheme.error,
-                  ),
-                ],
-              ),
             ),
           );
         },
@@ -3033,12 +3060,16 @@ class DeckSummary {
       due = saved['due'];
       next = _dateFromJson(saved['next']);
       ratings.setAll(0, List<int>.from(saved['ratings']));
+      if (saved['favoriteRatings'] is List) {
+        favoriteRatings.setAll(0, List<int>.from(saved['favoriteRatings']));
+      }
       return;
     }
     for (final card in deck.cards) {
       last = math.max(last, card.lastReviewedAt?.millisecondsSinceEpoch ?? 0);
       if (archived || card.suspended) continue;
       ratings[ratingBucket(card)]++;
+      if (card.favorite) favoriteRatings[ratingBucket(card)]++;
       if (card.isNew) {
         fresh++;
       } else if (card.isDue(at)) {
@@ -3056,6 +3087,7 @@ class DeckSummary {
   DateTime? next;
   int last = 0, fresh = 0, due = 0;
   final ratings = List.filled(6, 0);
+  final favoriteRatings = List.filled(6, 0);
 
   bool valid(FlashcardDeck deck, DateTime now) =>
       deck.archived == archived && deck.cardCount == length &&

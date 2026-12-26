@@ -407,7 +407,6 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                         ),
                     ],
                   ),
-                  if (kIsWeb) const _DeviceSettings(),
                 ],
               ),
             ),

@@ -163,12 +163,18 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
   }
 
   @override
-  Widget build(BuildContext context) => ExpansionTile(
-    tilePadding: EdgeInsets.zero,
-    leading: const Icon(Icons.devices),
-    subtitle: Text(_appStrings(context).deviceSettingsSummary),
-    title: Text(_appStrings(context).syncLocalVersion),
+  Widget build(BuildContext context) => ListView(
+    shrinkWrap: true,
+    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 16),
     children: [
+      ListTile(
+        leading: const Icon(Icons.devices),
+        subtitle: Text(_appStrings(context).deviceSettingsSummary),
+        title: Text(
+          _appStrings(context).syncLocalVersion,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+      ),
       if (bulletinPushAvailable()) ...[
         SwitchListTile(
           title: Text(_appStrings(context).uiStudyReminders),
@@ -238,6 +244,10 @@ class _DeviceSettingsState extends State<_DeviceSettings> {
             'code',
             'bold',
             'italic',
+            'underline',
+            'strike',
+            'highlight',
+            'inlineCode',
             'list',
             'ordered',
             'camera',

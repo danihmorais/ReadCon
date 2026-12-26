@@ -1264,6 +1264,14 @@ class _LibraryPageState extends State<LibraryPage> {
           }
         case 'theme':
           _openThemeSettings();
+        case 'device':
+          showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            showDragHandle: true,
+            builder: (_) => const _DeviceSettings(),
+          );
         case 'appearance':
           _openAppearanceSettings();
         case 'goal':
@@ -1277,6 +1285,11 @@ class _LibraryPageState extends State<LibraryPage> {
       }
     },
     itemBuilder: (menuContext) => [
+      if (MediaQuery.sizeOf(context).width < 600)
+        PopupMenuItem(
+          value: 'theme',
+          child: Text(_appStrings(menuContext).appTheme),
+        ),
       if (tabMenu != null) ...[...tabMenu.items, const PopupMenuDivider()],
       if (tab == 0)
         PopupMenuItem(
@@ -1301,6 +1314,11 @@ class _LibraryPageState extends State<LibraryPage> {
         PopupMenuItem(
           value: 'appearance',
           child: Text(_appStrings(menuContext).appearanceSettings),
+        ),
+      if (tab == 0 && kIsWeb)
+        PopupMenuItem(
+          value: 'device',
+          child: Text(_appStrings(menuContext).syncLocalVersion),
         ),
       if (tab != 1 && tab != 3)
         PopupMenuItem(
@@ -1710,6 +1728,25 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   int _bookOrder = 0, _bookStatus = 0;
+  final _savingFavorites = <Book>{};
+
+  Future<void> _toggleBookFavorite(Book book) async {
+    if (!_savingFavorites.add(book)) return;
+    setState(() => book.favorite = !book.favorite);
+    try {
+      await _saveBook(book);
+    } catch (error) {
+      book.favorite = !book.favorite;
+      if (mounted) {
+        _messages.showTimedNotice(
+          SnackBar(content: Text(_appStrings(context).saveBookmarkError(errorText(error)))),
+        );
+      }
+    } finally {
+      _savingFavorites.remove(book);
+      if (mounted) setState(() {});
+    }
+  }
   String? _collection;
 
   Widget _library(BuildContext context) {
@@ -1849,7 +1886,7 @@ class _LibraryPageState extends State<LibraryPage> {
         if (books.isNotEmpty)
           Wrap(
             spacing: 8,
-            runSpacing: 4,
+            runSpacing: 6,
             children: [
               for (final (i, title) in [
                 strings.allBooks,
@@ -1858,6 +1895,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 strings.finishedBooks,
               ].indexed)
                 ChoiceChip(
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   label: Text(title),
                   selected: _bookStatus == i,
                   onSelected: (v) => setState(() => _bookStatus = v ? i : 0),
@@ -1882,6 +1920,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       ),
                   ],
                   child: Chip(
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     avatar: const Icon(Icons.arrow_drop_down),
                     label: Text(
                       current == null
@@ -1921,7 +1960,9 @@ class _LibraryPageState extends State<LibraryPage> {
                 ? strings.emptyBookSearch
                 : _appStrings(context).uiEmptyFolder,
           ),
-        ...visible.map(
+        ...visible.where((b) => b.favorite).followedBy(
+          visible.where((b) => !b.favorite),
+        ).map(
           (b) => Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(
@@ -1974,10 +2015,19 @@ class _LibraryPageState extends State<LibraryPage> {
                 ],
               ),
               minTileHeight: 76,
-              trailing: IconButton(
-                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                icon: const Icon(Icons.more_vert),
-                onPressed: () => _bookMenu(b),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _FavoriteButton(
+                    b.favorite,
+                    _savingFavorites.contains(b) ? null : () => _toggleBookFavorite(b),
+                  ),
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                    icon: const Icon(Icons.more_vert),
+                    onPressed: () => _bookMenu(b),
+                  ),
+                ],
               ),
               onTap: () => _open(b),
             ),
