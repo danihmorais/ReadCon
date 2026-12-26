@@ -584,7 +584,7 @@ Future<void> _showAnalyticsConsentPreferences(BuildContext context) async {
             TextButton.icon(
               onPressed: () => unawaited(
                 launchUrl(
-                  Uri.base.resolve('../../politica-de-privacidade.html'),
+                  Uri.base.resolve('../politica-de-privacidade.html'),
                 ),
               ),
               icon: const Icon(Icons.policy_outlined),
