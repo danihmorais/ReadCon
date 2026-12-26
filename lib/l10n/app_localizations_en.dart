@@ -4156,4 +4156,394 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get geminiNotebookPwa => "Gemini Notebook · PWA";
+
+  @override
+  String get notebookReadConNotebooks => "ReadCon · Notebooks";
+
+  @override
+  String get notebookPreparingPage => "Preparing page";
+
+  @override
+  String get notebookWriteHere => "Write here…";
+
+  @override
+  String get notebookCouldNotAttachFile => "Could not attach file";
+
+  @override
+  String get notebookDropOnlyImagesOnThePage => "Drop only images on the page";
+
+  @override
+  String get notebookSelectTextFirst => "Select text first.";
+
+  @override
+  String get notebookSavingAudio => "Saving audio…";
+
+  @override
+  String get notebookCouldNotAttachAudio => "Could not attach audio";
+
+  @override
+  String get notebookSaveAudio => "■ Save audio";
+
+  @override
+  String get notebookMicrophoneUnavailable => "Microphone unavailable";
+
+  @override
+  String get notebookStrokeSettings => "Stroke settings";
+
+  @override
+  String get notebookCloseStrokeSettings => "Close stroke settings";
+
+  @override
+  String get notebookCustomColor => "Custom color";
+
+  @override
+  String get notebookWidth => "Width";
+
+  @override
+  String get notebookRedo => "Redo";
+
+  @override
+  String get notebookWritingMode => "Writing mode";
+
+  @override
+  String get notebookPan => "Pan";
+
+  @override
+  String get notebookLasso => "Lasso";
+
+  @override
+  String get notebookConnector => "Connector";
+
+  @override
+  String get notebookDiamond => "Diamond";
+
+  @override
+  String get notebookMindMap => "Mind map";
+
+  @override
+  String get notebookYellowNote => "Yellow note";
+
+  @override
+  String get notebookBlueNote => "Blue note";
+
+  @override
+  String get notebookGreenNote => "Green note";
+
+  @override
+  String get notebookPurpleNote => "Purple note";
+
+  @override
+  String get notebookStroke => "Stroke";
+
+  @override
+  String get notebookQuote => "Quote";
+
+  @override
+  String get notebookTable => "Table";
+
+  @override
+  String get notebookKanban => "Kanban";
+
+  @override
+  String get notebookAttachment => "Attachment";
+
+  @override
+  String get notebookUnderline => "Underline";
+
+  @override
+  String get notebookStrike => "Strike";
+
+  @override
+  String get notebookHighlight => "Highlight";
+
+  @override
+  String get notebookPaper => "Paper";
+
+  @override
+  String get notebookPlain => "Plain";
+
+  @override
+  String get notebookRuled => "Ruled";
+
+  @override
+  String get notebookGrid => "Grid";
+
+  @override
+  String get notebookFullWidth => "Full width";
+
+  @override
+  String get notebookPageWidth => "Page width";
+
+  @override
+  String get notebookStartAudioRecording => "Start audio recording?";
+
+  @override
+  String get notebookPrintPDF => "Print / PDF";
+
+  @override
+  String get notebookBranch => "Branch";
+
+  @override
+  String get notebookMoveToPreviousColumn => "Move to previous column";
+
+  @override
+  String get notebookMoveToNextColumn => "Move to next column";
+
+  @override
+  String get notebookResizeBlock => "Resize block";
+
+  @override
+  String get notebookIdea => "Idea";
+
+  @override
+  String get notebookUntitled => "Untitled";
+
+  @override
+  String get notebookTableView => "Table View";
+
+  @override
+  String get notebookKanbanView => "Kanban View";
+
+  @override
+  String get notebookNewRecord => "New Record";
+
+  @override
+  String get notebookNewGroup => "New Group";
+
+  @override
+  String get notebookGroup => "Group";
+
+  @override
+  String get notebookUngroups => "Ungroups";
+
+  @override
+  String get notebookProperties => "Properties";
+
+  @override
+  String get notebookFilter => "Filter";
+
+  @override
+  String get notebookSort => "Sort";
+
+  @override
+  String get notebookLayout => "Layout";
+
+  @override
+  String get notebookMoveLeft => "Move Left";
+
+  @override
+  String get notebookMoveRight => "Move Right";
+
+  @override
+  String get notebookAddFilter => "Add filter";
+
+  @override
+  String get notebookAddSort => "Add sort";
+
+  @override
+  String get notebookGroupBy => "Group By";
+
+  @override
+  String get notebookRemoveGrouping => "Remove Grouping";
+
+  @override
+  String get notebookAddFilterGroup => "Add filter group";
+
+  @override
+  String get notebookNewSort => "New sort";
+
+  @override
+  String get notebookNewFilter => "New filter";
+
+  @override
+  String get notebookAddProperty => "Add property";
+
+  @override
+  String get notebookHeadings => "Headings";
+
+  @override
+  String get notebookStyle => "Style";
+
+  @override
+  String get notebookContentMedia => "Content & Media";
+
+  @override
+  String get notebookDocumentGroupFrame => "Document Group & Frame";
+
+  @override
+  String get notebookDate => "Date";
+
+  @override
+  String get notebookDatabase => "Database";
+
+  @override
+  String get notebookActions => "Actions";
+
+  @override
+  String get notebookOtherHeadings => "Other Headings";
+
+  @override
+  String get notebookInlineEquation => "Inline equation";
+
+  @override
+  String get notebookNewDoc => "New Doc";
+
+  @override
+  String get notebookLinkedDoc => "Linked Doc";
+
+  @override
+  String get notebookEquation => "Equation";
+
+  @override
+  String get notebookTomorrow => "Tomorrow";
+
+  @override
+  String get notebookYesterday => "Yesterday";
+
+  @override
+  String get notebookNow => "Now";
+
+  @override
+  String get notebookTodo => "Todo";
+
+  @override
+  String get notebookMoveUp => "Move Up";
+
+  @override
+  String get notebookMoveDown => "Move Down";
+
+  @override
+  String get notebookBulletedList => "Bulleted List";
+
+  @override
+  String get notebookNumberedList => "Numbered List";
+
+  @override
+  String get notebookToDoList => "To-do List";
+
+  @override
+  String get notebookCodeBlock => "Code Block";
+
+  @override
+  String get notebookDivider => "Divider";
+
+  @override
+  String get notebookStartTypingWithPlainText => "Start typing with plain text.";
+
+  @override
+  String get notebookCreateABulletedList => "Create a bulleted list.";
+
+  @override
+  String get notebookCreateANumberedList => "Create a numbered list.";
+
+  @override
+  String get notebookAddTasksToAToDoList => "Add tasks to a to-do list.";
+
+  @override
+  String get notebookCodeSnippetWithFormatting => "Code snippet with formatting.";
+
+  @override
+  String get notebookAddABlockquoteForEmphasis => "Add a blockquote for emphasis.";
+
+  @override
+  String get notebookVisuallySeparateContent => "Visually separate content.";
+
+  @override
+  String get notebookCreateAEquationBlock => "Create a equation block.";
+
+  @override
+  String get notebookStartANewDocument => "Start a new document.";
+
+  @override
+  String get notebookLinkToAnotherDocument => "Link to another document.";
+
+  @override
+  String get notebookInsertAnImage => "Insert an image.";
+
+  @override
+  String get notebookAddABookmarkForReference => "Add a bookmark for reference.";
+
+  @override
+  String get notebookAttachAFileToDocument => "Attach a file to document.";
+
+  @override
+  String get notebookEmbedAYouTubeVideo => "Embed a YouTube video.";
+
+  @override
+  String get notebookLinkToAGitHubRepository => "Link to a GitHub repository.";
+
+  @override
+  String get notebookEmbedAFigmaDocument => "Embed a Figma document.";
+
+  @override
+  String get notebookDisplayItemsInATableFormat => "Display items in a table format.";
+
+  @override
+  String get notebookVisualizeDataInADashboard => "Visualize data in a dashboard.";
+
+  @override
+  String get notebookShiftThisLineUp => "Shift this line up.";
+
+  @override
+  String get notebookShiftThisLineDown => "Shift this line down.";
+
+  @override
+  String get notebookCopyThisLineToClipboard => "Copy this line to clipboard.";
+
+  @override
+  String get notebookCreateADuplicateOfThisLine => "Create a duplicate of this line.";
+
+  @override
+  String get notebookRemoveThisLinePermanently => "Remove this line permanently.";
+
+  @override
+  String get notebookHeading1 => "Heading 1";
+
+  @override
+  String get notebookHeadingsInTheLargestFont => "Headings in the largest font.";
+
+  @override
+  String get notebookHeading2 => "Heading 2";
+
+  @override
+  String get notebookHeadingsInThe2ndFontSize => "Headings in the 2nd font size.";
+
+  @override
+  String get notebookHeading3 => "Heading 3";
+
+  @override
+  String get notebookHeadingsInThe3rdFontSize => "Headings in the 3rd font size.";
+
+  @override
+  String get notebookHeading4 => "Heading 4";
+
+  @override
+  String get notebookHeadingsInThe4thFontSize => "Headings in the 4th font size.";
+
+  @override
+  String get notebookHeading5 => "Heading 5";
+
+  @override
+  String get notebookHeadingsInThe5thFontSize => "Headings in the 5th font size.";
+
+  @override
+  String get notebookHeading6 => "Heading 6";
+
+  @override
+  String get notebookHeadingsInThe6thFontSize => "Headings in the 6th font size.";
+
+  @override
+  String get notebookStatus => "Status";
+
+  @override
+  String get notebookTODO => "TODO";
+
+  @override
+  String get notebookInProgress => "In Progress";
+
+  @override
+  String get notebookDone => "Done";
+
+  @override
+  String get notebookMore => "More";
 }

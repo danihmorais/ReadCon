@@ -135,7 +135,7 @@ test('empty recordings are rejected before storage and release the recorder',asy
   const context={
     navigator:{mediaDevices:{async getUserMedia(){opens++;return {getTracks:()=>[]}}}},
     MediaRecorder:class {start(){recording=this} stop(){queueMicrotask(()=>this.onstop())}},
-    Blob,t:s=>s,notify(){},notice:v=>message=v,console:{error(){}},
+    Blob,t:key=>JSON.parse(readFileSync(new URL('../lib/l10n/app_pt.arb',import.meta.url)))[key],notify(){},notice:v=>message=v,console:{error(){}},
     doc:{blobSync:{set:()=>assert.fail('empty attachment')}},
   }
   vm.runInNewContext(js.slice(js.indexOf('let recording,'),js.indexOf('const stroke =')),context)

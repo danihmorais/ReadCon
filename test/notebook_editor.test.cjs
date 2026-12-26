@@ -101,7 +101,11 @@ test('Ajustes do traço mostram a cor e a espessura das próximas marcas', async
     const checked = dialog.locator('[aria-pressed=true]');
     assert.equal(await checked.count(), 1);
     assert.equal(await checked.getAttribute('value'), active);
-    await dialog.locator('button[value="' + key + '"]').click();
+    const item = dialog.locator('button[value="' + key + '"]');
+    const selectedName = await item.textContent();
+    await item.click();
+    const trigger = frame.getByRole('button', { name: 'Ferramentas', exact: true });
+    assert.equal(await trigger.textContent(), 'Ferramentas · ' + selectedName);
     active = key;
   };
   const draw = async x => {
@@ -146,6 +150,7 @@ test('Ajustes do traço mostram a cor e a espessura das próximas marcas', async
   await choose('brush');
   await frame.getByRole('button', { name: 'Escrever', exact: true }).click();
   assert.equal(await panel.isVisible(), false);
+  assert.equal(await frame.getByRole('button', { name: 'Ferramentas' }).textContent(), 'Ferramentas');
   assert.deepEqual(errors, []);
 });
 
@@ -276,6 +281,9 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   assert.ok(Math.abs(position.y - 460) < 36, String(position.y));
   frame = await mount('en');
   await frame.getByText('Lower line', {exact:true}).first().waitFor();
+  await choose('Tools', 'rect');
+  assert.equal(await frame.getByRole('button', {name: 'Tools', exact: true}).textContent(), 'Tools · Rectangle');
+  assert.ok(await frame.getByRole('slider', {name: /Width/}).isVisible());
   await choose('Insert', 'table');
   await frame.getByText('New Record', { exact: true }).first().waitFor();
   assert.match(await frame.locator('body').innerText(), /In Progress/);
@@ -475,6 +483,7 @@ test('Lasso group moves from the gap, undo cancels a pending stroke and clipped 
   assert.ok(await marks.first().evaluate(el => el === window.firstMark));
   await choose('lasso');
   await drag([[50,170],[180,170],[180,280],[50,280],[50,170]]);
+  assert.equal(await frame.getByRole('button', {name: 'Ferramentas'}).textContent(), 'Ferramentas · Selecionar');
   const before = await marks.first().boundingBox();
   await drag([[120,230],[170,260]]);
   assert.equal((await marks.first().boundingBox()).x, before.x + 50);

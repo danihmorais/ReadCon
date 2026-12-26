@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { editorLabels } from './labels.mjs';
+import { editorLabels, notebookMessages } from './labels.mjs';
 import fs from 'node:fs';
 const outdir = '../../web/notebook-assets';
 const { metafile } = await build({
@@ -11,7 +11,7 @@ const { metafile } = await build({
   format: 'esm',
   target: 'es2022',
   metafile: true,
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { READCON_NOTEBOOK_MESSAGES: JSON.stringify(notebookMessages), 'process.env.NODE_ENV': '"production"' },
   legalComments: 'inline',
 });
 
