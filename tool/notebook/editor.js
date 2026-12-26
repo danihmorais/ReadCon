@@ -178,7 +178,7 @@ window.readconStart = async (config, notify) => {
     toolbar.append(control);
     return control;
   }
-  function menu(label, options, run, current) {
+  function menu(label, options, run, current, selected) {
     const panel = document.createElement('dialog');
     panel.className = 'choices';
     panel.setAttribute('aria-label', label);
@@ -190,6 +190,11 @@ window.readconStart = async (config, notify) => {
       panel.style.left = Math.max(4, Math.min(rect.left, innerWidth - panel.offsetWidth - 4)) + 'px';
     }
     const trigger = action(current ? options[current] : label, () => {
+      if (selected) {
+        const value = selected();
+        for (const item of panel.children)
+          item.setAttribute('aria-pressed', String(item.value === value));
+      }
       panel.showModal();
       position();
       window.addEventListener('resize', position);
@@ -531,6 +536,7 @@ window.readconStart = async (config, notify) => {
     menu(
       t('Ferramentas', 'Tools'),
       {
+        text: t('Modo de escrita', 'Writing mode'),
         default: t('Selecionar', 'Select'),
         pan: t('Mover', 'Pan'),
         brush: t('Caneta', 'Pen'),
@@ -548,6 +554,8 @@ window.readconStart = async (config, notify) => {
         'sticky-purple': t('Nota roxa', 'Purple note'),
       },
       selectTool,
+      undefined,
+      () => paperEditor.tool,
     );
   }
   const strokeToggle = action(t('Traço', 'Stroke'), () => showStroke(stroke.hidden));

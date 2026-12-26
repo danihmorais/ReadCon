@@ -186,6 +186,11 @@
       min-height: 44px;
       cursor: pointer;
     }
+    .choices button[aria-pressed="true"]::after {
+      content: '✓';
+      float: right;
+      font-weight: 700;
+    }
     .choices button:is(:hover, :focus-visible, [aria-pressed="true"]) {
       background: var(--accent);
       color: var(--on-accent);

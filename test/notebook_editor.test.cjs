@@ -94,9 +94,15 @@ test('Ajustes do traço mostram a cor e a espessura das próximas marcas', async
   const { p, mount, errors } = await notebook(t);
   const frame = await mount();
   const panel = frame.getByRole('region', { name: 'Ajustes do traço' });
+  let active = 'text';
   const choose = async key => {
     await frame.getByRole('button', { name: 'Ferramentas', exact: true }).click();
-    await frame.getByRole('dialog').locator('button[value="' + key + '"]').click();
+    const dialog = frame.getByRole('dialog');
+    const checked = dialog.locator('[aria-pressed=true]');
+    assert.equal(await checked.count(), 1);
+    assert.equal(await checked.getAttribute('value'), active);
+    await dialog.locator('button[value="' + key + '"]').click();
+    active = key;
   };
   const draw = async x => {
     await p.mouse.move(x, 230);

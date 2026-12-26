@@ -574,6 +574,9 @@ export function paperTools(doc, style, t, expandPage) {
       active = null;
       draw();
     },
+    get tool() {
+      return tool;
+    },
     get layer() {
       return layer;
     },
