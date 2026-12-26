@@ -1,4 +1,4 @@
-export function paperTools(doc, style, t, expandPage) {
+export function paperTools(doc, style, t, expandPage, onToolChange) {
   const marks = doc.spaceDoc.getMap('paper-marks');
   const sizes = doc.spaceDoc.getMap('paper-sizes');
   doc.history.addToScope([marks, sizes]);
@@ -137,7 +137,7 @@ export function paperTools(doc, style, t, expandPage) {
       if (kind === 'map') {
         for (const i of [-1, 0, 1]) {
           group.append(svg('line', { x1: x, y1: y, x2: x + 145, y2: y + i * 56 }));
-          note(x + 145, y + i * 56, t('Ramo', 'Branch') + ' ' + (i + 2), '#cde7ff');
+          note(x + 145, y + i * 56, t('notebookBranch') + ' ' + (i + 2), '#cde7ff');
         }
       }
       note(
@@ -237,8 +237,8 @@ export function paperTools(doc, style, t, expandPage) {
       const button = document.createElement('button');
       button.textContent = step < 0 ? '←' : '→';
       button.setAttribute('aria-label', step < 0
-        ? t('Mover para a coluna anterior', 'Move to previous column')
-        : t('Mover para a próxima coluna', 'Move to next column'));
+        ? t('notebookMoveToPreviousColumn')
+        : t('notebookMoveToNextColumn'));
       button.onclick = event => {
         event.stopPropagation();
         const manager = card.view.groupTrait;
@@ -267,7 +267,7 @@ export function paperTools(doc, style, t, expandPage) {
       grip.className = 'resize-block';
       grip.contentEditable = 'false';
       grip.tabIndex = 0;
-      grip.setAttribute('aria-label', t('Redimensionar bloco', 'Resize block'));
+      grip.setAttribute('aria-label', t('notebookResizeBlock'));
       grip.textContent = '⤡';
       const apply = (w, h) => [
         Math.max(130, Math.min(w, 4000)),
@@ -341,6 +341,7 @@ export function paperTools(doc, style, t, expandPage) {
     if (key !== 'default') selected = [];
     for (const g of layer?.children || []) g.style.opacity = selected.includes(g.dataset.mark) ? '.6' : '';
     tool = key;
+    onToolChange?.(key);
     if (!layer) return;
     document.activeElement?.blur();
     window.getSelection()?.removeAllRanges();
@@ -558,7 +559,7 @@ export function paperTools(doc, style, t, expandPage) {
             Math.max(58, Math.min(x, box.width - right)),
             Math.max(halfHeight, Math.min(y, box.height - halfHeight)),
           ]];
-          mark.label = window.prompt(t('Texto', 'Text'), t('Ideia', 'Idea'));
+          mark.label = window.prompt(t('fieldText'), t('notebookIdea'));
           if (!mark.label) return;
         }
         commit(() => marks.set(crypto.randomUUID(), mark));

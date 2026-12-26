@@ -90,6 +90,70 @@ async function notebook(t, options = {}) {
   return { p, mount, errors };
 }
 
+test('Ajustes do traço mostram a cor e a espessura das próximas marcas', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const panel = frame.getByRole('region', { name: 'Ajustes do traço' });
+  let active = 'text';
+  const choose = async key => {
+    await frame.getByRole('button', { name: 'Ferramentas', exact: true }).click();
+    const dialog = frame.getByRole('dialog');
+    const checked = dialog.locator('[aria-pressed=true]');
+    assert.equal(await checked.count(), 1);
+    assert.equal(await checked.getAttribute('value'), active);
+    const item = dialog.locator('button[value="' + key + '"]');
+    const selectedName = await item.textContent();
+    await item.click();
+    const trigger = frame.getByRole('button', { name: 'Ferramentas', exact: true });
+    assert.equal(await trigger.textContent(), 'Ferramentas · ' + selectedName);
+    active = key;
+  };
+  const draw = async x => {
+    await p.mouse.move(x, 230);
+    await p.mouse.down();
+    await p.mouse.move(x + 80, 310, { steps: 4 });
+    await p.mouse.up();
+  };
+  assert.equal(await panel.isVisible(), false);
+  await choose('brush');
+  assert.ok(await panel.isVisible());
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await panel.getByRole('button', { name: 'Vermelho' }).click();
+  const width = panel.getByRole('slider', { name: /Espessura/ });
+  await width.press('End');
+  assert.equal(await width.inputValue(), '40');
+  await width.press('Home');
+  assert.equal(await width.inputValue(), '1');
+  await width.fill('5');
+  assert.deepEqual(await panel.locator('.sample').evaluate(el =>
+    [getComputedStyle(el).backgroundColor, el.offsetHeight]), ['rgb(198, 40, 40)', 5]);
+  await panel.getByLabel('Fechar ajustes do traço').click();
+  assert.equal(await panel.isVisible(), false);
+  await draw(60);
+  await frame.getByRole('button', { name: 'Traço', exact: true }).click();
+  assert.equal(await width.inputValue(), '5');
+  await choose('rect');
+  await panel.getByLabel('Cor personalizada').fill('#3478ac');
+  await width.fill('12');
+  await draw(190);
+  assert.deepEqual(await frame.locator('.paper-marks g[data-mark]').evaluateAll(nodes =>
+    nodes.map(el => [el.getAttribute('stroke'), el.getAttribute('stroke-width')])),
+    [['#c62828', '5'], ['#3478ac', '12']]);
+  for (const key of ['ellipse', 'triangle', 'diamond', 'connector', 'map']) {
+    await choose(key);
+    assert.equal(await width.inputValue(), '12');
+  }
+  for (const key of ['eraser', 'lasso', 'default', 'pan', 'sticky-blue']) {
+    await choose(key);
+    assert.equal(await panel.isVisible(), false);
+  }
+  await choose('brush');
+  await frame.getByRole('button', { name: 'Escrever', exact: true }).click();
+  assert.equal(await panel.isVisible(), false);
+  assert.equal(await frame.getByRole('button', { name: 'Ferramentas' }).textContent(), 'Ferramentas');
+  assert.deepEqual(errors, []);
+});
+
 test('ReadCon editor embeds locally and round-trips text, assets, database, paper drawings and S Pen', async (t) => {
   const { p, mount, errors } = await notebook(t);
   let frame = await mount();
@@ -103,8 +167,6 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   assert.equal(await frame.locator('nav a').count(), 0);
   assert.equal(await frame.getByText('Quadro livre', {exact:true}).count(),0);
   assert.equal(await frame.locator('.paper-marks g').count(),0);
-  await frame.getByLabel('Cor da caneta').fill('#c62828');
-  await choose('Espessura da caneta', '5');
   assert.equal(await editor().evaluate(e => e.std.getService('affine:paragraph').placeholderGenerator({type:'text'})), 'Escreva aqui…');
   await frame.locator('affine-paragraph').first().click();
   assert.deepEqual(await p.evaluate(() => {
@@ -152,6 +214,8 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   const width = await resized();
   assert.ok(width);
   await choose('Ferramentas', 'brush');
+  await frame.getByRole('button', {name: 'Vermelho', exact: true}).click();
+  await frame.getByRole('slider', {name: /Espessura/}).fill('5');
   await frame.locator('.affine-page-viewport').evaluate(e => e.scrollTop = 0);
   await p.mouse.move(70,200);
   await p.mouse.down();
@@ -217,6 +281,9 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   assert.ok(Math.abs(position.y - 460) < 36, String(position.y));
   frame = await mount('en');
   await frame.getByText('Lower line', {exact:true}).first().waitFor();
+  await choose('Tools', 'rect');
+  assert.equal(await frame.getByRole('button', {name: 'Tools', exact: true}).textContent(), 'Tools · Rectangle');
+  assert.ok(await frame.getByRole('slider', {name: /Width/}).isVisible());
   await choose('Insert', 'table');
   await frame.getByText('New Record', { exact: true }).first().waitFor();
   assert.match(await frame.locator('body').innerText(), /In Progress/);
@@ -323,6 +390,7 @@ test('Consecutive inserts stay at the split, mouse pan scrolls and maps fit near
   assert.equal(await viewport.evaluate(v => v.scrollLeft), 200);
   await choose('Largura da página', 'auto');
   await choose('Ferramentas', 'map');
+  await frame.getByLabel('Fechar ajustes do traço').click();
   p.once('dialog', d => d.accept('Minha ideia'));
   await p.mouse.click(375,65);
   const map = await frame.locator('.paper-marks g').boundingBox();
@@ -415,6 +483,7 @@ test('Lasso group moves from the gap, undo cancels a pending stroke and clipped 
   assert.ok(await marks.first().evaluate(el => el === window.firstMark));
   await choose('lasso');
   await drag([[50,170],[180,170],[180,280],[50,280],[50,170]]);
+  assert.equal(await frame.getByRole('button', {name: 'Ferramentas'}).textContent(), 'Ferramentas · Selecionar');
   const before = await marks.first().boundingBox();
   await drag([[120,230],[170,260]]);
   assert.equal((await marks.first().boundingBox()).x, before.x + 50);

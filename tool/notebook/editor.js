@@ -14,11 +14,10 @@ import { installPen } from './pen.js';
 
 const $ = (selector) => document.querySelector(selector);
 const root = document.documentElement;
-if (location.hash === '#en') {
-  root.lang = 'en';
-  document.title = 'ReadCon · Notebooks';
-  $('.preparing')?.setAttribute('aria-label', 'Preparing page');
-}
+root.lang = location.hash === '#en' ? 'en' : 'pt';
+const t = key => READCON_NOTEBOOK_MESSAGES[root.lang === 'en' ? 'en' : 'pt'][key];
+document.title = t('notebookReadConNotebooks');
+$('.preparing')?.setAttribute('aria-label', t('notebookPreparingPage'));
 const decode = (data) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 function encode(bytes) {
   const chunks = [];
@@ -84,7 +83,6 @@ function indexText(doc) {
 }
 
 window.readconStart = async (config, notify) => {
-  const t = (pt, en) => (config.lang === 'en' ? en : pt);
   root.lang = config.lang;
   root.style.colorScheme = config.theme;
   root.style.setProperty('--ink', config.foreground ?? '#202020');
@@ -108,7 +106,7 @@ window.readconStart = async (config, notify) => {
   const sheets = new Map([
     ['a4', ['A4', '210mm', '297mm']],
     ['a5', ['A5', '148mm', '210mm']],
-    ['letter', [t('Carta', 'Letter'), '8.5in', '11in']],
+    ['letter', [t('uiLetter'), '8.5in', '11in']],
   ]);
   const layout = doc.spaceDoc.getMap('paper-layout');
   if (!config.rich && sheets.has(config.sheetSize)) layout.set('width', config.sheetSize);
@@ -120,14 +118,13 @@ window.readconStart = async (config, notify) => {
   $('main').replaceChildren(editor);
   await editor.updateComplete;
   function localize() {
-    if (config.lang !== 'pt') return;
     const paragraph = editor.std.getService('affine:paragraph');
     if (paragraph)
       paragraph.placeholderGenerator = (model) =>
         /^h[1-6]$/.test(model.type)
-          ? 'Título ' + model.type.slice(1)
+          ? t('uiHeading') + ' ' + model.type.slice(1)
           : model.type === 'text'
-            ? 'Escreva aqui…'
+            ? t('notebookWriteHere')
             : '';
   }
   localize();
@@ -178,7 +175,7 @@ window.readconStart = async (config, notify) => {
     toolbar.append(control);
     return control;
   }
-  function menu(label, options, run, current) {
+  function menu(label, options, run, current, showTool = false) {
     const panel = document.createElement('dialog');
     panel.className = 'choices';
     panel.setAttribute('aria-label', label);
@@ -216,7 +213,13 @@ window.readconStart = async (config, notify) => {
     }
     return setValue;
     function setValue(value) {
-      trigger.textContent = options[value];
+      if (showTool) {
+        trigger.textContent = value === 'text' ? label : label + ' · ' + options[value];
+        trigger.setAttribute('aria-description', options[value]);
+        if (value !== 'text') trigger.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      } else {
+        trigger.textContent = options[value];
+      }
       for (const item of panel.children)
         item.setAttribute('aria-pressed', String(item.value === value));
     }
@@ -316,7 +319,7 @@ window.readconStart = async (config, notify) => {
       return cursor;
     } catch (error) {
       console.error(error);
-      notice(t('Falha ao anexar arquivo', 'Could not attach file'));
+      notice(t('notebookCouldNotAttachFile'));
       return at;
     }
   }
@@ -334,7 +337,7 @@ window.readconStart = async (config, notify) => {
     event.stopPropagation();
     const images = files.filter(file => file.type.startsWith('image/'));
     if (images.length !== files.length)
-      notice(t('Solte apenas imagens na página', 'Drop only images on the page'));
+      notice(t('notebookDropOnlyImagesOnThePage'));
     if (!images.length) return;
     const block = event.target.closest('affine-paragraph,affine-list,affine-image,affine-attachment');
     let at = block?.model && !block.closest('affine-database')
@@ -394,7 +397,7 @@ window.readconStart = async (config, notify) => {
       }
       return;
     }
-    notice(t('Selecione uma palavra ou trecho.', 'Select text first.'));
+    notice(t('notebookSelectTextFirst'));
   }
   let recording,
     requesting = false,
@@ -430,7 +433,7 @@ window.readconStart = async (config, notify) => {
         stream.getTracks().forEach((track) => track.stop());
         try {
           button.disabled = true;
-          button.textContent = t('Salvando áudio…', 'Saving audio…');
+          button.textContent = t('notebookSavingAudio');
           const blob = new Blob(chunks, { type: recorder.mimeType });
           if (!blob.size) throw new Error('Empty recording');
           const name = 'ReadCon-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : '.webm');
@@ -443,11 +446,11 @@ window.readconStart = async (config, notify) => {
           save();
         } catch (error) {
           console.error(error);
-          notice(t('Falha ao anexar áudio', 'Could not attach audio'));
+          notice(t('notebookCouldNotAttachAudio'));
         } finally {
           recording = null;
           finishing = null;
-          button.textContent = t('Gravar áudio', 'Record audio');
+          button.textContent = t('editorMic');
           button.disabled = false;
           notify({ audioBusy: false });
           completeStop?.();
@@ -456,17 +459,64 @@ window.readconStart = async (config, notify) => {
       };
       recorder.start();
       notify({ audioBusy: true });
-      button.textContent = t('■ Salvar áudio', '■ Save audio');
+      button.textContent = t('notebookSaveAudio');
     } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
       recording = null;
-      notice(t('Microfone indisponível', 'Microphone unavailable'));
+      notice(t('notebookMicrophoneUnavailable'));
     } finally {
       requesting = false;
     }
   }
-  let penColor = config.penColor ?? '#185d9b';
-  let penWidth = config.penWidth ?? 3;
+  const stroke = $('#stroke');
+  const color = stroke.querySelector('input[type=color]');
+  const thickness = $('#thickness');
+  const sample = stroke.querySelector('.sample');
+  const closeStroke = stroke.querySelector('button');
+  const strokeTools = new Set(['brush', 'rect', 'ellipse', 'diamond', 'triangle', 'connector', 'map']);
+  stroke.setAttribute('aria-label', t('notebookStrokeSettings'));
+  closeStroke.setAttribute('aria-label', t('notebookCloseStrokeSettings'));
+  color.setAttribute('aria-label', t('notebookCustomColor'));
+  color.value = config.penColor ?? '#185d9b';
+  thickness.value = config.penWidth ?? 3;
+  const swatches = [
+    ['#185d9b', t('swatchBlue')],
+    ['#202020', t('swatchBlack')],
+    ['#c62828', t('swatchRed')],
+    ['#2e7d32', t('swatchGreen')],
+    ['#6a1b9a', t('swatchPurple')],
+    ['#ff9800', t('swatchOrange')],
+    ['#ffeb3b', t('swatchYellow')],
+  ].map(([value, name]) => {
+    const button = document.createElement('button');
+    button.setAttribute('aria-label', name);
+    button.style.setProperty('--swatch', value);
+    button.value = value;
+    button.onclick = () => {
+      color.value = value;
+      previewStroke();
+    };
+    color.before(button);
+    return button;
+  });
+  function previewStroke() {
+    for (const button of swatches)
+      button.setAttribute('aria-pressed', String(button.value === color.value));
+    stroke.querySelector('label').textContent = t('notebookWidth') + ' · ' + thickness.value;
+    sample.style.backgroundColor = color.value;
+    sample.style.height = thickness.value + 'px';
+  }
+  color.oninput = thickness.oninput = previewStroke;
+  previewStroke();
+  function showStroke(open) {
+    stroke.hidden = !open;
+    strokeToggle.setAttribute('aria-expanded', String(open));
+  }
+  function toolChanged(key) {
+    updateTool(key);
+    strokeToggle.hidden = !strokeTools.has(key);
+    showStroke(!strokeToggle.hidden);
+  }
   doc.history.addToScope([layout]);
   const pageWidths = [1200, 1600, 2400, 3200, 4800];
   function expandPage(minimum) {
@@ -474,64 +524,58 @@ window.readconStart = async (config, notify) => {
     const width = pageWidths.find(w => w >= minimum) ?? pageWidths.at(-1);
     if (width > (Number(layout.get('width')) || 0)) layout.set('width', String(width));
   }
-  const paperEditor = paperTools(doc, () => ({ color: penColor, width: penWidth }), t, expandPage);
+  const paperEditor = paperTools(doc, () => ({ color: color.value, width: thickness.valueAsNumber }), t, expandPage, toolChanged);
+  action(t('write'), () => paperEditor.select('text'));
+  action('↶', () => doc.undo()).title = t('undo');
+  action('↷', () => doc.redo()).title = t('notebookRedo');
+  const updateTool = menu(
+    t('tools'),
+    {
+      text: t('notebookWritingMode'),
+      default: t('selectItem'),
+      pan: t('notebookPan'),
+      brush: t('toolPen'),
+      eraser: t('toolEraser'),
+      lasso: t('notebookLasso'),
+      connector: t('notebookConnector'),
+      rect: t('toolRectangle'),
+      ellipse: t('toolEllipse'),
+      diamond: t('notebookDiamond'),
+      triangle: t('toolPolygon'),
+      map: t('notebookMindMap'),
+      'sticky-yellow': t('notebookYellowNote'),
+      'sticky-blue': t('notebookBlueNote'),
+      'sticky-green': t('notebookGreenNote'),
+      'sticky-purple': t('notebookPurpleNote'),
+    },
+    paperEditor.select,
+    undefined,
+    true,
+  );
+  const strokeToggle = action(t('notebookStroke'), () => showStroke(stroke.hidden));
+  strokeToggle.setAttribute('aria-controls', stroke.id);
   paperEditor.mount();
   installPen(paperEditor, config.eraser);
-  action(t('Escrever', 'Write'), () => paperEditor.select('text'));
-  action('↶', () => doc.undo()).title = t('Desfazer', 'Undo');
-  action('↷', () => doc.redo()).title = t('Refazer', 'Redo');
+  closeStroke.onclick = () => {
+    showStroke(false);
+    strokeToggle.focus();
+  };
+  stroke.onkeydown = event => {
+    if (event.key === 'Escape') closeStroke.click();
+  };
   {
     menu(
-      t('Ferramentas', 'Tools'),
+      t('insert'),
       {
-        default: t('Selecionar', 'Select'),
-        pan: t('Mover', 'Pan'),
-        brush: t('Caneta', 'Pen'),
-        eraser: t('Borracha', 'Eraser'),
-        lasso: t('Laço', 'Lasso'),
-        connector: t('Conector', 'Connector'),
-        rect: t('Retângulo', 'Rectangle'),
-        ellipse: t('Elipse', 'Ellipse'),
-        diamond: t('Losango', 'Diamond'),
-        triangle: t('Triângulo', 'Triangle'),
-        map: t('Mapa mental', 'Mind map'),
-        'sticky-yellow': t('Nota amarela', 'Yellow note'),
-        'sticky-blue': t('Nota azul', 'Blue note'),
-        'sticky-green': t('Nota verde', 'Green note'),
-        'sticky-purple': t('Nota roxa', 'Purple note'),
-      },
-      paperEditor.select,
-    );
-  }
-  {
-    const color = document.createElement('input');
-    color.type = 'color';
-    color.setAttribute('aria-label', t('Cor da caneta', 'Pen color'));
-    color.value = penColor;
-    color.oninput = () => {
-      penColor = color.value;
-    };
-    toolbar.append(color);
-    menu(
-      t('Espessura da caneta', 'Pen width'),
-      Object.fromEntries([1, 2, 3, 5, 8, penWidth].map((n) => [n, String(n)])),
-      (value) => { penWidth = Number(value); },
-      penWidth,
-    );
-  }
-  {
-    menu(
-      t('Inserir', 'Insert'),
-      {
-        text: t('Texto', 'Text'),
-        h2: t('Título', 'Heading'),
-        todo: t('Tarefa', 'Task'),
-        bulleted: t('Lista', 'List'),
-        quote: t('Citação', 'Quote'),
-        table: t('Tabela', 'Table'),
-        kanban: 'Kanban',
-        image: t('Imagem', 'Image'),
-        file: t('Anexo', 'Attachment'),
+        text: t('fieldText'),
+        h2: t('uiHeading'),
+        todo: t('uiTask'),
+        bulleted: t('editorList'),
+        quote: t('notebookQuote'),
+        table: t('notebookTable'),
+        kanban: t('notebookKanban'),
+        image: t('fieldImage'),
+        file: t('notebookAttachment'),
       },
       (type) => {
         paperEditor.select('text');
@@ -541,11 +585,11 @@ window.readconStart = async (config, notify) => {
   }
   {
     for (const [key, symbol, label] of [
-      ['bold', 'B', t('Negrito', 'Bold')],
-      ['italic', 'I', t('Itálico', 'Italic')],
-      ['underline', 'U', t('Sublinhar', 'Underline')],
-      ['strike', 'S', t('Tachar', 'Strike')],
-      ['background', '▰', t('Realçar', 'Highlight')],
+      ['bold', 'B', t('editorBold')],
+      ['italic', 'I', t('editorItalic')],
+      ['underline', 'U', t('notebookUnderline')],
+      ['strike', 'S', t('notebookStrike')],
+      ['background', '▰', t('notebookHighlight')],
     ]) {
       const button = action(symbol, () => format(key));
       button.title = label;
@@ -553,11 +597,11 @@ window.readconStart = async (config, notify) => {
       button.className = key;
     }
     menu(
-      t('Papel', 'Paper'),
+      t('notebookPaper'),
       {
-        plain: t('Liso', 'Plain'),
-        lines: t('Pautado', 'Ruled'),
-        grid: t('Quadriculado', 'Grid'),
+        plain: t('notebookPlain'),
+        lines: t('notebookRuled'),
+        grid: t('notebookGrid'),
       },
       (value) => {
         root.dataset.paper = paper = value;
@@ -566,12 +610,12 @@ window.readconStart = async (config, notify) => {
       paper,
     );
     const widths = {
-      auto: t('Automática', 'Automatic'),
+      auto: t('uiAutomatic'),
       ...Object.fromEntries([...sheets].map(([id, [label]]) => [id, label])),
-      full: t('Tela inteira', 'Full width'),
+      full: t('notebookFullWidth'),
       ...Object.fromEntries(pageWidths.map(w => [w, w + ' px'])),
     };
-    const widthMenu = menu(t('Largura da página', 'Page width'), widths,
+    const widthMenu = menu(t('notebookPageWidth'), widths,
       value => {
         doc.captureSync();
         doc.transact(() => layout.set('width', value));
@@ -593,11 +637,11 @@ window.readconStart = async (config, notify) => {
     }
     layout.observe(applyWidth);
     applyWidth();
-    const mic = action(t('Gravar áudio', 'Record audio'), () => {
-      if (recording || window.confirm(t('Iniciar gravação de áudio?', 'Start audio recording?')))
+    const mic = action(t('editorMic'), () => {
+      if (recording || window.confirm(t('notebookStartAudioRecording')))
         audio(mic, cursor);
     });
-    action(t('Imprimir / PDF', 'Print / PDF'), () => window.print());
+    action(t('notebookPrintPDF'), () => window.print());
   }
   save();
 };

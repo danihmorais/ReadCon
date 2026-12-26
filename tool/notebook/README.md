@@ -31,3 +31,7 @@ A interface de navegação, o armazenamento e as integrações são do ReadCon. 
 Distribua junto ao editor os arquivos gerados em web/notebook-assets. Os links em Sobre o editor na barra da Biblioteca fornecem notices.txt e sources.tar.gz com os avisos, o texto da MPL, os fontes TypeScript e os mapas com fontes do tema. O arquivo de lock registra versões, integridade e origens. O build não modifica os arquivos de terceiros nem incorpora o servidor, componentes nativos ou serviços de IA do AFFiNE.
 
 Para testar o editor gerado, use Playwright com CHROMIUM_PATH apontando para o executável do Chrome e rode `node --test test/notebook_editor.test.cjs`. Execute `flutter test test/notebooks_test.dart` para os fluxos do ReadCon.
+
+## Tradução do editor
+
+Edite as mensagens em `lib/l10n/app_pt.arb` e `lib/l10n/app_en.arb`. Use `t('chave')` no editor ou no módulo de desenho. Em `labels.mjs`, os nomes à esquerda identificam textos originais do BlockSuite. À direita ficam as chaves do catálogo. O build verifica os dois idiomas e incorpora as mensagens ao editor para uso offline. Para atualizar os arquivos Dart, execute `python3 tool/localize.py` na raiz. Depois execute `node build.mjs` em `tool/notebook` com as dependências instaladas.

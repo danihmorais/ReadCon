@@ -2559,6 +2559,266 @@ abstract class AppLocalizations {
   String get supportEmailSubject;
 
   String get geminiNotebookPwa;
+
+  String get notebookReadConNotebooks;
+
+  String get notebookPreparingPage;
+
+  String get notebookWriteHere;
+
+  String get notebookCouldNotAttachFile;
+
+  String get notebookDropOnlyImagesOnThePage;
+
+  String get notebookSelectTextFirst;
+
+  String get notebookSavingAudio;
+
+  String get notebookCouldNotAttachAudio;
+
+  String get notebookSaveAudio;
+
+  String get notebookMicrophoneUnavailable;
+
+  String get notebookStrokeSettings;
+
+  String get notebookCloseStrokeSettings;
+
+  String get notebookCustomColor;
+
+  String get notebookWidth;
+
+  String get notebookRedo;
+
+  String get notebookWritingMode;
+
+  String get notebookPan;
+
+  String get notebookLasso;
+
+  String get notebookConnector;
+
+  String get notebookDiamond;
+
+  String get notebookMindMap;
+
+  String get notebookYellowNote;
+
+  String get notebookBlueNote;
+
+  String get notebookGreenNote;
+
+  String get notebookPurpleNote;
+
+  String get notebookStroke;
+
+  String get notebookQuote;
+
+  String get notebookTable;
+
+  String get notebookKanban;
+
+  String get notebookAttachment;
+
+  String get notebookUnderline;
+
+  String get notebookStrike;
+
+  String get notebookHighlight;
+
+  String get notebookPaper;
+
+  String get notebookPlain;
+
+  String get notebookRuled;
+
+  String get notebookGrid;
+
+  String get notebookFullWidth;
+
+  String get notebookPageWidth;
+
+  String get notebookStartAudioRecording;
+
+  String get notebookPrintPDF;
+
+  String get notebookBranch;
+
+  String get notebookMoveToPreviousColumn;
+
+  String get notebookMoveToNextColumn;
+
+  String get notebookResizeBlock;
+
+  String get notebookIdea;
+
+  String get notebookUntitled;
+
+  String get notebookTableView;
+
+  String get notebookKanbanView;
+
+  String get notebookNewRecord;
+
+  String get notebookNewGroup;
+
+  String get notebookGroup;
+
+  String get notebookUngroups;
+
+  String get notebookProperties;
+
+  String get notebookFilter;
+
+  String get notebookSort;
+
+  String get notebookLayout;
+
+  String get notebookMoveLeft;
+
+  String get notebookMoveRight;
+
+  String get notebookAddFilter;
+
+  String get notebookAddSort;
+
+  String get notebookGroupBy;
+
+  String get notebookRemoveGrouping;
+
+  String get notebookAddFilterGroup;
+
+  String get notebookNewSort;
+
+  String get notebookNewFilter;
+
+  String get notebookAddProperty;
+
+  String get notebookHeadings;
+
+  String get notebookStyle;
+
+  String get notebookContentMedia;
+
+  String get notebookDocumentGroupFrame;
+
+  String get notebookDate;
+
+  String get notebookDatabase;
+
+  String get notebookActions;
+
+  String get notebookOtherHeadings;
+
+  String get notebookInlineEquation;
+
+  String get notebookNewDoc;
+
+  String get notebookLinkedDoc;
+
+  String get notebookEquation;
+
+  String get notebookTomorrow;
+
+  String get notebookYesterday;
+
+  String get notebookNow;
+
+  String get notebookTodo;
+
+  String get notebookMoveUp;
+
+  String get notebookMoveDown;
+
+  String get notebookBulletedList;
+
+  String get notebookNumberedList;
+
+  String get notebookToDoList;
+
+  String get notebookCodeBlock;
+
+  String get notebookDivider;
+
+  String get notebookStartTypingWithPlainText;
+
+  String get notebookCreateABulletedList;
+
+  String get notebookCreateANumberedList;
+
+  String get notebookAddTasksToAToDoList;
+
+  String get notebookCodeSnippetWithFormatting;
+
+  String get notebookAddABlockquoteForEmphasis;
+
+  String get notebookVisuallySeparateContent;
+
+  String get notebookCreateAEquationBlock;
+
+  String get notebookStartANewDocument;
+
+  String get notebookLinkToAnotherDocument;
+
+  String get notebookInsertAnImage;
+
+  String get notebookAddABookmarkForReference;
+
+  String get notebookAttachAFileToDocument;
+
+  String get notebookEmbedAYouTubeVideo;
+
+  String get notebookLinkToAGitHubRepository;
+
+  String get notebookEmbedAFigmaDocument;
+
+  String get notebookDisplayItemsInATableFormat;
+
+  String get notebookVisualizeDataInADashboard;
+
+  String get notebookShiftThisLineUp;
+
+  String get notebookShiftThisLineDown;
+
+  String get notebookCopyThisLineToClipboard;
+
+  String get notebookCreateADuplicateOfThisLine;
+
+  String get notebookRemoveThisLinePermanently;
+
+  String get notebookHeading1;
+
+  String get notebookHeadingsInTheLargestFont;
+
+  String get notebookHeading2;
+
+  String get notebookHeadingsInThe2ndFontSize;
+
+  String get notebookHeading3;
+
+  String get notebookHeadingsInThe3rdFontSize;
+
+  String get notebookHeading4;
+
+  String get notebookHeadingsInThe4thFontSize;
+
+  String get notebookHeading5;
+
+  String get notebookHeadingsInThe5thFontSize;
+
+  String get notebookHeading6;
+
+  String get notebookHeadingsInThe6thFontSize;
+
+  String get notebookStatus;
+
+  String get notebookTODO;
+
+  String get notebookInProgress;
+
+  String get notebookDone;
+
+  String get notebookMore;
 }
 
 class _AppLocalizationsDelegate
