@@ -1252,6 +1252,8 @@ class _LibraryPageState extends State<LibraryPage> {
           _openDiscover();
         case 'search':
           _searchAnnotations();
+        case 'notifications':
+          unawaited(_enableNotifications(context));
         case 'updates':
           _checkForUpdates();
         case 'stats':
@@ -1300,6 +1302,13 @@ class _LibraryPageState extends State<LibraryPage> {
         PopupMenuItem(
           value: 'search',
           child: Text(_appStrings(menuContext).searchAnnotations),
+        ),
+      // Read synchronously each time the menu opens. Unknown stays hidden.
+      if ((tab == 0 || tab == 1 || tab == 3) &&
+          const {'default', 'denied'}.contains(notificationStatus()))
+        PopupMenuItem(
+          value: 'notifications',
+          child: Text(_appStrings(menuContext).enableNotifications),
         ),
       PopupMenuItem(
         value: 'updates',

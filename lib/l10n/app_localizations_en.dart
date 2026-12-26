@@ -2713,6 +2713,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'All contents will be deleted from this device.';
 
   @override
+  String get enableNotifications => 'Enable notifications';
+
+  @override
+  String get notificationsAllowed => 'Notification permission granted.';
+
+  @override
+  String get notificationSubscriptionFailed => 'Permission granted, but registration failed. Check your connection and reopen the app.';
+
+  @override
   String get notificationPermissionHint =>
       'Allow notifications in your browser settings.';
 

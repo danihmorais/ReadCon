@@ -18,7 +18,19 @@ scripts = re.findall(pattern, html)
 if not scripts or scripts[0] != "feature_assets.js" or scripts[-1] != "readcon_pwa.js":
     raise SystemExit("Unexpected ReadCon bridge order")
 bundle = "\n;\n".join((root / name).read_text(encoding="utf-8") for name in scripts)
-push_config = os.environ.get("READCON_PUSH_CONFIG", "").strip()
+preview = os.environ.get("READCON_PREVIEW") == "true"
+push_config = "" if preview else os.environ.get("READCON_PUSH_CONFIG", "").strip()
+if not preview:
+    google = {
+        "measurement": os.environ.get("READCON_GA4_ID", "").strip(),
+        "publisher": os.environ.get("READCON_ADSENSE_CLIENT", "").strip(),
+    }
+    if any(google.values()):
+        for key, regex in [("measurement", r"G-[A-Z0-9]+"), ("publisher", r"ca-pub-[0-9]{16}")]:
+            if google[key] and not re.fullmatch(regex, google[key]):
+                raise SystemExit(f"Invalid Google ID: {key}")
+        services = Path("tool/google_services.js").read_text()
+        bundle += "\n;\n" + services.replace("READCON_GOOGLE", json.dumps(google))
 if push_config:
     settings = json.loads(push_config)
     allowed = {"apiKey", "appId", "projectId", "messagingSenderId", "vapidKey", "endpoint"}

@@ -48,7 +48,8 @@
     }
   }
 
-  const sw = navigator.serviceWorker
+  const sw = window.location?.pathname?.startsWith('/app-teste/')
+    ? null : navigator.serviceWorker
   let registration
   let worker
   let completed = 0

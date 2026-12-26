@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 String deviceValue(String key) => '';
 bool saveDeviceValue(String key, String value) => false;
+Future<String> requestNotifications() async => 'unsupported';
 String notificationStatus() => 'unsupported';
 Future<String> setReminder(String time) async => 'error';
 void vibrateReview() {}

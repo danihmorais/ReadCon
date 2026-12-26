@@ -17,6 +17,7 @@ extension type _Device(JSObject _) implements JSObject {
   external JSPromise<JSUint8Array?> pickAnkiBytes();
   external void consume(JSFunction handler);
   external String permission();
+  external JSPromise<JSString> requestNotifications();
   external JSPromise<JSString> reminder(String time);
 }
 
@@ -24,6 +25,16 @@ String deviceValue(String key) => _device?.read(key) ?? '';
 bool saveDeviceValue(String key, String value) =>
     _device?.write(key, value) ?? false;
 String notificationStatus() => _device?.permission() ?? 'unsupported';
+Future<String> requestNotifications() async {
+  final device = _device;
+  if (device == null) return 'unsupported';
+  try {
+    return (await device.requestNotifications().toDart).toDart;
+  } catch (_) {
+    return 'error';
+  }
+}
+
 Future<String> setReminder(String time) async {
   final device = _device;
   if (device == null) return 'error';

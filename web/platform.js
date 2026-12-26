@@ -61,6 +61,11 @@
   }
   if (!navigator.locks?.request) watchTabs()
   const permission = () => window.Notification?.permission || 'unsupported'
+  async function requestNotifications() {
+    if (permission() !== 'default') return permission()
+    try { return await Notification.requestPermission() }
+    catch { return 'error' }
+  }
   async function reminder(time) {
     if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return 'error'
     const changed = read('reminder') !== time
@@ -322,6 +327,6 @@
       speakPart(narration)
     })
   }
-  window.readconDevice = {narrate, controlVoice, recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, reminder, tick}
+  window.readconDevice = {narrate, controlVoice, recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, requestNotifications, reminder, tick}
 
 })()
