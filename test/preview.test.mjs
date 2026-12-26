@@ -36,34 +36,88 @@ test('prévia exige senha, restringe CORS e remove credenciais antes de buscar o
   assert.equal(res.headers.get('Access-Control-Allow-Origin'),origin)
   assert.match(res.headers.get('cache-control'),/no-store/)
 })
-test('GA4 exige origem de produção e adesão; anúncios nunca são carregados',()=>{
+test('GA4 sends basic cookieless metrics by default and scopes the script to production',()=>{
   const script = readFileSync('tool/google_services.js','utf8')
   for (const [origin,pathname,allowed] of [
     ['https://danihmorais.github.io','/ReadCon/app/',true],
     ['https://danihmorais.github.io','/ReadCon/app-teste/',false],
     ['https://preview.example','/ReadCon/app/',false]
   ]) {
-    const loaded = [], window = {}
-    vm.runInNewContext(script,{window,location:{origin,pathname},
+    const loaded = [], window = {}, values = new Map()
+    const localStorage = {
+      getItem:key=>values.get(key) ?? null,
+      setItem:(key,value)=>values.set(key,String(value))
+    }
+    const document = {
+      cookie:'',
+      createElement:()=>({}),
+      head:{appendChild:script=>loaded.push(script.src)}
+    }
+    vm.runInNewContext(script,{
+      window,location:{origin,pathname,hostname:'danihmorais.github.io'},
       READCON_GOOGLE:{measurement:'G-EXAMPLE',version:'1.0.0'},
-      document:{createElement:()=>({}),head:{appendChild:s=>loaded.push(s.src)}}})
-    window.readconGoogle?.enable({})
-    assert.deepEqual(loaded,[])
-    window.readconGoogle?.enable({analytics:true})
+      document,localStorage
+    })
     assert.equal(loaded.length,allowed ? 1 : 0)
     if (allowed) {
-      const config = window.dataLayer.find(call => call[0] === 'config')
-      assert.equal(config[2].readcon_version,'1.0.0')
+      const calls = window.dataLayer.map(call=>Array.from(call))
+      const consent = calls.find(call=>call[0]==='consent' && call[1]==='default')
+      const config = calls.find(call=>call[0]==='config')
+      assert.equal(consent[2].analytics_storage,'denied')
+      assert.equal(consent[2].ad_storage,'denied')
       assert.equal(config[2].page_title,'ReadCon')
       assert.equal(config[2].page_location,origin + '/ReadCon/app/')
-      assert.notEqual(config[2].send_page_view,false)
+      assert.equal(config[2].readcon_version,'1.0.0')
+      assert.equal(values.get('readcon.device.analyticsConsent'),undefined)
+      window.readconGoogle.setConsent('full')
+      assert.equal(values.get('readcon.device.analyticsConsent'),'full')
+      const update = window.dataLayer.map(call=>Array.from(call))
+        .filter(call=>call[0]==='consent' && call[1]==='update').at(-1)
+      assert.equal(update[2].analytics_storage,'granted')
+      window.readconGoogle.setConsent('basic')
+      assert.equal(values.get('readcon.device.analyticsConsent'),'basic')
+      const revoke = window.dataLayer.map(call=>Array.from(call))
+        .filter(call=>call[0]==='consent' && call[1]==='update').at(-1)
+      assert.equal(revoke[2].analytics_storage,'denied')
+      assert.equal(window.readconGoogle.setConsent('invalid'),false)
     } else {
+      assert.equal(window.readconGoogle,undefined)
       assert.equal(window.dataLayer,undefined)
     }
-    window.readconGoogle?.enable({analytics:true,ads:true})
-    assert.equal(loaded.length,allowed ? 1 : 0)
-    assert.ok(!loaded.some(src => /googlesyndication|adsbygoogle/.test(src)))
   }
+})
+test('saved full consent and revocation clear analytics cookies',()=>{
+  const script = readFileSync('tool/google_services.js','utf8')
+  const values = new Map([['readcon.device.analyticsConsent','full']])
+  const writes = []
+  const localStorage = {
+    getItem:key=>values.get(key) ?? null,
+    setItem:(key,value)=>values.set(key,String(value))
+  }
+  const cookieValue = '_ga=GA1.2.3; _ga_G-EXAMPLE=GS1.1.4; other=value'
+  const document = {
+    get cookie(){return cookieValue},
+    set cookie(value){writes.push(value)},
+    createElement:()=>({}),
+    head:{appendChild(){}}
+  }
+  const window = {}
+  vm.runInNewContext(script,{
+    window,location:{origin:'https://danihmorais.github.io',pathname:'/ReadCon/app/',hostname:'danihmorais.github.io'},
+    READCON_GOOGLE:{measurement:'G-EXAMPLE',version:'1.2.3'},document,localStorage
+  })
+  const calls = window.dataLayer.map(call=>Array.from(call))
+  const consent = calls.find(call=>call[0]==='consent' && call[1]==='default')
+  const config = calls.find(call=>call[0]==='config')
+  assert.equal(consent[2].analytics_storage,'granted')
+  assert.equal(config[2].readcon_version,'1.2.3')
+  assert.equal(window.readconGoogle.setConsent('off'),true)
+  assert.equal(values.get('readcon.device.analyticsConsent'),'off')
+  const update = window.dataLayer.map(call=>Array.from(call))
+    .filter(call=>call[0]==='consent' && call[1]==='update').at(-1)
+  assert.equal(update[2].analytics_storage,'denied')
+  assert.ok(writes.some(value=>value.startsWith('_ga=; Max-Age=0')))
+  assert.ok(writes.some(value=>value.startsWith('_ga_G-EXAMPLE=; Max-Age=0')))
 })
 test('preview não registra o service worker offline',()=>{
   let calls = 0
