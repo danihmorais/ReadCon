@@ -6,6 +6,17 @@ import 'dart:js_interop';
 @JS('readconDevice')
 external _Device? get _device;
 
+@JS('window.readconGoogle')
+external _ReadConGoogle? get _readConGoogle;
+
+extension type _ReadConGoogle(JSObject _) implements JSObject {
+  external bool setConsent(String choice);
+}
+
+bool analyticsAvailable() => _readConGoogle != null;
+bool setAnalyticsConsent(String choice) =>
+    _readConGoogle?.setConsent(choice) ?? false;
+
 extension type _Device(JSObject _) implements JSObject {
   external String read(String key);
   external bool write(String key, String value);
