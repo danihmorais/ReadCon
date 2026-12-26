@@ -8,6 +8,26 @@ void main() {
   final pt = lookupAppLocalizations(const Locale('pt'));
   final en = lookupAppLocalizations(const Locale('en'));
 
+  test('About shows the version of the active deployment', () {
+    String label(AppLocalizations strings, String path) => readConVersionLabel(
+      strings,
+      Uri.parse(path),
+      production: '1.0.6',
+      preview: '1.0.4',
+    );
+
+    expect(pt.uiAboutTheEditor, 'Sobre o ReadCon');
+    expect(en.uiAboutTheEditor, 'About ReadCon');
+    expect(label(pt, '/ReadCon/app-teste/#/books'), 'Testes v1.0.4');
+    expect(label(pt, '/ReadCon/app/?next=/app-teste/'), 'Produção v1.0.6');
+    expect(label(en, '/ReadCon/app-teste/'), 'Testing v1.0.4');
+    expect(label(en, '/ReadCon/app/'), 'Production v1.0.6');
+    expect(
+      readConVersionLabel(pt, Uri.parse('/'), production: ''),
+      'Versão local',
+    );
+  });
+
   test('reader, notebook and study messages follow the selected language', () {
     expect(pt.analyticsPrivacySettings, 'Privacidade e métricas');
     expect(en.analyticsPrivacySettings, 'Privacy and usage metrics');

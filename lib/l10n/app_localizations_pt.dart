@@ -2924,7 +2924,16 @@ class AppLocalizationsPt extends AppLocalizations {
   String get uiAbout => 'Sobre';
 
   @override
-  String get uiAboutTheEditor => 'Sobre o editor';
+  String get uiAboutTheEditor => 'Sobre o ReadCon';
+
+  @override
+  String get buildTesting => 'Testes';
+
+  @override
+  String get buildProduction => 'Produção';
+
+  @override
+  String get buildLocal => 'Versão local';
 
   @override
   String uiActivityInDays(Object year, Object days) {

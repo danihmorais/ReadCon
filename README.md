@@ -4,6 +4,8 @@ O ReadCon reúne **biblioteca, leitor, cadernos e flashcards em um só aplicativ
 
 [**Abrir o ReadCon**](https://danihmorais.github.io/ReadCon/app/) · [Conhecer o aplicativo](https://danihmorais.github.io/ReadCon/) · [Relatar um problema](https://danihmorais.github.io/ReadCon/relatar.html)
 
+Abra **Sobre o ReadCon** pelo ícone de informações para consultar o ambiente e a versão em uso, mesmo offline. A linha mostra **Testes** em `/app-teste/` e **Produção** em `/app/`, com a numeração de cada publicação. Compilações sem versão informada exibem **Versão local**.
+
 ## Recursos para estudar
 
 - **Biblioteca e leitor** — organize coleções, destaque trechos e ouça o texto em voz alta.

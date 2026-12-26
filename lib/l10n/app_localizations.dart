@@ -1800,6 +1800,12 @@ abstract class AppLocalizations {
 
   String get uiAboutTheEditor;
 
+  String get buildTesting;
+
+  String get buildProduction;
+
+  String get buildLocal;
+
   String uiActivityInDays(Object year, Object days);
 
   String get uiAddNote;
