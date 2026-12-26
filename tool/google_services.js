@@ -2,7 +2,7 @@
 (() => {
   if (location.origin !== 'https://danihmorais.github.io' ||
       !location.pathname.startsWith('/ReadCon/app/')) return
-  const {measurement} = READCON_GOOGLE
+  const {measurement,version} = READCON_GOOGLE
   const loaded = new Set()
   function load(src) {
     if (loaded.has(src)) return
@@ -23,10 +23,10 @@
           window.gtag = gtag
           gtag('js',new Date())
           gtag('config',measurement,{
-            send_page_view:false,allow_google_signals:false,
+            allow_google_signals:false,
             allow_ad_personalization_signals:false,
             page_location:location.origin + '/ReadCon/app/',page_title:'ReadCon',
-            page_referrer:''
+            page_referrer:'',readcon_version:version
           })
         }
         load('https://www.googletagmanager.com/gtag/js?id=' + measurement)
