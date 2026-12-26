@@ -23,14 +23,21 @@ class _FavoriteButton extends StatelessWidget {
 Future<void> _toggleCardFavorite(
   BuildContext context,
   BookFlashcard card,
+  FlashcardDeck deck,
   Future<void> Function() save,
+  Future<void> Function(FlashcardDeck, int)? saveCard,
 ) async {
   final previous = card.updatedAt;
   final favorite = card.favorite;
   card.favorite = !favorite;
   card.updatedAt = DateTime.now();
   try {
-    await save();
+    final index = deck.cards.indexOf(card);
+    if (saveCard != null && index >= 0) {
+      await saveCard(deck, index);
+    } else {
+      await save();
+    }
   } catch (error) {
     card.favorite = favorite;
     card.updatedAt = previous;

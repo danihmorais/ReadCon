@@ -24,6 +24,36 @@ Future<void> openDeckGrid(WidgetTester tester) async {
 
 void main() {
   configureCardTests();
+  testWidgets('favorite and new filters count a shared card once', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final deck = FlashcardDeck(name: 'D', cards: [
+      BookFlashcard(front: 'Q', back: 'A'),
+    ]);
+    final writes = <int>[];
+    await tester.pumpWidget(host(FlashcardDeckPage(
+      deck: deck,
+      onSave: () async => fail('expected a single card write'),
+      onReview: (_, index) async { writes.add(index); },
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+    await tester.pumpAndSettle();
+    expect(writes, [0]);
+    expect(deck.cards.single.favorite, isTrue);
+    await tester.tap(find.text('Estudar por nota'));
+    await tester.pumpAndSettle();
+    for (final id in [6, 0]) {
+      final filter = find.byKey(ValueKey('rating-$id'));
+      await tester.ensureVisible(filter);
+      await tester.tap(filter);
+      await tester.pumpAndSettle();
+      expect(find.text('Revisar (1)'), findsOneWidget);
+    }
+  });
+
   testWidgets('Localizes built-in deck labels without changing stored names', (
     tester,
   ) async {

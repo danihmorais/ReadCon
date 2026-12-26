@@ -1960,7 +1960,9 @@ class _LibraryPageState extends State<LibraryPage> {
                 ? strings.emptyBookSearch
                 : _appStrings(context).uiEmptyFolder,
           ),
-        ...[...visible.where((b) => b.favorite), ...visible.where((b) => !b.favorite)].map(
+        ...visible.where((b) => b.favorite).followedBy(
+          visible.where((b) => !b.favorite),
+        ).map(
           (b) => Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(

@@ -98,7 +98,8 @@ BookFlashcard duplicateCard(BookFlashcard card) => BookFlashcard.fromJson({
 });
 
 class _Grid extends StatefulWidget {
-  const _Grid(this.deck, this.save, this.decks, this.edit);
+  const _Grid(this.deck, this.save, this.decks, this.saveCard, this.edit);
+  final Future<void> Function(FlashcardDeck, int)? saveCard;
   final Future<void> Function(BookFlashcard) edit;
   final List<FlashcardDeck> decks;
   final FlashcardDeck deck;
@@ -434,7 +435,9 @@ class _GridState extends State<_Grid> {
                       final star = _FavoriteButton(c.favorite, () async {
                         setState(() => busy = true);
                         try {
-                          await _toggleCardFavorite(context, c, widget.save);
+                          await _toggleCardFavorite(
+                            context, c, widget.deck, widget.save, widget.saveCard,
+                          );
                         } finally {
                           if (mounted) setState(() => busy = false);
                         }

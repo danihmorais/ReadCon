@@ -1948,6 +1948,20 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
   }
 
   final _cardList = DeckListCache();
+  final _savingFavorites = <BookFlashcard>{};
+
+  Future<void> _favorite(BookFlashcard card) async {
+    if (!_savingFavorites.add(card)) return;
+    try {
+      await _toggleCardFavorite(
+        context, card, widget.deck, widget.onSave, widget.onReview,
+      );
+    } finally {
+      _savingFavorites.remove(card);
+      if (mounted) setState(() {});
+    }
+  }
+
   Timer? _queryTimer;
 
   void _changeQuery(String value) {
@@ -2673,6 +2687,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                               widget.deck,
                               widget.onSave,
                               widget.decks,
+                              widget.onReview,
                               (card) => _editCard(card: card),
                             ),
                           ),
@@ -2779,10 +2794,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                   : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _FavoriteButton(card.favorite, () async {
-                          await _toggleCardFavorite(context, card, widget.onSave);
-                          if (mounted) setState(() {});
-                        }),
+                        _FavoriteButton(card.favorite, () => _favorite(card)),
                         PopupMenuButton<String>(
                           onSelected: (action) {
                             if (action == 'move') {

@@ -589,7 +589,9 @@ class _StudyPageState extends State<StudyPage> {
                         _saving ? null : () async {
                           setState(() => _saving = true);
                           try {
-                            await _toggleCardFavorite(context, card, widget.onSave);
+                            await _toggleCardFavorite(
+                              context, card, _deck, widget.onSave, widget.onReview,
+                            );
                           } finally {
                             if (mounted) setState(() => _saving = false);
                           }

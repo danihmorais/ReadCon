@@ -616,6 +616,33 @@ void main() {
     expect(ReaderTool.ink.localizedLabel(strings), 'Pen');
   });
 
+  testWidgets('starring a book pins it without changing storage order', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'books': [
+        for (final id in ['A.txt', 'B.txt'])
+          jsonEncode(Book(name: id, ext: 'txt', storageId: id).toJson()),
+      ],
+    });
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+    double y(String name) => tester.getCenter(find.text(name)).dy;
+    expect(y('A.txt'), lessThan(y('B.txt')));
+    await tester.tap(find.byTooltip('Adicionar aos favoritos').last);
+    await tester.pumpAndSettle();
+    expect(y('B.txt'), lessThan(y('A.txt')));
+    final prefs = await SharedPreferences.getInstance();
+    final saved = jsonDecode(prefs.getStringList('books')!.last);
+    expect(saved['name'], 'B.txt');
+    expect(saved['favorite'], isTrue);
+    await tester.tap(find.byTooltip('Remover dos favoritos'));
+    await tester.pumpAndSettle();
+    expect(y('A.txt'), lessThan(y('B.txt')));
+  });
+
   testWidgets('ReadCon opens the library', (tester) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});
