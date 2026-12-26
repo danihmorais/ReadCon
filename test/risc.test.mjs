@@ -50,6 +50,7 @@ function setup(t) {
     },
   };
   t.mock.method(globalThis,'fetch',async (url,opts) => {
+    if (url !== 'https://oauth2.googleapis.com/token') assert.equal(opts.redirect,'manual');
     if (url === iss + '/.well-known/risc-configuration')
       return Response.json({issuer:iss,jwks_uri:'https://www.googleapis.com/oauth2/v3/certs'});
     if (url === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({keys:[jwk]});

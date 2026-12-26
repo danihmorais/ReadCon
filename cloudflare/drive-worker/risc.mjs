@@ -22,7 +22,7 @@ export async function grantIndex(env, id, token, result, created, ciphertext) {
   if (scopes.includes('openid') && (scopes.includes('email') ||
       scopes.includes('https://www.googleapis.com/auth/userinfo.email'))) {
     const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-      headers: {Authorization:'Bearer ' + result.access_token}, redirect:'error',
+      headers: {Authorization:'Bearer ' + result.access_token}, redirect:'manual',
       cache:'no-store', signal:AbortSignal.timeout(5000),
     });
     if (!response.ok) throw Error('Google identity unavailable');
@@ -40,7 +40,7 @@ export async function grantIndex(env, id, token, result, created, ciphertext) {
 }
 
 async function googleJson(url) {
-  const response = await fetch(url, {redirect:'error', signal:AbortSignal.timeout(5000)});
+  const response = await fetch(url, {redirect:'manual', signal:AbortSignal.timeout(5000)});
   if (!response.ok) throw Error('Google discovery unavailable');
   return response.json();
 }
