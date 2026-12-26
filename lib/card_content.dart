@@ -532,7 +532,7 @@ class CardContent extends StatelessWidget {
         spans.add(TextSpan(text: value.substring(start, match.start), style: current));
       }
       final expression = match.group(1) ?? match.group(2) ?? match.group(3)!;
-      spans.add(_mathSpan(expression, current));
+      spans.add(_mathSpan(expression, current, inline: match.group(1) != null));
       start = match.end;
     }
     if (start < value.length) {
@@ -583,7 +583,7 @@ class CardContent extends StatelessWidget {
     }
   }
 
-  InlineSpan _mathSpan(String expression, TextStyle current) {
+  InlineSpan _mathSpan(String expression, TextStyle current, {required bool inline}) {
     if (!kIsWeb) {
       return TextSpan(
         text: expression,
@@ -591,6 +591,12 @@ class CardContent extends StatelessWidget {
       );
     }
     final size = current.fontSize ?? 18;
+    if (inline) {
+      return WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: _InlineFormula(expression, size, current.color),
+      );
+    }
     return WidgetSpan(
       alignment: PlaceholderAlignment.middle,
       child: SizedBox(
@@ -892,3 +898,47 @@ final texPattern = RegExp(
   r'\\\((.*?)\\\)|\\\[(.*?)\\\]|\$\$(.*?)\$\$',
   dotAll: true,
 );
+
+class _InlineFormula extends StatefulWidget {
+  const _InlineFormula(this.expression, this.size, this.color);
+  final String expression;
+  final double size;
+  final Color? color;
+
+  @override
+  State<_InlineFormula> createState() => _InlineFormulaState();
+}
+
+class _InlineFormulaState extends State<_InlineFormula> {
+  Size? measured;
+
+  @override
+  void didUpdateWidget(_InlineFormula oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.expression != oldWidget.expression || widget.size != oldWidget.size) {
+      measured = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final expression = widget.expression;
+    final size = widget.size;
+    final color = widget.color ?? DefaultTextStyle.of(context).style.color ?? Colors.black;
+    return SizedBox(
+      width: measured?.width ?? size,
+      height: measured?.height ?? size * 1.3,
+      child: HtmlElementView.fromTagName(
+        key: ValueKey((expression, size, color)),
+        tagName: 'span',
+        onElementCreated: (element) {
+          renderInlineFormula(element, expression, size, color.toARGB32(), (w, h) {
+            if (!mounted || widget.expression != expression || widget.size != size) return;
+            final next = Size(w, h);
+            if (next != measured) setState(() => measured = next);
+          });
+        },
+      ),
+    );
+  }
+}

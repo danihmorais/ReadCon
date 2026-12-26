@@ -29,12 +29,22 @@ String readerHtmlText(String source) {
   for (final node in body.querySelectorAll('style,script')) {
     node.remove();
   }
+  var boundary = '\uE000';
+  final original = body.text;
+  while (original.contains(boundary)) {
+    boundary += boundary;
+  }
   for (final node in body.querySelectorAll(
     'p,div,li,h1,h2,h3,h4,h5,h6,br,tr',
   )) {
-    node.append(dom.Text(' '));
+    node.append(dom.Text(boundary));
   }
-  return body.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return body.text
+      .replaceAllMapped(
+        RegExp('(?:\\s|$boundary)+'),
+        (m) => m[0]!.contains(boundary) ? '\n' : ' ',
+      )
+      .trim();
 }
 
 String epubReadingText(Archive archive) {

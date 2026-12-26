@@ -6,6 +6,7 @@ class FlashcardsPage extends StatefulWidget {
     required this.decks,
     required this.onSave,
     this.onReview,
+    this.onDeckSave,
     this.folder,
     this.warnings = const [],
     this.frame,
@@ -16,6 +17,7 @@ class FlashcardsPage extends StatefulWidget {
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
   final Future<void> Function(FlashcardDeck, int)? onReview;
+  final Future<void> Function(FlashcardDeck)? onDeckSave;
 
   @override
   State<FlashcardsPage> createState() => _FlashcardsPageState();
@@ -59,6 +61,14 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   Future<void> _persistReview(FlashcardDeck deck, int cardIndex) async {
     try {
       await (widget.onReview?.call(deck, cardIndex) ?? widget.onSave());
+    } finally {
+      _stats[deck] = null;
+    }
+  }
+
+  Future<void> _persistDeck(FlashcardDeck deck) async {
+    try {
+      await (widget.onDeckSave?.call(deck) ?? widget.onSave());
     } finally {
       _stats[deck] = null;
     }
@@ -148,7 +158,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       d.settings = {...d.settings, key: d.settings[key] != true};
     }
     try {
-      await _persist();
+      await (items.length == 1 ? _persistDeck(items.single) : _persist());
     } catch (e) {
       old.forEach((d, v) => d.settings = v);
       if (mounted) _showError(e);
@@ -279,6 +289,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 decks: widget.decks,
                 onSave: _persist,
                 onReview: _persistReview,
+                onDeckSave: _persistDeck,
                 warnings: widget.warnings,
                 frame: widget.frame,
                 folder: deck,
@@ -288,6 +299,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 decks: widget.decks,
                 onSave: _persist,
                 onReview: _persistReview,
+                onDeckSave: _persistDeck,
               ),
       ),
     );
@@ -365,7 +377,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
         )
         ..description = description.text.trim();
       try {
-        await _persist();
+        await _persistDeck(deck);
       } catch (_) {
         deck
           ..name = oldName
@@ -666,20 +678,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       if (imported.isEmpty) {
         throw FormatException(appMessages.noAnkiCards);
       }
-      final added = importDeckPaths(imported, widget.decks);
-      widget.decks.addAll(added);
-      try {
-        await _persist();
-      } catch (_) {
-        for (final deck in added) {
-          widget.decks.remove(deck);
-        }
-        rethrow;
-      }
+      final result = await saveImportedDecks(imported, widget.decks, _persist);
       if (mounted) {
         setState(_invalidateStats);
-        final cardDecks = added.where((deck) => !deck.folder && deck.cards.isNotEmpty).toList();
-        final count = cardDecks.fold(0, (total, deck) => total + deck.cards.length);
+        final cardDecks = result.decks.where((deck) => !deck.folder && deck.cards.isNotEmpty).toList();
+        final count = result.count;
         final names = cardDecks.map((deck) => deck.name).take(4).join(', ');
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
@@ -1253,6 +1256,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                                 decks: widget.decks,
                                 onSave: _persist,
                                 onReview: _persistReview,
+                                onDeckSave: _persistDeck,
                                 warnings: widget.warnings,
                                 frame: widget.frame,
                                 folder: ancestor,
@@ -1721,11 +1725,13 @@ class FlashcardDeckPage extends StatefulWidget {
     this.decks = const [],
     required this.onSave,
     this.onReview,
+    this.onDeckSave,
   });
   final FlashcardDeck deck;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
   final Future<void> Function(FlashcardDeck, int)? onReview;
+  final Future<void> Function(FlashcardDeck)? onDeckSave;
 
   @override
   State<FlashcardDeckPage> createState() => _FlashcardDeckPageState();
@@ -1851,7 +1857,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     if (!mounted || confirmed != true) return;
     widget.deck.cards.removeWhere(items.containsKey);
     try {
-      await widget.onSave();
+      await _saveCurrentDeck();
       if (!mounted) return;
       setState(selectedCards.clear);
       _undoCards(
@@ -1917,7 +1923,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         card.updatedAt = DateTime.now();
       }
       try {
-        await widget.onSave();
+        await _saveCurrentDeck();
         if (mounted) setState(selectedCards.clear);
       } catch (error) {
         previous.forEach((card, value) {
@@ -1991,7 +1997,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     widget.deck.settings = next;
     widget.deck.migrateSchedules(DateTime.now());
     try {
-      await widget.onSave();
+      await _saveCurrentDeck();
     } catch (e) {
       widget.deck.settings = old;
       for (final (i, card) in widget.deck.cards.indexed) {
@@ -2187,7 +2193,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         ..frontTemplate = front.text
         ..backTemplate = back.text;
       try {
-        await widget.onSave();
+        await _saveCurrentDeck();
       } catch (_) {
         widget.deck
           ..type = oldKind
@@ -2205,9 +2211,12 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     }
   }
 
+  Future<void> _saveCurrentDeck() =>
+      widget.onDeckSave?.call(widget.deck) ?? widget.onSave();
+
   Future<void> _note([BookFlashcard? card]) async {
     try {
-      await editNote(context, widget.deck, widget.onSave, card);
+      await editNote(context, widget.deck, _saveCurrentDeck, card);
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) _showError(e);
@@ -2396,6 +2405,8 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
       _lastCardType = type;
       final next = BookFlashcard(
         id: card?.id,
+        ankiGuid: card?.ankiGuid,
+        ankiOrdinal: card?.ankiOrdinal ?? 0,
         fields: card?.fields,
         templateId: card?.templateId,
         fsrsState: card?.fsrsState,
@@ -2422,19 +2433,15 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
         createdAt: card?.createdAt,
       );
       final oldIndex = card == null ? -1 : widget.deck.cards.indexOf(card);
-      if (oldIndex < 0) {
-        widget.deck.cards.add(next);
-      } else {
-        widget.deck.cards[oldIndex] = next;
-      }
+      final replacements = splitClozeCards(next);
+      final start = oldIndex < 0 ? widget.deck.cards.length : oldIndex;
+      widget.deck.cards.replaceRange(start, start + (oldIndex < 0 ? 0 : 1), replacements);
       try {
-        await widget.onSave();
+        await _saveCurrentDeck();
       } catch (_) {
-        if (oldIndex < 0) {
-          widget.deck.cards.remove(next);
-        } else {
-          widget.deck.cards[oldIndex] = card!;
-        }
+        widget.deck.cards.replaceRange(start, start + replacements.length, [
+          if (oldIndex >= 0) card!,
+        ]);
         rethrow;
       }
       if (mounted) setState(() {});
@@ -2453,7 +2460,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     if (index < 0) return;
     widget.deck.cards.remove(card);
     try {
-      await widget.onSave();
+      await _saveCurrentDeck();
       if (mounted) {
         setState(() {});
         _undoCards(
@@ -2479,7 +2486,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
     card.updatedAt = DateTime.now();
     card.suspended = !original;
     try {
-      await widget.onSave();
+      await _saveCurrentDeck();
       if (mounted) setState(() {});
     } catch (error) {
       card.suspended = original;

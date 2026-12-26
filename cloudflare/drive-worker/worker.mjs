@@ -61,6 +61,9 @@ async function handle(request, env) {
   const body = await request.json().catch(() => null);
   const db = (sql, ...args) => env.DB.prepare(sql).bind(...args);
   if (!clientId || !secret || !body) return reply(400);
+  const started = Math.floor(Date.now() / 1000);
+  const sessionId = async session => base64(await crypto.subtle.digest(
+    'SHA-256', encoder.encode(microsoft ? 'microsoft:' + session : session)));
   if (popup) {
     if (request.headers.get('X-Requested-With') !== 'ReadCon') return reply(403);
     if (!['drive', 'notebook'].includes(body.purpose) ||
@@ -78,7 +81,16 @@ async function handle(request, env) {
     const result = await response.json();
     if (!result.scope?.split(' ').includes(required)) return reply(403);
     if (!result.access_token || !(result.expires_in > 60)) return reply(502);
-    return reply(200, {access_token: result.access_token, expires_in: result.expires_in});
+    const session = random();
+    const id = await sessionId(session);
+    const expires = Math.min(3600, Number(result.expires_in));
+    const index = await grantIndex(env, id, result.refresh_token, result, started, '');
+    if (!index) return reply(403, {error:'identity_required'});
+    await env.DB.batch([
+      db('INSERT INTO sessions (id,ciphertext,expires) VALUES (?,?,?)', id, '', Date.now() + expires * 1000),
+      index,
+    ]);
+    return reply(200, {access_token: result.access_token, expires_in: expires, session});
   }
   const prefix = microsoft ? 'handoff:ms:' : 'handoff:google:';
   if (path === '/handoff') {
@@ -103,9 +115,10 @@ async function handle(request, env) {
   const exchange = path === '/exchange';
   const session = exchange ? random() : body.session;
   if (!valid(session)) return reply(401);
-  const id = base64(await crypto.subtle.digest('SHA-256', encoder.encode(microsoft ? 'microsoft:' + session : session)));
+  const id = await sessionId(session);
   if (route === '/session') {
-    const active = await db('SELECT id FROM sessions WHERE id=? AND expires>?', id, Date.now()).first();
+    const active = await db(`SELECT s.id FROM sessions s JOIN google_grants g ON g.session_id=s.id
+      WHERE s.id=? AND s.expires>? AND g.account IS NOT NULL AND g.account<>''`, id, Date.now()).first();
     return reply(200, {active: Boolean(active)});
   }
   const drop = () => db('DELETE FROM sessions WHERE id = ?', id).run();
@@ -113,7 +126,6 @@ async function handle(request, env) {
     await drop();
     return reply(200);
   }
-  const started = Math.floor(Date.now() / 1000);
   let grant;
   let row;
   if (exchange) {
@@ -129,9 +141,10 @@ async function handle(request, env) {
       redirect_uri: callback === preview.pathname ? preview.href : production.href,
     };
   } else {
-    row = await db(`SELECT s.ciphertext,g.session_id,g.account FROM sessions s
+    row = await db(`SELECT s.ciphertext,g.account FROM sessions s
       LEFT JOIN google_grants g ON g.session_id=s.id WHERE s.id=? AND s.expires>?`, id, Date.now()).first();
-    if (!row) return reply(401);
+    if (!row || !row.ciphertext) return reply(401);
+    if (!microsoft && !row.account) return reply(401, {error:'identity_required'});
     grant = {grant_type: 'refresh_token', refresh_token: await unseal(env, id, row.ciphertext)};
   }
   const tokenEndpoint = microsoft
@@ -162,10 +175,9 @@ async function handle(request, env) {
     ? db('INSERT INTO sessions (id,ciphertext,expires) VALUES (?,?,?)', id, ciphertext, expires)
     : db('UPDATE sessions SET ciphertext=?, expires=? WHERE id=? AND ciphertext=?',
       ciphertext, expires, id, row.ciphertext);
-  if (!microsoft && (exchange || !row.session_id || result.refresh_token ||
-      (!row.account && granted.includes('openid')))) {
-    const index = await grantIndex(env, id, result.refresh_token || grant.refresh_token,
-      result, exchange ? started : 0, ciphertext);
+  if (!microsoft && (exchange || result.refresh_token)) {
+    const index = await grantIndex(env, id, result.refresh_token, result, exchange ? started : 0, ciphertext, row?.account);
+    if (!index) return reply(403, {error:'identity_required'});
     const [updated] = await env.DB.batch([write, index]);
     if (!updated.meta.changes) return reply(409);
   } else if (!(await write.run()).meta.changes) return reply(409);

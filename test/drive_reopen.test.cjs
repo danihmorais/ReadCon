@@ -36,7 +36,7 @@ test('Drive survives Chromium restarts and drops expired or rejected tokens', as
         hasGrantedAllScopes: () => true,
       }}};
       window.readConDriveWorker = 'https://worker.test';
-      window.fetch = async () => ({ok:true,json:async () => ({access_token:'test-token',expires_in:3600})});
+      window.fetch = async () => ({ok:true,json:async () => ({access_token:'test-token',expires_in:3600,session:"popup",active:true})});
     });
     return page;
   }

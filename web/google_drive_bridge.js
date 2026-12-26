@@ -25,8 +25,21 @@ window.readConGoogleCode = async (clientId, purpose, scope, hint) => {
   });
   if (!response.ok) throw Error('access_denied');
   const token = await response.json();
-  if (!token.access_token || !(token.expires_in > 60)) throw Error('access_denied');
+  if (!token.access_token || !token.session || !(token.expires_in > 60)) throw Error('access_denied');
   return token;
+};
+
+window.readConGoogleSession = async (clientId, session, close = false) => {
+  const endpoint = window.readConDriveWorker;
+  if (!session || !endpoint?.startsWith('https://')) return false;
+  const response = await fetch(endpoint + (close ? '/disconnect' : '/session'), {
+    method:'POST', cache:'no-store', redirect:'error', credentials:'omit',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({clientId,session}),
+    signal:AbortSignal.timeout(10000),
+  });
+  if (response.status === 401 || response.status === 403) return false;
+  if (!response.ok) throw Error('Drive OAuth HTTP ' + response.status);
+  return !close && (await response.json()).active === true;
 };
 
 function readConDriveReturn() {
@@ -204,7 +217,6 @@ function createDriveBridge(microsoft) {
       cache: 'no-store', redirect: 'error', credentials: 'omit',
       signal: AbortSignal.timeout(20000),
     });
-    if (path === '/session' && response.status === 404) return {active:true}; // Older Worker during rollout.
     if (path === '/status' && response.status === 404) return {enabled: false};
     if (response.status === 401 && path === '/refresh') return null;
     if (!response.ok) throw new Error('Drive OAuth HTTP ' + response.status);
@@ -402,7 +414,7 @@ function createDriveBridge(microsoft) {
       result = await request('/refresh', clientId, {session});
       if (!result) {
         await removeRecord(name, record.id);
-        return '';
+        return interactive ? remember(clientId, await connect(clientId)) : '';
       }
     } else {
       if (microsoft && !(await request('/status', clientId, {})).enabled) {
@@ -424,9 +436,16 @@ function createDriveBridge(microsoft) {
 
   const disconnect = async clientId => {
     if (pending) await pending.result.catch(() => {});
+    if (!microsoft) await restore(clientId);
+    if (!microsoft && memory?.clientId === clientId && memory.popupSession) {
+      await window.readConGoogleSession(clientId, memory.popupSession, true);
+    }
     if (endpoint) {
       const name = deviceKey(clientId);
-      const record = await transaction('readonly', store => store.get(name));
+      const record = await transaction('readonly', store => store.get(name)).catch(error => {
+        if (microsoft || !memory?.popupSession) throw error;
+        return null;
+      });
       if (record) {
         const {session} = await decrypt(record);
         await request('/disconnect', clientId, {session});
@@ -452,8 +471,16 @@ function createDriveBridge(microsoft) {
       if (record) {
         const {session} = await decrypt(record);
         const status = await request('/session', clientId, {session});
-        if (status.active) return saved;
+        if (status.active === true) return memory?.token === saved ? saved : '';
         await removeRecord(name, record.id);
+      }
+      await forget(saved);
+      if (!interactive) return '';
+    } else if (saved && !microsoft) {
+      const cached = memory;
+      if (await window.readConGoogleSession(clientId, cached?.popupSession)) {
+        if (memory?.token === saved && memory.popupSession === cached.popupSession) return saved;
+        return '';
       }
       await forget(saved);
       if (!interactive) return '';
@@ -480,7 +507,7 @@ function createDriveBridge(microsoft) {
     const token = response.access_token;
     const expiresAt = Date.now() + Number(response.expires_in) * 1000;
     if (Number.isFinite(expiresAt) && expiresAt > Date.now() + 60000) {
-      await save({clientId, token, expiresAt});
+      await save({clientId, token, expiresAt, popupSession:response.session});
     }
     try {
       const info = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {

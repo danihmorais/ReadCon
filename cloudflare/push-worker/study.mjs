@@ -82,8 +82,17 @@ export async function dispatchStudy(env, at, send) {
   ).bind(next,row.fid,row.next_due,row.revision)))
   const pending = jobs.filter(({body},i) => body && claims[i].meta.changes)
   for (let i=0; i<pending.length; i+=4) {
-    const outcomes = await Promise.all(pending.slice(i,i+4).map(send))
-    if (outcomes.includes('pause')) throw Error('FCM temporariamente indisponível')
+    const batch = pending.slice(i,i+4)
+    const outcomes = await Promise.all(batch.map(async job => {
+      try { return await send(job) } catch { return 'pause' }
+    }))
+    if (outcomes.includes('pause')) {
+      const retry = batch.filter((_,j) => outcomes[j] === 'pause').concat(pending.slice(i+4))
+      await env.DB.batch(retry.map(({row,next}) => env.DB.prepare(
+        'UPDATE study_schedules SET next_due=? WHERE fid=? AND next_due=? AND revision=?'
+      ).bind(row.next_due,row.fid,next,row.revision)))
+      throw Error('FCM temporariamente indisponível')
+    }
     if (outcomes.includes('failed')) console.error('FCM recusou um lembrete de estudo')
   }
 }

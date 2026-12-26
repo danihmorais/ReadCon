@@ -154,6 +154,7 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"version={production_version if target == 'production' else test_version}\n")
               output.write(f"target={target}\n")
+              output.write(f"production_version={production_version}\n")
               output.write(f"test_version={test_version}\n")
           print(f"Versão de produção: {production_version}; versão de teste: {test_version}; destino: {target}")
           PY
@@ -197,9 +198,10 @@ jobs:
           MICROSOFT_OAUTH_WEB_CLIENT_ID: ${{ vars.MICROSOFT_OAUTH_WEB_CLIENT_ID }}
           READCON_PIX_KEY: ${{ vars.READCON_PIX_KEY }}
           READCON_SUPPORT_EMAIL: ${{ vars.READCON_SUPPORT_EMAIL }}
-          READCON_BUILD_VERSION: ${{ steps.version.outputs.version }}
+          READCON_TEST_VERSION: ${{ steps.version.outputs.test_version }}
+          READCON_BUILD_VERSION: ${{ steps.version.outputs.production_version }}
         run: |
-          flutter build web --wasm --release --base-href /ReadCon/app/ --web-content-hash --no-web-resources-cdn --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_PIX_KEY=$READCON_PIX_KEY" --dart-define="READCON_SUPPORT_EMAIL=$READCON_SUPPORT_EMAIL"
+          flutter build web --wasm --release --base-href /ReadCon/app/ --web-content-hash --no-web-resources-cdn --dart-define="READCON_BUILD_VERSION=$READCON_BUILD_VERSION" --dart-define="READCON_TEST_VERSION=$READCON_TEST_VERSION" --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_PIX_KEY=$READCON_PIX_KEY" --dart-define="READCON_SUPPORT_EMAIL=$READCON_SUPPORT_EMAIL"
           node tool/check_web_build.mjs
           find build/web -type f -name '*.map' -delete
           if find build/web -type f -name '*.map' -print -quit | grep -q .; then

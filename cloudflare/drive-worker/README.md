@@ -48,13 +48,15 @@ O identificador aleatório local permite atualizar ou excluir uma única nota po
 
 ## Publicação da autorização por código
 
-Publique o Worker com a rota POST `/popup` antes de disponibilizar o PWA atualizado. A rota atende o Gemini Notebook e a alternativa do Drive quando o IndexedDB está indisponível. Ela confere a origem e o cabeçalho de proteção contra CSRF, usa a origem de `APP_URL` na troca do código e entrega apenas o token de acesso temporário e sua validade. O navegador verifica o parâmetro `state` antes do envio. A conexão persistente do Drive continua em `/exchange` com PKCE.
+Publique o Worker com a rota POST `/popup` antes de disponibilizar o PWA atualizado. A rota atende o Gemini Notebook e a alternativa do Drive quando o IndexedDB está indisponível. Ela confere a origem e o cabeçalho de proteção contra CSRF, usa a origem de `APP_URL` na troca do código e entrega o token de acesso temporário, a validade e um identificador aleatório de sessão. O Worker não guarda a credencial de renovação do popup. A sessão expira em até uma hora. O navegador verifica o parâmetro `state` antes do envio. A conexão persistente do Drive continua em `/exchange` com PKCE.
 
-Confira no cliente Web a origem JavaScript `https://danihmorais.github.io`, a URL de retorno do Drive e os escopos efetivamente usados. Teste o consentimento e a reconexão de cada integração separadamente. Se o aviso “Usar fluxos seguros” permanecer, confira os clientes destacados na verificação do projeto. Atestado e propriedade de clientes nativos são configurações separadas.
+Confira no cliente Web a origem JavaScript `https://danihmorais.github.io`, os retornos exatos `https://danihmorais.github.io/ReadCon/app/drive-callback.html` e `https://danihmorais.github.io/ReadCon/app-teste/drive-callback.html` e os escopos efetivamente usados. Teste o consentimento e a reconexão de cada integração separadamente. Se o aviso “Usar fluxos seguros” permanecer, confira os clientes destacados na verificação do projeto. Atestado e propriedade de clientes nativos são configurações separadas.
 
 ## Proteção entre contas do Google
 
 O receptor HTTPS é `https://readcon-drive.daniel-assis-morais.workers.dev/risc`. A rota recebe JWTs de evento assinados pelo Google, verifica a assinatura RS256 com as chaves descobertas no Google, o emissor e o cliente OAuth Web. A resposta 202 confirma o processamento no D1. A rota não recebe códigos de autorização. Preserve as URIs de redirecionamento OAuth existentes.
+
+O Worker aceita somente o destinatário configurado em `GOOGLE_CLIENT_ID`. Compare-o com `GOOGLE_OAUTH_WEB_CLIENT_ID` no build. Se o painel indicar outro cliente, identifique a aplicação antes de alterar permissões. O diagnóstico de “Usar fluxos seguros” é separado do registro RISC.
 
 ### Publicação e ativação
 
@@ -62,20 +64,27 @@ O receptor HTTPS é `https://readcon-drive.daniel-assis-morais.workers.dev/risc`
 2. No projeto do cliente OAuth da PWA, em **Google Auth Platform → Acesso a dados**, confirme `openid`, `.../auth/userinfo.email` e `.../auth/drive.appdata`. Verifique as exigências de publicação exibidas pelo Google. Leia os [termos da API RISC](https://console.cloud.google.com/apis/library/risc.googleapis.com) e habilite a API se concordar. Ative também a IAM Service Account Credentials API.
    Em **Google Auth Platform → Branding → Domínios autorizados**, confirme que o domínio do receptor está coberto. Se o Google não aceitar o endereço workers.dev, vincule ao mesmo Worker um domínio personalizado que você controla e verifique o domínio no Google. Nesse caso passe a URL completa como segundo argumento, por exemplo `python3 register_risc.py ID_DO_PROJETO https://sync.exemplo.com/risc`. Se o Firebase Authentication já gerencia o RISC, não substitua o fluxo existente.
 3. Em **IAM e administrador → Contas de serviço**, crie a conta com ID `readcon-risc` e função de projeto `roles/riscconfigs.admin`. Nas permissões **dessa conta de serviço**, conceda ao seu usuário `roles/iam.serviceAccountTokenCreator`. Aguarde a propagação do IAM. A conta deve pertencer ao mesmo projeto do cliente OAuth.
-4. No Cloud Shell, execute o comando abaixo com o ID real do projeto. Revise o script antes de executá-lo. Ele obtém uma credencial temporária de dez minutos, registra os seis eventos tratados, habilita o fluxo e solicita uma verificação. Ele interrompe a execução se encontrar outro receptor ou eventos extras. Não envie uma chave JSON à Cloudflare.
+4. No Cloud Shell, revise o script e consulte o fluxo antes de fazer alterações. Use o ID real do projeto. A opção `--check` consulta o receptor, o método de entrega, os seis eventos e o estado do fluxo com permissões de leitura. Para um fluxo correto, use `--verify` para solicitar um evento de teste sem reconfigurá-lo.
 
 ```bash
 curl -fsSLo register_risc.py https://raw.githubusercontent.com/danihmorais/ReadCon/main/cloudflare/drive-worker/register_risc.py
-python3 register_risc.py ID_DO_PROJETO
+python3 register_risc.py ID_DO_PROJETO --check
+python3 register_risc.py ID_DO_PROJETO --verify
 ```
 
+   Somente para criar ou atualizar o fluxo, execute `python3 register_risc.py ID_DO_PROJETO` sem opção. Esse modo registra os seis eventos, ativa o fluxo e solicita uma verificação. O script preserva outro receptor ou eventos extras. Não envie uma chave JSON à Cloudflare.
+
 5. Execute o SELECT impresso pelo script em **Cloudflare → D1 → readcon-drive → Console**. Uma linha confirma a entrega assinada do teste. Se estiver vazio, aguarde alguns segundos e repita a consulta. Se persistir, confira os códigos HTTP do Worker e o ID do cliente OAuth. Não registre o conteúdo das requisições. A permissão de criar tokens pode ser retirada do usuário depois da verificação.
-6. Para uma conexão antiga, desconecte e autorize novamente o Google Drive no ReadCon. A renovação de uma sessão antiga pode indexar o token, mas não concede a permissão de e-mail. Apenas as contas com o consentimento necessário e o identificador associado ficam cobertas pelos eventos de conta.
+6. Um recibo confirma a entrega. Para validar o encerramento das sessões, teste com duas contas pessoais em ambiente de teste. Após uma revogação da primeira conta, confira se a próxima sincronização exige reconexão, se a segunda continua ativa e se os arquivos locais permanecem disponíveis. A cobertura do Google para contas Workspace é limitada. Mantenha o tratamento de credenciais rejeitadas.
+
+### Sessões anteriores
+
+Sessões Google sem vínculo com uma conta exigem nova autorização explícita. A PWA solicita `openid` e `email`. O Worker exige o identificador `sub` obtido diretamente do Google e permissão de e-mail ou perfil. Uma falha transitória ao consultar o serviço não autoriza a reutilização de um token em cache.
 
 ### Comportamento
 
 A revogação de um token encerra a concessão correspondente. A revogação de sessões ou tokens da conta, a desativação e a exigência de mudança de credenciais encerram as sessões Google afetadas. A nova autorização é explícita. O D1 exclui os índices junto com a sessão. Recibos de teste e de deduplicação contêm resumos e horário e são removidos na limpeza diária após sete dias.
 
-A PWA confere a sessão gerenciada antes de reutilizar um token de acesso do Google Drive. A exclusão impede a renovação no Worker. O Worker não consegue cancelar transferências já iniciadas ou invalidar diretamente um token de curta duração já emitido pelo Google. Conexões temporárias sem sessão no Worker, como o popup do NotebookLM, não são sessões gerenciadas. As sessões Microsoft e os arquivos da biblioteca permanecem intactos.
+A PWA confere a sessão gerenciada antes de reutilizar um token de acesso do Google Drive. A exclusão impede a renovação no Worker. O Worker não consegue cancelar transferências já iniciadas ou invalidar diretamente um token de curta duração já emitido pelo Google. O Drive sem IndexedDB e o Notebook verificam a sessão temporária antes de reutilizar o acesso. A recusa elimina o acesso em cache. As sessões Microsoft e os arquivos da biblioteca permanecem intactos.
 
 Referências oficiais em [Proteção entre contas](https://developers.google.com/identity/protocols/risc) e [credenciais temporárias do IAM](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken).

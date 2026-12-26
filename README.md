@@ -4,9 +4,18 @@ O ReadCon reúne **biblioteca, leitor, cadernos e flashcards em um só aplicativ
 
 [**Abrir o ReadCon**](https://danihmorais.github.io/ReadCon/app/) · [Conhecer o aplicativo](https://danihmorais.github.io/ReadCon/) · [Relatar um problema](https://danihmorais.github.io/ReadCon/relatar.html)
 
+Abra **Sobre o ReadCon** pelo ícone de informações para consultar o ambiente e a versão em uso, mesmo offline. A linha mostra **Testes** em `/app-teste/` e **Produção** em `/app/`, com a numeração de cada publicação. Compilações sem versão informada exibem **Versão local**.
+
+## Leitura, revisão e sincronização
+
+- A leitura de HTML e EPUB mantém os parágrafos e preserva a posição dos realces existentes. O leitor usa a posição no texto para reabrir páginas após mudanças de fonte ou de tela. Para livros antigos sem essa posição, usa o progresso salvo.
+- Ao criar uma frente com `{{c1::A}}` e `{{c2::B}}`, o ReadCon cria dois cartões. Repetir o mesmo número oculta os trechos juntos. Fórmulas entre `\(` e `\)` ficam na linha do texto.
+- A reimportação de um APKG usa o GUID da nota e o número do cartão para atualizar conteúdo, mídias e etiquetas, mantendo o histórico e o agendamento locais. Importações anteriores que não guardaram o GUID precisam de uma primeira importação com a nova versão para estabelecer o vínculo.
+- Se as duas cópias mudarem, a sincronização automática avisa que é preciso abrir a nuvem e escolher a versão. Se uma captura falhar ao enviar feedback, a mensagem informa que o texto foi recebido.
+
 ## Recursos para estudar
 
-- **Biblioteca e leitor** — organize coleções, destaque trechos e ouça o texto em voz alta.
+- **Biblioteca e leitor** — cada pasta e cada livro têm seu próprio cartão. Organize coleções, destaque trechos e ouça o texto em voz alta.
 - **Cadernos** — digite ou escreva à mão enquanto consulta a apostila.
 - **Flashcards** — revise com repetição espaçada e acompanhe seu progresso.
 - **Sincronização** — use Google Drive ou OneDrive para continuar em outro dispositivo ou mantenha a biblioteca local sem conta.
@@ -114,3 +123,13 @@ Sem a variável pública `READCON_PUSH_CONFIG`, a compilação omite o SDK de me
 ## Indexação do site
 
 Após publicar, envie [sitemap.xml](https://danihmorais.github.io/ReadCon/sitemap.xml) ao Search Console e ao Bing Webmaster Tools. O controle de rastreadores por robots.txt é feito na raiz de danihmorais.github.io, fora deste projeto.
+
+## Desempenho e compatibilidade dos dados
+
+Na PWA, a primeira abertura separa as anotações antigas por página em uma transação. A Biblioteca lê os cabeçalhos e recupera os traços, realces, textos e imagens ao abrir o livro, pesquisar ou exportar. O leitor salva as alterações locais sem esperar a geração do PDF anotado. Ao sair, exportar ou compartilhar, o aplicativo pode reconstruir o arquivo a partir do original. A tinta pronta usa um cache de até oito páginas.
+
+As mudanças de posição ficam salvas localmente e, sozinhas, aguardam pelo menos cinco minutos para sincronizar automaticamente. Outras edições seguem o intervalo configurado. O modo manual permanece manual. O agendamento automático aguarda a pausa nos gestos e nas avaliações.
+
+Os backups do Google Drive e OneDrive usam o formato 5, com blocos verificados por SHA-256 para baralhos, cadernos e anotações. O ReadCon continua lendo os formatos anteriores e o arquivo portátil permanece no formato 2. Atualize o aplicativo em todos os dispositivos antes de sincronizar e feche abas antigas antes da migração.
+
+Para avaliar desempenho em modo profile, compare a abertura a frio e a segunda abertura do mesmo acervo, o tempo de quadro durante rolagem e uso da borracha e o volume enviado na segunda sincronização após alterar uma página. Confira a ordem dos traços e as revisões após restaurar em outro perfil.

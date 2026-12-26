@@ -28,7 +28,8 @@ class PreferencesStore {
     final records = await store.find(
       database,
       finder: Finder(filter: Filter.custom(
-        (record) => !record.key.toString().startsWith('readcon_notebook_page_') &&
+        (record) => !record.key.toString().startsWith('readcon_layers:') &&
+            !record.key.toString().startsWith('readcon_notebook_page_') &&
             !record.key.toString().startsWith('readcon_notebook_version_'),
       )),
     );
@@ -68,6 +69,9 @@ class PreferencesStore {
     }
   }
 
+  Future<String?> readLayer(String key) async =>
+      (await _store.record(key).get(_database)) as String?;
+
   Future<void> writeBook(
     int index, String value, Map<String, Object?> meta,
   ) async {
@@ -78,6 +82,18 @@ class PreferencesStore {
 
   // Reviews never change card media. Keep the last full row as the media
   // source until an edit, reordering or library replacement compacts it.
+  Future<void> writeDeck(int index, String row, String header, Map<String, Object?> meta) async {
+    final rows = _values['flashcard_decks'] as List;
+    await writeBatch({
+      ...meta,
+      _row('flashcard_decks', index): row,
+      'readcon_header:$index': header,
+      for (final key in _values.keys)
+        if (key.startsWith('readcon_card:$index:') || key == _review(index)) key: null,
+    });
+    rows[index] = row;
+  }
+
   static String _review(int index) => 'readcon_review:$index';
 
   String _withReview(String base, int index) {
@@ -99,6 +115,8 @@ class PreferencesStore {
     return jsonEncode(current);
   }
 
+  final _reviews = <int, ({String base, String header, Map<int, String> patches, String merged})>{};
+
   List<(String, String Function())>? deckIndex() {
     final rows = _values['flashcard_decks'];
     final headers = _values['readcon_headers'];
@@ -111,13 +129,19 @@ class PreferencesStore {
     }
     return [
       for (var i=0; i<rows.length; i++)
-        _indexedRow(rows[i] as String, getString('readcon_header:$i') ?? headers[i] as String, changes[i]),
+        _indexedRow(i, rows[i] as String, getString('readcon_header:$i') ?? headers[i] as String, changes[i]),
     ];
   }
 
-  (String, String Function()) _indexedRow(String row, String header, Map<int,String>? changes) {
+  (String, String Function()) _indexedRow(int index, String row, String header, Map<int,String>? changes) {
     return (header, () {
       if (changes == null) return row;
+      final saved = _reviews[index];
+      if (saved != null && saved.base == row && saved.header == header &&
+          saved.patches.length == changes.length &&
+          changes.entries.every((e) => saved.patches[e.key] == e.value)) {
+        return saved.merged;
+      }
       final data = jsonDecode(row) as Map;
       final cards = data['cards'] as List;
       data['settings'] = jsonDecode(header)['settings'];
@@ -129,7 +153,10 @@ class PreferencesStore {
         }
         cards[entry.key] = patch['card']..['media'] = original['media'] ?? [];
       }
-      return jsonEncode(data);
+      final merged = jsonEncode(data);
+      if (_reviews.length >= 32) _reviews.remove(_reviews.keys.first);
+      _reviews[index] = (base: row, header: header, patches: changes, merged: merged);
+      return merged;
     });
   }
 
@@ -186,7 +213,7 @@ class PreferencesStore {
         }
       }
       if (after is List && before.length == after.length &&
-          !batch.containsKey(root)) {
+          !batch.containsKey(root) && !batch.containsKey('readcon_book_pages_version')) {
         changes.remove(key);
         for (var i = 0; i < after.length; i++) {
           if (before[i] != after[i]) changes[_row(key, i)] = after[i];
@@ -199,6 +226,10 @@ class PreferencesStore {
       }
     }
     await _database.transaction((txn) async {
+      if (batch.containsKey('readcon_book_pages_version') &&
+          await _store.record('readcon_local_revision').get(txn) != _values['readcon_local_revision']) {
+        throw StateError(appMessages.reopenToEdit);
+      }
       if (batch.containsKey(root) &&
           await _store.record(root).get(txn) != expected) {
         throw StateError(appMessages.reopenToEdit);
@@ -212,7 +243,9 @@ class PreferencesStore {
         }
       }
     });
+    if (batch.containsKey('flashcard_decks')) _reviews.clear();
     for (final e in changes.entries) {
+      if (e.key.startsWith('readcon_layers:')) continue;
       if (e.value == null) {
         _values.remove(e.key);
       } else {
@@ -226,6 +259,7 @@ class PreferencesStore {
 
   Future<void> clear() async {
     await _store.delete(_database);
+    _reviews.clear();
     _values.clear();
   }
 }

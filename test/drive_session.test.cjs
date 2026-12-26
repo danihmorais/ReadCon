@@ -26,7 +26,7 @@ test('Drive reuses a session and never prompts on automatic sync', async () => {
     const window = {google: {accounts: {oauth2}}};
     vm.runInNewContext(bridge, {
       window, crypto, setTimeout, clearTimeout, Date: {now: () => now}, sessionStorage: storage,
-      localStorage: storage, AbortSignal, fetch: async () => ({ok:true,json:async () => ({access_token:'token-'+prompts,expires_in:3600})}),
+      localStorage: storage, AbortSignal, fetch: async () => ({ok:true,json:async () => ({access_token:'token-'+prompts,expires_in:3600,session:"popup",active:true})}),
     });
     window.readConDriveWorker = 'https://worker.test';
     return window;

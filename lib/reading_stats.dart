@@ -75,7 +75,7 @@ class ReadingStatsPage extends StatelessWidget {
         .where((book) => book.progress > 0 && book.progress < 1)
         .length;
     final notStarted = books.length - reading - finished;
-    final highlights = books.fold<int>(0, (n, b) => n + b.highlights.length);
+    final highlights = books.fold<int>(0, (n, b) => n + (BookPages.of(b).pending ? BookPages.of(b).highlightCount : b.highlights.length));
     final week = List.generate(7, recorded);
     final total = week.fold<int>(0, (sum, value) => sum + value);
     return Scaffold(

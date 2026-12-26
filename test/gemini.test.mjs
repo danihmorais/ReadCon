@@ -18,7 +18,9 @@ test('Gemini Notebook uses independent OAuth, linked identity, pagination and so
   await page.route('**/*', route => {
     const req = route.request();
     const url = new URL(req.url());
-    if (url.pathname === '/popup') return route.fulfill({json:{access_token:'temporary',expires_in:3600}});
+    if (url.pathname === '/session') return route.fulfill({json:{active:true}});
+    if (url.pathname === '/disconnect') return route.fulfill({json:{}});
+    if (url.pathname === '/popup') return route.fulfill({json:{access_token:'temporary',expires_in:3600,session:'popup'}});
     if (url.hostname === 'test.invalid') {
       if (url.pathname === '/') return route.fulfill({contentType:'text/html',body:
         '<meta name="google-signin-client_id" content="demo"><script src="google_drive_bridge.js"></script><script src="gemini_bridge.js"></script><body style="margin:0;height:100vh"></body>'});
@@ -118,8 +120,11 @@ test('A failed account switch preserves the previous Notebook session', async ()
     hasGrantedAllScopes: () => true,
   }}}};
   let token;
+  let revoked = false;
   const fetch = async (url, {headers}) => {
-    if (url.endsWith('/popup')) return {ok:true,json:async () => ({access_token:sub,expires_in:3600})};
+    if (url.endsWith('/session')) return {ok:true,json:async () => ({active:!revoked})};
+    if (url.endsWith('/disconnect')) return {ok:true};
+    if (url.endsWith('/popup')) return {ok:true,json:async () => ({access_token:sub,expires_in:3600,session:sub})};
     token = headers.Authorization;
     return {ok:true,json:async () => url.includes('userinfo') ? {sub,email:sub + '@example.com'} : {}};
   };
@@ -141,6 +146,11 @@ test('A failed account switch preserves the previous Notebook session', async ()
   assert.equal(service.email(),'123@example.com');
   await service.api('notebooks');
   assert.equal(token,'Bearer 123');
+  revoked = true;
+  token = null;
+  await assert.rejects(service.api('notebooks'), /401/);
+  assert.equal(token,null);
+  assert.equal(service.email(),undefined);
 });
 
 test('Pending sources take turns and a failed refresh does not stop polling', async t => {

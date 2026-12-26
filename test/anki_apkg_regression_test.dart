@@ -4,6 +4,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
 void main() {
+  test('learning cards recover a valid SM-2 multiplier on load', () {
+    final card = BookFlashcard.fromJson({
+      'front':'Q', 'back':'A', 'reviewCount':3, 'intervalDays':1, 'easeFactor':0,
+    });
+    expect(card.easeFactor, 2.5);
+    card.scheduleReview(FlashcardRating.good, DateTime(2026));
+    expect(card.intervalDays, greaterThan(1));
+    expect(BookFlashcard.fromJson({'easeFactor':.2}).easeFactor, 1.3);
+  });
+
+  test('cloze ordinals keep braces, hints and repeated blanks', () async {
+    final card = BookFlashcard(
+      type: 'cloze', front: r'{{c1::\frac{a}{b}::hint}} {{c2::x{}}} {{c1::z}}', back: '',
+    );
+    final cards = splitClozeCards(card);
+    expect(cards, hasLength(2));
+    expect(cards.first.displayFront(reveal:false), '[...] x{} [...]');
+    expect(cards.last.displayFront(reveal:false), r'\frac{a}{b} [...] z');
+    final decks = await parseAnkiApkg(await buildAnkiApkg([
+      FlashcardDeck(name:'Cloze', cards:[card]),
+    ]));
+    expect(decks.single.cards, hasLength(2));
+    expect(decks.single.cards.first.displayFront(reveal:true), r'\frac{a}{b} x{} z');
+  });
+
+  test('each cloze field has its own question and repeated references stay together', () {
+    final cards = CardNote([
+      FieldDraft('A', 'cloze', 'um'),
+      FieldDraft('B', 'cloze', 'dois'),
+    ], '{{A}} {{B}} {{A}}', 'Extra', false).generate([]);
+    expect(cards.map((c) => c.displayFront(reveal: false)), ['[...] dois [...]', 'um [...] um']);
+    expect(cards.first.id, isNot(cards.last.id));
+  });
+
+  test('reimport matches GUID and ordinal, keeps scheduling and rolls back', () async {
+    FlashcardDeck source(String text) => FlashcardDeck(name:'A', cards:[
+      for (final ord in [0, 1]) BookFlashcard(
+        front:'$text $ord', back:'A', ankiGuid:'guid', ankiOrdinal:ord,
+      ),
+    ]);
+    final decks = [source('old')];
+    final id = decks.single.cards.last.id;
+    decks.single.cards.last.reviewCount = 7;
+    await saveImportedDecks([source('new')], decks, () async {});
+    expect(decks.single.cards.map((c) => c.front), ['new 0','new 1']);
+    expect(decks.single.cards.last.id, id);
+    expect(decks.single.cards.last.reviewCount, 7);
+    await expectLater(saveImportedDecks([source('bad')], decks, () async {
+      throw StateError('disk');
+    }), throwsStateError);
+    expect(decks.single.cards.first.front, 'new 0');
+  });
+
   test('APKG preserves filename mentions and distinct renamed attachments', () async {
     FlashcardMedia image(String name, int byte) => FlashcardMedia(
       name: name,

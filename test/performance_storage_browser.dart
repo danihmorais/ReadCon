@@ -3,11 +3,47 @@ import 'dart:typed_data';
 
 import 'package:readcon/document_backup.dart';
 import 'package:readcon/document_storage.dart';
+import 'package:readcon/main.dart' show Book, BookPages, AnnotationDigests, InkStroke;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
 
 void main() {
+  test('editing a deck preserves another deck review and lazy book layers', () async {
+    final name = 'deck-edit-${DateTime.now().microsecondsSinceEpoch}';
+    final db = await databaseFactoryWeb.openDatabase(name);
+    addTearDown(() async {
+      await db.close();
+      await databaseFactoryWeb.deleteDatabase(name);
+    });
+    final store = await PreferencesStore.fromDatabase(db);
+    await store.writeBatch({
+      'flashcard_decks': ['{"id":"a"}', '{"id":"b","cards":[{"id":"c","media":[1]}]}'],
+      'readcon_headers': ['{"id":"a"}', '{"id":"b"}'],
+      'readcon_layers:A:1': 'page',
+    });
+    await store.writeBatch({'readcon_card:1:0':'{"deck":"b","card":{"id":"c","reviewCount":5}}'});
+    await store.writeDeck(0, '{"id":"a","name":"A"}', '{"id":"a"}', {});
+    final book = Book(name: 'Test', ext: 'pdf', storageId: 'test',
+        inkStrokes: [InkStroke(page: 2, points: const [])]);
+    final layers = <String, Object?>{};
+    final snapshot = BookPages.of(book).prepare(book, layers, AnnotationDigests());
+    await store.writeBatch({'books': [snapshot.row], ...layers});
+    final reopened = await PreferencesStore.fromDatabase(db);
+    final row = reopened.getStringList('books')!.single;
+    final decoded = jsonDecode(row);
+    final lazy = Book.fromJson(decoded);
+    BookPages.of(lazy).attach(lazy, row, decoded['readconPages']);
+    expect(lazy.inkStrokes, isEmpty);
+    await BookPages.of(lazy).load(lazy, reopened.readLayer);
+    expect(lazy.inkStrokes.single.page, 2);
+    final rows = reopened.getStringList('flashcard_decks')!;
+    expect(jsonDecode(rows.first)['name'], 'A');
+    expect(jsonDecode(rows.last)['cards'][0], {'id':'c','media':[1],'reviewCount':5});
+    expect(reopened.getString('readcon_layers:A:1'), isNull);
+    expect(await reopened.readLayer('readcon_layers:A:1'), 'page');
+  });
+
   test('individual card patches survive restart, undo and compaction', () async {
     final name = 'card-patch-${DateTime.now().microsecondsSinceEpoch}';
     final db = await databaseFactoryWeb.openDatabase(name);

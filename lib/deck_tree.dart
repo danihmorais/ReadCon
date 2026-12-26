@@ -686,3 +686,76 @@ List<FlashcardDeck> importDeckPaths(
   }
   return added;
 }
+
+Future<({List<FlashcardDeck> decks, int count})> saveImportedDecks(
+  List<FlashcardDeck> sources,
+  List<FlashcardDeck> existing,
+  Future<void> Function() save,
+) async {
+  final count = sources.fold<int>(0, (total, d) => total + d.cards.length);
+  final index = <(String, int), (FlashcardDeck, int)>{};
+  if (sources.any((d) => d.cards.any((c) => c.ankiGuid != null))) {
+    for (final deck in existing) {
+      for (final (i, card) in deck.cards.indexed) {
+        final guid = card.ankiGuid;
+        if (guid != null && guid.isNotEmpty) {
+          index.putIfAbsent((guid, card.ankiOrdinal), () => (deck, i));
+        }
+      }
+    }
+  }
+  final previous = <FlashcardDeck, List<BookFlashcard>>{};
+  final fresh = <FlashcardDeck>[];
+  final added = <FlashcardDeck>[];
+  try {
+    for (final source in sources) {
+      final targets = <FlashcardDeck>{};
+      final unmatched = <BookFlashcard>[];
+      for (final card in source.cards) {
+        final guid = card.ankiGuid;
+        final match = guid == null ? null : index[(guid, card.ankiOrdinal)];
+        if (match == null) {
+          unmatched.add(card);
+          continue;
+        }
+        final (deck, i) = match;
+        targets.add(deck);
+        previous.putIfAbsent(deck, () => List.of(deck.cards));
+        deck.cards[i] = BookFlashcard.fromJson({
+          ...deck.cards[i].toJson(),
+          'front': card.front,
+          'back': card.back,
+          'type': card.type,
+          'tags': card.tags,
+          'media': card.media.map((item) => item.toJson()).toList(),
+          'updatedAt': DateTime.now().millisecondsSinceEpoch,
+        });
+      }
+      if (targets.isEmpty) {
+        if (source.cards.isNotEmpty || !existing.any((d) =>
+            d.folder == source.folder && d.pathIn(existing) == source.name.replaceAll('\x1f', '::'))) {
+          fresh.add(source);
+        }
+      } else if (targets.length == 1) {
+        targets.single.cards.addAll(unmatched);
+      } else if (unmatched.isNotEmpty) {
+        source.cards
+          ..clear()
+          ..addAll(unmatched);
+        fresh.add(source);
+      }
+    }
+    added.addAll(importDeckPaths(fresh, existing));
+    existing.addAll(added);
+    await save();
+    return (decks: [...previous.keys, ...added], count: count);
+  } catch (_) {
+    existing.removeWhere(added.contains);
+    previous.forEach((deck, cards) {
+      deck.cards
+        ..clear()
+        ..addAll(cards);
+    });
+    rethrow;
+  }
+}

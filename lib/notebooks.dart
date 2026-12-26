@@ -249,6 +249,7 @@ class _NotebooksPageState extends State<NotebooksPage>
   static Future<Map<String, dynamic>?> expanded(
     PreferencesStore store, {
     Map<String, List<String>>? loadedVersions,
+    Future<Map<String, dynamic>> Function(String, String)? savePage,
   }) async {
     final raw = store.getString(storageKey);
     if (raw == null) return null;
@@ -278,7 +279,7 @@ class _NotebooksPageState extends State<NotebooksPage>
     if (raw != store.getString(storageKey)) {
       throw StateError(appMessages.notebookReadConflict);
     }
-    void visit(Map<String, dynamic> node) {
+    Future<void> visit(Map<String, dynamic> node) async {
       final children = node['children'];
       if (children is! List) return;
       for (var i = 0; i < children.length; i++) {
@@ -293,6 +294,18 @@ class _NotebooksPageState extends State<NotebooksPage>
             continue;
           }
           final value = store.getString('$pagePrefix${child['pageRef']}');
+          if (savePage != null) {
+            if (value == null) throw FormatException(appMessages.missingNotebookVersion);
+            children[i] = {
+              'pageBlock': await savePage('page:${child['pageRef']}', value),
+              if (child['versionRefs'] != null) 'versionBlocks': [
+                for (final ref in child['versionRefs'] as List)
+                  await savePage('version:$ref', store.getString('$versionPrefix$ref') ??
+                      (throw FormatException(appMessages.missingNotebookVersion))),
+              ],
+            };
+            continue;
+          }
           if (value != null) {
             try {
               final body = jsonDecode(value) as Map<String, dynamic>;
@@ -311,12 +324,12 @@ class _NotebooksPageState extends State<NotebooksPage>
             }
           }
         } else {
-          visit(child);
+          await visit(child);
         }
       }
     }
 
-    visit(data);
+    await visit(data);
     return data;
   }
 

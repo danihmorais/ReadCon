@@ -2909,10 +2909,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ui7DaysInARow => '7 days in a row';
 
   @override
+  String get automaticConflict => 'Open cloud sync and sync to choose which version to keep.';
+
+  @override
+  String get feedbackAttachmentFailed => 'Feedback sent, but the screenshot was not attached.';
+
+  @override
   String get uiAbout => 'About';
 
   @override
-  String get uiAboutTheEditor => 'About the editor';
+  String get uiAboutTheEditor => 'About ReadCon';
+
+  @override
+  String get buildTesting => 'Testing';
+
+  @override
+  String get buildProduction => 'Production';
+
+  @override
+  String get buildLocal => 'Local build';
 
   @override
   String uiActivityInDays(Object year, Object days) {

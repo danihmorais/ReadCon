@@ -58,3 +58,18 @@ test('late math cannot overwrite a newer code block on the same host', async () 
   assert.equal(host.code.textContent, 'return 1')
   assert.equal(host.code.highlighted, true)
 })
+
+test('inline math reports intrinsic size and keeps block math in display mode', async () => {
+  const {window} = setup()
+  window.readConAssets = null
+  const modes = []
+  window.katex = {render(_,host,options) { modes.push(options.displayMode) }}
+  const sample = {style:{}, getBoundingClientRect: () => ({width:12.4,height:21}), remove() {}}
+  window.document.body = {append() {}}
+  const host = {style:{}, cloneNode: () => sample}
+  let size
+  await window.readconRender(host,'x',true,18,(...args) => {size = args},'#000000')
+  await window.readconRender(host,'y',true,18)
+  assert.deepEqual(size,[13,21])
+  assert.deepEqual(modes,[false,true])
+})

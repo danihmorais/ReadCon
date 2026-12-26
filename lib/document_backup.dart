@@ -248,3 +248,40 @@ Future<Uint8List> portableBytes(Map<String,dynamic> payload) async {
   out.add(utf8.encode(']}'));
   return out.takeBytes();
 }
+
+class CloudJsonCache {
+  final _cache = <String, ({String source, List<String> hashes, int length})>{};
+  final _slice = Stopwatch()..start();
+
+  Future<Map<String, dynamic>> put(String key, String source, CloudWriter save) async {
+    const size = 3 * DocumentStorage.chunkSize;
+    final previous = _cache[key];
+    final warm = previous != null && previous.source == source;
+    Uint8List? bytes;
+    Uint8List chunk(int start, int end) =>
+        Uint8List.sublistView(bytes ??= utf8.encode(source), start, end);
+    final length = warm ? previous.length : (bytes = utf8.encode(source)).length;
+    final hashes = <String>[];
+    for (var offset = 0; offset < length; offset += size) {
+      if (_slice.elapsedMilliseconds >= 8) {
+        await Future<void>.delayed(Duration.zero);
+        _slice.reset();
+      }
+      final start = offset;
+      final end = start + size > length ? length : start + size;
+      final hash = warm ? previous.hashes[hashes.length] :
+          sha256.convert(chunk(start, end)).toString();
+      await save(hash, () async => chunk(start, end));
+      hashes.add(hash);
+    }
+    if (_cache.length >= 512) _cache.remove(_cache.keys.first);
+    _cache[key] = (source: source, hashes: hashes, length: length);
+    return {'blocks': hashes, 'length': length};
+  }
+
+  static Future<Map<String, dynamic>> restore(Object? ref, LoadBlock read) async {
+    if (ref is! Map) throw FormatException(appMessages.invalidDocumentReference);
+    return jsonDecode(await utf8.decoder.bind(restoreDocument(ref, read)).join())
+        as Map<String, dynamic>;
+  }
+}

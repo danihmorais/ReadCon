@@ -10,6 +10,42 @@ Future<void> openDeckOption(WidgetTester tester, String option) async {
 }
 
 void main() {
+  testWidgets('mistake review owns its checkpoint and never undoes a finished course', (t) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final deck = FlashcardDeck(
+      name: 'Course', cards: [BookFlashcard(front: 'Q', back: 'A')],
+    );
+    var completed = 0;
+    String? checkpoint;
+    await t.pumpWidget(host(StudyPage(
+      deck: deck,
+      onSave: () async {},
+      onFinish: () async { completed++; },
+      undoFinish: () async { completed--; },
+      checkpoint: (value) async { checkpoint = value; },
+    )));
+    await t.pumpAndSettle();
+    Future<void> press(String label) async {
+      final button = find.text(label).last;
+      await t.ensureVisible(button);
+      await t.tap(button);
+      await t.pumpAndSettle();
+    }
+    await press(strings.showAnswer);
+    await press(strings.gradeAgain);
+    expect(completed, 1);
+    await press(strings.reviewMistakes);
+    expect(checkpoint, isNotNull);
+    final review = t.widget<StudyPage>(find.byType(StudyPage));
+    expect(review.onFinish, isNull);
+    expect(review.undoFinish, isNull);
+    await press(strings.showAnswer);
+    await press(strings.good);
+    await press(strings.undo);
+    expect(completed, 1);
+    expect(deck.cards.single.reviewCount, 1);
+  });
+
   testWidgets(
     'deck header shows templates, grid and setup centered without About',
     (t) async {
@@ -35,7 +71,7 @@ void main() {
       final width = t.view.physicalSize.width / t.view.devicePixelRatio;
       expect(b.dx, closeTo(width / 2, 1));
       expect(
-        find.descendant(of: page, matching: find.byTooltip('Sobre')),
+        find.descendant(of: page, matching: find.byTooltip('Sobre o ReadCon')),
         findsNothing,
       );
       expect(

@@ -1796,9 +1796,19 @@ abstract class AppLocalizations {
 
   String get ui7DaysInARow;
 
+  String get automaticConflict;
+
+  String get feedbackAttachmentFailed;
+
   String get uiAbout;
 
   String get uiAboutTheEditor;
+
+  String get buildTesting;
+
+  String get buildProduction;
+
+  String get buildLocal;
 
   String uiActivityInDays(Object year, Object days);
 

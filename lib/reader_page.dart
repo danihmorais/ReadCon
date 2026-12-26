@@ -242,6 +242,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   VoidCallback? _pendingTextMarkup;
   final _eraserHits = Set<Object>.identity();
   final _pdfLayers = PdfLayerIndex();
+  final _pictures = InkPagePictures();
+  final _pdfPage = ValueNotifier<int>(0);
   final _inkIndex = InkPageIndex();
 
   List<InkStroke> _pageInk(int page) =>
@@ -462,6 +464,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
         final position = _readerScrollPosition;
         if (position != null) {
+          final offset = widget.book.textOffset;
+          if (offset != null && _editable != null) {
+            unawaited(_goToOffset(offset));
+            return;
+          }
           final target =
               widget.book.progress > 0 || widget.book.currentPage == null
               ? position.maxScrollExtent * widget.book.progress
@@ -503,8 +510,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final position = _readerScrollPosition;
         if (!mounted || position == null) return;
-        final target =
-            ((widget.book.currentPage ?? 1) - 1) * position.viewportDimension;
+        final offset = widget.book.textOffset;
+        if (offset != null && _editable != null) {
+          unawaited(_goToOffset(offset));
+          return;
+        }
+        final target = widget.book.progress * position.maxScrollExtent;
         scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
       });
     }
@@ -519,6 +530,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     penHover.reset();
     _hoverReady.dispose();
     _hoverWarning.dispose();
+    _pictures.dispose();
+    _pdfPage.dispose();
     _inkRepaint.dispose();
     _markupRepaint.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -582,6 +595,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } else {
       final position = _readerScrollPosition;
       if (position != null && position.viewportDimension > 0) {
+        if (_editable != null) widget.book.textOffset = _visibleOffset();
         widget.book.currentPage =
             (position.pixels / position.viewportDimension).floor() + 1;
         if (position.maxScrollExtent > 0) {
@@ -601,6 +615,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _handlePdfPageChanged(int? pageNumber) {
     if (pageNumber == null || _restoringPdfPage) return;
+    final selected = _selectedIndex != null;
     if (widget.book.currentPage != pageNumber) _clearObjectSelection();
     widget.book.currentPage = pageNumber;
     if (pdfController.pageCount > 0) {
@@ -614,7 +629,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _pdfProgressSaveTimer = null;
       _persistPdfReadingPosition();
     });
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _pdfPage.value = pageNumber;
+    if (selected) setState(() {});
   }
 
   void _persistPdfReadingPosition() {
@@ -971,7 +988,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Widget _pageNavigationBar(AppLocalizations strings) => AnimatedBuilder(
-    animation: scroll,
+    animation: widget.book.ext == 'pdf' ? _pdfPage : scroll,
     builder: (context, _) {
       final pageCount = _readingPageCount;
       if (pageCount <= 1) return const SizedBox.shrink();
@@ -1056,7 +1073,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return pages;
   }
 
-  void _scheduleTextPageRestoration(int pageCount) {
+  void _scheduleTextPageRestoration() {
     if (_textPageRestorationScheduled) return;
     _textPageRestorationScheduled = true;
     _isRestoringTextPage = true;
@@ -1065,13 +1082,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _isRestoringTextPage = false;
         return;
       }
-      final target = ((widget.book.currentPage ?? 1) - 1)
-          .clamp(0, pageCount - 1)
-          .toInt();
+      if (!_usesHorizontalTextFlow || _textPageRanges.isEmpty) return;
+      final target = restoredTextPage(
+        _textPageRanges,
+        widget.book.textOffset,
+        widget.book.progress,
+        widget.book.currentPage,
+      );
+      widget.book.textOffset ??= _textPageRanges[target].start;
       comicController.jumpToPage(target);
       comicPageIndex = target;
       widget.book.currentPage = target + 1;
-      widget.book.progress = (target + 1) / pageCount;
+      widget.book.progress = (target + 1) / _textPageRanges.length;
       _isRestoringTextPage = false;
       unawaited((widget.onPosition ?? widget.onSave)());
       if (mounted) setState(() {});
@@ -1082,6 +1104,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (_isRestoringTextPage || pageCount == 0) return;
     _clearObjectSelection();
     comicPageIndex = page;
+    widget.book.textOffset = _textPageRanges[page].start;
     widget.book.currentPage = page + 1;
     widget.book.progress = (page + 1) / pageCount;
     unawaited((widget.onPosition ?? widget.onSave)());
@@ -1331,13 +1354,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           activeMarkupPoints![1] = point;
         }
       }
+      final previousHits = _eraserHits.length;
       _previewEraser(area);
       if (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) {
         activeMarkupPoints = [point];
-        setState(() {});
-      } else {
-        _markupRepaint.value++;
+        if (_eraserHits.length != previousHits) setState(() {});
       }
+      _markupRepaint.value++;
       return;
     }
     if (event.pointer == inkPointerId && activeInkPoints != null) {
@@ -2313,7 +2336,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         IconButton(
                           tooltip: strings.savedMarkups,
                           onPressed: _showHighlights,
-                          icon: Badge(
+                          icon: ListenableBuilder(
+                            listenable: _pdfPage,
+                            builder: (_, _) => Badge(
                             isLabelVisible: widget.book.audioNotes.any(
                               (n) => n.page == _currentInkPage,
                             ),
@@ -2323,6 +2348,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               color: Colors.white,
                             ),
                             child: const Icon(Icons.edit_note),
+                            ),
                           ),
                         ),
                         IconButton(
@@ -2521,8 +2547,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       ? _paginateText(constraints.biggest)
                       : const <TextRange>[];
                   if (horizontalTextFlow) {
+                    if (!listEquals(_textPageRanges, textPageRanges)) {
+                      _textPageRestorationScheduled = false;
+                    }
                     _textPageRanges = textPageRanges;
-                    _scheduleTextPageRestoration(textPageRanges.length);
+                    _scheduleTextPageRestoration();
                   } else if (!isPdf &&
                       widget.book.ext != 'cbz' &&
                       !_pageMetricsInitialized) {
@@ -2534,7 +2563,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   late final pageGraphics = ReaderGraphicsIndex(
                     _visibleItems(widget.book.markups),
                   );
-                  final transient = _eraserHits.isNotEmpty || _markupPreview != null ||
+                  final transient = _markupPreview != null ||
                       selectedPdfBoxes.isNotEmpty;
                   final layers = transient ? PdfLayerIndex() : _pdfLayers;
                   if (isPdf) {
@@ -2634,6 +2663,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 IgnorePointer(
                                   child: _DrawingLayers(
                                     painter: _InkPainter(
+                                      pictures: _pictures,
                                       signal:
                                           inkPage == page.pageNumber &&
                                               activeInkPoints != null
@@ -2951,6 +2981,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       child: IgnorePointer(
                                         child: _DrawingLayers(
                                           painter: _InkPainter(
+                                            pictures: _pictures,
                                             signal:
                                                 inkPage == index &&
                                                     activeInkPoints != null
@@ -3123,6 +3154,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     child: IgnorePointer(
                                       child: _DrawingLayers(
                                         painter: _InkPainter(
+                                          pictures: _pictures,
                                           signal:
                                               inkPage == index &&
                                                   activeInkPoints != null
@@ -3237,8 +3269,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                         .floor() +
                                     1;
                               }
-                              if (notification is ScrollEndNotification)
+                              if (notification is ScrollEndNotification) {
+                                if (_editable != null) widget.book.textOffset = _visibleOffset();
                                 (widget.onPosition ?? widget.onSave)();
+                              }
                             }
                             return false;
                           },
@@ -3367,6 +3401,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                               child: IgnorePointer(
                                                 child: _DrawingLayers(
                                                   painter: _VirtualPageInkPainter(
+                                                    pictures: _pictures,
                                                     signal:
                                                         activeInkPoints == null
                                                         ? null
@@ -6599,4 +6634,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _goToTextMatch(0);
     }
   }
+}
+
+int restoredTextPage(List<TextRange> ranges, int? offset, double progress, int? page) {
+  if (ranges.isEmpty) return 0;
+  if (offset != null) {
+    final index = ranges.lastIndexWhere((range) => range.start <= offset);
+    return math.max(0, index);
+  }
+  final index = progress > 0 ? (progress * ranges.length).ceil() - 1 : (page ?? 1) - 1;
+  return index.clamp(0, ranges.length - 1);
 }

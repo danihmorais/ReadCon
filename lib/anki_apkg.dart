@@ -76,6 +76,7 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
 
       var newCardDue = 0;
       final usedReviewIds = <int>{};
+      final exportedGuids = <String>{};
       var nextNoteId = now.microsecondsSinceEpoch;
       var nextCardId = now.microsecondsSinceEpoch + 1000000;
       for (final deck in decks) {
@@ -115,7 +116,10 @@ Future<Uint8List> buildAnkiApkg(List<FlashcardDeck> decks) async {
             'VALUES (?, ?, ?, ?, -1, ?, ?, ?, ?, 0, ?)',
             [
               noteId,
-              card.id,
+              card.ankiGuid != null && card.ankiGuid!.isNotEmpty &&
+                      exportedGuids.add(card.ankiGuid!)
+                  ? card.ankiGuid!
+                  : card.id,
               modelId,
               now.millisecondsSinceEpoch ~/ 1000,
               tags.isEmpty ? '' : ' ${tags.join(' ')} ',
@@ -561,18 +565,68 @@ String _ankiFieldHtml(String value) {
   return result.toString();
 }
 
-List<int> _ankiClozeOrdinals(String text) {
-  final ordinals =
-      RegExp(r'\{\{c(\d+)::([^{}]+?)\}\}')
-          .allMatches(text)
-          .where((m) => m.group(2)!.split('::').first.trim().isNotEmpty)
-          .map((match) => int.tryParse(match.group(1) ?? '') ?? 0)
-          .where((ordinal) => ordinal > 0)
-          .map((ordinal) => ordinal - 1)
-          .toSet()
-          .toList()
-        ..sort();
-  return ordinals;
+typedef _Cloze = ({int start, int end, int ordinal, String answer});
+
+Iterable<_Cloze> _clozes(String text) sync* {
+  final marker = RegExp(r'\{\{c(\d+)::');
+  var cursor = 0;
+  for (final match in marker.allMatches(text)) {
+    if (match.start < cursor) continue;
+    final ordinal = int.tryParse(match[1]!) ?? 0;
+    var depth = 0;
+    int? hint;
+    for (var i = match.end; i < text.length - 1; i++) {
+      if (text[i] == '{') {
+        depth++;
+      } else if (text[i] == '}' && depth > 0) {
+        depth--;
+      } else if (depth == 0 && text.startsWith('::', i)) {
+        hint ??= i;
+      } else if (depth == 0 && text.startsWith('}}', i)) {
+        final answer = text.substring(match.end, hint ?? i);
+        cursor = i + 2;
+        if (ordinal > 0 && answer.trim().isNotEmpty) {
+          yield (start: match.start, end: cursor, ordinal: ordinal, answer: answer);
+        }
+        break;
+      }
+    }
+    if (cursor <= match.start) break;
+  }
+}
+
+List<int> _ankiClozeOrdinals(String text) =>
+    _clozes(text).map((c) => c.ordinal - 1).toSet().toList()..sort();
+
+String _renderClozes(String text, {required bool reveal, int? ordinal}) {
+  final result = StringBuffer();
+  var start = 0;
+  for (final part in _clozes(text)) {
+    result.write(text.substring(start, part.start));
+    if (reveal || (ordinal != null && part.ordinal != ordinal)) {
+      result.write(part.answer);
+    } else {
+      result.write(ordinal == null ? '[...]' : text.substring(part.start, part.end));
+    }
+    start = part.end;
+  }
+  return (result..write(text.substring(start))).toString();
+}
+
+List<BookFlashcard> splitClozeCards(BookFlashcard card) {
+  if (!card.isCloze) return [card];
+  final ordinals = _ankiClozeOrdinals(card.front);
+  if (ordinals.length < 2) return [card];
+  return [
+    for (final (index, ordinal) in ordinals.indexed)
+      BookFlashcard.fromJson({
+        if (index == 0) ...card.toJson() else ...{
+          'type': card.type, 'back': card.back, 'tags': card.tags,
+          'media': card.media.map((m) => m.toJson()).toList(),
+        },
+        'front': _selectCloze(card.front, ordinal + 1, false),
+      }),
+  ];
 }
 
 int _ankiReviewInterval(int intervalSeconds) {
@@ -721,11 +775,11 @@ List<FlashcardDeck> _readAnkiCollection(
   }
   final decksById = <int, FlashcardDeck>{};
   final notes = <int, Map<String, dynamic>>{};
-  for (final row in db.select('SELECT id, mid, tags, flds FROM notes')) {
+  for (final row in db.select('SELECT id, guid, mid, tags, flds FROM notes')) {
     notes[(row['id'] as num).toInt()] = row;
   }
   final cardRows = db.select(
-    'SELECT id, nid, did, ord, due, ivl, factor, reps, lapses, type, queue '
+    'SELECT id, nid, did, odid, odue, ord, due, ivl, factor, reps, lapses, type, queue '
     'FROM cards ORDER BY id',
   );
   final reviewsByCard = <int, List<FlashcardReview>>{};
@@ -755,7 +809,11 @@ List<FlashcardDeck> _readAnkiCollection(
     // Older package variants may omit the review log.
   }
   final result = <FlashcardDeck>[];
-  final occupied = {for (final row in cardRows) row['did'].toString()};
+  int originalDeck(Map<String, dynamic> row) {
+    final original = (row['odid'] as num?)?.toInt() ?? 0;
+    return original != 0 ? original : (row['did'] as num).toInt();
+  }
+  final occupied = {for (final row in cardRows) originalDeck(row).toString()};
   final parents = <String>{};
   for (final info in deckEntries.values) {
     if (info is! Map || info['name'] is! String) continue;
@@ -769,6 +827,7 @@ List<FlashcardDeck> _readAnkiCollection(
     if (info is! Map || info['name'] is! String || occupied.contains(entry.key)) continue;
     final name = info['name'] as String;
     if (entry.key == '1' && name == 'Default') continue;
+    if (info['dyn'] == 1 || info['dyn'] == true) continue;
     final folder = info['readconFolder'] == true ||
         parents.contains(name.replaceAll('\x1f', '::'));
     result.add(FlashcardDeck(name: name, type: folder ? 'folder' : 'basic'));
@@ -777,7 +836,7 @@ List<FlashcardDeck> _readAnkiCollection(
     final noteId = (cardRow['nid'] as num).toInt();
     final note = notes[noteId];
     if (note == null) continue;
-    final deckId = (cardRow['did'] as num).toInt();
+    final deckId = originalDeck(cardRow);
     final deckInfo = deckEntries[deckId.toString()];
     final deckName = (deckInfo is Map ? deckInfo['name'] : null)?.toString();
     final deck = decksById.putIfAbsent(deckId, () {
@@ -861,13 +920,13 @@ List<FlashcardDeck> _readAnkiCollection(
     ];
     final queue = (cardRow['queue'] as num?)?.toInt() ?? 0;
     final type = (cardRow['type'] as num?)?.toInt() ?? 0;
-    final due = (cardRow['due'] as num?)?.toInt() ?? 0;
+    final filtered = ((cardRow['odid'] as num?)?.toInt() ?? 0) != 0;
+    final due = (cardRow[filtered ? 'odue' : 'due'] as num?)?.toInt() ?? 0;
     DateTime dueDay() => DateTime(creationDate.year, creationDate.month, creationDate.day + due);
-    final dueAt = switch (queue) {
+    final schedule = filtered || queue < 0 ? type : queue;
+    final dueAt = switch (schedule) {
       1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
       2 || 3 => dueDay(),
-      -1 when type == 1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
-      -1 when type == 2 || type == 3 => dueDay(),
       _ => null,
     };
     final reviewCount = (cardRow['reps'] as num?)?.toInt() ?? 0;
@@ -893,9 +952,9 @@ List<FlashcardDeck> _readAnkiCollection(
         media: attachments,
         dueAt: dueAt,
         intervalDays: math.max(0, (cardRow['ivl'] as num?)?.toInt() ?? 0),
-        easeFactor: type == 0 && reviewCount == 0 && factor == 0
-            ? 2.5
-            : factor / 1000,
+        easeFactor: factor / 1000,
+        ankiGuid: note['guid']?.toString(),
+        ankiOrdinal: cardOrdinal,
         reviewCount: reviewCount,
         lapses: (cardRow['lapses'] as num?)?.toInt() ?? 0,
         suspended: queue == -1 || type == -1,
@@ -971,17 +1030,7 @@ String _ankiTemplateValue(
 }
 
 String _selectCloze(String field, int ordinal, bool reveal) =>
-    field.replaceAllMapped(
-      RegExp(r'\{\{c(\d+)::(.*?)(?:::(.*?))?\}\}', dotAll: true),
-      (match) {
-        final answer = match.group(2) ?? '';
-        final hint = match.group(3);
-        if (int.tryParse(match.group(1) ?? '') != ordinal) return answer;
-        return reveal
-            ? answer
-            : '{{c$ordinal::$answer${hint == null ? '' : '::$hint'}}}';
-      },
-    );
+    _renderClozes(field, ordinal: ordinal, reveal: reveal);
 
 List<FlashcardMedia> _findCardMedia(
   String content,

@@ -19,7 +19,7 @@ List<({String id, String title, String body})> _bulletins(
 ];
 
 Widget _aboutButton(BuildContext context) => IconButton(
-  tooltip: _appStrings(context).uiAbout,
+  tooltip: _appStrings(context).uiAboutTheEditor,
   icon: const Icon(Icons.info_outline),
   onPressed: () => _openEditorInfo(context),
 );
@@ -133,12 +133,33 @@ List<Widget> _infoActions(
   if (includeEditorInfo) _aboutButton(context),
 ];
 
+String readConVersionLabel(
+  AppLocalizations strings,
+  Uri uri, {
+  String production = const String.fromEnvironment('READCON_BUILD_VERSION'),
+  String preview = const String.fromEnvironment('READCON_TEST_VERSION'),
+}) {
+  final testing = uri.pathSegments.contains('app-teste');
+  final version = testing ? preview : production;
+  if (version.isEmpty) return strings.buildLocal;
+  final channel = testing ? strings.buildTesting : strings.buildProduction;
+  return '$channel v$version';
+}
+
 void _openEditorInfo(BuildContext context) {
+  final strings = _appStrings(context);
   showDialog<void>(
     context: context,
     builder: (dialog) => SimpleDialog(
-      title: Text(_appStrings(context).uiAboutTheEditor),
+      title: Text(strings.uiAboutTheEditor),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+          child: Text(
+            readConVersionLabel(strings, Uri.base),
+            style: Theme.of(dialog).textTheme.bodyMedium,
+          ),
+        ),
         for (final (label, uri) in [
           (
             _appStrings(context).uiThirdPartyLicenses,

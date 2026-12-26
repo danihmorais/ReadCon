@@ -229,7 +229,9 @@ class BookFlashcard {
     List<FlashcardMedia>? media,
     this.dueAt,
     this.intervalDays = 0,
-    this.easeFactor = 2.5,
+    double easeFactor = 2.5,
+    this.ankiGuid,
+    this.ankiOrdinal = 0,
     this.reviewCount = 0,
     this.lapses = 0,
     this.suspended = false,
@@ -237,7 +239,10 @@ class BookFlashcard {
     this.lastReviewedAt,
     List<FlashcardReview>? reviews,
     DateTime? createdAt,
-  }) : id = id ?? _newFlashcardId(),
+  }) : easeFactor = easeFactor <= 0 || !easeFactor.isFinite
+           ? 2.5
+           : math.max(1.3, easeFactor),
+       id = id ?? _newFlashcardId(),
        tags = tags ?? [],
        media = media ?? [],
        reviews = reviews ?? [],
@@ -254,6 +259,8 @@ class BookFlashcard {
   DateTime? dueAt;
   int intervalDays;
   double easeFactor;
+  final String? ankiGuid;
+  final int ankiOrdinal;
   int reviewCount;
   int lapses;
   bool suspended;
@@ -270,10 +277,7 @@ class BookFlashcard {
 
   String displayFront({required bool reveal}) {
     if (!isCloze) return front;
-    return front.replaceAllMapped(
-      RegExp(r'\{\{c\d+::(.*?)(?:::[^}]*)?\}\}', dotAll: true),
-      (match) => reveal ? match.group(1) ?? '' : '[...]',
-    );
+    return _renderClozes(front, reveal: reveal);
   }
 
   Map<String, Object?> _reviewState() => {
@@ -366,6 +370,7 @@ class BookFlashcard {
   }
 
   Map<String, dynamic> toJson() => {
+    if (ankiGuid != null) ...{'ankiGuid': ankiGuid, 'ankiOrdinal': ankiOrdinal},
     'fields': fields,
     'templateId': templateId,
     'fsrsState': fsrsState,
@@ -403,6 +408,8 @@ class BookFlashcard {
         .toList(),
     dueAt: _dateFromJson(json['dueAt']),
     intervalDays: (json['intervalDays'] as num?)?.toInt() ?? 0,
+    ankiGuid: json['ankiGuid'] as String?,
+    ankiOrdinal: (json['ankiOrdinal'] as num?)?.toInt() ?? 0,
     easeFactor: (json['easeFactor'] as num?)?.toDouble() ?? 2.5,
     reviewCount: (json['reviewCount'] as num?)?.toInt() ?? 0,
     lapses: (json['lapses'] as num?)?.toInt() ?? 0,
@@ -534,6 +541,13 @@ class FlashcardDeck {
   String backTemplate;
   List<BookFlashcard> _cards;
   List<BookFlashcard> Function()? _loadCards;
+  String Function()? _savedRow;
+  String? _savedMetadata;
+
+  String? get deferredRow {
+    if (loaded || _savedMetadata != jsonEncode(_metadata())) return null;
+    return _savedRow?.call();
+  }
   bool get loaded => _loadCards == null;
   Map<String,dynamic>? _summary;
   int get cardCount => _summary?['length'] as int? ?? cards.length;
@@ -543,6 +557,8 @@ class FlashcardDeck {
     if (load != null) {
       _cards = load();
       _loadCards = null;
+      _savedRow = null;
+      _savedMetadata = null;
       _summary = null;
     }
     return _cards;
@@ -551,6 +567,8 @@ class FlashcardDeck {
   factory FlashcardDeck.deferred(Map<String,dynamic> header, String Function() read) {
     final deck = FlashcardDeck.fromJson(header);
     deck._summary = header;
+    deck._savedRow = read;
+    deck._savedMetadata = jsonEncode(deck._metadata());
     deck._loadCards = () {
       final full = FlashcardDeck.fromJson(jsonDecode(read()));
       if (full.id != deck.id) throw StateError(appMessages.savedReviewDeckMismatch);
@@ -560,6 +578,7 @@ class FlashcardDeck {
   }
 
   String header() {
+    if (_summary != null && _savedMetadata == jsonEncode(_metadata())) return jsonEncode(_summary);
     final summary = DeckSummary(this, DateTime.now());
     return jsonEncode({
       ..._metadata(),
@@ -913,6 +932,7 @@ class Book {
     this.folderPath = '',
     this.progress = 0,
     this.currentPage,
+    this.textOffset,
     this.note = '',
     List<BookHighlight>? highlights,
     List<BookFlashcard>? flashcards,
@@ -944,7 +964,7 @@ class Book {
   bool favorite;
   int pdfEditGeneration = 0;
   double progress;
-  int? currentPage;
+  int? currentPage, textOffset;
   final List<BookHighlight> highlights;
   final List<BookFlashcard> flashcards;
   final List<InkStroke> inkStrokes;
@@ -971,7 +991,7 @@ class Book {
   final List<BookTextAnnotation> textAnnotations;
   final List<BookAudioNote> audioNotes;
 
-  Map<String, dynamic> toJson({bool includeAudioNotes = true}) => {
+  Map<String, dynamic> toJson({bool includeAudioNotes = true, bool includeLayers = true}) => {
     'name': name,
     'ext': ext,
     'storageId': storageId,
@@ -982,11 +1002,12 @@ class Book {
     if (favorite) 'favorite': true,
     'progress': progress,
     'currentPage': currentPage,
+    if (textOffset != null) 'textOffset': textOffset,
     'note': note,
-    'highlights': highlights.map((h) => h.toJson()).toList(),
+    if (includeLayers) 'highlights': highlights.map((h) => h.toJson()).toList(),
     'flashcards': flashcards.map((c) => c.toJson()).toList(),
-    'inkStrokes': inkStrokes.map((s) => s.toJson()).toList(),
-    'markups': markups.map((markup) => markup.toJson()).toList(),
+    if (includeLayers) 'inkStrokes': inkStrokes.map((s) => s.toJson()).toList(),
+    if (includeLayers) 'markups': markups.map((markup) => markup.toJson()).toList(),
     if (calibrationUnits.isNotEmpty)
       'calibrationUnits': calibrationUnits.map(
         (k, v) => MapEntry(k.toString(), v),
@@ -996,7 +1017,7 @@ class Book {
         (k, v) => MapEntry(k.toString(), v),
       ),
     if (drawingLayout != null &&
-        (inkStrokes.isNotEmpty ||
+        (!includeLayers || inkStrokes.isNotEmpty ||
             markups.isNotEmpty ||
             textAnnotations.isNotEmpty))
       'drawingLayout': drawingLayout,
@@ -1004,8 +1025,8 @@ class Book {
     'calibrationScales': calibrationScales.map(
       (page, scale) => MapEntry(page.toString(), scale),
     ),
-    'images': images.map((e) => e.toJson()).toList(),
-    'textAnnotations': textAnnotations.map((e) => e.toJson()).toList(),
+    if (includeLayers) 'images': images.map((e) => e.toJson()).toList(),
+    if (includeLayers) 'textAnnotations': textAnnotations.map((e) => e.toJson()).toList(),
     if (includeAudioNotes)
       'audioNotes': audioNotes.map((e) => e.toJson()).toList(),
   };
@@ -1029,6 +1050,7 @@ class Book {
         ?.map((e) => BookAudioNote.fromJson(Map<String, dynamic>.from(e)))
         .toList(),
     progress: (j['progress'] as num?)?.toDouble() ?? 0,
+    textOffset: (j['textOffset'] as num?)?.toInt(),
     currentPage: (j['currentPage'] as num?)?.toInt(),
     note: j['note'] as String? ?? '',
     highlights: (j['highlights'] as List?)

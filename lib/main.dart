@@ -24,6 +24,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart'
     show
+        GestureBinding,
         DragStartBehavior,
         EagerGestureRecognizer,
         kPrimaryStylusButton,
@@ -32,7 +33,7 @@ import 'package:flutter/services.dart' as keys;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals, defaultTargetPlatform;
 import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -86,6 +87,7 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'book_pages.dart';
 part 'srs_course.dart';
 part 'srs_awards.dart';
 part 'srs_calendar.dart';
