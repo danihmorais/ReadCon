@@ -4114,4 +4114,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorInvalidFile => 'Invalid or corrupted file or data.';
+
+  @override
+  String get supportReadCon => "Support ReadCon";
+
+  @override
+  String get supportDescription => "To support ReadCon, please contact us using the email address below.";
+
+  @override
+  String get supportPixLabel => "Contact email";
+
+  @override
+  String get supportContactAction => "Contact by email";
+
+  @override
+  String get supportPixCopied => "Pix key copied.";
+
+  @override
+  String get supportPixCopyFailed => "Could not copy the Pix key.";
+
+  @override
+  String get supportContactFailed => "Could not open an email app.";
+
+  @override
+  String get supportEmailSubject => "ReadCon support";
 }
