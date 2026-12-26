@@ -23,12 +23,10 @@ push_config = "" if preview else os.environ.get("READCON_PUSH_CONFIG", "").strip
 if not preview:
     google = {
         "measurement": os.environ.get("READCON_GA4_ID", "").strip(),
-        "publisher": os.environ.get("READCON_ADSENSE_CLIENT", "").strip(),
     }
     if any(google.values()):
-        for key, regex in [("measurement", r"G-[A-Z0-9]+"), ("publisher", r"ca-pub-[0-9]{16}")]:
-            if google[key] and not re.fullmatch(regex, google[key]):
-                raise SystemExit(f"Invalid Google ID: {key}")
+        if not re.fullmatch(r"G-[A-Z0-9]+", google["measurement"]):
+            raise SystemExit("Invalid Google ID: measurement")
         services = Path("tool/google_services.js").read_text()
         bundle += "\n;\n" + services.replace("READCON_GOOGLE", json.dumps(google))
 if push_config:
