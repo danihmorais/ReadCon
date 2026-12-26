@@ -21,12 +21,15 @@ bundle = "\n;\n".join((root / name).read_text(encoding="utf-8") for name in scri
 preview = os.environ.get("READCON_PREVIEW") == "true"
 push_config = "" if preview else os.environ.get("READCON_PUSH_CONFIG", "").strip()
 if not preview:
-    google = {
-        "measurement": os.environ.get("READCON_GA4_ID", "").strip(),
-    }
-    if any(google.values()):
+    google = {"measurement": os.environ.get("READCON_GA4_ID", "").strip()}
+    if google["measurement"]:
         if not re.fullmatch(r"G-[A-Z0-9]+", google["measurement"]):
             raise SystemExit("Invalid Google ID: measurement")
+        version_source = Path("pubspec.yaml").read_text(encoding="utf-8")
+        version_match = re.search(r"(?m)^version:\s*['\"]?([^\s'\"#]+)", version_source)
+        if not version_match:
+            raise SystemExit("Could not determine ReadCon version")
+        google["version"] = version_match.group(1)
         services = Path("tool/google_services.js").read_text()
         bundle += "\n;\n" + services.replace("READCON_GOOGLE", json.dumps(google))
 if push_config:
