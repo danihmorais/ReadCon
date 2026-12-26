@@ -21,7 +21,7 @@ A senha restringe a entrada de teste. A biblioteca continua acessível na produ�
 
 Apenas a compilação normal aceita a variável pública READCON_GA4_ID (G-…). A ponte só funciona em https://danihmorais.github.io/ReadCon/app/. O ReadCon não tem suporte a anúncios.
 
-A medição básica usa o Consent Mode avançado: envia sinais sem cookies ou identificadores persistentes, mantendo analytics_storage como denied. Esses sinais podem incluir endereço IP, agente do navegador e resolução da tela; permitem contar acessos, mas não identificar com precisão usuários únicos. A dimensão readcon_version é incluída também nessa modalidade.
+A medição básica começa por padrão com o Consent Mode avançado: envia sinais sem cookies ou identificadores persistentes, mantendo analytics_storage como denied. Esses sinais podem incluir endereço IP, agente do navegador e resolução da tela; permitem contar acessos, mas não identificar com precisão usuários únicos. A dimensão readcon_version é incluída também nessa modalidade.
 
 Ao permitir métricas completas em Tema do aplicativo → Privacidade e métricas, o GA4 passa a usar armazenamento analítico para reconhecer visitas recorrentes. A escolha pode ser alterada a qualquer momento; a revogação nega novamente analytics_storage e remove os cookies _ga locais. Nenhum dado sobre livros, textos, marcações, flashcards, cadernos ou pesquisas internas é enviado.
 
