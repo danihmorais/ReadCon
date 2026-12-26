@@ -58,6 +58,25 @@ void _openEditorInfo(BuildContext context) {
   );
 }
 
+Future<void> _enableNotifications(BuildContext context) async {
+  final permission = await requestNotifications();
+  final subscribed = permission == 'granted' && bulletinPushAvailable()
+      ? await setBulletinPush(true)
+      : null;
+  if (!context.mounted) return;
+  final strings = _appStrings(context);
+  final message = switch (permission) {
+    'granted' when subscribed != null && subscribed != 'ok' =>
+      strings.notificationSubscriptionFailed,
+    'granted' => strings.notificationsAllowed,
+    'default' => null,
+    _ => strings.notificationPermissionHint,
+  };
+  if (message != null) {
+    ScaffoldMessenger.of(context).showTimedNotice(SnackBar(content: Text(message)));
+  }
+}
+
 void _openBulletins(BuildContext context) {
   if (bulletinPushAvailable() && notificationStatus() == 'default') {
     unawaited(setBulletinPush(true));

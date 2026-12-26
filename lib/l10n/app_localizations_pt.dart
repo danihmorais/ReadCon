@@ -2727,6 +2727,15 @@ class AppLocalizationsPt extends AppLocalizations {
       'Todo o conteúdo será excluído deste dispositivo.';
 
   @override
+  String get enableNotifications => 'Ativar notificações';
+
+  @override
+  String get notificationsAllowed => 'Permissão para notificações concedida.';
+
+  @override
+  String get notificationSubscriptionFailed => 'Permissão concedida, mas não foi possível registrar os avisos. Confira a conexão e reabra o app.';
+
+  @override
   String get notificationPermissionHint =>
       'Permita notificações nas configurações do navegador.';
 

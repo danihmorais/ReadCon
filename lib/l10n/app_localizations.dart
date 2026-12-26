@@ -1687,6 +1687,12 @@ abstract class AppLocalizations {
 
   String get notebookDeleteWarning;
 
+  String get enableNotifications;
+
+  String get notificationsAllowed;
+
+  String get notificationSubscriptionFailed;
+
   String get notificationPermissionHint;
 
   String get ocrBeforeSearch;

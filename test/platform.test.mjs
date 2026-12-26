@@ -355,3 +355,22 @@ test('leitor usa a voz local escolhida e tolera sua remoção', async () => {
   spoken[1].onend()
   await second
 })
+test('permissão manual é imediata, sem alterar lembretes ou repetir a solicitação',async()=>{
+  let calls=0
+  const notification={permission:'default',requestPermission(){
+    calls++
+    return Promise.resolve(this.permission='granted')
+  }}
+  const {api}=browser({Notification:notification})
+  assert.equal(api.permission(),'default')
+  assert.equal(calls,0)
+  const pending=api.requestNotifications()
+  assert.equal(calls,1)
+  assert.equal(await pending,'granted')
+  assert.equal(await api.requestNotifications(),'granted')
+  notification.permission='denied'
+  assert.equal(await api.requestNotifications(),'denied')
+  assert.equal(calls,1)
+  assert.equal(api.read('reminder'),'')
+  assert.equal(await browser({Notification:undefined}).api.requestNotifications(),'unsupported')
+})

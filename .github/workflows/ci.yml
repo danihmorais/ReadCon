@@ -10,6 +10,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      app_teste:
+        description: Publicar somente o app-teste privado na Cloudflare
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -110,6 +115,9 @@ jobs:
 
       - run: python3 tool/prepare_app.py
         env:
+          READCON_PREVIEW: ${{ inputs.app_teste || false }}
+          READCON_GA4_ID: ${{ vars.READCON_GA4_ID }}
+          READCON_ADSENSE_CLIENT: ${{ vars.READCON_ADSENSE_CLIENT }}
           READCON_PUSH_CONFIG: ${{ vars.READCON_PUSH_CONFIG }}
 
       - name: Gerar manifesto de cache offline
@@ -149,9 +157,35 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8089/ReadCon/app/ > /dev/null
           node --test test/app_release.test.cjs
 
+      - name: Preparar app-teste privado
+        if: github.ref == 'refs/heads/main' && inputs.app_teste == true
+        run: |
+          python3 tool/prepare_preview.py
+          node --test test/preview.test.mjs
+          npm install --prefix "$RUNNER_TEMP/preview" --no-audit --no-fund wrangler@4.176.0
+          "$RUNNER_TEMP/preview/node_modules/.bin/wrangler" deploy --dry-run --config cloudflare/app-teste/wrangler.toml
+
+      - name: Publicar somente no Worker de teste
+        if: github.ref == 'refs/heads/main' && inputs.app_teste == true
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TEST_PASSWORD: ${{ secrets.READCON_TEST_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN" || exit 1
+          umask 077
+          secret=$(mktemp "$RUNNER_TEMP/preview-XXXXXXXX.json")
+          trap 'rm -f "$secret"' EXIT
+          node -e 'const p = process.env.TEST_PASSWORD
+            if (!/^[!-~]{12,128}$/.test(p)) throw Error("Configure READCON_TEST_PASSWORD com 12 a 128 caracteres ASCII visíveis")
+            process.stdout.write(JSON.stringify({TEST_PASSWORD:p}))' > "$secret"
+          unset TEST_PASSWORD
+          "$RUNNER_TEMP/preview/node_modules/.bin/wrangler" deploy --config cloudflare/app-teste/wrangler.toml --secrets-file "$secret"
+
       - name: Verificar se a alteração exige publicação
         id: release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.app_teste != true
         env:
           BEFORE: ${{ github.event.before }}
         run: |
