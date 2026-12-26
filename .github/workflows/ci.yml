@@ -178,7 +178,7 @@ jobs:
           secret=$(mktemp "$RUNNER_TEMP/preview-XXXXXXXX.json")
           trap 'rm -f "$secret"' EXIT
           node -e 'const p = process.env.TEST_PASSWORD
-            if (!/^[!-~]{16,128}$/.test(p)) throw Error("Configure READCON_TEST_PASSWORD com 16 a 128 caracteres ASCII visíveis")
+            if (!/^[!-~]{12,128}$/.test(p)) throw Error("Configure READCON_TEST_PASSWORD com 12 a 128 caracteres ASCII visíveis")
             process.stdout.write(JSON.stringify({TEST_PASSWORD:p}))' > "$secret"
           unset TEST_PASSWORD
           "$RUNNER_TEMP/preview/node_modules/.bin/wrangler" deploy --config cloudflare/app-teste/wrangler.toml --secrets-file "$secret"

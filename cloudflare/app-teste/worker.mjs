@@ -11,7 +11,7 @@ const headers = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
-    if (url.protocol !== 'https:' || !env.TEST_PASSWORD || env.TEST_PASSWORD.length < 16)
+    if (url.protocol !== 'https:' || !env.TEST_PASSWORD || env.TEST_PASSWORD.length < 12)
       return new Response(null,{status:403,headers})
     const expected = encode('Basic ' + btoa('readcon:' + env.TEST_PASSWORD))
     const received = encode(request.headers.get('Authorization') || '')

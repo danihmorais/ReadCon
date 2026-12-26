@@ -5,7 +5,7 @@ import vm from 'node:vm'
 import worker from '../cloudflare/app-teste/worker.mjs'
 
 const root = 'https://preview.example/'
-const password = 'example-for-tests-only'
+const password = 'test-only-12'
 const request = (path,pass) => new Request(root + path,{
   headers:pass ? {Authorization:'Basic '+btoa('readcon:'+pass)} : {}
 })
@@ -21,6 +21,8 @@ test('senha obrigatória inclusive nos arquivos internos, sem cache nem credenci
       assert.match(res.headers.get('www-authenticate'),/^Basic/)
     }
     assert.equal((await worker.fetch(request(path,password),{})).status,403)
+    const short = password.slice(1)
+    assert.equal((await worker.fetch(request(path,short),{...env,TEST_PASSWORD:short})).status,403)
     const res = await worker.fetch(request(path,password),env)
     assert.equal(res.status,path ? 200 : 302)
     assert.match(res.headers.get('cache-control'),/no-store/)

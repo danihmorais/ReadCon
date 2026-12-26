@@ -1,6 +1,6 @@
 # ReadCon Teste
 
-1. Em Settings → Secrets and variables → Actions, cadastre o secret READCON_TEST_PASSWORD. Use uma senha aleatória exclusiva com 16 a 128 caracteres ASCII visíveis, sem espaços. O workflow reutiliza a variável CLOUDFLARE_ACCOUNT_ID e o secret CLOUDFLARE_API_TOKEN com acesso de edição de Workers.
+1. Em Settings → Secrets and variables → Actions, cadastre o secret READCON_TEST_PASSWORD. Use uma senha aleatória exclusiva com 12 a 128 caracteres ASCII visíveis, sem espaços. O workflow reutiliza a variável CLOUDFLARE_ACCOUNT_ID e o secret CLOUDFLARE_API_TOKEN com acesso de edição de Workers.
 2. Após o merge, abra Actions → ReadCon CI — PWA → Run workflow na main e marque app_teste. A execução com essa opção pula a publicação do Pages. Repita esse processo para atualizar a versão privada ou trocar a senha.
 3. Abra a URL do Worker readcon-app-teste exibida no log, em /app-teste/. Use o usuário readcon e a senha cadastrada. Prefira uma janela privada e feche todas as janelas privadas ao terminar, pois o navegador pode memorizar a autenticação HTTP.
 
