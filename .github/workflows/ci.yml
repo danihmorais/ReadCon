@@ -199,7 +199,15 @@ jobs:
           READCON_SUPPORT_EMAIL: ${{ vars.READCON_SUPPORT_EMAIL }}
           READCON_BUILD_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --source-maps --no-web-resources-cdn --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_PIX_KEY=$READCON_PIX_KEY" --dart-define="READCON_SUPPORT_EMAIL=$READCON_SUPPORT_EMAIL"
+          flutter build web --wasm --release --base-href /ReadCon/app/ --web-content-hash --no-web-resources-cdn --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_PIX_KEY=$READCON_PIX_KEY" --dart-define="READCON_SUPPORT_EMAIL=$READCON_SUPPORT_EMAIL"
+          test -s build/web/main.dart.wasm
+          test -s build/web/main.dart.mjs
+          test -s build/web/main.dart.js
+          find build/web -type f -name '*.map' -delete
+          if find build/web -type f -name '*.map' -print -quit | grep -q .; then
+            echo "A compilação publicou arquivos sourcemap."
+            exit 1
+          fi
           python3 - <<'PY'
           import json
           import os

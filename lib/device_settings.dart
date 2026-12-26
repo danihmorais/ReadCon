@@ -139,13 +139,20 @@ void _openEditorInfo(BuildContext context) {
     builder: (dialog) => SimpleDialog(
       title: Text(_appStrings(context).uiAboutTheEditor),
       children: [
-        for (final (label, file) in [
-          (_appStrings(context).uiThirdPartyLicenses, 'notices.txt'),
-          (_appStrings(context).uiSourceCode, 'sources.tar.gz'),
+        for (final (label, uri) in [
+          (
+            _appStrings(context).uiThirdPartyLicenses,
+            Uri.base.resolve('notebook-assets/notices.txt'),
+          ),
+          (
+            _appStrings(context).uiSourceCode,
+            Uri.parse('https://github.com/danihmorais/ReadCon'),
+          ),
         ])
           SimpleDialogOption(
-            onPressed: () =>
-                launchUrl(Uri.base.resolve('notebook-assets/$file')),
+            onPressed: () {
+              launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+            },
             child: Text(label),
           ),
       ],
