@@ -1615,6 +1615,8 @@ abstract class AppLocalizations {
 
   String get editorBold;
 
+  String get editorInlineCode;
+
   String get editorItalic;
 
   String get editorList;

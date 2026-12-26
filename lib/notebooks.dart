@@ -825,7 +825,8 @@ class _NotebooksPageState extends State<NotebooksPage>
     final pinned = results.where((p) => p.last.favorite).toList();
     results.removeWhere((p) => p.last.favorite);
     results.insertAll(0, pinned);
-    return Column(
+    final root = path.length == 1;
+    final content = Column(
       children: [
         Padding(
           padding: _searchPadding,
@@ -843,24 +844,21 @@ class _NotebooksPageState extends State<NotebooksPage>
         Expanded(
           child: ListView.builder(
             key: ValueKey(page),
-            padding: const EdgeInsets.only(top: 8),
-            itemCount: results.length + 1,
+            padding: EdgeInsets.only(top: 8, bottom: root ? 88 : 0),
+            itemCount: results.length + (root ? 0 : 1),
             itemBuilder: (context, i) {
-              if (i == 0) {
+              if (!root && i == 0) {
                 return ListTile(
                   leading: const Icon(Icons.add_circle_outline),
                   title: Text(
-                    [
-                      '',
-                      _appStrings(context).uiNewNotebook,
-                      _appStrings(context).uiNewSection,
-                      _appStrings(context).uiNewPage,
-                    ][path.length],
+                    path.length == 2
+                        ? _appStrings(context).uiNewSection
+                        : _appStrings(context).uiNewPage,
                   ),
                   onTap: () => nameDialog(),
                 );
               }
-              final next = results[i - 1];
+              final next = results[root ? i : i - 1];
               return ListTile(
                 leading: Icon(
                   [
@@ -912,6 +910,16 @@ class _NotebooksPageState extends State<NotebooksPage>
           ),
         ),
       ],
+    );
+    if (!root) return content;
+    return Scaffold(
+      body: content,
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: null,
+        onPressed: () => nameDialog(),
+        icon: const Icon(Icons.add),
+        label: Text(_appStrings(context).uiNewNotebook),
+      ),
     );
   }
 

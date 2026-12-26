@@ -168,6 +168,43 @@ void main() {
     expect(find.text(s.clozeSyntaxHelp), findsOneWidget);
   });
 
+  testWidgets('card tools format the selected text on both sides', (t) async {
+    final deck = FlashcardDeck(name: 'Teste');
+    await t.pumpWidget(host(FlashcardDeckPage(deck: deck, onSave: () async {})));
+    await t.tap(find.text(s.newCard));
+    await t.pumpAndSettle();
+    await t.tap(find.text(s.simpleCard));
+    await t.pumpAndSettle();
+    for (final side in [0, 1]) {
+      final toggle = find.text(s.advancedTemplateEditor).at(side);
+      await t.ensureVisible(toggle);
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ).at(side);
+      final controller = t.widget<TextField>(field).controller!;
+      for (final (label, formatted) in [
+        (s.toolUnderlineText, '<u>x</u>'),
+        (s.toolStrikethroughText, '<s>x</s>'),
+        (s.highlighterNoteKind, '<span style="background-color:#fde68a;color:#202124">x</span>'),
+        (s.editorInlineCode, '<code>x</code>'),
+      ]) {
+        controller.value = const TextEditingValue(
+          text: 'axb',
+          selection: TextSelection(baseOffset: 1, extentOffset: 2),
+        );
+        await t.pumpAndSettle();
+        final button = find.byTooltip(label).at(side);
+        await t.ensureVisible(button);
+        await t.tap(button);
+        await t.pumpAndSettle();
+        expect(controller.text, 'a${formatted}b');
+      }
+    }
+  });
+
   testWidgets('draft answer remains until a non-empty front can be saved', (
     t,
   ) async {
@@ -179,6 +216,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text(s.advancedTemplateEditor).first);
     await t.pumpAndSettle();
+    await t.ensureVisible(find.text(s.advancedTemplateEditor).last);
     await t.tap(find.text(s.advancedTemplateEditor).last);
     await t.pumpAndSettle();
     final fields = find.descendant(

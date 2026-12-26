@@ -524,3 +524,30 @@ test('editor de cartões preserva seleção, formatação e campos independentes
   assert.deepEqual(await page.evaluate(() => values), { front: '<b>abc def</b>', back: 'xyz' })
   assert.equal(await page.evaluate(() => readconCardEditorSanitize('<x><b onclick="bad()">ok</b></x>')), '<b>ok</b>')
 })
+
+test('formatação no cartão mantém o texto fora da seleção', async t => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.setContent('<div id="edit"></div>')
+  await page.addScriptTag({ path: 'web/card_editor.js' })
+  for (const [open, close, tag] of [
+    ['<u>', '</u>', 'u'],
+    ['<s>', '</s>', 'strike'],
+    ['<code>', '</code>', 'code'],
+    ['<span style="background-color:#fde68a;color:#202124">', '</span>', 'span'],
+  ]) {
+    const result = await page.evaluate(([open, close, tag]) => {
+      const host = document.getElementById('edit')
+      let value
+      readconCardEditor(host, 'abc', html => { value = html })
+      host.focus()
+      getSelection().setBaseAndExtent(host.firstChild, 1, host.firstChild, 2)
+      readconCardCommand(host, open, close)
+      const preview = document.createElement('div')
+      preview.innerHTML = value
+      return [preview.textContent, preview.querySelector(tag)?.textContent]
+    }, [open, close, tag])
+    assert.deepEqual(result, ['abc', 'b'])
+  }
+})

@@ -10,7 +10,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appearanceSettings => 'Appearance settings';
+  String get appearanceSettings => 'Reading customization';
 
   @override
   String get appTheme => 'App theme';
@@ -37,7 +37,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get english => 'English';
 
   @override
-  String get readerAppearance => 'Reading appearance';
+  String get readerAppearance => 'Reading customization';
 
   @override
   String get readerPageFlow => 'Page navigation';
@@ -2579,6 +2579,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editorBold => 'Bold';
+
+  @override
+  String get editorInlineCode => 'Inline code';
 
   @override
   String get editorItalic => 'Italic';

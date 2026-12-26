@@ -25,7 +25,7 @@ void insertMarkup(
   final start = range.isValid ? range.start : text.length;
   final end = range.isValid ? range.end : start;
   final raw = start == end ? placeholder : text.substring(start, end);
-  final selected = open == '<pre><code>'
+  final selected = open == '<pre><code>' || open == '<code>'
       ? const HtmlEscape(HtmlEscapeMode.element).convert(raw)
       : raw;
   c.value = TextEditingValue(
@@ -69,6 +69,10 @@ String _editorLabel(AppLocalizations s, String key) => switch (key) {
   'code' => s.editorCode,
   'bold' => s.editorBold,
   'italic' => s.editorItalic,
+  'underline' => s.toolUnderlineText,
+  'strike' => s.toolStrikethroughText,
+  'highlight' => s.highlighterNoteKind,
+  'inlineCode' => s.editorInlineCode,
   'list' => s.editorList,
   'ordered' => s.editorNumbered,
   'camera' => s.editorCamera,
@@ -172,6 +176,15 @@ class _CardEditorState extends State<_CardEditor> {
                 ('code', Icons.code, '<pre><code>', '</code></pre>'),
                 ('bold', Icons.format_bold, '<b>', '</b>'),
                 ('italic', Icons.format_italic, '<i>', '</i>'),
+                ('underline', Icons.format_underlined, '<u>', '</u>'),
+                ('strike', Icons.format_strikethrough, '<s>', '</s>'),
+                (
+                  'highlight',
+                  Icons.highlight,
+                  '<span style="background-color:#fde68a;color:#202124">',
+                  '</span>',
+                ),
+                ('inlineCode', Icons.data_object, '<code>', '</code>'),
                 ('list', Icons.format_list_bulleted, '<ul><li>', '</li></ul>'),
                 (
                   'ordered',
@@ -747,7 +760,7 @@ class CardContent extends StatelessWidget {
       'transparent': Colors.transparent,
     };
     if (named.containsKey(value)) return named[value];
-    final match = RegExp(r'#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})')
+    final match = RegExp(r'#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})')
         .firstMatch(value);
     if (match == null) return null;
     var hex = match.group(1)!;

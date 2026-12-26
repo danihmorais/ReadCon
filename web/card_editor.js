@@ -92,7 +92,8 @@ window.readconCardEditor = (host, source, notify) => {
     }
     current.removeAllRanges()
     current.addRange(saved)
-    const command = {'<b>':'bold', '<i>':'italic', '<ul><li>':'insertUnorderedList',
+    const command = {'<b>':'bold', '<i>':'italic',
+      '<u>':'underline', '<s>':'strikeThrough', '<ul><li>':'insertUnorderedList',
       '<ol><li>':'insertOrderedList'}[open]
     if (command) document.execCommand(command)
     else if (open === 'clearColor') document.execCommand('foreColor', false, getComputedStyle(host).color)
