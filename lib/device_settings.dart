@@ -1,5 +1,7 @@
 part of 'main.dart';
 
+const readConPixKey = String.fromEnvironment('READCON_PIX_KEY');
+
 List<({String id, String title, String body})> _bulletins(
   BuildContext context,
 ) => [
@@ -27,6 +29,81 @@ Widget _bulletinButton(BuildContext context) => IconButton(
   onPressed: () => _openBulletins(context),
 );
 
+String _supportLabel(BuildContext context) =>
+    Localizations.localeOf(context).languageCode == 'en'
+    ? 'Support ReadCon'
+    : 'Apoiar o ReadCon';
+
+Widget _supportButton(BuildContext context) => IconButton(
+  tooltip: _supportLabel(context),
+  icon: const Icon(Icons.local_cafe_outlined),
+  onPressed: () => _openSupportDialog(context),
+);
+
+void _openSupportDialog(BuildContext context) {
+  final key = readConPixKey.trim();
+  if (key.isEmpty) return;
+  final english = Localizations.localeOf(context).languageCode == 'en';
+  showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(english ? 'Support ReadCon' : 'Apoie o ReadCon'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            english
+                ? 'If ReadCon helps with your studies, consider supporting its development.'
+                : 'Se o ReadCon ajuda nos seus estudos, considere apoiar o desenvolvimento do projeto.',
+          ),
+          const SizedBox(height: 16),
+          Text(
+            english ? 'Pix key' : 'Chave Pix',
+            style: Theme.of(dialog).textTheme.labelLarge,
+          ),
+          const SizedBox(height: 6),
+          SelectableText(key),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () async {
+            try {
+              await keys.Clipboard.setData(keys.ClipboardData(text: key));
+              if (!context.mounted) return;
+              Navigator.of(dialog).pop();
+              ScaffoldMessenger.of(context).showTimedNotice(
+                SnackBar(
+                  content: Text(
+                    english ? 'Pix key copied.' : 'Chave Pix copiada.',
+                  ),
+                ),
+              );
+            } catch (_) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showTimedNotice(
+                SnackBar(
+                  content: Text(
+                    english
+                        ? 'Could not copy the Pix key.'
+                        : 'Não foi possível copiar a chave Pix.',
+                  ),
+                ),
+              );
+            }
+          },
+          child: Text(english ? 'Copy Pix key' : 'Copiar chave Pix'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialog).pop(),
+          child: Text(_appStrings(context).close),
+        ),
+      ],
+    ),
+  );
+}
+
 List<Widget> _infoActions(
   BuildContext context, {
   bool includeStatistics = true,
@@ -35,6 +112,7 @@ List<Widget> _infoActions(
   if (includeStatistics) const AppStatisticsButton(),
   const AppThemeButton(),
   _bulletinButton(context),
+  if (readConPixKey.trim().isNotEmpty) _supportButton(context),
   if (includeEditorInfo) _aboutButton(context),
 ];
 
