@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#081832">
+  <meta name="description" content="Relate um problema ou sugira uma melhoria para o ReadCon.">
+  <title>Relatar problema — ReadCon</title>
+  <link rel="canonical" href="https://danihmorais.github.io/ReadCon/relatar.html">
+  <link rel="icon" href="./assets/readcon_logo.webp">
+  <link rel="stylesheet" href="./site.css">
+  <script defer src="./relatar.js"></script>
+</head>
+<body class="legal">
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <header>
+    <nav class="wrap" aria-label="Principal">
+      <a class="brand" href="./"><img src="./assets/readcon_logo.webp" width="44" height="44" alt="">ReadCon</a>
+      <a class="back" href="./">Voltar ao site</a>
+    </nav>
+  </header>
+  <main id="conteudo" tabindex="-1" class="wrap">
+    <h1>Relatar problema</h1>
+    <form id="report" method="post" enctype="multipart/form-data" action="https://readcon-feedback.daniel-assis-morais.workers.dev/feedback">
+      <label for="category">Assunto</label>
+      <select id="category" name="category">
+        <option value="bug">Problema</option>
+        <option value="feature">Sugestão de funcionalidade</option>
+        <option value="other">Outro assunto</option>
+      </select>
+      <label for="description">Descrição</label>
+      <span id="hint">Conte o que aconteceu e o que você esperava. Use de 10 a 4.000 caracteres.</span>
+      <textarea id="description" name="description" rows="5" minlength="10" maxlength="4000" required aria-describedby="hint"></textarea>
+      <label for="attachment">Captura de tela (opcional)</label>
+      <span id="formats">PNG, JPEG ou WebP de até 7 MB.</span>
+      <input id="attachment" name="attachment" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="formats">
+      <button type="button" id="clear-image" hidden>Remover imagem</button>
+      <div class="notice">
+        <strong>O relato será público no GitHub.</strong>
+        A descrição, os dados do navegador e a imagem anexada poderão ser vistos por qualquer pessoa.
+        Remova informações pessoais ou sigilosas antes de enviar. <a href="./politica-de-privacidade.html">Ver política de privacidade</a>
+      </div>
+      <button type="submit" class="open" disabled>Enviar relato</button>
+      <noscript>Ative o JavaScript para enviar seu relato.</noscript>
+      <p role="status"></p>
+    </form>
+  </main>
+  <footer class="wrap">
+    <strong>ReadCon</strong>
+    <a href="./politica-de-privacidade.html">Privacidade</a>
+    <a href="./termos-de-servico.html">Termos</a>
+    <a href="https://github.com/danihmorais/ReadCon">GitHub</a>
+  </footer>
+</body>
+</html>

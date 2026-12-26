@@ -1,0 +1,23 @@
+name = "readcon-drive"
+main = "worker.mjs"
+compatibility_date = "2025-06-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+MICROSOFT_CLIENT_ID = "REPLACE_WITH_MICROSOFT_ID"
+APP_URL = "https://danihmorais.github.io/ReadCon/app/"
+GOOGLE_CLIENT_ID = "REPLACE_WITH_WEB_CLIENT_ID"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "readcon-drive"
+database_id = "REPLACE_WITH_DATABASE_ID"
+
+[triggers]
+crons = ["17 3 * * *"]
+
+[[ratelimits]]
+name = "RATING_LIMIT"
+namespace_id = "73421"
+simple = { limit = 10, period = 60 }

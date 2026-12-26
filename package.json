@@ -1,0 +1,19 @@
+{
+  "name": "readcon-pwa-assets",
+  "private": true,
+  "description": "Build-time assets for the ReadCon PWA.",
+  "devDependencies": {
+    "firebase": "13.5.1",
+    "esbuild": "0.25.12",
+    "tesseract.js": "^7.0.0"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "4.30.0",
+    "katex": "0.16.47",
+    "pdf-lib": "1.17.1",
+    "@highlightjs/cdn-assets": "11.13.0"
+  },
+  "scripts": {
+    "postinstall": "node tool/card_assets.mjs"
+  }
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Gemini Notebook</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182437;--muted:#556478;--line:#dce3eb;--soft:#eff5fb;--blue:#185d9b;--bg:white}
+.dark{color-scheme:dark;--ink:#ebeff7;--muted:#b6c5dc;--line:#384454;--soft:#202d40;--blue:#a8d0ff;--bg:#10151f}
+body{margin:auto;max-width:1080px;padding:clamp(14px,3vw,32px);font:15px/1.5 system-ui;background:var(--bg);color:var(--ink);overflow-wrap:anywhere}
+header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:22px}h2{font-size:18px}
+p,small,summary{color:var(--muted)}
+button,input,textarea,select,a{font:inherit;color:inherit;background:var(--bg);padding:10px 14px;border:1px solid var(--line);border-radius:13px}
+button,a,summary{cursor:pointer;font-weight:550}
+button:hover,a:hover{background:var(--soft)}
+.primary{background:var(--blue);color:var(--bg);border-color:transparent}
+.primary:hover{background:var(--blue);opacity:.88}
+a{color:var(--blue);text-decoration:none}
+input,textarea,select{display:block;width:100%;font-size:16px;margin:6px 0}
+textarea{resize:vertical}
+section,form,main{display:grid;gap:14px;margin:18px 0}
+section,form{padding:20px;border-radius:20px;background:var(--soft)}
+section{max-width:560px;margin:8vh auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(245px,100%),1fr));gap:12px}
+article{padding:16px;border:1px solid var(--line);border-radius:18px;display:grid;align-content:start;gap:8px;min-width:0}
+article button{border:0;padding:0;text-align:left;color:var(--blue);font-size:17px;overflow-wrap:anywhere}
+footer{padding-top:16px;border-top:1px solid var(--line)}
+[role=alert]:not(:empty){padding:12px;margin:12px 0;border-left:4px solid #d68531;background:var(--soft)}
+[aria-busy=true]{opacity:.65}
+[hidden]{display:none}
+.studio{max-width:780px;margin:0 auto}
+.studio h2{margin:8px 0}
+.studio summary{cursor:pointer;font-weight:650}
+.studio article button{border:1px solid var(--line);padding:12px;border-radius:10px}
+.studio button:disabled{opacity:.75;cursor:default}
+.studio [data-correct=true]{background:#d5f2de;color:#10552b}
+.studio [data-correct=false]{background:#fee1da;color:#812111}
+.studio audio,.studio img{width:100%;max-height:80vh;object-fit:contain}
+.studio .branches{border-left:3px solid var(--blue);margin-left:10px}
+.branches details{border:1px solid var(--line);margin:14px 0 14px 18px;padding:12px;border-radius:12px;position:relative}
+.branches details:before{content:"";position:absolute;right:100%;top:22px;width:20px;border-top:2px solid var(--blue)}
+.branches p{margin-top:8px}
+.comics{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.comics figure{border:3px solid #142745;margin:0;padding:16px;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(#1d34551b 1px,transparent 1px) 0 0/6px 6px,#fae6a2;color:#142745}
+.comics figure:nth-child(even){background-color:#cce6ed}
+.comics blockquote{font-weight:550;font-size:16px;background:white;border-radius:22px;border:2px solid;padding:14px;margin:0;position:relative}
+.comics blockquote:after{content:"";position:absolute;bottom:-9px;left:30px;width:13px;height:13px;transform:rotate(45deg);border:solid;border-width:0 2px 2px 0;background:white}
+.comics figcaption{margin-top:20px;display:flex;align-items:center;gap:12px;font-weight:800}
+.comics .face{position:relative;background:#ffbe84;border:3px solid;border-radius:48% 48% 50% 50%;width:51px;height:55px;box-shadow:inset 0 12px #142745,0 -4px #142745}
+.comics .face:before{content:"";position:absolute;top:21px;left:12px;width:5px;height:6px;background:#142745;box-shadow:17px 0 #142745;border-radius:50%}
+.comics .face:after{content:"";position:absolute;top:32px;left:16px;width:13px;height:6px;border-bottom:3px solid;border-radius:50%}
+.comics figure:nth-child(even) .face{background:#cb865f;box-shadow:inset 0 9px #142745,0 -5px #142745,10px -5px #142745,-9px -3px #142745}
+</style>
+<body>
+<div role="alert"></div>
+<div id="app"></div>
+<script src="gemini_study.js"></script>
+<script src="gemini.js"></script>
+</body>
+</html>

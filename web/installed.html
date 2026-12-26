@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#173b68">
+<meta name="robots" content="noindex">
+<title>ReadCon</title>
+<style>
+  body { margin:0; min-height:100svh; display:grid; place-items:center; background:#f6f8fb; color:#173b68; font:1rem/1.5 system-ui }
+  main { text-align:center; max-width:24rem; padding:2rem }
+  h1 { font-size:1.5rem }
+  img { border-radius:22px }
+  button { background:#173b68; color:white; border:none; border-radius:2rem; padding:.75rem 1.25rem; font:inherit; cursor:pointer }
+</style>
+<main>
+  <img src="icons/readcon-84.png" width="84" height="84" alt="ReadCon">
+  <h1>Instalação confirmada</h1>
+  <p>Abra o ReadCon pelo ícone na tela inicial ou na lista de aplicativos. Ele pode levar alguns segundos para aparecer.</p>
+  <p id="status" role="status">Você já pode fechar esta guia.</p>
+  <button>Fechar agora</button>
+</main>
+<script>
+  let english = false
+  try { english = localStorage.getItem('readcon.device.language') === 'en' } catch {}
+  const button = document.querySelector('button')
+  const statusLabel = document.querySelector('#status')
+  if (english) {
+    document.documentElement.lang = 'en'
+    document.querySelector('h1').textContent = 'Installation confirmed'
+    document.querySelector('p').textContent = 'Open ReadCon from your home screen or apps list. The icon may take a few seconds to appear.'
+    button.textContent = 'Close now'
+  }
+  const end = Date.now() + 5000
+  function closeTab() {
+    clearInterval(timer)
+    button.hidden = true
+    statusLabel.textContent = english
+      ? 'You can close this tab manually. The library is available in the app.'
+      : 'Você pode fechar esta guia manualmente. A biblioteca já está liberada para o app.'
+    window.close()
+  }
+  function tick() {
+    const seconds = Math.ceil((end - Date.now()) / 1000)
+    if (seconds <= 0) return closeTab()
+    statusLabel.textContent = english
+      ? 'We will try to close this tab in ' + seconds + ' s.'
+      : 'Vamos tentar fechar esta guia em ' + seconds + ' s.'
+  }
+  button.onclick = closeTab
+  const timer = setInterval(tick, 1000)
+  tick()
+</script>
+</html>

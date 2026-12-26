@@ -1,0 +1,1728 @@
+{
+  "@@locale": "en",
+  "appearanceSettings": "Reading customization",
+  "appTheme": "App theme",
+  "analyticsPrivacySettings": "Privacy and usage metrics",
+  "analyticsPrivacyBasicStatus": "Basic cookie-free measurement is active",
+  "analyticsPrivacyFullStatus": "Full metrics are enabled",
+  "analyticsPrivacyOffStatus": "Measurement is disabled",
+  "analyticsConsentTitle": "How ReadCon measures usage",
+  "analyticsConsentDescription": "Basic measurement starts by default and sends Google Analytics access signals without cookies or persistent analytics identifiers to understand usage volume. These signals may include IP address, browser and screen resolution; they record access events but cannot reliably distinguish unique people. The ReadCon version is included in both measurement modes. If you allow full metrics, analytics cookies may also recognize returning visits. We do not send book names, reading content, notes, flashcards, notebooks or in-app searches. You can change or disable measurement at any time in App theme → Privacy and usage metrics.",
+  "analyticsConsentFull": "Allow full metrics",
+  "analyticsConsentBasic": "Keep basic metrics only",
+  "analyticsConsentOff": "Disable all metrics",
+  "analyticsConsentClose": "Close",
+  "analyticsPrivacyPolicy": "Read privacy policy",
+  "analyticsConsentSaved": "Metrics preference saved.",
+  "analyticsConsentSaveFailed": "Could not save this preference in the browser.",
+
+  "followSystem": "Follow system",
+  "lightTheme": "Light",
+  "darkTheme": "Dark",
+  "interfaceLanguage": "Interface language",
+  "systemLanguage": "Device language",
+  "portuguese": "Portuguese",
+  "english": "English",
+  "readerAppearance": "Reading customization",
+  "readerPageFlow": "Page navigation",
+  "readerPageFlowAutomatic": "Automatic",
+  "readerPageFlowVertical": "Continuous vertical scrolling",
+  "readerPageFlowHorizontal": "Turn pages horizontally",
+  "previousPage": "Previous page",
+  "nextPage": "Next page",
+  "jumpToPage": "Go to page",
+  "goToPage": "Go",
+  "pageNumber": "Page number",
+  "pageNumberRangeError": "Enter a number from 1 to {total}.",
+  "@pageNumberRangeError": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "readerPageIndicator": "Page {current} of {total}",
+  "@readerPageIndicator": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfTextSelectionError": "Could not read the selected text: {error}",
+  "@pdfTextSelectionError": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "feedbackSendFailedStatus": "Could not send feedback (HTTP {status}). Check the service and try again.",
+  "@feedbackSendFailedStatus": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "fontFamily": "Font family",
+  "systemFont": "Default",
+  "serifFont": "Serif",
+  "sansSerifFont": "Sans serif",
+  "monospaceFont": "Monospaced",
+  "fontSize": "Text size",
+  "rotation": "Rotation",
+  "lineSpacing": "Line spacing",
+  "pageBackground": "Page background",
+  "paperBackground": "Light paper",
+  "sepiaBackground": "Sepia",
+  "mintBackground": "Soft green",
+  "blueBackground": "Soft blue",
+  "nightBackground": "Night",
+  "accentColor": "Accent color",
+  "favoriteTools": "Toolbar shortcuts",
+  "markupTools": "Markup tools",
+  "markupStrokeWidth": "Stroke width",
+  "stylusButtonTool": "Pen button action",
+  "clearAllMarkupsConfirmation": "This will erase all markups, drawings, inserted text, and images in this book. Bookmarks and audio notes will be preserved.",
+  "favoriteToolsHint": "Drag to reorder or remove a shortcut.",
+  "addFavoriteTool": "Add shortcut",
+  "removeFavoriteTool": "Remove shortcut",
+  "noFavoriteTools": "No shortcuts selected.",
+  "appearanceSaveError": "Could not save preferences: {error}",
+  "@appearanceSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "searchInBook": "Search in book",
+  "wordOrPhrase": "Word or phrase",
+  "search": "Search",
+  "dictionaryLookup": "Look up English term",
+  "settings": "Settings",
+  "decreaseText": "Decrease text size",
+  "increaseText": "Increase text size",
+  "inkAndSelection": "Ink and selection",
+  "drawingAndShapes": "Drawing and shapes",
+  "textAndReview": "Text and review",
+  "externalSearch": "Search with…",
+  "toolSearchWithGoogle": "Search with Google",
+  "toolSearchWithChatGpt": "Search with ChatGPT",
+  "insert": "Insert",
+  "measurementAndRedaction": "Measurement and redaction",
+  "tools": "Tools",
+  "toolPickerTitle": "Reading and markup tools",
+  "toolPickerHint": "Tap a tool to activate it.",
+  "browserPopupBlockedHint": "If the search window does not open automatically, tap Open to try again.",
+  "cancel": "Cancel",
+  "close": "Close",
+  "lookupTerm": "Look up a term",
+  "englishTerm": "Term in English",
+  "termHint": "E.g. procurement",
+  "pdfLoading": "The PDF is still loading.",
+  "bookHasNoText": "This file has no extractable text. For comics, run page OCR first.",
+  "noSearchMatches": "No matches found.",
+  "markedTools": "Saved markups and text",
+  "readingTools": "Reading and markup tools",
+  "searchAnnotations": "Search all markups and notes",
+  "statistics": "Statistics",
+  "backupSyncUpdates": "Backups and sync",
+  "pwaInstall": "Install ReadCon",
+  "pwaIntro": "Open your library from the home screen and read saved books offline.",
+  "pwaChromeIos": "In Chrome, tap Share to the right of the address bar.",
+  "pwaIos": "Tap the Share button in your browser.",
+  "pwaAdd": "Scroll down and select Add to Home Screen.",
+  "pwaConfirm": "If Open as Web App appears, turn it on. Tap Add.",
+  "pwaIosFallback": "If the option is missing, open this page in Safari and tap Share.",
+  "pwaAndroid": "Open the browser menu and choose Install app or Add to Home screen.",
+  "pwaDesktop": "Look for the install icon in the address bar or the install option in the browser menu. If unavailable, try Chrome or Edge.",
+  "pwaMac": "In Safari, choose File → Add to Dock.",
+  "pwaDownload": "Downloading update…",
+  "pwaActivating": "Applying update…",
+  "pwaTitle": "ReadCon update",
+  "pwaRetry": "Try again",
+  "pwaLater": "Not now",
+  "pwaFiles": "files",
+  "pwaInstalling": "Confirm installation in your browser…",
+  "pwaPending": "Waiting for browser confirmation…",
+  "pwaAdded": "I installed it",
+  "pwaInstalled": "ReadCon is already installed.",
+  "checkingUpdates": "Checking for updates…",
+  "checkUpdates": "Check for updates",
+  "exportCopy": "Export backup",
+  "restoreCopy": "Restore backup",
+  "driveDisconnect": "Disconnect Google Drive on this device",
+  "oneDriveInterval": "OneDrive interval",
+  "oneDriveDisconnect": "Disconnect OneDrive on this device",
+  "oneDriveWorking": "Syncing with OneDrive",
+  "driveInterval": "Google Drive interval",
+  "driveManualOnly": "Manual only",
+  "driveWorking": "Syncing with Google Drive",
+  "drivePending": "Sync pending. Tap to retry.",
+  "syncGoogleDrive": "Sync Google Drive",
+  "setDailyReminder": "Set daily reminder",
+  "disableDailyReminder": "Disable reminder",
+  "dailyGoal": "Daily goal",
+  "library": "Library",
+  "discover": "Discover",
+  "import": "Import",
+  "minutesAndGoal": "{minutes} min read today · Goal: {goal} min",
+  "@minutesAndGoal": {
+    "placeholders": {
+      "minutes": {},
+      "goal": {}
+    }
+  },
+  "searchLibrary": "Search your library",
+  "myLibrary": "My library",
+  "bookCount": "{count} books",
+  "@bookCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "readProgress": "{extension} · {percent}% read",
+  "@readProgress": {
+    "placeholders": {
+      "extension": {},
+      "percent": {}
+    }
+  },
+  "emptyShelf": "Your shelf is waiting",
+  "supportedFormats": "Import EPUB, PDF, CBZ, TXT, Markdown or HTML to get started.",
+  "chooseFiles": "Choose files",
+  "annotationTools": "Annotation tools",
+  "highlight": "Highlight",
+  "write": "Write",
+  "insertText": "Insert text",
+  "cancelText": "Cancel text",
+  "stopReading": "Stop reading",
+  "readSelectionOrPage": "Read selection or page",
+  "comicOcr": "Comic page OCR",
+  "insertImagePdf": "Insert image into PDF",
+  "savedMarkups": "Saved markups and text",
+  "saveButton": "Save",
+  "addButton": "Add",
+  "restoreButton": "Restore",
+  "bookNoteKind": "Book note",
+  "highlighterNoteKind": "Highlight",
+  "markupNoteKind": "Markup note",
+  "webReaderTitle": "Web reader",
+  "webReaderDescription": "Save articles and chapters as HTML for offline reading.",
+  "saveArticleByUrl": "Save article by URL",
+  "opdsCatalogs": "OPDS catalogs",
+  "addCatalog": "Add catalog",
+  "saveArticleTitle": "Save article",
+  "articleSavedOffline": "Article saved for offline reading.",
+  "articleSaveError": "Could not save the article: {error}",
+  "addOpdsCatalogTitle": "Add OPDS catalog",
+  "bookSingular": "Book",
+  "booksCount": "Books · {count}",
+  "catalogOpenError": "Could not open the catalog: {error}",
+  "bookSizeLimit": "The book exceeds the 8 MB local limit.",
+  "downloadBookError": "Could not download the book: {error}",
+  "incompatibleBackupFile": "Incompatible backup file.",
+  "restoreLibraryTitle": "Restore library?",
+  "restoreLibraryDescription": "The backup contains {count} books, including markups and audio notes. It will replace the current library.",
+  "restoreError": "Could not restore the backup: {error}",
+  "dailyReadingGoalTitle": "Daily reading goal",
+  "readingStatisticsTitle": "Reading statistics",
+  "currentStreakSingle": "Current streak: {count} day",
+  "currentStreakPlural": "Current streak: {count} days",
+  "readingDaysCount": "Days read: {count}",
+  "libraryBooksCount": "Books in library: {count}",
+  "readingTimeExplanation": "Reading time is counted while a book is open.",
+  "searchMarkupsTitle": "Search markups and notes",
+  "searchAllBooksHint": "Type to search across all books.",
+  "noMarkupResults": "No markups or notes found.",
+  "driveSettingsChanged": "The Google Drive configuration changed. Restart ReadCon.",
+  "driveWebClientMissing": "Web sync requires GOOGLE_OAUTH_WEB_CLIENT_ID in the repository variables.",
+  "authWindowClosed": "The ReadCon window was closed during authentication.",
+  "driveTapToAuthorize": "Select “Sync Google Drive” and choose your Google account.",
+  "driveAuthorizationExpired": "Google Drive authorization must be renewed. Select “Sync Google Drive”.",
+  "driveAuthorizationCanceled": "Google Drive authorization was cancelled.",
+  "driveBackupPermission": "Allow ReadCon to access only the app's private backup folder.",
+  "driveAuthorizationError": "Could not authorize Google Drive: {error}",
+  "driveUploadInitError": "Could not start the Google Drive upload: {error}",
+  "driveTransferUrlMissing": "Google Drive did not return the upload URL.",
+  "syncConflictTitle": "Both versions have changed",
+  "syncConflictDescription": "Which library version do you want to keep?",
+  "syncLocalVersion": "On this device",
+  "syncUnknownTime": "Date and time unavailable",
+  "syncReplaceLocal": "The cloud version will replace the library on this device. This action is irreversible.",
+  "syncReplaceCloud": "The library on this device will replace the cloud version. This action is irreversible.",
+  "syncConfirm": "Confirm replacement",
+  "useLocalLibrary": "Use local library",
+  "driveAlreadySynced": "Google Drive and the library are already in sync.",
+  "invalidDriveBackupId": "The Google Drive backup has an invalid file ID.",
+  "driveDownloadError": "Could not download the Google Drive backup: {error}",
+  "driveBackupIncompatible": "The Google Drive backup is not compatible with this version of ReadCon.",
+  "driveLibraryDownloaded": "Library downloaded from Google Drive.",
+  "driveLibraryUploaded": "Library uploaded to Google Drive.",
+  "driveSyncError": "Could not sync with Google Drive: {error}",
+  "removeFromLibraryTitle": "Remove from library",
+  "bookAnnotationsTitle": "Notes and highlights",
+  "bookNotesTitle": "Book notes",
+  "noteInputHint": "Save a quote, highlight, or note…",
+  "conversionNoText": "The file contains no text that can be converted.",
+  "conversionError": "Could not convert {name}: {error}",
+  "stylusModeEnabled": "Pen mode on. Write with the pen and navigate with a finger.",
+  "stylusModeDisabled": "Pen mode off.",
+  "textInsertionTapHint": "Tap the position on the page where you want to insert text.",
+  "textInsertionDisabled": "Text insertion is off.",
+  "saveHandwritingError": "Could not save the handwriting: {error}",
+  "saveBookmarkError": "Could not save the bookmark: {error}",
+  "bookmarkAdded": "Bookmark added to page {page}.",
+  "imageOnlyPdf": "Image insertion is available on PDF pages.",
+  "freehandWriting": "Freehand writing",
+  "undoLastStroke": "Undo last stroke",
+  "readAloud": "Read aloud",
+  "readerVoiceHint": "Download voices in your device’s speech or accessibility settings and refresh this list. Your browser may limit the available voices.",
+  "voiceSpeed": "Voice and speed",
+  "readingTimer": "Reading timer",
+  "bookAnnotation": "Book note",
+  "insertTextPageTitle": "Insert text on page",
+  "insertTextHint": "Enter the text to insert",
+  "editInsertedTextTitle": "Edit text",
+  "flashcardAdded": "Flashcard added to the book.",
+  "dictionarySearchPrompt": "Search for a word or short phrase.",
+  "dictionaryEnglishInputInvalid": "Enter an English term using letters, spaces, or hyphens.",
+  "dictionaryNoDefinitionFound": "No definition was found in the English dictionary. Check the spelling or try a single word.",
+  "dictionaryNoDefinitionForTerm": "No definition is available for this term.",
+  "dictionaryTitle": "English dictionary · {query}",
+  "dictionarySource": "Source: Free Dictionary API",
+  "dictionaryLookupError": "Could not look up the dictionary. Check your internet connection. ({error})",
+  "pageTextLanguage": "Page text language",
+  "languageLatin": "Latin (Portuguese and English)",
+  "languageChinese": "Chinese",
+  "languageJapanese": "Japanese",
+  "languageDevanagari": "Devanagari",
+  "recognizedTextTitle": "Recognized text",
+  "noTextRecognized": "No text was recognized on this page.",
+  "ocrPageError": "Could not recognize this page: {error}",
+  "noSavedAnnotations": "There are no saved markups, handwriting, or bookmarks yet.",
+  "deleteSavedMarkupTooltip": "Delete saved markup",
+  "markupPageLabel": "Markup · page {page}",
+  "audioNotePageLabel": "Audio note · page {page}",
+  "bookmarkPageLabel": "Bookmark · page {page}",
+  "handwritingPageLabel": "Page {page}",
+  "insertedTextPageLabel": "Inserted text · page {page}",
+  "deleteHandwritingTooltip": "Delete saved handwriting",
+  "deleteInsertedTextTooltip": "Delete saved text",
+  "playAudioNoteTooltip": "Play audio note",
+  "ocrForReadAloudHint": "Run page OCR to make its text available for read aloud.",
+  "noReadableTextFound": "No readable text was found on this page or document.",
+  "startReadAloudError": "Could not start read aloud: {error}",
+  "readAloudSpeedTitle": "Read aloud",
+  "stopVoiceAfter": "Stop speech after",
+  "voiceStopsInMinutes": "Speech will stop in {minutes} minutes.",
+  "occurrenceCounter": "{current} of {count} matches",
+  "previousOccurrence": "Previous match",
+  "nextOccurrence": "Next match",
+  "closeSearchTooltip": "Close search",
+  "hyperlinkAddress": "Hyperlink address",
+  "enterContent": "Enter the content",
+  "invalidHttpAddress": "Enter a valid HTTP or HTTPS address.",
+  "redactionPdfOnly": "Secure redaction is available only for PDFs.",
+  "redactionRegionTooSmall": "Draw a larger redaction area.",
+  "redactionWarning": "The content inside the selected region on this page will be removed and a new PDF copy will be exported. Occurrences on other pages, metadata, and attachments are not removed automatically. Review the copy before sharing it; the original book will not be changed.",
+  "redactAndExportCopy": "Redact and export copy",
+  "drawLineToCalibrate": "Draw a line to calibrate the page.",
+  "calibratePageScale": "Calibrate page scale",
+  "realDistance": "Actual distance",
+  "positiveDistanceRequired": "Enter a positive actual distance.",
+  "calibrationSaveError": "Could not save calibration: {error}",
+  "openButton": "Open",
+  "deleteButton": "Delete",
+  "openHyperlinkError": "Could not open the hyperlink.",
+  "openHyperlinkErrorDetails": "Could not open the hyperlink: {error}",
+  "deleteStrokeError": "Could not delete the stroke: {error}",
+  "removeMarkupError": "Could not remove the markup: {error}",
+  "saveMarkupError": "Could not save the markup: {error}",
+  "markupProperties": "Markup properties",
+  "contentLabel": "Content",
+  "saveMarkupPropertiesError": "Could not save the properties: {error}",
+  "redactionExportCanceled": "Export cancelled; the original PDF remains unchanged.",
+  "redactedCopySaved": "Redacted copy saved. Elements removed or modified: {count}.",
+  "selectRealPdfText": "Select actual text on the PDF page first.",
+  "applyMarkupError": "Could not apply the markup: {error}",
+  "noTextMarkupsThisPage": "There are no text markups on this page.",
+  "clearMarkupsError": "Could not clear the markups: {error}",
+  "chooseHighlighterColor": "Choose the highlighter color",
+  "saveHighlighterTitle": "Save highlight",
+  "applyRedactionError": "Could not apply secure redaction: {error}",
+  "audioNotesPageTitle": "Audio notes · page {page}",
+  "audioNotesDriveSync": "Synced across your devices with Google Drive.",
+  "noAudioNotesHere": "No audio notes on this page.",
+  "playButton": "Play",
+  "deleteAudioNoteTooltip": "Delete audio note",
+  "stopAndSaveAudio": "Stop and save",
+  "recordAudioNote": "Record note",
+  "cancelAudioRecording": "Cancel recording",
+  "microphonePermissionDenied": "Microphone permission was not granted.",
+  "startAudioRecordingError": "Could not start recording: {error}",
+  "audioRecordingNoFile": "The recording did not produce an audio file.",
+  "audioRecordingSizeLimit": "The recording is empty or exceeds the 6 MB limit.",
+  "audioNoteName": "Audio note {count}",
+  "audioNoteSaved": "Audio note saved.",
+  "saveAudioRecordingError": "Could not save the recording: {error}",
+  "playAudioError": "Could not play the audio: {error}",
+  "deleteAudioNoteError": "Could not delete the audio note: {error}",
+  "snapshotPageNotReady": "The page is not ready to be captured yet.",
+  "snapshotImageGenerationError": "Could not generate the page image.",
+  "snapshotSaved": "Page snapshot saved.",
+  "snapshotError": "Could not capture the page: {error}",
+  "renderHandwritingError": "Could not render handwriting.",
+  "renderInsertedTextError": "Could not render inserted text.",
+  "renderMarkupError": "Could not render markups.",
+  "renderHighlightError": "Could not render the highlight.",
+  "openImageError": "Could not open the image: {error}",
+  "insertImagePageTitle": "Insert image · page {page}",
+  "imageCenteringHelp": "The image will be centered on the page. Enter its width in points; the original aspect ratio will be preserved.",
+  "validImageWidth": "Enter a valid width no greater than the page width.",
+  "imageTooLarge": "The image is larger than the page. Reduce its width.",
+  "insertImageError": "Could not insert the image: {error}",
+  "flashcardsTitle": "Flashcards · {book}",
+  "firstFlashcardHint": "In the reader, select a passage and tap “Create flashcard”. The passage becomes the answer; write a question for the front of the card.",
+  "flashcardLibraryTitle": "Flashcards",
+  "flashcardLibraryEmpty": "There are no flashcards yet. In the reader, select a passage and tap “Create flashcard”.",
+  "flashcardCreateButton": "Create flashcard",
+  "flashcardCreationHint": "The question goes on the front of the card and the answer on the back. The selected passage is inserted as the answer.",
+  "decksTitle": "Decks",
+  "createFlashcardDeck": "Create deck",
+  "editFlashcardDeck": "Edit deck",
+  "deleteFlashcardDeck": "Delete deck",
+  "deleteFlashcardDeckConfirmation": "Delete “{deck}” and its {count} cards?",
+  "@deleteFlashcardDeckConfirmation": {
+    "placeholders": {
+      "deck": {},
+      "count": {}
+    }
+  },
+  "deckName": "Deck name",
+  "deckDescription": "Description",
+  "createButton": "Create",
+  "flashcardStudyOverview": "Study overview",
+  "dueCards": "Due",
+  "newCards": "New",
+  "totalCards": "Cards",
+  "reviewsToday": "Reviews today",
+  "searchFlashcards": "Search cards, decks, or tags",
+  "deckCount": "{count} decks",
+  "@deckCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "deckCardCount": "{count} cards",
+  "@deckCardCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "noFlashcardDecks": "No decks yet. Create a deck to get started.",
+  "noMatchingFlashcards": "No cards or decks match your search.",
+  "noFlashcardsInDeck": "This deck does not have any cards yet.",
+  "reviewQueueCounts": "{due} due · {newCount} new",
+  "@reviewQueueCounts": {
+    "placeholders": {
+      "due": {},
+      "newCount": {}
+    }
+  },
+  "flashcardReviewsCount": "Reviews completed: {count}",
+  "@flashcardReviewsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "startReview": "Study now",
+  "showAnswer": "Show answer",
+  "again": "Again",
+  "gradeAgain": "Again",
+  "advancedTemplateEditor": "Edit advanced markup",
+  "hard": "Hard",
+  "good": "Good",
+  "easy": "Easy",
+  "flashcardSessionComplete": "Session complete: {count} cards reviewed.",
+  "@flashcardSessionComplete": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "noCardsToReview": "No new or due cards to study right now.",
+  "refreshReviewQueue": "Refresh queue",
+  "cardReviewCount": "{count} reviews",
+  "@cardReviewCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "suspendedCard": "Suspended",
+  "suspendCard": "Suspend card",
+  "unsuspendCard": "Unsuspend card",
+  "deleteFlashcard": "Delete card",
+  "addFlashcard": "Add card",
+  "editFlashcard": "Edit card",
+  "cardTypeLabel": "Card type",
+  "basicCard": "Basic",
+  "clozeCard": "Cloze deletion",
+  "clozeSyntaxHelp": "Use c1::answer inside double curly braces to hide text during review.",
+  "tagsLabel": "Tags",
+  "tagsHint": "Separate tags with commas",
+  "attachImage": "Attach image",
+  "cardTemplates": "Card templates",
+  "templateTokensHelp": "Use the Front, Back, FrontSide, and Tags tokens inside double curly braces.",
+  "frontTemplate": "Front template",
+  "backTemplate": "Back template",
+  "importAnkiText": "Import Anki TSV/CSV",
+  "importAnkiPackage": "Import Anki package (.apkg)",
+  "exportAnkiPackage": "Export Anki package (.apkg)",
+  "exportFlashcards": "Export collection",
+  "importFlashcards": "Import ReadCon collection",
+  "importedFlashcards": "Imported {count} cards.",
+  "@importedFlashcards": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "flashcardSaveError": "Could not save flashcards: {error}",
+  "@flashcardSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "mediaPlayError": "Could not play the audio: {error}",
+  "@mediaPlayError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pdfZoomError": "Could not adjust PDF zoom: {error}",
+  "@pdfZoomError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pdfNotReady": "The PDF is still loading. Try again in a moment.",
+  "answerLabel": "Answer",
+  "tapToRevealAnswer": "Tap the card to reveal the answer",
+  "deleteFlashcardTooltip": "Delete card",
+  "nextFlashcard": "Next",
+  "signInWithGoogle": "Sign in with Google",
+  "googleSignInError": "Google sign-in failed: {error}",
+  "toolPen": "Pen",
+  "toolFreeHighlighter": "Free highlighter",
+  "toolEraser": "Eraser",
+  "toolLassoSelection": "Rectangular selection",
+  "toolSelectText": "Select text",
+  "toolEraseSelection": "Erase selection",
+  "toolSelectMarkup": "Select markup",
+  "toolMovePage": "Pan page",
+  "toolLine": "Line",
+  "toolArrow": "Arrow",
+  "toolPolyline": "Polyline",
+  "toolRectangle": "Rectangle",
+  "toolEllipse": "Ellipse",
+  "toolPolygon": "Triangle",
+  "toolCloud": "Cloud",
+  "toolLinearMeasure": "Linear measure",
+  "toolLaserPointer": "Laser pointer",
+  "toolInsertText": "Insert text",
+  "toolCallout": "Callout",
+  "toolHighlightText": "Highlight text",
+  "toolUnderlineText": "Underline text",
+  "toolWavyUnderline": "Wavy underline",
+  "toolStrikethroughText": "Strikethrough",
+  "toolClearTextMarkups": "Clear text markups on this page",
+  "documentOpenFailure": "Could not open this document",
+  "redactedSuffix": "redacted",
+  "toolNote": "Note",
+  "toolPin": "Pin",
+  "toolMarkupLibrary": "Markup library",
+  "toolInsertImage": "Insert image",
+  "toolHyperlink": "Hyperlink",
+  "toolAudioNote": "Audio note",
+  "toolCapturePage": "Capture page",
+  "toolBookmark": "Add/remove bookmark",
+  "toolSignature": "Signature",
+  "toolStamp": "Stamp",
+  "toolCalibrateMeasurement": "Calibrate measurement",
+  "toolMeasureLength": "Measure length",
+  "toolMeasurePerimeter": "Measure perimeter",
+  "toolMeasurePolyline": "Measure polyline",
+  "toolMeasureArea": "Measure area",
+  "toolMeasureVolume": "Measure volume",
+  "toolMeasureRectangleArea": "Measure rectangle area",
+  "toolRedactSafely": "Redact securely",
+  "@articleSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@booksCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@catalogOpenError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@downloadBookError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@restoreLibraryDescription": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@restoreError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@currentStreakSingle": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@currentStreakPlural": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@readingDaysCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@libraryBooksCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@driveAuthorizationError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@driveUploadInitError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@driveDownloadError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@driveSyncError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@conversionError": {
+    "placeholders": {
+      "name": {},
+      "error": {}
+    }
+  },
+  "@saveHandwritingError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveBookmarkError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@bookmarkAdded": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@dictionaryTitle": {
+    "placeholders": {
+      "query": {}
+    }
+  },
+  "@dictionaryLookupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@ocrPageError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@markupPageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@audioNotePageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@bookmarkPageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@handwritingPageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@insertedTextPageLabel": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@startReadAloudError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@voiceStopsInMinutes": {
+    "placeholders": {
+      "minutes": {}
+    }
+  },
+  "@occurrenceCounter": {
+    "placeholders": {
+      "current": {},
+      "count": {}
+    }
+  },
+  "@calibrationSaveError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@openHyperlinkErrorDetails": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteStrokeError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@removeMarkupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveMarkupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveMarkupPropertiesError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@redactedCopySaved": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@applyMarkupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@clearMarkupsError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@applyRedactionError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@audioNotesPageTitle": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@startAudioRecordingError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@audioNoteName": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "@saveAudioRecordingError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@playAudioError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteAudioNoteError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@snapshotError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@openImageError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@insertImagePageTitle": {
+    "placeholders": {
+      "page": {}
+    }
+  },
+  "@insertImageError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@flashcardsTitle": {
+    "placeholders": {
+      "book": {}
+    }
+  },
+  "@googleSignInError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "pronunciation": "Pronunciation",
+  "insertTextError": "Could not insert the text: {error}",
+  "editInsertedTextError": "Could not save text changes: {error}",
+  "deleteMarkupError": "Could not delete the markup: {error}",
+  "deleteHandwritingError": "Could not delete the handwriting: {error}",
+  "deleteInsertedTextError": "Could not delete the text: {error}",
+  "dictionaryResponseError": "The dictionary returned HTTP {status}.",
+  "notificationsPermissionHint": "Allow ReadCon notifications in your device settings.",
+  "reminderNotificationBody": "Set aside a few minutes to continue reading.",
+  "reminderChannelName": "Reading reminders",
+  "reminderChannelDescription": "Daily reminder for your reading goal",
+  "reminderSetConfirmation": "Daily reminder set for {time}.",
+  "reminderSetError": "Could not set the reminder: {error}",
+  "@insertTextError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteMarkupError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteHandwritingError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@deleteInsertedTextError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@dictionaryResponseError": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "@reminderSetConfirmation": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "@reminderSetError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "bookmarkRemoved": "Bookmark removed.",
+  "redactPermanently": "Apply redaction permanently",
+  "calibrate": "Calibrate",
+  "positiveDepthRequired": "Enter a positive depth.",
+  "applySecureRedactionError": "Could not apply secure redaction: {error}",
+  "saveMarkupPdfError": "Could not write the markup to the PDF: {error}",
+  "@applySecureRedactionError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveMarkupPdfError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "imageWidthPoints": "Width (pt)",
+  "imageInsertedSavedPdf": "Image inserted and saved to the PDF.",
+  "invalidArticleUrl": "Enter an HTTP or HTTPS URL.",
+  "createFlashcardFromSelection": "Create flashcard from selection",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
+  "normalSpeechSpeed": "{percent}% of normal speed",
+  "@normalSpeechSpeed": {
+    "placeholders": {
+      "percent": {}
+    }
+  },
+  "volumeDepthTitle": "Volume depth",
+  "optionalNoteLabel": "Optional note",
+  "httpStatusError": "The server returned HTTP {status}.",
+  "@httpStatusError": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "minutesSuffix": "minutes",
+  "readingTimeRecorded": "Reading time recorded: {minutes} minutes",
+  "@readingTimeRecorded": {
+    "placeholders": {
+      "minutes": {}
+    }
+  },
+  "highlightsCount": "Highlights: {count}",
+  "@highlightsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "flashcardsCount": "Flashcards: {count}",
+  "@flashcardsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "studyFlashcardsCount": "Study flashcards ({count})",
+  "@studyFlashcardsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "minutesValue": "{minutes} minutes",
+  "@minutesValue": {
+    "placeholders": {
+      "minutes": {}
+    }
+  },
+  "scaleSaved": "Scale saved: {value} units.",
+  "@scaleSaved": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "measurementDepthUnits": "Depth (units)",
+  "optionalAnswerLabel": "Answer (optional)",
+  "repliesCount": "{count} replies",
+  "@repliesCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "hyperlinkPrefix": "Hyperlink: {url}",
+  "@hyperlinkPrefix": {
+    "placeholders": {
+      "url": {}
+    }
+  },
+  "selectedMarkup": "Selected: {kind}",
+  "@selectedMarkup": {
+    "placeholders": {
+      "kind": {}
+    }
+  },
+  "authorLabel": "Author",
+  "colorLabel": "Color",
+  "selectColorTooltip": "Select color",
+  "opacityLabel": "Opacity",
+  "newFlashcardTitle": "New flashcard",
+  "fileSizeLimit": "{name}: 8 MB local limit",
+  "@fileSizeLimit": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "authorizeGoogleDrive": "Authorize Google Drive",
+  "authorizeAccess": "Authorize access",
+  "useGoogleDrive": "Use Google Drive",
+  "reminderDisabled": "Reminder disabled.",
+  "readingReminderTitle": "Time to read",
+  "disableTimer": "Disable timer",
+  "timerDisabled": "Timer disabled.",
+  "questionLabel": "Question",
+  "calculateButton": "Calculate",
+  "decimalExample": "E.g. 2.5",
+  "progressCounter": "{current} of {total}",
+  "@progressCounter": {
+    "placeholders": {
+      "current": {},
+      "total": {}
+    }
+  },
+  "languageKorean": "Korean",
+  "playReading": "Start reading",
+  "pauseReading": "Pause reading",
+  "resumeReading": "Resume reading",
+  "penFallback": "Write with touch and mouse too",
+  "penDiagnostics": "Pen diagnostics",
+  "penDiagnosticsHint": "Hover, move and make a short stroke in the box. Repeat in B holding the side button before contact until after lifting the tip.",
+  "penBaseline": "A · No button",
+  "penPressed": "B · With button",
+  "penCopy": "Copy test",
+  "penCopied": "Test copied",
+  "penReset": "Reset test",
+  "penSignals": "Observed signals",
+  "penCompare": "Try both steps to compare.",
+  "penDifference": "Signals only in B",
+  "penNoDifference": "No signal unique to B yet.",
+  "penManualCopy": "Touch and hold to copy the report.",
+  "stylusModeLabel": "Pen mode",
+  "selectTextToHighlight": "Select a text passage before applying the highlighter.",
+  "saveHighlightError": "Could not save the highlight: {error}",
+  "insertedTextKind": "Inserted text",
+  "@saveHighlightError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "driveContactSupport": "Google Drive could not be connected. Please try again. If the problem persists, send feedback from ReadCon.",
+  "checkForUpdates": "Check for updates",
+  "updateAvailable": "An update is ready. Use the Update now button above Import.",
+  "updateReady": "A ReadCon update is ready.",
+  "updateNow": "Update now",
+  "updateDownloading": "An update was found and is downloading. A notice will appear when it is ready.",
+  "alreadyUpToDate": "ReadCon is up to date.",
+  "updateCheckFailed": "Updates could not be checked right now. Please try again.",
+  "sendFeedback": "Send feedback",
+  "feedbackTitle": "Send feedback",
+  "feedbackCategory": "Message type",
+  "feedbackBug": "Report a problem",
+  "feedbackFeature": "Suggest a feature",
+  "feedbackOther": "Other",
+  "feedbackDescription": "Comment",
+  "feedbackDescriptionHint": "Tell us what happened or what you would like to see in ReadCon.",
+  "feedbackAddScreenshot": "Add screenshot (optional)",
+  "feedbackRemoveScreenshot": "Remove image",
+  "feedbackPrivacyNotice": "Your report, image, and technical browser/platform details may be publicly visible for project tracking. Do not include passwords, documents, or personal information.",
+  "feedbackSend": "Send",
+  "feedbackSent": "Feedback sent. Thank you for helping improve ReadCon!",
+  "feedbackUnavailable": "Feedback submission is currently unavailable. Please try again later.",
+  "feedbackSendFailed": "Feedback could not be sent. Check your connection and try again.",
+  "feedbackSendFailedDetails": "Feedback could not be sent. Details: {details}",
+  "@feedbackSendFailedDetails": {
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackDescriptionRequired": "Enter a comment with at least 10 characters.",
+  "feedbackScreenshotTooLarge": "The image must be 7 MB or smaller.",
+  "feedbackScreenshotUnsupported": "Use a PNG, JPG, or WebP image.",
+  "oneDriveSync": "Sync OneDrive",
+  "oneDriveClientMissing": "Web sync requires MICROSOFT_OAUTH_WEB_CLIENT_ID in the repository variables.",
+  "oneDriveLoginRequired": "Sign in with your Microsoft account to sync OneDrive.",
+  "oneDriveAuthorizationExpired": "OneDrive authorization must be renewed. Select “Sync OneDrive” again.",
+  "oneDriveAlreadySynced": "OneDrive and the library are already in sync.",
+  "oneDriveBackupIncompatible": "The OneDrive backup is not compatible with this version of ReadCon.",
+  "oneDriveLibraryDownloaded": "Library downloaded from OneDrive.",
+  "oneDriveLibraryUploaded": "Library uploaded to OneDrive.",
+  "oneDriveSyncError": "Could not sync with OneDrive. Check your connection and authorization, then try again.",
+  "oneDriveConcurrentChange": "The OneDrive backup changed during synchronization. Please try again.",
+  "useOneDrive": "Use OneDrive",
+  "move": "Move",
+  "moveTo": "Move to",
+  "recentDestinations": "Recent destinations",
+  "discardChangesTitle": "Discard changes?",
+  "discardChangesMessage": "Your unsaved changes will be lost.",
+  "discardChanges": "Discard",
+  "movedTo": "Moved to {path}",
+  "undo": "Undo",
+  "rootFolder": "Root",
+  "currentLocation": "Current location",
+  "newFolder": "New folder",
+  "newSubfolder": "New subfolder",
+  "renameFolder": "Rename folder",
+  "deleteFolder": "Delete folder",
+  "folderImpact": "The folder will be removed. Decks moved to {path} — {decks}. Subfolders moved — {folders}.",
+  "folderRemoved": "Folder deleted",
+  "newDeck": "New deck",
+  "newCard": "New card",
+  "archiveDeck": "Archive",
+  "archivedDecks": "Archived",
+  "restoreDeck": "Restore",
+  "reviewNow": "Review now",
+  "reviewFolder": "Review folder",
+  "includesChildren": "Includes active decks in subfolders.",
+  "inboxHint": "Cards created without choosing a deck go here.",
+  "transfer": "Import and export",
+  "backupHint": "ReadCon backup",
+  "studyHub": "Custom review",
+  "deckStorage": "Storage",
+  "studySetup": "Study settings",
+  "fieldsModels": "Fields and templates",
+  "noteFields": "Fields",
+  "cardGrid": "Grid",
+  "shareCsv": "Share CSV",
+  "sortBy": "Sort by",
+  "sortDue": "Most due",
+  "sortRecent": "Recently studied",
+  "sortCreated": "Created",
+  "dueDate": "Due date",
+  "cardSideA": "Front",
+  "cardSideB": "Back",
+  "gradeLabel": "Rating",
+  "selectedItems": "Selected · {count}",
+  "selectedHidden": "{count} hidden by filter",
+  "masteredPercent": "Mastered · {percent}%",
+  "localBackupSection": "Local backup",
+  "folderSelectionActionWarning": "Folders are selected; batch archive and delete apply to decks only.",
+  "reviewMistakes": "Review mistakes",
+  "importingAnkiPackage": "Importing and organizing Anki decks…",
+  "searchResults": "Results · {count}",
+  "addTags": "Add tags",
+  "removeTags": "Remove tags",
+  "copyCards": "Copy",
+  "confirmAction": "Confirm",
+  "deleteSelection": "Delete the selected cards and their review history?",
+  "commaTags": "Comma-separated tags",
+  "gridSearch": "Front, back, tags or rating",
+  "duplicateId": "The destination already has a card with the same ID.",
+  "pinDeck": "Pin",
+  "unpinDeck": "Unpin",
+  "deckType": "Deck type",
+  "frontLayout": "Front layout",
+  "backLayout": "Back layout",
+  "kindBasic": "Default",
+  "kindLanguage": "Language",
+  "kindCode": "Code",
+  "kindCustom": "Custom",
+  "styleAuto": "Use deck type",
+  "styleCenter": "Centered",
+  "styleLeft": "Left aligned",
+  "styleCode": "Monospace",
+  "styleLarge": "Large",
+  "swatchBlue": "Blue",
+  "swatchBlack": "Black",
+  "swatchRed": "Red",
+  "swatchGreen": "Green",
+  "swatchPurple": "Purple",
+  "swatchOrange": "Orange",
+  "swatchYellow": "Yellow",
+  "swatchTeal": "Teal",
+  "swatchPink": "Pink",
+  "swatchViolet": "Violet",
+  "swatchRust": "Dark orange",
+  "queueLabel": "Queue",
+  "scheduleLabel": "Scheduling",
+  "buttonsLabel": "Buttons and keys",
+  "resetOptions": "Restore defaults",
+  "defaultQueue": "Due cards and up to 20 new cards",
+  "sessionLimit": "Session limit",
+  "allEligible": "All due and new cards",
+  "quickReview": "Due only",
+  "sortTitle": "Title",
+  "sortProgress": "Progress",
+  "importOrder": "Import order",
+  "allBooks": "All",
+  "notStarted": "Not started",
+  "readingNow": "Reading",
+  "finishedBooks": "Finished",
+  "keyboardOptions": "Keyboard shortcuts",
+  "showIntervals": "Show intervals",
+  "reverseRatings": "Reverse rating order",
+  "largeRatings": "Large buttons",
+  "repeatErrors": "Repeat missed cards",
+  "timerLabel": "Timer",
+  "goalSetting": "Daily goal (0 disables)",
+  "fontSetting": "Font size (12–60)",
+  "invalidSetting": "Invalid value",
+  "retentionLabel": "Target retention",
+  "lastSynced": "Last sync",
+  "bookCollection": "Collection",
+  "noCollection": "Unfiled",
+  "allCollections": "All collections",
+  "emptyBookSearch": "No books found.",
+  "pureBlack": "Pure black in dark mode",
+  "moveLinked": "Linked cards will move with their note so they can still be edited together. Total cards — {count}.",
+  "deleteBatch": "Delete all {count} selected decks with their cards and review histories?",
+  "deleteBatchDone": "Decks deleted",
+  "newFolderHere": "New folder here",
+  "searchFolders": "Search folders",
+  "searchDecks": "Search decks",
+  "moveHere": "Move here",
+  "deckRemoved": "Deck deleted",
+  "cardsRemoved": "Cards deleted",
+  "cardsCopied": "Cards copied",
+  "selectItem": "Select",
+  "selectEvery": "Select all",
+  "clearSelected": "Clear selection",
+  "onlyDecks": "Available for decks only",
+  "simpleCard": "Simple card",
+  "fieldCard": "Card with fields",
+  "newestFirst": "Newest first",
+  "previewLabel": "Preview",
+  "captureFailed": "Could not capture media. Check browser permissions.",
+  "inlineImage": "Inline image",
+  "clearColor": "Clear color",
+  "studyPause": "Pause",
+  "studyPaused": "Session paused",
+  "studyResume": "Resume",
+  "cardDetails": "Card details",
+  "hideAnswer": "Hide answer",
+  "perAnswer": "per answer",
+  "rateApp": "Rate ReadCon on GitHub",
+  "dismissInvite": "Dismiss",
+  "weekly": "Last 7 days",
+  "reviewsMetric": "Reviews",
+  "minutesMetric": "Minutes",
+  "retentionMetric": "Retention",
+  "streakMetric": "Day streak",
+  "forecastTitle": "Next 30 days",
+  "forecastHelp": "Today includes overdue cards. New and suspended cards are excluded.",
+  "awardsTitle": "Achievements",
+  "weeklyHelp": "Retention excludes the first presentation. A dash means no data.",
+  "stabilityLabel": "Stability (days)",
+  "difficultyLabel": "Difficulty",
+  "recallLabel": "Recall probability",
+  "firstRatingHint": "Estimates start after the first rating.",
+  "freshLabel": "New",
+  "todayLabel": "Today",
+  "fieldTitle": "Field",
+  "fieldText": "Text",
+  "fieldTts": "Read aloud",
+  "fieldImage": "Image",
+  "fieldAudio": "Audio",
+  "fieldBlank": "Fill in the blank",
+  "fieldChoice": "Multiple choice",
+  "editModel": "Edit template",
+  "fillCard": "Fill in card",
+  "optionalField": "Optional",
+  "fieldRequired": "Required field",
+  "fieldNameError": "Use a unique name without @ or braces.",
+  "removeField": "Remove field",
+  "changeField": "Discard this field’s content?",
+  "chooseMedia": "Choose file",
+  "ttsHint": "Read aloud when the answer appears. Adjust the voice in study settings.",
+  "choiceHint": "Correct answer first. Separate options with a vertical bar.",
+  "alsoReverse": "Also create the reverse",
+  "reverseLocked": "Available only when creating a card.",
+  "unknownField": "Unknown field in template",
+  "missingField": "Check the names and values of required fields.",
+  "missingMedia": "Choose media for the field",
+  "exerciseReverse": "Disable reverse cards for exercises",
+  "differentOptions": "Separate distinct choices with a vertical bar.",
+  "markCaption": "Enter a caption for the marker",
+  "fillTemplates": "Fill in both templates",
+  "clozeFront": "Place the cloze on the front and disable reverse cards",
+  "termName": "Term",
+  "meaningName": "Meaning",
+  "exampleName": "Example",
+  "saveReviewName": "Save review",
+  "reviewName": "Review name",
+  "uniqueReview": "Choose a different name.",
+  "reviewDeleted": "Review deleted",
+  "coursePlans": "Study plans and courses",
+  "courseHint": "Study all active cards in the section, even before they are due. Each rating updates the schedule.",
+  "createCourseLabel": "New course",
+  "tagList": "Any tag (comma-separated)",
+  "studyAction": "Review",
+  "courseDone": "Completed",
+  "courseSections": "Sections completed",
+  "missingDeck": "Missing deck",
+  "sectionEmpty": "No cards available. Check the deck and tag.",
+  "catalogRemoved": "Catalog removed",
+  "readingSample": "A good read starts with a page that feels comfortable on the eyes.",
+  "slateSwatch": "Slate",
+  "indigoSwatch": "Indigo",
+  "originalColor": "Previous color",
+  "catalogSaveFailure": "Could not save catalogs.",
+  "importAnkiShort": "Import from Anki",
+  "swipeLabel": "Swipe",
+  "listenAgain": "Listen again",
+  "editorCode": "Code",
+  "editorBold": "Bold",
+  "editorInlineCode": "Inline code",
+  "editorItalic": "Italic",
+  "editorList": "List",
+  "editorNumbered": "Numbered list",
+  "editorCamera": "Take a photo",
+  "editorMic": "Record audio",
+  "firstStudyTitle": "First review",
+  "firstStudyHelp": "Tap to reveal the answer. Use the rating buttons or swipe in the direction shown on screen. Return to the same review to pick up where you left off.",
+  "startSession": "Start",
+  "customUnit": "units",
+  "pointsUnit": "pt",
+  "unitName": "Unit",
+  "scaleAll": "Apply to all pages",
+  "clearScale": "Remove calibration",
+  "pdfMeasureOnly": "Measurements are available only in PDF files",
+  "calibratedScale": "Calibrated scale",
+  "awardsProgress": "{earned} of {total}",
+  "closePane": "Close {name}",
+  "deviceSettingsSummary": "Study reminders, vibration and shortcuts",
+  "exportFailureDetails": "Export failed. {error}",
+  "fixedBookLayoutHint": "This book keeps its layout while drawings exist.",
+  "folderDeleteConfirmation": "Delete “{path}”? Documents and subfolders will move to “{destination}”. No files will be deleted.",
+  "folderDestinationConflict": "That folder name already exists at the destination. Rename it first.",
+  "freehandMarkerHint": "No selectable text. Use the freehand marker.",
+  "importValidRowsPrompt": "Rows {value1}. Import valid cards only?",
+  "invalidClozeCount": "Cards without a valid cloze: {value1}",
+  "libraryExportBlocked": "Export was blocked because the library did not load completely.",
+  "libraryLoadBlocked": "Could not load the entire library. Saving has been disabled to prevent data loss.",
+  "librarySaveBlocked": "Saving was blocked to protect data that could not be loaded.",
+  "librarySyncBlocked": "Sync was blocked because the library did not load completely.",
+  "linkedSectionsWarning": "\nCourse sections linked to this deck will be unavailable and can be skipped.",
+  "localVoiceUnavailable": "Local voice unavailable. Install a voice on your device or choose another language.",
+  "notebookDeleteWarning": "All contents will be deleted from this device.",
+  "enableNotifications": "Enable notifications",
+  "notificationsAllowed": "Notification permission granted.",
+  "notificationSubscriptionFailed": "Permission granted, but registration failed. Check your connection and reopen the app.",
+  "notificationPermissionHint": "Allow notifications in your browser settings.",
+  "ocrBeforeSearch": "Run OCR on the pages you want to search.",
+  "ocrSearchTitle": "Search pages recognized by OCR in this session",
+  "pdfLayerResolutionReduced": "Large page. Image layer resolution was reduced to save memory.",
+  "popupLinksHint": "Applies to annotation and catalog links. If the window is blocked, the browser opens the link normally.",
+  "positiveIntegerRequired": "Enter a whole number greater than zero.",
+  "readerTouchDisabled": "Touch disabled. Use the arrows to change pages.",
+  "reminderAt": "At {start}",
+  "reminderBulletinBody": "Under On this device, open Study reminders. Choose the days and interval, and whether to receive reminders only when reviews are due or your goal is pending.",
+  "reminderBulletinTitle": "Reminders even when the app is closed",
+  "reminderCancelPending": "Disabled on this device. Cancellation will be retried when you reconnect.",
+  "reminderEnd": "End · {value1}",
+  "reminderEndError": "Choose an end time that allows at least two notifications on the same day.",
+  "reminderFilterHint": "You will be notified if at least one condition applies.",
+  "reminderInterval": "{start} – {end} · every {interval} min",
+  "reminderIntervalError": "Choose an interval between 15 and 720 minutes.",
+  "reminderIosHint": "On iPhone, open the app from the Home Screen.",
+  "reminderNoFilters": "Without filters, you receive a reminder at every scheduled time.",
+  "reminderPaused": "Paused until {month}/{day} at {time}\n{frequency}",
+  "reminderSaveFailed": "Could not save. Check your connection and try again.",
+  "reminderSetupHint": "Choose how often and on which days to receive reminders, even when the app is closed.",
+  "reminderTimeZoneHint": "Even when the app is closed, in the local time of this device.",
+  "resumeReviewPrompt": "Resume the {pending} pending cards or start a new queue with the current filters ({current})?",
+  "returnToStartHint": "Go back to the start of the pane you want to close.",
+  "reviewVibrationHint": "Vibrate briefly when you rate your answer, if supported by your device.",
+  "selectPassageHint": "Select to highlight with a note or search",
+  "skipSectionPrompt": "This section is unavailable. Skip it and continue the course?",
+  "splitBulletinBody": "On a tablet or computer, use split screen to write a summary while reading the PDF.",
+  "splitBulletinTitle": "Study material and notebook side by side",
+  "studyShortcutHint": "Enter one character per action. Leave blank to use the space bar.",
+  "studyStatsSummary": "{progress}{goal} cards today · {streak} days in a row",
+  "ui100000Reviews": "100,000 reviews",
+  "ui10000Reviews": "10,000 reviews",
+  "ui30DaysInARow": "30 days in a row",
+  "ui365DaysInARow": "365 days in a row",
+  "ui7DaysInARow": "7 days in a row",
+  "uiAbout": "About",
+  "uiAboutTheEditor": "About the editor",
+  "uiActivityInDays": "Activity in {year} · {days} days",
+  "uiAddNote": "Add note",
+  "uiAddSection": "Add section",
+  "uiAdvanced": "Advanced",
+  "uiAgenda": "Agenda",
+  "uiAllowMicrophoneAccess": "Allow microphone access",
+  "uiAnswer": "Answer: {value1}",
+  "uiApply": "Apply",
+  "uiAutomatic": "Automatic",
+  "uiAutomaticLocalVoice": "Automatic (local voice)",
+  "uiBackUpYourNewAnnotations": "Back up your new annotations",
+  "uiBlockDeleted": "Block deleted",
+  "uiBookUnavailable": "Book unavailable",
+  "uiBookmarks": "Bookmarks",
+  "uiBulletinBoard": "Bulletin board",
+  "uiCaptureAPageRegion": "Capture a page region",
+  "uiCardAddedTo": "Card added to {name}",
+  "uiCardEditor": "Card editor",
+  "uiCharacters": "characters",
+  "uiChooseAPage": "Choose a page",
+  "uiChooseAUniqueKey": "Choose a unique key",
+  "uiChooseAnImageFile": "Choose an image file",
+  "uiChooseAtLeastOneDay": "Choose at least one day.",
+  "uiChooseDeck": "Choose deck",
+  "uiChoosePosition": "Choose position",
+  "uiCoral": "Coral",
+  "uiCornellNotes": "Cornell notes",
+  "uiCorrect": "✓ Correct",
+  "uiCouldNotCompleteTheAction": "Could not complete the action",
+  "uiCouldNotImport": "Could not import {file}: {error}",
+  "uiCouldNotOpenGitHub": "Could not open GitHub.",
+  "uiCouldNotReadAloudCheckTheLocal": "Could not read aloud. Check the local voice in study settings.",
+  "uiCouldNotReadPage": "Could not read page {value1}",
+  "uiCouldNotRemoveBook": "Could not remove book: {error}",
+  "uiCouldNotSaveTryAgain": "Could not save. Try again.",
+  "uiCourseName": "Course name",
+  "uiCreateCourse": "Create course",
+  "uiCustomize": "Customize",
+  "uiDarkerColorsIndicateMoreReviews": "Darker colors indicate more reviews.",
+  "uiDecisions": "Decisions",
+  "uiDeleteBlock": "Delete block",
+  "uiDeleteNotebook": "Delete notebook",
+  "uiDeletePage": "Delete page",
+  "uiDeletePrompt": "Delete “{value1}”?",
+  "uiDeleteSection": "Delete section",
+  "uiDisableTouch": "Disable touch",
+  "uiDiscard": "Discard",
+  "uiDiscardRecording": "Discard recording",
+  "uiDiscardRecordingPrompt": "Discard recording?",
+  "uiDone": "Done",
+  "uiDownloadRequested": "Download requested",
+  "uiDragAcrossItemsToErase": "Drag across items to erase",
+  "uiDragOnThePageToDraw": "Drag on the page to draw",
+  "uiDragToMeasure": "Drag to measure",
+  "uiDragToNavigate": "Drag to navigate",
+  "uiDrawATranslucentStroke": "Draw a translucent stroke",
+  "uiDuplicate": "Duplicate",
+  "uiDuplicatePage": "Duplicate page",
+  "uiEditSchedule": "Edit schedule",
+  "uiEditorFailedRetry": "Editor failed. Retry",
+  "uiEmptyFolder": "Empty folder",
+  "uiEnable": "Enable",
+  "uiEnterAName": "Enter a name",
+  "uiEnterATopic": "Enter a topic",
+  "uiEraserSize": "Eraser size",
+  "uiErrorImporting": "Error importing {name}: {error}",
+  "uiErrorSavingSession": "Error saving session: {value1}",
+  "uiEveryDay": "Every day",
+  "uiExportCancelled": "Export cancelled",
+  "uiExportFailed": "Export failed",
+  "uiExportMarkdown": "Export Markdown",
+  "uiExportNotebook": "Export notebook",
+  "uiExportNotebooks": "Export notebooks",
+  "uiExportPageAsMarkdown": "Export page as Markdown",
+  "uiExportRawData": "Export raw data",
+  "uiExportValidCardsOnly": "Export valid cards only",
+  "addToFavorites": "Add to favorites",
+  "removeFromFavorites": "Remove from favorites",
+  "uiFavorite": "Favorite",
+  "uiField": "Field · {name}",
+  "uiFieldUnavailable": "Field unavailable",
+  "uiFileExported": "File exported",
+  "uiFindAndExportAnnotations": "Find and export annotations",
+  "uiFlashcardsAreDueForReview": "Flashcards are due for review",
+  "uiFolderAlreadyExists": "Folder already exists",
+  "uiFolderName": "Folder name",
+  "uiFolders": "Folders",
+  "drawingLayoutHint": "Font and layout are fixed to keep drawings aligned with text.",
+  "uiFor1Hour": "For 1 hour",
+  "uiFor24Hours": "For 24 hours",
+  "uiFor7Days": "For 7 days",
+  "uiFreeSpaceOnPrompt": "Free space on {provider}?",
+  "uiFri": "Fri",
+  "uiFromTheBeginning": "From the beginning",
+  "uiFromTheSelection": "From the selection",
+  "uiGoBackAndFix": "Go back and fix",
+  "uiHandwriting": "Handwriting",
+  "uiHeading": "Heading",
+  "uiHide": "Hide",
+  "uiHighlightAPassageWithoutANote": "Highlight a passage without a note",
+  "uiImportCouldNotBeSavedRetry": "Import could not be saved. Retry.",
+  "uiImportNotebooks": "Import notebooks",
+  "uiImportValidCards": "Import valid cards",
+  "uiInbox": "Inbox",
+  "uiIntervalInMinutes": "Interval in minutes",
+  "uiInvalidName": "Invalid name",
+  "uiInvalidRows": "Invalid rows: {value1}",
+  "uiItemDeleted": "Item deleted",
+  "uiItemsDeleted": "Items deleted: {count}",
+  "uiKeepOnPage": "Keep on page",
+  "uiKeepRecording": "Keep recording",
+  "uiKeyIdeas": "Key ideas",
+  "uiLastBackup": "Last backup",
+  "uiLetter": "Letter",
+  "uiLilac": "Lilac",
+  "uiLinkBook": "Link book",
+  "uiLinkPage": "Link page",
+  "uiLocalStorageUnavailable": "Local storage unavailable.",
+  "uiLocalVoice": "Local voice",
+  "uiLock": "Lock",
+  "uiMarkerWidth": "Marker width",
+  "uiMeeting": "Meeting",
+  "uiMon": "Mon",
+  "uiMoveDown": "Move down",
+  "uiMoveToFolder": "Move to folder",
+  "uiMoveToSection": "Move to section",
+  "uiMoveUp": "Move up",
+  "uiName": "Name",
+  "uiNewNotebook": "New notebook",
+  "uiNewPage": "New page",
+  "uiNewPageSize": "New page size",
+  "uiNewSection": "New section",
+  "uiNextMonth": "Next month",
+  "uiNextSteps": "Next steps",
+  "uiNoActiveCardsInThisSection": "No active cards in this section",
+  "uiNoBackupRecorded": "No backup recorded",
+  "uiNoHighlightsOrNotesInThisBook": "No highlights or notes in this book yet.",
+  "uiNoItemsAvailable": "No items available",
+  "uiNoResultsOnRecognizedPages": "No results on recognized pages.",
+  "uiNotebook": "Notebook",
+  "uiNotebooks": "Notebooks",
+  "uiNotebooksImportedAsCopies": "Notebooks imported as copies",
+  "uiNotes": "Notes",
+  "uiOff": "Off",
+  "uiOnceADay": "Once a day",
+  "uiOnlyOnThisDevice": "Only on this device",
+  "uiOnlyTheSelectedText": "Only the selected text",
+  "uiOpenFailedRetry": "Open failed. Retry",
+  "uiOpenLinksInASeparateWindow": "Open links in a separate window",
+  "uiOptionalTag": "Optional tag",
+  "uiPDFOnly": "PDF only",
+  "uiPage": "Page",
+  "uiPageFromBookHighlights": "Page from book highlights",
+  "uiPageFromTemplate": "Page from template",
+  "uiPageNumber": "Page {value1}",
+  "uiParentFolder": "Parent folder",
+  "uiPending": "Pending",
+  "uiPreviousMonth": "Previous month",
+  "uiProgressNotSaved": "Progress not saved",
+  "uiQuestions": "Questions",
+  "uiQuotes": "Quotes",
+  "uiReadAloudOnReveal": "Read aloud on reveal",
+  "uiReader": "Reader",
+  "uiReading": "Reading",
+  "uiReadingGoalHasNotBeenMet": "Reading goal has not been met",
+  "uiRecordOrListenOnThisPage": "Record or listen on this page",
+  "uiRecordingAudioUpTo90S": "Recording audio · up to 90 s",
+  "uiRefreshVoices": "Refresh voices",
+  "uiRemoveContentInACopy": "Remove content in a copy",
+  "uiRename": "Rename",
+  "uiRepairedStrokes": "Repaired strokes: {repaired}",
+  "uiResizePanes": "Resize panes",
+  "uiRestoreThisVersionPrompt": "Restore this version?",
+  "uiResumeOnSave": "Resume on save",
+  "uiRetry": "Retry",
+  "uiReview": "Review",
+  "uiReviewCalendar": "Review calendar",
+  "uiReviewFlashcardsInReadCon": "Review flashcards in ReadCon",
+  "uiReviewInProgress": "Review in progress",
+  "uiReviews": "{date} · {count} reviews",
+  "uiSat": "Sat",
+  "uiSaveFailedRetry": "Save failed. Retry",
+  "uiSaveOrDiscardTheRecordingPrompt": "Save or discard the recording?",
+  "saveAudioBeforeLeaving": "Save the audio and wait for it to finish.",
+  "uiSaveVersion": "Save version",
+  "uiSavingLocally": "Saving locally",
+  "uiSearchForTheSelection": "Search for the selection",
+  "uiSearchNamesAndContent": "Search names and content",
+  "uiSearchingPDFFound": "Searching PDF · {count} found",
+  "uiSection": "Section",
+  "lassoSelectionHint": "Select a markup with a rectangle. Pen mode handwriting is separate.",
+  "uiSelectAPassage": "Select a passage",
+  "uiSelectAll": "Select all",
+  "uiSelectThePassageAgain": "Select the passage again.",
+  "uiSetAReferenceDistance": "Set a reference distance",
+  "uiShortcutsAndPenButton": "Shortcuts and pen button",
+  "uiShow": "Show",
+  "uiShowNotebookInNavigation": "Show Notebook in navigation",
+  "uiSidebar": "Sidebar",
+  "uiSkipPage": "Skip page",
+  "uiSkipSection": "Skip section",
+  "unreadableBooksWarning": "Some books could not be read. Their original records were preserved. Export and sync are disabled until the books are recovered.",
+  "uiSource": "Source",
+  "uiSourceCode": "Source code",
+  "uiSpace": "Space",
+  "uiSpeed": "Speed · {value1}%",
+  "uiSplit": "Split",
+  "uiSplitScreen": "Split screen",
+  "uiStart": "Start",
+  "uiStartReading": "Start reading",
+  "uiStrokes": "strokes",
+  "uiStudyReminders": "Study reminders",
+  "uiSummary": "Summary",
+  "uiSun": "Sun",
+  "uiSwapPanes": "Swap panes",
+  "uiSyncConfigured": "Sync configured",
+  "uiSyncStatusUnknown": "Sync status unknown",
+  "uiTTSFields": "TTS fields",
+  "uiTapAWordToStartReading": "Tap a word to start reading",
+  "uiTapDirectlyOnAWord": "Tap directly on a word.",
+  "uiTapTheImageAndEnterACaption": "Tap the image and enter a caption",
+  "uiTapToEditDuplicateOrDelete": "Tap to edit, duplicate or delete",
+  "uiTapToInsertAndDragToMove": "Tap to insert and drag to move",
+  "uiTask": "Task",
+  "uiTeal": "Teal",
+  "uiThemeColorsAndLanguage": "Theme, colors and language",
+  "uiThirdPartyLicenses": "Third-party licenses",
+  "uiThu": "Thu",
+  "uiTime": "Time",
+  "uiTimeToStudy": "Time to study",
+  "uiToggleThePageBookmark": "Toggle the page bookmark",
+  "uiTopic": "Topic {value1}",
+  "uiTouchEnabled": "Touch enabled.",
+  "uiTraceTheOutline": "Trace the outline",
+  "uiTue": "Tue",
+  "uiUnableToOpenLink": "Unable to open link",
+  "uiUnavailable": "{value1} unavailable",
+  "uiUnlock": "Unlock",
+  "uiUnreadableItemsPreserved": "Unreadable items preserved: {invalid}",
+  "uiUpToRemindersPerSelectedDay": "Up to {value1} reminders per selected day.",
+  "uiUseCurrentFilters": "Use current filters",
+  "uiVersionHistory": "Version history",
+  "uiVersionSaved": "Version saved",
+  "uiVibrateWhenReviewingFlashcards": "Vibrate when reviewing flashcards",
+  "uiViewAnnouncements": "View announcements",
+  "uiWed": "Wed",
+  "uiWhatToRead": "What to read",
+  "uiWhenToNotify": "When to notify",
+  "unreadableRecordsPreserved": "Some records could not be read and were preserved unchanged.",
+  "unreadableRecordsWarning": "Some records could not be read and were preserved unchanged. Export a backup before attempting recovery.",
+  "unusedBackupFilesWarning": "The current backup does not use {count} document or audio files flagged at least 7 days ago. Deletion may be permanent. Cancel if another device is syncing.",
+  "ankiArchiveInvalid": "The Anki package is not a valid ZIP archive: {value1}",
+  "ankiDatabaseMissing": "SQLite did not produce an Anki collection database.",
+  "ankiMissingFile": "The Anki package is missing {value1}.",
+  "ankiVersionUnsupported": "Unsupported Anki package version: {value1}",
+  "ankiWal": "Anki package contains a separate WAL. Re-export the deck from Anki.",
+  "backupUploadFailure": "Backup upload failed (HTTP {value1}).",
+  "badAudioReference": "Invalid audio reference",
+  "badReviewState": "Invalid review state",
+  "bookWriteUnavailable": "This book is unavailable for saving.",
+  "browserCameraRequired": "Requires a camera in the browser",
+  "changedBackup": "The backup changed during upload. Sync again.",
+  "chooseCardFormat": "Choose APKG or CSV.",
+  "closedLibrary": "Library closed.",
+  "corruptAudio": "Corrupt audio",
+  "corruptBlock": "Corrupt document block.",
+  "documentLimit": "This file exceeds the size limit.",
+  "documentReadFailure": "Could not read the entire document.",
+  "documentSyncChange": "The document changed during sync.",
+  "driveFileDownloadFailed": "Could not download the file from Google Drive",
+  "driveFileMissing": "File missing from Google Drive",
+  "duplicatePageId": "Duplicate page ID",
+  "emptyAnkiPackage": "The Anki package is empty.",
+  "emptyBackup": "Empty backup.",
+  "emptyDocument": "Empty document.",
+  "emptyExtract": "No text found.",
+  "failedWrite": "Could not save {value1}",
+  "fileOver8Mb": "File exceeds 8 MB.",
+  "incompleteAnkiModel": "Incomplete Anki template: {value1}, card {value2}",
+  "incompleteDocument": "Incomplete document.",
+  "incompleteStorage": "Document storage is incomplete.",
+  "invalidAnkiDatabase": "The Anki collection database is invalid: {value1}",
+  "invalidAnkiMedia": "Invalid Anki media map.",
+  "invalidAppearance": "Invalid appearance preferences.",
+  "invalidBlockId": "Invalid block ID.",
+  "invalidBook": "Invalid book record.",
+  "invalidCardPackage": "Unsupported flashcard package.",
+  "invalidClozeDetail": "Invalid cloze in {value1}: {value2}",
+  "invalidDeckRecord": "Invalid flashcard deck record.",
+  "invalidDocumentBlock": "The document block is missing or invalid.",
+  "invalidDocumentReference": "Invalid document reference.",
+  "invalidJsonCatalog": "Invalid OPDS JSON catalog.",
+  "invalidOneDriveAppFolder": "Invalid OneDrive app folder",
+  "invalidOneDriveResponse": "Invalid OneDrive response.",
+  "invalidOneDriveUrl": "Invalid OneDrive download URL",
+  "invalidPagination": "Invalid pagination",
+  "invalidProtobufEncoding": "Unsupported protobuf field encoding.",
+  "invalidProtobufField": "Invalid protobuf field.",
+  "invalidProtobufLength": "Invalid protobuf length.",
+  "invalidProtobufValue": "Invalid protobuf varint.",
+  "invalidReadRange": "The read position and length must be positive.",
+  "invalidUploadAck": "Invalid backup acknowledgment.",
+  "libraryBusy": "The library is in use or has changed. Retry sync from the library.",
+  "libraryWriteUnavailable": "Library unavailable for saving.",
+  "localContentsChanged": "Local content changed.",
+  "missingAnkiMetadata": "No Anki collection metadata.",
+  "missingAttachment": "Missing attachment",
+  "missingAudio": "Missing audio",
+  "missingEditorData": "Missing editor data",
+  "missingLibraryDocument": "Document not found in the library.",
+  "missingNotebookVersion": "Missing notebook version",
+  "missingPdfMatch": "No matching PDF text",
+  "missingRecording": "The recording file was not found.",
+  "missingStudyMigration": "Missing study migration",
+  "missingUploadAck": "The server did not confirm upload progress.",
+  "missingVersionDate": "Missing version date",
+  "noAnkiCards": "The Anki package contains no cards.",
+  "noAnkiText": "No valid Anki text cards were found.",
+  "noCardsFound": "No cards found.",
+  "noPackageDecks": "The package contains no decks.",
+  "notOpds": "The JSON document is not an OPDS catalog.",
+  "notebookReadConflict": "Notebooks changed while being read.",
+  "notebookRetry": "Notebooks have changed. Try again.",
+  "ocrWebOnly": "Comic OCR is available in the ReadCon PWA only.",
+  "oneDriveAppFolderMissing": "OneDrive app folder unavailable",
+  "oneDriveBadCopy": "The OneDrive backup is invalid.",
+  "oneDriveDownloadFailure": "OneDrive download failed",
+  "oneDriveFileDownloadFailed": "Could not download the file from OneDrive",
+  "oneDriveFileMissing": "File missing from OneDrive",
+  "pendingPdf": "PDF pending",
+  "recordingReadError": "Could not read the recorded audio (HTTP {value1}).",
+  "redactionUnconfirmed": "The PDF engine did not confirm every redaction region.",
+  "reopenToEdit": "Notebooks changed in another tab. Reopen before editing.",
+  "reopenToRead": "Notebooks changed in another tab. Reopen before reading.",
+  "saveNotebooksFirst": "Save pending notebook changes and try again.",
+  "savedReviewCardMismatch": "Card incompatible with saved review.",
+  "savedReviewDeckMismatch": "Deck incompatible with saved review.",
+  "syncOneDriveWeb": "OneDrive sync is available in the web version.",
+  "systemSpeechError": "System speech synthesis failed: {value1}",
+  "unavailableLibrary": "Library unavailable.",
+  "unbalancedAnkiTemplate": "Unbalanced Anki template",
+  "unclosedAnkiCondition": "Unclosed Anki condition",
+  "unclosedQuote": "Field missing closing quote.",
+  "unsupportedFormat": "Unsupported format.",
+  "unsupportedStudySchema": "Unsupported study schema",
+  "generalDeckName": "General",
+  "untitledDeck": "Deck",
+  "preparingSearch": "Preparing your search…",
+  "studyByRating": "Study by rating",
+  "noHistory": "No history",
+  "notebookStatisticsTitle": "Notebook statistics",
+  "notebookStatsSections": "Sections",
+  "notebookStatsPages": "Pages",
+  "notebookStatsWords": "Words",
+  "notebookStatsContent": "Content",
+  "notebookStatsCharacters": "Characters",
+  "notebookStatsFavorites": "Favorites",
+  "notebookStatsBookPages": "Pages linked to books",
+  "notebookStatsLinks": "Links between pages",
+  "notebookStatsVersions": "Saved versions",
+  "notebookStatsByNotebook": "By notebook",
+  "notebookStatsEmpty": "Create notebooks and pages to see statistics here.",
+  "notebookStatsBreakdown": "Sections: {sections} · Pages: {pages} · Words: {words} · Favorites: {favorites}",
+  "@notebookStatsBreakdown": {
+    "placeholders": {
+      "sections": {},
+      "pages": {},
+      "words": {},
+      "favorites": {}
+    }
+  },
+  "errorUnexpected": "Something unexpected happened. Try again.",
+  "errorNetwork": "Connection failed. Check your internet.",
+  "errorTimeout": "The operation took too long. Try again.",
+  "errorInvalidFile": "Invalid or corrupted file or data.",
+  "supportReadCon": "Support ReadCon",
+  "supportDescription": "To support ReadCon, please contact us using the email address below.",
+  "supportPixLabel": "Contact email",
+  "supportContactAction": "Contact by email",
+  "supportPixCopied": "Pix key copied.",
+  "supportPixCopyFailed": "Could not copy the Pix key.",
+  "supportContactFailed": "Could not open an email app.",
+  "supportEmailSubject": "ReadCon support",
+  "geminiNotebookPwa": "Gemini Notebook · PWA"
+}

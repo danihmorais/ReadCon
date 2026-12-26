@@ -1,0 +1,7 @@
+import 'l10n/active_messages.dart';
+
+void renderBlock(Object element, String text, bool math, double size) {}
+Future<String> takeCardPhoto() async =>
+    throw UnsupportedError(appMessages.browserCameraRequired);
+Future<int> cardCache(bool clear) async =>
+    throw UnsupportedError('Cache Storage');

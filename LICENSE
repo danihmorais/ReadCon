@@ -1,0 +1,82 @@
+LICENÇA DE USO NÃO COMERCIAL DO READCON
+Versão 1.0 — 17 de dezembro de 2026
+
+Copyright (c) 2026 Daniel Assis de Morais
+
+1. TITULARIDADE E ABRANGÊNCIA
+
+Esta licença aplica-se exclusivamente ao código-fonte, à documentação e aos demais materiais originais do projeto ReadCon cuja titularidade pertença a Daniel Assis de Morais, doravante denominado “Licenciante” ou “Titular”.
+
+Bibliotecas, pacotes, fontes, ícones, imagens, ferramentas, trechos de código e quaisquer outros componentes de terceiros não são abrangidos por esta licença. Esses componentes permanecem sujeitos às respectivas licenças e aos direitos de seus titulares.
+
+2. PERMISSÃO DE USO NÃO COMERCIAL
+
+Desde que cumpra integralmente esta licença, qualquer pessoa recebe uma autorização gratuita, mundial e não exclusiva para:
+
+a) acessar, executar e utilizar o ReadCon;
+b) copiar, estudar e compartilhar o código-fonte;
+c) modificar, adaptar, corrigir e aperfeiçoar o projeto;
+d) criar versões modificadas e obras derivadas; e
+e) distribuir cópias originais ou modificadas do projeto.
+
+Todas essas permissões são concedidas exclusivamente para USO NÃO COMERCIAL. A autorização não transfere a titularidade dos direitos autorais.
+
+3. O QUE É USO NÃO COMERCIAL
+
+Considera-se não comercial o uso pessoal, doméstico, educacional, acadêmico, científico, cultural, comunitário, de pesquisa ou de interesse público que não tenha por finalidade obter vantagem comercial, receita ou compensação financeira.
+
+O uso e a disponibilização do ReadCon, de suas cópias ou de versões modificadas devem ser gratuitos. Não é permitido cobrar pelo acesso, pela utilização, por cópias ou pela distribuição do projeto.
+
+4. USO COMERCIAL — AUTORIZAÇÃO PRÉVIA OBRIGATÓRIA
+
+É PROIBIDO qualquer uso comercial da Obra sem autorização prévia, expressa e por escrito do Licenciante, formalizada em autorização ou contrato específico.
+
+Para esta licença, uso comercial é qualquer utilização vinculada a atividade empresarial, profissional ou econômica, ou destinada a obter vantagem comercial, receita ou compensação financeira, direta ou indireta. Isso inclui, sem se limitar a:
+
+a) utilizar o ReadCon em atividades internas de empresas ou negócios, ainda que o aplicativo seja gratuito para seus usuários;
+b) vender, alugar, licenciar, sublicenciar ou cobrar pelo acesso, uso, suporte, instalação, hospedagem, manutenção, treinamento ou personalização do ReadCon;
+c) incorporar o ReadCon, ou parte dele, a produto, serviço, plataforma ou solução comercial;
+d) distribuir o ReadCon junto a produtos ou serviços pagos;
+e) disponibilizar versões modificadas por meio de serviço pago, assinatura ou modelo de negócio;
+f) monetizar o projeto ou seu uso por publicidade, patrocínio, comissões ou mecanismos equivalentes; ou
+g) utilizar o projeto em atividade profissional ou empresarial para obter vantagem econômica, mesmo que não haja cobrança específica pelo aplicativo.
+
+O fato de o código estar publicamente disponível, de o usuário não pagar pelo aplicativo ou de a versão utilizada ser oferecida gratuitamente não constitui autorização para uso comercial.
+
+Quem desejar realizar qualquer uso comercial deverá entrar em contato diretamente com o Licenciante e obter sua autorização por escrito ANTES de iniciar esse uso. A publicação do código, a ausência de resposta, conversas informais ou a aceitação de contribuições não significam autorização comercial.
+
+5. REDISTRIBUIÇÃO E VERSÕES MODIFICADAS
+
+É permitido compartilhar ou redistribuir gratuitamente cópias originais ou modificadas, exclusivamente para fins não comerciais, desde que:
+
+a) esta licença acompanhe a cópia redistribuída;
+b) sejam preservados os avisos de direitos autorais e de titularidade;
+c) as modificações relevantes sejam identificadas de forma razoável; e
+d) a redistribuição permaneça sujeita a esta mesma licença, sem concessão de permissões comerciais ou imposição de condições que contrariem seus termos.
+
+É permitido desenvolver melhorias e mantê-las para uso próprio não comercial. A disponibilização pública dessas melhorias deverá respeitar as condições acima.
+
+6. MARCAS E IDENTIDADE DO PROJETO
+
+Esta licença não concede autorização para usar o nome ReadCon, logotipos, marcas, identidade visual ou outros sinais distintivos do projeto de modo que sugira endosso, vínculo oficial ou autoria do Licenciante, salvo autorização expressa. A utilização estritamente necessária para identificar o projeto original ou indicar compatibilidade é permitida, desde que não induza terceiros a erro.
+
+7. COMPONENTES DE TERCEIROS
+
+O ReadCon pode incluir ou depender de componentes de terceiros. O usuário é responsável por observar as respectivas licenças e condições. Nenhuma disposição desta licença reduz direitos que terceiros tenham concedido sobre seus próprios componentes, nem concede direitos que o Licenciante não detenha.
+
+8. TÉRMINO DA AUTORIZAÇÃO
+
+A violação de qualquer condição desta licença encerra automaticamente as permissões aqui concedidas ao infrator. O uso somente poderá ser retomado após a regularização da violação e a autorização expressa do Licenciante, quando aplicável.
+
+9. AUSÊNCIA DE GARANTIA E LIMITAÇÃO DE RESPONSABILIDADE
+
+A Obra é disponibilizada “NO ESTADO EM QUE SE ENCONTRA”, sem garantias expressas ou implícitas, inclusive de funcionamento contínuo, adequação a uma finalidade específica, ausência de erros ou não violação de direitos de terceiros, na máxima extensão permitida pela legislação aplicável.
+
+Na máxima extensão permitida por lei, o Licenciante não será responsável por danos, perdas de dados, interrupções, prejuízos ou reclamações decorrentes do uso, da impossibilidade de uso, da modificação ou da redistribuição da Obra.
+
+10. ACEITAÇÃO
+
+Ao utilizar, copiar, modificar ou redistribuir a Obra, você declara que leu e aceita os termos desta licença. Caso não concorde, não utilize nem redistribua os materiais abrangidos por ela.
+
+Para solicitar autorização comercial, entre em contato diretamente com o Titular pelo perfil do projeto no GitHub:
+https://github.com/danihmorais

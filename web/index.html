@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#173b68">
+  <meta name="description" content="ReadCon — estude para concursos com PDFs, cadernos e flashcards.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ReadCon">
+  <meta name="google-signin-client_id" content="%GOOGLE_OAUTH_WEB_CLIENT_ID%">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/readcon-192.png?v=2">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/readcon-180.png?v=2">
+  <title>ReadCon</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #f6f8fb; }
+    body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); box-sizing: border-box; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #f6f8fb; color: #173b68; z-index: 5; }
+    #loading-content { display: grid; justify-items: center; gap: 14px; text-align: center; max-width: min(90vw, 36rem); font-weight: 600; }
+    #loading img { width: 84px; height: 84px; border-radius: 22px; }
+    #loading[hidden] { display: none; }
+  </style>
+  <script defer src="feature_assets.js"></script>
+  <script defer src="pdf_vectors.js"></script>
+  <script defer src="card_render.js"></script>
+  <script defer src="card_editor.js"></script>
+  <script defer src="notebook_bridge.js"></script>
+  <script defer src="gemini_bridge.js"></script>
+  <script defer src="platform.js"></script>
+  <script defer src="drive-config.js"></script>
+  <script defer src="google_drive_bridge.js"></script>
+  <script defer src="onedrive_bridge.js"></script>
+  <script defer src="ocr_bridge.js"></script>
+  <script defer src="readcon_pwa.js"></script>
+</head>
+<body>
+  <div id="loading" role="status" aria-live="polite">
+    <div id="loading-content">
+      <img src="icons/readcon-84.png" srcset="icons/readcon-180.png 2x" width="84" height="84" fetchpriority="high" alt="">
+      <span>ReadCon</span>
+    </div>
+  </div>
+  <script>
+    try {
+      if (localStorage.getItem('readcon.device.language') === 'en') document.documentElement.lang = 'en';
+    } catch {}
+    window.addEventListener('flutter-first-frame', () => {
+      document.getElementById('loading').hidden = true;
+    });
+
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => false);
+    }
+
+  </script>
+  <script src="flutter_bootstrap.js" defer></script>
+</body>
+</html>

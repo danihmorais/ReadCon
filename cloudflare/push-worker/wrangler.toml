@@ -1,0 +1,21 @@
+name = "readcon-push"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+PROJECT_ID = "REPLACE_PROJECT"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "readcon-push"
+database_id = "REPLACE_DATABASE"
+
+[[ratelimits]]
+name = "REGISTRATION_LIMIT"
+namespace_id = "73422"
+simple = { limit = 30, period = 60 }
+
+[triggers]
+crons = ["* * * * *"]

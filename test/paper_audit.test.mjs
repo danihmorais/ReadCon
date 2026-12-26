@@ -1,0 +1,289 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import {readFileSync} from 'node:fs'
+
+const source = file => readFileSync(new URL('../tool/notebook/'+file+'.js', import.meta.url), 'utf8')
+
+function paper() {
+  const element = () => ({
+    isConnected:true, children:[], style:{}, dataset:{}, classList:{toggle(){}},
+    get firstChild(){ return this.children[0] ?? null },
+    get nextSibling(){ return this.parent.children[this.parent.children.indexOf(this)+1] ?? null },
+    append(child){ this.insertBefore(child,null) },
+    insertBefore(child,next){
+      child.remove()
+      child.parent=this
+      this.children.splice(next ? this.children.indexOf(next) : this.children.length,0,child)
+    },
+    replaceWith(child){ this.parent.insertBefore(child,this); this.remove() },
+    removeAttribute(){},
+    remove(){
+      if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this),1)
+      this.parent=null
+    },
+    querySelectorAll(){return []},
+    replaceChildren(){this.children=[]},
+    setPointerCapture(){}, setAttribute(){}, addEventListener(){},
+    getBoundingClientRect(){return {left:0,top:0,width:400,height:400}},
+  })
+  const viewport = element()
+  const marks = new Map()
+  marks.observe = callback => {marks.draw = callback}
+  const doc = {
+    history:{addToScope(){}}, captureSync(){},
+    spaceDoc:{getMap:key => key==='paper-marks' ? marks : {observe(){}}},
+    transact(fn){fn();marks.draw()},
+  }
+  const observer = class {observe(){}}
+  const frames = new Map()
+  let sequence=0
+  const context = {
+    requestAnimationFrame(fn){ frames.set(++sequence,fn); return sequence },
+    cancelAnimationFrame(id){ frames.delete(id) },
+    doc, ResizeObserver:observer, MutationObserver:observer,
+    window:{getSelection(){}}, crypto,
+    document:{createElementNS:element, querySelector:()=>viewport, elementFromPoint:()=>({closest:()=>viewport.children[0].children.findLast(g=>g.dataset.mark)})},
+  }
+  const api = vm.runInNewContext(source('paper').replace('export function','function')+
+    '\npaperTools(doc,()=>({width:2}),s=>s)',context)
+  api.mount()
+  const send = (type,x,y,pointerId=1) => api.layer['on'+type]({
+    pointerId, clientX:x, clientY:y,isPrimary:true,preventDefault(){},stopPropagation(){},
+  })
+  const drag = (tool,points) => {
+    api.select(tool)
+    points.forEach(([x,y],i)=>send(i===0?'pointerdown':i===points.length-1?'pointerup':'pointermove',x,y))
+  }
+  return {api,marks,send,drag,frames}
+}
+
+test('paper erases crossings including the release and ignores a second pointer cancellation',()=>{
+  const {api,marks,send,drag}=paper()
+  api.select('brush')
+  send('pointerdown',50,0)
+  send('pointercancel',0,0,2)
+  send('lostpointercapture',0,0,2)
+  send('pointerup',50,100)
+  assert.equal(marks.size,1)
+  drag('eraser',[[10,50],[90,50]])
+  assert.equal(marks.size,0)
+  drag('brush',[[50,0],[50,100]])
+  drag('eraser',[[10,50],[50,50]])
+  assert.equal(marks.size,0)
+})
+
+test('lasso uses rendered paths, resets opacity and clamps the whole selection',()=>{
+  const {api,marks,drag}=paper()
+  drag('ellipse',[[100,100],[300,300]])
+  drag('connector',[[10,100],[350,100]])
+  drag('lasso',[[95,95],[108,95],[108,108],[95,108]])
+  const [ellipse,line]=api.layer.children
+  assert.equal(ellipse.style.opacity,'')
+  assert.equal(line.style.opacity,'.6')
+  api.select('text')
+  assert.equal(line.style.opacity,'')
+  drag('lasso',[[0,0],[390,0],[390,390],[0,390]])
+  drag('default',[[100,100],[-100,-100]])
+  const [a,b]=marks.values()
+  assert.equal(a.points[0][0],90)
+  assert.equal(b.points[0][0],0)
+  assert.equal(a.points[0][1],0)
+})
+
+test('pen keeps erasing during contact following a pressed hover',()=>{
+  const handlers={}, erased=[]
+  const mark={dataset:{mark:'id'},style:{}}
+  const paper={
+    marks:new Map([['id',{kind:'brush',width:2,points:[[50,0],[50,100]]}]]),
+    layer:{isConnected:true,children:[mark],getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})},
+    eraseInk:ids=>erased.push(...ids),
+  }
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},paper,
+  })
+  const send=(type,x,pressure)=>handlers[type]({type,pointerType:'pen',buttons:1,button:-1,
+    clientX:x,clientY:50,pressure,stopImmediatePropagation(){}})
+  send('pointermove',10,0)
+  send('pointerdown',10,.5)
+  send('pointermove',90,.5)
+  send('pointerup',90,0)
+  assert.deepEqual(erased,['id'])
+})
+
+test('editor applies a uniform format across blocks and indexes current labels',()=>{
+  const js=source('editor')
+  const applied=[]
+  const blocks=[true,false].map(bold=>({inlineEditor:{
+    getInlineRange:()=>({length:3}),getFormat:()=>({bold}),formatText:(_,v)=>applied.push(v.bold),
+  }}))
+  const ctx={editor:{querySelectorAll:()=>blocks}}
+  vm.runInNewContext(js.slice(js.indexOf('function format(key)'),js.indexOf('let recording,'))+
+    js.slice(js.indexOf('function indexText'),js.indexOf('window.readconStart')),ctx)
+  ctx.format('bold')
+  assert.deepEqual(applied,[true,true])
+  const marks=new Map([['id',{label:'Ramo'}]])
+  const doc={root:{children:[{text:'Corpo',children:[]}]},spaceDoc:{getMap:()=>marks}}
+  assert.equal(ctx.indexText(doc),'Corpo\nRamo')
+  marks.clear()
+  assert.equal(ctx.indexText(doc),'Corpo')
+})
+
+test('empty recordings are rejected before storage and release the recorder',async()=>{
+  let recording, message, opens=0
+  const js=source('editor')
+  const context={
+    navigator:{mediaDevices:{async getUserMedia(){opens++;return {getTracks:()=>[]}}}},
+    MediaRecorder:class {start(){recording=this} stop(){queueMicrotask(()=>this.onstop())}},
+    Blob,t:s=>s,notify(){},notice:v=>message=v,console:{error(){}},
+    doc:{blobSync:{set:()=>assert.fail('empty attachment')}},
+  }
+  vm.runInNewContext(js.slice(js.indexOf('let recording,'),js.indexOf('let penColor')),context)
+  const button={isConnected:true}
+  await context.audio(button)
+  recording.ondataavailable({data:new Blob([])})
+  await context.audio(button)
+  assert.match(message,/Falha/)
+  assert.equal(button.disabled,false)
+  await context.audio(button)
+  assert.equal(opens,2)
+})
+
+test('switching tools cancels a pending stroke instead of committing the wrong gesture',()=>{
+  const {api,marks,send,frames}=paper()
+  api.select('brush')
+  send('pointerdown',30,40)
+  send('pointermove',70,80)
+  assert.equal(frames.size,1)
+  api.select('text')
+  assert.equal(frames.size,0)
+  send('pointerup',90,100)
+  assert.equal(marks.size,0)
+  assert.equal(api.layer.children.length,0)
+})
+
+test('pen includes the release segment, ignores other pens and clips scrolled paper',()=>{
+  const handlers={}, erased=[]
+  const mark={dataset:{mark:'id'},style:{}}
+  const paper={
+    marks:new Map([['id',{kind:'brush',width:2,points:[[50,0],[50,200]]}]]),
+    layer:{isConnected:true,children:[mark],
+      parentElement:{getBoundingClientRect:()=>({left:0,top:40,width:100,height:100})},
+      getBoundingClientRect:()=>({left:0,top:-60,width:100,height:200})},
+    eraseInk:ids=>erased.push(...ids),
+  }
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},paper,
+  })
+  const send=(type,x,y,pointerId=1)=>handlers[type]({type,pointerId,pointerType:'pen',
+    buttons:type==='pointerup'?0:2,button:-1,clientX:x,clientY:y,pressure:0,stopImmediatePropagation(){}})
+  send('pointermove',50,20)
+  send('pointerup',50,20)
+  assert.deepEqual(erased,[])
+  send('pointermove',10,70)
+  send('pointercancel',50,70,2)
+  send('pointerup',90,70)
+  assert.deepEqual(erased,['id'])
+})
+
+test('a selection tap or a drag back to the start leaves undo untouched',()=>{
+  const {api,marks,drag}=paper()
+  drag('brush',[[30,40],[70,80]])
+  const original=[...marks.values()][0]
+  drag('default',[[30,40],[30,40]])
+  assert.equal([...marks.values()][0],original)
+  drag('default',[[30,40],[90,80],[30,40]])
+  assert.equal([...marks.values()][0],original)
+  assert.equal(api.layer.children[0].style.opacity,'.6')
+})
+
+test('selection stays visible after moving and cancelling a second drag',()=>{
+  const {api,send,drag}=paper()
+  drag('brush',[[30,40],[70,80]])
+  drag('default',[[30,40],[40,50]])
+  assert.equal(api.layer.children[0].style.opacity,'.6')
+  send('pointerdown',40,50)
+  send('pointermove',80,100)
+  send('pointercancel',80,100)
+  assert.equal(api.layer.children[0].style.opacity,'.6')
+})
+
+test('existing ink remains scrollable when the viewport shrinks and releases space on erase',()=>{
+  const {api,drag}=paper()
+  drag('brush',[[100,120],[380,350],[200,90]])
+  assert.equal(api.layer.style.minWidth,'381px')
+  assert.equal(api.layer.style.minHeight,'351px')
+  drag('eraser',[[100,120],[105,125]])
+  assert.equal(api.layer.style.minWidth,'')
+  assert.equal(api.layer.style.minHeight,'')
+})
+
+test('tapping without dragging does not store an invisible ellipse',()=>{
+  const {marks,drag}=paper()
+  drag('ellipse',[[50,30],[50,30]])
+  drag('ellipse',[[50,30],[80,30]])
+  assert.equal(marks.size,0)
+  drag('brush',[[50,30],[50,30]])
+  assert.equal(marks.size,1)
+})
+
+test('pressing the pen button mid-stroke does not draw a line to the release point',()=>{
+  const {api,marks,send,drag}=paper()
+  const handlers={}
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(api,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},api,
+  })
+  drag('brush',[[100,20],[100,80]])
+  send('pointerdown',20,50)
+  send('pointermove',30,50)
+  for (const type of ['pointermove','pointerup']) {
+    const up=type==='pointerup'
+    handlers[type]({type,pointerId:1,pointerType:'pen',buttons:up?0:3,button:up?0:2,
+      clientX:up?140:60,clientY:50,pressure:up?0:.5,stopImmediatePropagation(){}})
+  }
+  send('pointerup',140,50)
+  assert.equal(marks.size,0)
+  drag('brush',[[70,80],[100,80]])
+  assert.equal(marks.size,1)
+})
+
+test('a pen detour across the toolbar keeps previous hits without erasing a shortcut line',()=>{
+  const handlers={}, erased=[]
+  const marks=new Map([20,100,180].map(x=>[String(x),{kind:'brush',width:2,points:[[x,30],[x,80]]}]))
+  const paper={
+    marks,eraseInk:ids=>erased.push(...ids),
+    layer:{isConnected:true,children:[...marks.keys()].map(mark=>({dataset:{mark},style:{}})),
+      getBoundingClientRect:()=>({left:0,top:40,width:200,height:200})},
+  }
+  const tip={style:{}}
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>tip},paper,
+  })
+  const send=(x,y,type='pointermove')=>handlers[type]({type,pointerId:1,pointerType:'pen',
+    buttons:type==='pointerup'?0:2,pressure:0,button:-1,clientX:x,clientY:y,stopImmediatePropagation(){}})
+  send(20,90)
+  send(20,20)
+  assert.equal(tip.hidden,true)
+  send(180,20)
+  send(180,90)
+  send(180,90,'pointerup')
+  assert.deepEqual(erased,['20','180'])
+})
+
+test('compatibility mouse moves with both buttons do not commit pen erasure before cancel',()=>{
+  const handlers={}, erased=[]
+  const mark={dataset:{mark:'id'},style:{opacity:'.6'}}
+  const paper={
+    marks:new Map([['id',{kind:'brush',width:2,points:[[20,10],[20,90]]}]]),
+    layer:{isConnected:true,children:[mark],getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})},
+    eraseInk:ids=>erased.push(...ids),
+  }
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},paper,
+  })
+  for(const type of ['pointermove','mousemove','pointercancel'])
+    handlers[type]({type,pointerId:1,pointerType:'pen',buttons:3,pressure:.4,button:-1,
+      clientX:20,clientY:50,stopImmediatePropagation(){}})
+  assert.deepEqual(erased,[])
+  assert.equal(mark.style.opacity,'.6')
+})

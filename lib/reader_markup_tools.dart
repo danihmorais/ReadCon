@@ -1,0 +1,1674 @@
+// ignore_for_file: curly_braces_in_flow_control_structures
+
+part of 'main.dart';
+
+bool _pathsAreNear(List<Offset> first, List<Offset> second, double tolerance) {
+  if (first.isEmpty || second.isEmpty) return false;
+
+  bool pointNearPath(Offset point, List<Offset> path) {
+    if (path.length == 1) return (point - path.first).distance <= tolerance;
+    for (var index = 1; index < path.length; index++) {
+      final start = path[index - 1];
+      final segment = path[index] - start;
+      final lengthSquared = segment.dx * segment.dx + segment.dy * segment.dy;
+      final projection = lengthSquared == 0
+          ? 0.0
+          : (((point.dx - start.dx) * segment.dx +
+                        (point.dy - start.dy) * segment.dy) /
+                    lengthSquared)
+                .clamp(0.0, 1.0)
+                .toDouble();
+      final nearest = start + segment * projection;
+      if ((point - nearest).distance <= tolerance) return true;
+    }
+    return false;
+  }
+
+  double cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
+  bool segmentsCross(Offset a, Offset b, Offset c, Offset d) {
+    final ab = b - a;
+    final cd = d - c;
+    final firstSide = cross(ab, c - a);
+    final secondSide = cross(ab, d - a);
+    final thirdSide = cross(cd, a - c);
+    final fourthSide = cross(cd, b - c);
+    return (firstSide < 0 && secondSide > 0 ||
+            firstSide > 0 && secondSide < 0) &&
+        (thirdSide < 0 && fourthSide > 0 || thirdSide > 0 && fourthSide < 0);
+  }
+
+  for (var i = 1; i < first.length; i++) {
+    for (var j = 1; j < second.length; j++) {
+      if (segmentsCross(first[i - 1], first[i], second[j - 1], second[j])) {
+        return true;
+      }
+    }
+  }
+  return first.any((point) => pointNearPath(point, second)) ||
+      second.any((point) => pointNearPath(point, first));
+}
+
+List<Offset> _simplifyMarkupPoints(List<Offset> points, Size size) {
+  if (points.length < 3 || size.width <= 0 || size.height <= 0) return points;
+  final pixelPoints = points
+      .map((point) => Offset(point.dx * size.width, point.dy * size.height))
+      .toList();
+  final keep = List<bool>.filled(pixelPoints.length, false)
+    ..[0] = true
+    ..[pixelPoints.length - 1] = true;
+  final segments = <(int, int)>[(0, pixelPoints.length - 1)];
+  while (segments.isNotEmpty) {
+    final (start, end) = segments.removeLast();
+    final first = pixelPoints[start];
+    final last = pixelPoints[end];
+    final direction = last - first;
+    final lengthSquared = direction.distanceSquared;
+    var farthestDistance = 0.0;
+    var farthestIndex = -1;
+    for (var index = start + 1; index < end; index++) {
+      final point = pixelPoints[index];
+      final distanceAlong = lengthSquared == 0
+          ? 0.0
+          : (((point - first).dx * direction.dx +
+                        (point - first).dy * direction.dy) /
+                    lengthSquared)
+                .clamp(0.0, 1.0)
+                .toDouble();
+      final distance = (point - (first + direction * distanceAlong)).distance;
+      if (distance > farthestDistance) {
+        farthestDistance = distance;
+        farthestIndex = index;
+      }
+    }
+    if (farthestIndex >= 0 && farthestDistance > 6) {
+      keep[farthestIndex] = true;
+      segments
+        ..add((start, farthestIndex))
+        ..add((farthestIndex, end));
+    }
+  }
+  return [
+    for (var index = 0; index < points.length; index++)
+      if (keep[index]) points[index],
+  ];
+}
+
+List<Offset> readerArrowHead(Offset start, Offset tip) {
+  final angle = (tip - start).direction;
+  return [
+    tip - Offset.fromDirection(angle - math.pi / 6, 14),
+    tip,
+    tip - Offset.fromDirection(angle + math.pi / 6, 14),
+  ];
+}
+
+List<Offset> _trianglePoints(Offset first, Offset last) {
+  final bounds = Rect.fromPoints(first, last);
+  return [
+    Offset(bounds.center.dx, bounds.top),
+    Offset(bounds.right, bounds.bottom),
+    Offset(bounds.left, bounds.bottom),
+    Offset(bounds.center.dx, bounds.top),
+  ];
+}
+
+String? normalizeReaderLink(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty || RegExp(r'\s|\\').hasMatch(value)) return null;
+  final uri = Uri.tryParse(value.contains('://') ? value : 'https://$value');
+  if (uri == null ||
+      !{'http', 'https'}.contains(uri.scheme) ||
+      uri.userInfo.isNotEmpty ||
+      uri.host.isEmpty ||
+      uri.host.contains('%') ||
+      uri.host.startsWith('.') ||
+      uri.host.endsWith('.') ||
+      uri.host.contains('..'))
+    return null;
+  return uri.toString();
+}
+
+Future<({String text, String unit, bool all})?> _readerInput(
+  BuildContext context,
+  String title, {
+  String initial = '',
+  bool allowEmpty = false,
+  bool multiline = false,
+  bool autofocus = true,
+  bool link = false,
+  bool numeric = false,
+  bool calibration = false,
+  String unit = '',
+  String? hint,
+}) {
+  final strings = AppLocalizations.of(context)!;
+  var raw = initial, all = false;
+  String? error;
+  return showDialog<({String text, String unit, bool all})>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, refresh) {
+        void submit() {
+          var value = raw.trim();
+          if (!allowEmpty && value.isEmpty) return;
+          if (link) {
+            final address = normalizeReaderLink(value);
+            if (address == null) {
+              refresh(() => error = strings.invalidHttpAddress);
+              return;
+            }
+            value = address;
+          }
+          if (numeric) {
+            value = value.replaceAll(',', '.');
+            final n = double.tryParse(value);
+            if (n == null || !n.isFinite || n <= 0) {
+              refresh(
+                () => error = calibration
+                    ? strings.positiveDistanceRequired
+                    : strings.positiveDepthRequired,
+              );
+              return;
+            }
+          }
+          Navigator.pop(dialog, (text: value, unit: unit.trim(), all: all));
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                initialValue: initial,
+                autofocus: autofocus,
+                minLines: multiline ? 2 : 1,
+                maxLines: multiline ? 5 : 1,
+                keyboardType: numeric
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : link
+                    ? TextInputType.url
+                    : null,
+                decoration: InputDecoration(
+                  errorText: error,
+                  errorMaxLines: 3,
+                  hintText: hint ?? (link ? 'https://…' : strings.enterContent),
+                ),
+                onChanged: (v) => refresh(() {
+                  raw = v;
+                  error = null;
+                }),
+                onFieldSubmitted: multiline ? null : (_) => submit(),
+              ),
+              if (calibration) ...[
+                TextFormField(
+                  initialValue: unit,
+                  maxLength: 12,
+                  decoration: InputDecoration(
+                    labelText: strings.unitName,
+                    hintText: 'cm, m, mm',
+                  ),
+                  onChanged: (v) => unit = v,
+                  onFieldSubmitted: (_) => submit(),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(strings.scaleAll),
+                  value: all,
+                  onChanged: (v) => refresh(() => all = v ?? false),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(strings.cancel),
+            ),
+            FilledButton(
+              onPressed: !allowEmpty && raw.trim().isEmpty ? null : submit,
+              child: Text(
+                numeric
+                    ? (calibration
+                          ? strings.calibrate
+                          : strings.calculateButton)
+                    : strings.saveButton,
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+extension _ReaderMarkupTools on _ReaderPageState {
+  Future<void> _finishMarkupGesture(
+    ReaderTool tool,
+    List<Offset> points,
+    int? pageNumber,
+    Size pageArea,
+  ) async {
+    if (points.isEmpty || !mounted) return;
+    final page =
+        pageNumber ?? _markupPageNumber(MediaQuery.sizeOf(context), null);
+    if (tool == ReaderTool.eraser ||
+        tool == ReaderTool.eraserSelect ||
+        tool == ReaderTool.select ||
+        tool == ReaderTool.lassoSelect) {
+      await _selectOrEraseMarkup(tool, page, points, pageArea);
+      return;
+    }
+
+    if ({
+      ReaderTool.note,
+      ReaderTool.callout,
+      ReaderTool.pin,
+      ReaderTool.hyperlink,
+      ReaderTool.stamp,
+    }.contains(tool)) {
+      final strings = AppLocalizations.of(context)!;
+      final link = tool == ReaderTool.hyperlink;
+      final input = await _readerInput(
+        context,
+        link ? strings.hyperlinkAddress : tool.localizedLabel(strings),
+        link: link,
+        autofocus: tool != ReaderTool.callout,
+        multiline: tool == ReaderTool.note || tool == ReaderTool.callout,
+      );
+      if (input == null || !mounted) return;
+      final textValue = input.text;
+      _deactivateMarkupTool();
+      await _saveMarkup(
+        BookMarkup(
+          page: page,
+          kind: tool.name,
+          points: [points.last],
+          color: _markupColorFor(tool),
+          width: _markupWidthFor(tool),
+          text: textValue,
+        ),
+      );
+      return;
+    }
+
+    if (tool == ReaderTool.laserPointer) return;
+    if ((tool == ReaderTool.calibration || isTransientMeasurementTool(tool)) &&
+        widget.book.ext != 'pdf') {
+      ScaffoldMessenger.of(context).showTimedNotice(
+        SnackBar(content: Text(AppLocalizations.of(context)!.pdfMeasureOnly)),
+      );
+      return;
+    }
+    if (tool == ReaderTool.calibration) {
+      await _calibrateMarkup(page, points, pageArea);
+      return;
+    }
+
+    final kind = tool == ReaderTool.highlighter ? 'highlighter' : tool.name;
+    final color = _markupColorFor(tool);
+    if (tool == ReaderTool.polyLine) {
+      points = _simplifyMarkupPoints(points, pageArea);
+    }
+    if (tool == ReaderTool.polygon && points.length == 2) {
+      points = _trianglePoints(points.first, points.last);
+    }
+    String measurementLabel;
+    if (isTransientMeasurementTool(tool)) {
+      var measurement = _markupMeasurement(tool, points, page, pageArea);
+      final calibrated = widget.book.calibrationScales.containsKey(page);
+      final strings = AppLocalizations.of(context)!;
+      final unit = calibrated
+          ? (widget.book.calibrationUnits[page] ?? strings.customUnit)
+          : strings.pointsUnit;
+      if (tool == ReaderTool.volume) {
+        final depth = await _askMeasurementDepth(unit);
+        if (depth == null || !mounted) return;
+        measurement *= depth;
+        measurementLabel = '${measurement.toStringAsFixed(1)} $unit³';
+      } else if (tool == ReaderTool.area || tool == ReaderTool.perimeter) {
+        if (points.length < 3) return;
+        final area = _markupMeasurement(
+          ReaderTool.area,
+          points,
+          page,
+          pageArea,
+        );
+        final perimeter = _markupMeasurement(
+          ReaderTool.perimeter,
+          points,
+          page,
+          pageArea,
+        );
+        measurementLabel =
+            '${area.toStringAsFixed(1)} $unit² · ${perimeter.toStringAsFixed(1)} $unit';
+      } else if (tool == ReaderTool.rectangleArea) {
+        measurementLabel = '${measurement.toStringAsFixed(1)} $unit²';
+      } else {
+        measurementLabel = '${measurement.toStringAsFixed(1)} $unit';
+      }
+      ScaffoldMessenger.of(context).showTimedNotice(
+        SnackBar(
+          action: SnackBarAction(
+            label: _appStrings(context).uiKeepOnPage,
+            onPressed: () {
+              if (mounted)
+                unawaited(
+                  _saveMarkup(
+                    BookMarkup(
+                      page: page,
+                      kind: kind,
+                      points: points,
+                      color: color,
+                      width: _markupWidthFor(tool),
+                      text: measurementLabel,
+                    ),
+                  ),
+                );
+            },
+          ),
+          content: Text(
+            '${tool.localizedLabel(AppLocalizations.of(context)!)}: $measurementLabel',
+          ),
+        ),
+      );
+      return;
+    }
+    if (tool == ReaderTool.redaction) {
+      if (widget.book.ext != 'pdf') {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.redactionPdfOnly),
+          ),
+        );
+        return;
+      }
+      if (points.length < 2) return;
+      final rawBounds = Rect.fromPoints(points.first, points.last);
+      final normalizedBounds = Rect.fromLTRB(
+        rawBounds.left.clamp(0.0, 1.0).toDouble(),
+        rawBounds.top.clamp(0.0, 1.0).toDouble(),
+        rawBounds.right.clamp(0.0, 1.0).toDouble(),
+        rawBounds.bottom.clamp(0.0, 1.0).toDouble(),
+      );
+      if (normalizedBounds.width < .002 || normalizedBounds.height < .002) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.redactionRegionTooSmall,
+            ),
+          ),
+        );
+        return;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.redactPermanently),
+          content: Text(AppLocalizations.of(context)!.redactionWarning),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(AppLocalizations.of(context)!.redactAndExportCopy),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await _applySecureRedactionCopy(page, normalizedBounds);
+      return;
+    }
+    if (_freeStroke(tool) && points.any((p) => p.dy < 0 || p.dy > 1)) {
+      final pieces = splitInkPages(InkStroke(page: page, points: points));
+      await _saveMarkups([
+        for (final piece in pieces)
+          BookMarkup(page: piece.page, kind: kind, points: piece.points, color: color, width: _markupWidthFor(tool)),
+      ]);
+      return;
+    }
+    await _saveMarkup(
+      BookMarkup(
+        page: page,
+        kind: kind,
+        points: points,
+        color: color,
+        width: _markupWidthFor(tool),
+      ),
+    );
+  }
+
+  double _markupMeasurement(
+    ReaderTool tool,
+    List<Offset> points,
+    int page,
+    Size pageArea, {
+    bool applyCalibration = true,
+  }) {
+    double distance(Offset a, Offset b) => (b - a).distance;
+    if (points.length < 2) return 0;
+    final size = _markupPageSize(page, pageArea);
+    final scale = applyCalibration
+        ? widget.book.calibrationScales[page] ?? 1
+        : 1;
+    final pagePoints = points
+        .map(
+          (point) => Offset(
+            point.dx * size.width * scale,
+            point.dy * size.height * scale,
+          ),
+        )
+        .toList();
+    if (tool == ReaderTool.area) return polygonArea(pagePoints);
+    if (tool == ReaderTool.rectangleArea || tool == ReaderTool.volume) {
+      final first = pagePoints.first;
+      final last = pagePoints.last;
+      return (last.dx - first.dx).abs() * (last.dy - first.dy).abs();
+    }
+    var length = 0.0;
+    for (var index = 1; index < pagePoints.length; index++) {
+      length += distance(pagePoints[index - 1], pagePoints[index]);
+    }
+    return length +
+        (tool == ReaderTool.perimeter
+            ? distance(pagePoints.last, pagePoints.first)
+            : 0);
+  }
+
+  Size _markupPageSize(int page, Size fallback) {
+    if (widget.book.ext == 'pdf' &&
+        page >= 1 &&
+        page <= pdfController.pages.length) {
+      final pdfPage = pdfController.pages[page - 1];
+      return Size(pdfPage.width, pdfPage.height);
+    }
+    return fallback;
+  }
+
+  Future<void> _calibrateMarkup(
+    int page,
+    List<Offset> points,
+    Size pageArea,
+  ) async {
+    final distance = _markupMeasurement(
+      ReaderTool.length,
+      points,
+      page,
+      pageArea,
+      applyCalibration: false,
+    );
+    if (!distance.isFinite || distance <= 0) {
+      ScaffoldMessenger.of(context).showTimedNotice(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.drawLineToCalibrate),
+        ),
+      );
+      return;
+    }
+    final strings = AppLocalizations.of(context)!;
+    final result = await _readerInput(
+      context,
+      strings.calibratePageScale,
+      numeric: true,
+      calibration: true,
+      unit: widget.book.calibrationUnits[page] ?? '',
+      hint: strings.realDistance,
+    );
+    if (result == null || !mounted) return;
+    final pages = result.all
+        ? List.generate(pdfController.pages.length, (i) => i + 1)
+        : [page];
+    await _setScale(pages, double.parse(result.text) / distance, result.unit);
+  }
+
+  Future<void> _setScale(List<int> pages, double? scale, String unit) async {
+    final b = widget.book,
+        scales = Map.of(b.calibrationScales),
+        units = Map.of(b.calibrationUnits);
+    for (final p in pages) {
+      if (scale == null) {
+        b.calibrationScales.remove(p);
+      } else {
+        b.calibrationScales[p] = scale;
+      }
+      if (unit.isEmpty) {
+        b.calibrationUnits.remove(p);
+      } else {
+        b.calibrationUnits[p] = unit;
+      }
+    }
+    try {
+      await widget.onSave();
+    } catch (error) {
+      b.calibrationScales
+        ..clear()
+        ..addAll(scales);
+      b.calibrationUnits
+        ..clear()
+        ..addAll(units);
+      if (mounted)
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.calibrationSaveError(errorText(error)),
+            ),
+          ),
+        );
+    }
+    if (mounted) _setReaderState(() {});
+  }
+
+  Future<double?> _askMeasurementDepth(String unit) async {
+    final strings = AppLocalizations.of(context)!;
+    final input = await _readerInput(
+      context,
+      strings.volumeDepthTitle,
+      numeric: true,
+      hint: '${strings.measurementDepthUnits} ($unit)',
+    );
+    return input == null ? null : double.parse(input.text);
+  }
+
+  Size _measureText(String text, double font, double width) {
+    final direction = Directionality.of(context);
+    if (_textMetrics.length >= 512) _textMetrics.clear();
+    return _textMetrics.putIfAbsent((text, font, width, direction), () {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(fontSize: font),
+        ),
+        textDirection: direction,
+      );
+      try {
+        return (painter..layout(maxWidth: width)).size;
+      } finally {
+        painter.dispose();
+      }
+    });
+  }
+
+  bool _hitMarkup(BookMarkup m, List<Offset> path, Size size, double radius) {
+    if (m.hidden || m.points.isEmpty) return false;
+    Offset pixel(Offset p) => Offset(p.dx * size.width, p.dy * size.height);
+    final points = m.points.map(pixel).toList();
+    final first = points.first;
+    bool touches(Rect box, List<Offset> samples) =>
+        samples.any(box.inflate(radius).contains) ||
+        _pathsAreNear(samples, [
+          box.topLeft,
+          box.topRight,
+          box.bottomRight,
+          box.bottomLeft,
+          box.topLeft,
+        ], radius);
+    if (m.hasTextBox) {
+      final measured = _measureText(
+        m.text.isEmpty ? m.kind : m.text,
+        m.fontSize,
+        (size.width - first.dx).clamp(30.0, 320.0),
+      );
+      final c = math.cos(m.rotation), sin = math.sin(m.rotation);
+      final local = path.map((p) {
+        final d = p - first;
+        return Offset(c * d.dx + sin * d.dy, c * d.dy - sin * d.dx);
+      }).toList();
+      return touches(
+        Rect.fromLTWH(0, 0, measured.width + 12, measured.height + 8),
+        local,
+      );
+    }
+    if (m.kind == 'arrow') {
+      final tolerance = radius + m.width * inkScale(size.width) / 2;
+      return _pathsAreNear(path, [first, points.last], tolerance) ||
+          _pathsAreNear(path, readerArrowHead(first, points.last), tolerance);
+    }
+    if (m.kind == 'polygon' && points.length == 2) {
+      // Legacy triangles store opposite bounds, not a diagonal stroke.
+      final triangle = _trianglePoints(first, points.last);
+      points
+        ..clear()
+        ..addAll(triangle);
+    }
+    if (m.kind == 'pin') return _pathsAreNear(path, points, radius + 9);
+    if (const {'ellipse', 'rectangle', 'rectangleArea', 'volume'}.contains(m.kind)) {
+      final rect = Rect.fromPoints(first, points.last);
+      final tolerance = radius + (m.width * inkScale(size.width)).clamp(1.0, 40.0) / 2;
+      if (m.kind != 'ellipse') {
+        return _pathsAreNear(path, [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft, rect.topLeft], tolerance);
+      }
+      final n = math.max(48, (math.sqrt(rect.longestSide) * 8).ceil());
+      return _pathsAreNear(path, [
+        for (var i = 0; i <= n; i++)
+          rect.center + Offset(math.cos(i * 2 * math.pi / n) * rect.width / 2,
+              math.sin(i * 2 * math.pi / n) * rect.height / 2),
+      ], tolerance);
+    }
+    final bounds = m.bounds;
+    if (!const {
+          'line',
+          'polyLine',
+          'ink',
+          'highlighter',
+          'signature',
+          'length',
+          'polyLength',
+          'tape',
+          'area',
+          'perimeter',
+          'polygon',
+        }.contains(m.kind) &&
+        bounds != null) {
+      return touches(
+        Rect.fromPoints(pixel(bounds.topLeft), pixel(bounds.bottomRight)),
+        path,
+      );
+    }
+    if (const {'area', 'perimeter'}.contains(m.kind)) points.add(first);
+    return _pathsAreNear(
+      path,
+      points,
+      radius +
+          m.width * (m.kind == 'highlighter' ? 1 : inkScale(size.width)) / 2,
+    );
+  }
+
+  void _previewEraser(Size pageArea) {
+    if (_activeMarkupPointerTool != ReaderTool.eraser &&
+        _activeMarkupPointerTool != ReaderTool.eraserSelect)
+      return;
+    final points = activeMarkupPoints!;
+    final page = activeMarkupPage!;
+    final normalized = points.length > 1
+        ? [points[points.length - 2], points.last]
+        : points;
+    Offset pixel(Offset p) =>
+        Offset(p.dx * pageArea.width, p.dy * pageArea.height);
+    final selectionPoints = normalized.map(pixel).toList();
+    final tolerance = _eraserRadius;
+    final pageSize = _markupPageSize(page, pageArea);
+    bool touchesRect(Rect rect) {
+      if (rect.isEmpty) return false;
+      rect = Rect.fromPoints(pixel(rect.topLeft), pixel(rect.bottomRight));
+      final expanded = rect.inflate(tolerance);
+      final perimeter = [
+        rect.topLeft,
+        rect.topRight,
+        rect.bottomRight,
+        rect.bottomLeft,
+        rect.topLeft,
+      ];
+      return selectionPoints.any(expanded.contains) ||
+          _pathsAreNear(selectionPoints, perimeter, tolerance);
+    }
+
+    Rect rotatedRect(Rect rect, double rotation) {
+      if (rotation == 0) return rect;
+      final center = rect.center;
+      final cosine = math.cos(rotation);
+      final sine = math.sin(rotation);
+      final corners =
+          [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft].map((
+            corner,
+          ) {
+            final delta = corner - center;
+            return center +
+                Offset(
+                  delta.dx * cosine - delta.dy * sine,
+                  delta.dx * sine + delta.dy * cosine,
+                );
+          }).toList();
+      double minimum(Iterable<double> values) =>
+          values.reduce((first, second) => first < second ? first : second);
+      double maximum(Iterable<double> values) =>
+          values.reduce((first, second) => first > second ? first : second);
+      return Rect.fromLTRB(
+        minimum(corners.map((corner) => corner.dx)),
+        minimum(corners.map((corner) => corner.dy)),
+        maximum(corners.map((corner) => corner.dx)),
+        maximum(corners.map((corner) => corner.dy)),
+      );
+    }
+
+    for (final stroke in _inkIndex.candidates(
+      widget.book.inkStrokes, page, pageArea, selectionPoints, tolerance,
+    )) {
+      if (!_eraserHits.contains(stroke) &&
+          inkTouches(stroke, pageArea, selectionPoints, tolerance)) {
+        _eraserHits.add(stroke);
+      }
+    }
+    for (var index = widget.book.markups.length - 1; index >= 0; index--) {
+      final markup = widget.book.markups[index];
+      if (markup.page == page &&
+          !markup.protected &&
+          _hitMarkup(markup, selectionPoints, pageArea, tolerance)) {
+        _eraserHits.add(markup);
+      }
+    }
+    if (pageSize.width > 0 && pageSize.height > 0) {
+      for (var index = widget.book.images.length - 1; index >= 0; index--) {
+        final image = widget.book.images[index];
+        if (image.page != page) continue;
+        final center = Offset(
+          image.x + image.width / 2,
+          pageSize.height - image.y - image.height / 2,
+        );
+        final imageRect = rotatedRect(
+          Rect.fromCenter(
+            center: center,
+            width: image.width,
+            height: image.height,
+          ),
+          image.rotation,
+        );
+        final imageBounds = Rect.fromLTRB(
+          imageRect.left / pageSize.width,
+          imageRect.top / pageSize.height,
+          imageRect.right / pageSize.width,
+          imageRect.bottom / pageSize.height,
+        );
+        if (touchesRect(imageBounds)) _eraserHits.add(image);
+      }
+    }
+
+    for (
+      var index = widget.book.textAnnotations.length - 1;
+      index >= 0;
+      index--
+    ) {
+      final annotation = widget.book.textAnnotations[index];
+      if (annotation.page != page ||
+          annotation.pageWidth <= 0 ||
+          annotation.pageHeight <= 0 ||
+          annotation.width <= 0) {
+        continue;
+      }
+      final textPainter = _measureText(
+        annotation.text,
+        annotation.fontSize,
+        annotation.width,
+      );
+      final bounds = rotatedRect(
+        Rect.fromLTWH(
+          annotation.x,
+          annotation.y,
+          textPainter.width + 12,
+          textPainter.height + 8,
+        ),
+        annotation.rotation,
+      );
+      final normalizedBounds = Rect.fromLTRB(
+        bounds.left / annotation.pageWidth,
+        bounds.top / annotation.pageHeight,
+        bounds.right / annotation.pageWidth,
+        bounds.bottom / annotation.pageHeight,
+      );
+      if (touchesRect(normalizedBounds)) {
+        _eraserHits.add(annotation);
+      }
+    }
+
+    // Reflowable books store character offsets instead of PDF rectangles.
+    // Convert glyph boxes back to the same virtual page as the pen stroke.
+    if (_flowing && !pageArea.isEmpty && widget.book.highlights.isNotEmpty) {
+      final horizontal = _usesHorizontalTextFlow;
+      final range = horizontal
+          ? _textPageRanges.elementAtOrNull(page)
+          : TextRange(start: 0, end: text.length);
+      BuildContext? scope = _textBodyKey.currentContext;
+      if (horizontal) {
+        final surface = _penSurfaces.where((s) => s.widget.page == page).firstOrNull;
+        surface?.context.visitAncestorElements((element) {
+          if (element.widget is! Stack) return true;
+          scope = element;
+          return false;
+        });
+      }
+      final editable = _findEditable(scope);
+      final viewport = (horizontal ? scope : _snapshotBoundaryKey.currentContext)
+          ?.findRenderObject();
+      if (range != null && editable != null && viewport is RenderBox &&
+          editable.hasSize && viewport.hasSize) {
+        final dy = horizontal ? 0.0 :
+            (_readerScrollPosition?.pixels ?? 0.0) - page * pageArea.height;
+        Offset normalizedPoint(Offset local) {
+          final pos = viewport.globalToLocal(editable.localToGlobal(local));
+          return Offset(pos.dx / pageArea.width, (pos.dy + dy) / pageArea.height);
+        }
+        for (final highlight in widget.book.highlights) {
+          if (highlight.pdfBoxes.isNotEmpty || _eraserHits.contains(highlight)) continue;
+          final start = math.max(range.start, highlight.start);
+          final end = math.min(range.end, highlight.end);
+          if (end <= start) continue;
+          final boxes = editable.getBoxesForSelection(TextSelection(
+            baseOffset: start - range.start,
+            extentOffset: end - range.start,
+          ));
+          if (boxes.any((box) => touchesRect(Rect.fromPoints(
+            normalizedPoint(box.toRect().topLeft),
+            normalizedPoint(box.toRect().bottomRight),
+          )))) {
+            _eraserHits.add(highlight);
+          }
+        }
+      }
+    }
+
+    for (var index = widget.book.highlights.length - 1; index >= 0; index--) {
+      final highlight = widget.book.highlights[index];
+      if (highlight.pdfBoxes.any((box) {
+        if (box.page != page || box.pageWidth <= 0 || box.pageHeight <= 0) {
+          return false;
+        }
+        return touchesRect(
+          Rect.fromLTRB(
+            box.left / box.pageWidth,
+            (box.pageHeight - box.top) / box.pageHeight,
+            box.right / box.pageWidth,
+            (box.pageHeight - box.bottom) / box.pageHeight,
+          ),
+        );
+      })) {
+        _eraserHits.add(highlight);
+      }
+    }
+  }
+
+  Future<void> _selectOrEraseMarkup(
+    ReaderTool tool,
+    int page,
+    List<Offset> selectionPoints,
+    Size pageArea,
+  ) async {
+    final point = selectionPoints.last;
+    if (tool == ReaderTool.eraser || tool == ReaderTool.eraserSelect) {
+      final targets = Set<Object>.of(_eraserHits);
+      _eraserHits.clear();
+      await _eraseItems(targets, onlyPage: page);
+      return;
+    }
+    final selectionLeft = selectionPoints
+        .map((value) => value.dx)
+        .reduce((a, b) => a < b ? a : b);
+    final selectionRight = selectionPoints
+        .map((value) => value.dx)
+        .reduce((a, b) => a > b ? a : b);
+    final selectionTop = selectionPoints
+        .map((value) => value.dy)
+        .reduce((a, b) => a < b ? a : b);
+    final selectionBottom = selectionPoints
+        .map((value) => value.dy)
+        .reduce((a, b) => a > b ? a : b);
+    final region = Rect.fromLTRB(
+      selectionLeft * pageArea.width,
+      selectionTop * pageArea.height,
+      selectionRight * pageArea.width,
+      selectionBottom * pageArea.height,
+    );
+    final edges = [
+      region.topLeft,
+      region.topRight,
+      region.bottomRight,
+      region.bottomLeft,
+      region.topLeft,
+    ];
+    final selected = tool == ReaderTool.lassoSelect
+        ? widget.book.markups.reversed
+              .where(
+                (m) =>
+                    m.page == page &&
+                    !m.hidden &&
+                    (m.points.any(
+                          (p) => region.contains(
+                            Offset(
+                              p.dx * pageArea.width,
+                              p.dy * pageArea.height,
+                            ),
+                          ),
+                        ) ||
+                        _hitMarkup(m, edges, pageArea, 1)),
+              )
+              .firstOrNull
+        : widget.book.markups.reversed
+              .where(
+                (m) =>
+                    m.page == page &&
+                    _hitMarkup(
+                      m,
+                      [
+                        Offset(
+                          point.dx * pageArea.width,
+                          point.dy * pageArea.height,
+                        ),
+                      ],
+                      pageArea,
+                      5,
+                    ),
+              )
+              .firstOrNull;
+    final matchIndex = selected == null
+        ? -1
+        : widget.book.markups.indexWhere((markup) => markup.id == selected.id);
+    final match = matchIndex < 0 ? null : widget.book.markups[matchIndex];
+    if (match == null) return;
+    if (tool.isMarkupSelection) {
+      _setReaderState(() {
+        selectedMarkupIndex = matchIndex;
+        if (match.hasTextBox || match.kind == 'pin') activeTool = null;
+      });
+      if (match.kind == ReaderTool.hyperlink.name) {
+        final uri = Uri.tryParse(match.text);
+        if (uri != null &&
+            {'https', 'http'}.contains(uri.scheme) &&
+            uri.host.isNotEmpty) {
+          ScaffoldMessenger.of(context).showTimedNotice(
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context)!.hyperlinkPrefix(match.text),
+              ),
+              action: SnackBarAction(
+                label: AppLocalizations.of(context)!.openButton,
+                onPressed: () => unawaited(_openMarkupHyperlink(uri)),
+              ),
+            ),
+          );
+          return;
+        }
+      }
+      return;
+    }
+    await _removeMarkup(matchIndex);
+  }
+
+  Future<void> _openMarkupHyperlink(Uri uri) async {
+    try {
+      final opened = await openLibraryLink(uri);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.openHyperlinkError),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.openHyperlinkErrorDetails(errorText(error)),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _removeMarkup(int index) async {
+    if (index < 0 || index >= widget.book.markups.length) return;
+    await _eraseItems({widget.book.markups[index]});
+  }
+
+  Future<void> _saveMarkup(BookMarkup markup) => _saveMarkups([markup]);
+
+  Future<void> _saveMarkups(List<BookMarkup> items) async {
+    final annotations = widget.book.markups;
+    final operations = PdfMarkupOperations(annotations);
+    for (final item in items) {
+      operations.addAnnotation(item);
+    }
+    try {
+      await _persistReaderChanges();
+      if (mounted) _setReaderState(() {});
+    } catch (error) {
+      annotations.removeWhere(items.contains);
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.saveMarkupError(errorText(error))),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _editMarkup(BookMarkup markup) async {
+    if (markup.protected) return;
+    var deleting = false;
+    final replies = List.of(markup.replies);
+    var contents = markup.text;
+    String? inputError;
+    var author = markup.author;
+    var reply = '';
+    var strokeColor = markup.color;
+    var opacity = markup.opacity.clamp(.1, 1.0);
+    var fontSize = markup.fontSize
+        .clamp(kMinAnnotationFont, kMaxAnnotationFont)
+        .toDouble();
+    var rotation = markup.rotation;
+    void updatePreview() {
+      final index = widget.book.markups.indexWhere(
+        (item) => item.id == markup.id,
+      );
+      if (index < 0) return;
+      _markupPreview = markup.copyWith(
+        text: contents,
+        author: author,
+        color: strokeColor,
+        opacity: opacity,
+        fontSize: fontSize,
+        rotation: rotation,
+      );
+      if (mounted) _setReaderState(() {});
+    }
+
+    final accepted = await showDialog<bool>(
+      barrierDismissible: false,
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(AppLocalizations.of(context)!.markupProperties),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextFormField(
+                  initialValue: markup.text,
+                  maxLines: 3,
+                  onChanged: (value) {
+                    contents = value;
+                    setDialogState(() => inputError = null);
+                    updatePreview();
+                  },
+                  decoration: InputDecoration(
+                    errorText: inputError,
+                    labelText: AppLocalizations.of(context)!.contentLabel,
+                  ),
+                ),
+                if (markup.hasTextBox) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    '${AppLocalizations.of(context)!.fontSize}: '
+                    '${fontSize.round()}',
+                  ),
+                  Slider(
+                    value: fontSize,
+                    min: kMinAnnotationFont,
+                    max: kMaxAnnotationFont,
+                    divisions: 136,
+                    onChanged: (value) {
+                      setDialogState(() => fontSize = value);
+                      updatePreview();
+                    },
+                  ),
+                  Text(
+                    '${AppLocalizations.of(context)!.rotation}: '
+                    '${(rotation * 180 / math.pi).round()}°',
+                  ),
+                  Slider(
+                    value: rotation.clamp(-math.pi, math.pi).toDouble(),
+                    min: -math.pi,
+                    max: math.pi,
+                    divisions: 72,
+                    onChanged: (value) {
+                      setDialogState(() => rotation = value);
+                      updatePreview();
+                    },
+                  ),
+                ],
+                ExpansionTile(
+                  title: Text(_appStrings(context).uiAdvanced),
+                  children: [
+                    TextFormField(
+                      initialValue: markup.author,
+                      onChanged: (value) {
+                        author = value;
+                        updatePreview();
+                      },
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context)!.authorLabel,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(AppLocalizations.of(context)!.colorLabel),
+                Wrap(
+                  spacing: 8,
+                  children:
+                      [
+                            0xff185d9b,
+                            0xffc62828,
+                            0xff2e7d32,
+                            0xff6a1b9a,
+                            0xff202020,
+                          ]
+                          .map(
+                            (color) => IconButton(
+                              tooltip: AppLocalizations.of(context)!
+                                  .selectColorTooltip,
+                              onPressed: () {
+                                setDialogState(() => strokeColor = color);
+                                updatePreview();
+                              },
+                              icon: Icon(
+                                strokeColor == color
+                                    ? Icons.check_circle
+                                    : Icons.circle,
+                                color: Color(color),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                ),
+                Text(AppLocalizations.of(context)!.opacityLabel),
+                Slider(
+                  min: .1,
+                  value: opacity,
+                  onChanged: (value) {
+                    setDialogState(() => opacity = value);
+                    updatePreview();
+                  },
+                ),
+                for (final r in replies)
+                  ListTile(
+                    title: Text(r.contents),
+                    subtitle: Text(r.author),
+                    trailing: IconButton(
+                      tooltip: _appStrings(context).deleteButton,
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => setDialogState(() => replies.remove(r)),
+                    ),
+                  ),
+                TextFormField(
+                  maxLines: 2,
+                  onChanged: (value) => reply = value,
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context)!
+                        .optionalAnswerLabel,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            IconButton(
+              tooltip: _appStrings(context).deleteButton,
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () {
+                deleting = true;
+                Navigator.pop(dialogContext, false);
+              },
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (markup.kind == 'hyperlink') {
+                  final url = normalizeReaderLink(contents);
+                  if (url == null) {
+                    setDialogState(
+                      () =>
+                          inputError = AppLocalizations.of(context)!
+                              .invalidHttpAddress,
+                    );
+                    return;
+                  }
+                  contents = url;
+                }
+                if ({'note', 'callout', 'stamp', 'pin'}.contains(markup.kind) &&
+                    contents.trim().isEmpty) {
+                  setDialogState(
+                    () =>
+                        inputError = AppLocalizations.of(context)!.enterContent,
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, true);
+              },
+              child: Text(AppLocalizations.of(context)!.saveButton),
+            ),
+          ],
+        ),
+      ),
+    );
+    _markupPreview = null;
+    if (mounted) _setReaderState(() {});
+    contents = contents.trim();
+    author = author.trim();
+    reply = reply.trim();
+    if (!mounted) return;
+    final index = widget.book.markups.indexWhere(
+      (item) => item.id == markup.id,
+    );
+    if (index < 0) return;
+    if (accepted != true) {
+      if (deleting) await _removeMarkup(index);
+      return;
+    }
+    final previous = markup;
+    final annotations = widget.book.markups;
+    final operations = PdfMarkupOperations(annotations);
+    widget.book.markups[index] = markup.copyWith(replies: replies);
+    operations.setContents(markup.id, contents);
+    operations.setAuthor(markup.id, author);
+    operations.setAppearance(
+      markup.id,
+      PdfMarkupAppearance(
+        strokeColor: strokeColor,
+        fillColor: markup.fillColor,
+        strokeWidth: markup.width,
+        opacity: opacity,
+        fontSize: fontSize,
+        rotation: rotation,
+      ),
+    );
+    if (reply.isNotEmpty) {
+      operations.addReply(markup.id, author: author, contents: reply);
+    }
+    try {
+      await _persistReaderChanges();
+      if (mounted) _setReaderState(() {});
+    } catch (error) {
+      final current = annotations.indexWhere((item) => item.id == previous.id);
+      if (current >= 0) annotations[current] = previous;
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.saveMarkupPropertiesError(errorText(error)),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _persistReaderChanges() async {
+    if (widget.book.ext == 'pdf') {
+      await _rebuildPdf();
+    } else {
+      await widget.onSave();
+    }
+  }
+
+  Future<void> _applySecureRedactionCopy(
+    int page,
+    Rect normalizedBounds,
+  ) async {
+    final pageNumber = page.clamp(1, pdfController.pages.length).toInt();
+    final pageSize = pdfController.pages[pageNumber - 1];
+    final region = pdfRectFromNormalizedBounds(
+      normalizedBounds,
+      pageWidth: pageSize.width,
+      pageHeight: pageSize.height,
+    );
+    try {
+      final book = widget.book;
+      if (book.pdfOutputDirty) _schedulePdfOutput();
+      await _pdfQueues[book]?.finish();
+      if (!mounted) return;
+      if (book.pdfOutputDirty) throw StateError(appMessages.pendingPdf);
+      final result = await const PdfSecureRedactor().apply(
+        source: await DocumentStorage.readAll(
+          widget.book.pdfOutputStorageId ?? widget.book.storageId,
+        ),
+        page: pageNumber - 1,
+        regions: [region],
+      );
+      if (!mounted) return;
+      final baseName = widget.book.name
+          .replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '')
+          .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_');
+      final fileName =
+          '${baseName.isEmpty ? 'document' : baseName}-${_appStrings(context).redactedSuffix}-${DateTime.now().millisecondsSinceEpoch}.pdf';
+      final saved = await FilePicker.saveFile(
+        fileName: fileName,
+        mimeType: 'application/pdf',
+        bytes: result.bytes,
+      );
+      if (!mounted) return;
+      if (saved == null && !kIsWeb) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.redactionExportCanceled,
+            ),
+          ),
+        );
+        return;
+      }
+      final removed =
+          result.report.glyphsRemoved +
+          result.report.imagesModified +
+          result.report.imagesRemoved +
+          result.report.pathsPruned;
+      ScaffoldMessenger.of(context).showTimedNotice(
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context)!.redactedCopySaved(removed),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.applySecureRedactionError(errorText(error)),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  void _deactivateMarkupTool() {
+    _setReaderState(() {
+      activeTool = null;
+      _activeMarkupPointerId = null;
+      _activeMarkupPointerTool = null;
+      _eraserHits.clear();
+      activeMarkupPoints = null;
+      activeMarkupPage = null;
+      selectedMarkupIndex = null;
+    });
+  }
+
+  Future<void> _addTextMarkup(
+    ReaderTool tool, {
+    String? quote,
+    List<PdfHighlightBox>? boxes,
+  }) async {
+    final selectedQuote = quote ?? selectedText;
+    final selectedBoxes = boxes ?? selectedPdfBoxes;
+    if (!mounted ||
+        !isTextMarkupTool(tool) ||
+        selectedQuote.trim().isEmpty ||
+        selectedBoxes.isEmpty) {
+      return;
+    }
+    final added = <BookMarkup>[];
+    final selectionId = DocumentStorage.createId();
+    for (final box in unmarkedPdfBoxes(
+      widget.book.markups,
+      selectedBoxes,
+      tool.name,
+      selectedQuote,
+    )) {
+      if (box.page < 1 || box.page > pdfController.pages.length) continue;
+      final quad = box.normalizedQuad;
+      added.add(
+        BookMarkup(
+          page: box.page,
+          kind: tool.name,
+          points: [quad.points.first, quad.points[2]],
+          color: _preferences.readerMarkupColor,
+          width: _preferences.readerMarkupWidth,
+          selectionId: selectionId,
+          text: box.rangeText ?? selectedQuote,
+          quads: [quad],
+        ),
+      );
+    }
+    if (added.isEmpty) return;
+    final annotations = widget.book.markups;
+    final operations = PdfMarkupOperations(annotations);
+    for (final item in added) {
+      operations.addAnnotation(item);
+    }
+    try {
+      _pdfSelectionRequestId++;
+      _setReaderState(_clearTextSelection);
+      // Persistence must not depend on a selection controller being alive.
+      await Future.wait([
+        _persistReaderChanges(),
+        () async {
+          try {
+            await pdfController.textSelectionDelegate.clearTextSelection();
+          } catch (error) {
+            debugPrint('Could not clear PDF selection: $error');
+          }
+        }(),
+      ]);
+      if (mounted) _setReaderState(() {});
+    } catch (error) {
+      annotations.removeWhere(added.contains);
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)!.applyMarkupError(errorText(error)),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _chooseHighlightColor() async {
+    final strings = _appStrings(context);
+    final color = await showDialog<int>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text(strings.chooseHighlighterColor),
+        children: [
+          for (final entry in [
+            (0xffffeb3b, strings.swatchYellow),
+            (0xff80cbc4, strings.uiTeal),
+            (0xffffab91, strings.uiCoral),
+            (0xffce93d8, strings.uiLilac),
+          ])
+            ListTile(
+              leading: Icon(Icons.circle, color: Color(entry.$1)),
+              title: Text(entry.$2),
+              onTap: () => Navigator.pop(c, entry.$1),
+            ),
+        ],
+      ),
+    );
+    if (color == null || !mounted) return;
+    _setReaderState(() => _highlightColor = color);
+    await (await PreferencesStore.getInstance()).setInt(
+      'reader_highlight_color',
+      color,
+    );
+  }
+
+  Future<void> _addHighlight() async {
+    if (_addingHighlight) return;
+    _setReaderState(() => _addingHighlight = true);
+    try {
+      await _saveSelectedHighlight();
+    } finally {
+      if (mounted) _setReaderState(() => _addingHighlight = false);
+    }
+  }
+
+  Future<void> _saveSelectedHighlight() async {
+    final strings = _appStrings(context);
+    if (!_canHighlightSelection) {
+      ScaffoldMessenger.of(context)
+          .showTimedNotice(SnackBar(content: Text(strings.selectTextToHighlight)));
+      return;
+    }
+
+    final start = selectionStart;
+    final end = selectionEnd;
+    final quote = selectedText.trim();
+    if (quote.isEmpty ||
+        (widget.book.ext != 'pdf' &&
+            (start == null ||
+                end == null ||
+                start < 0 ||
+                end > text.length ||
+                start >= end))) {
+      ScaffoldMessenger.of(context)
+          .showTimedNotice(SnackBar(content: Text(strings.selectTextToHighlight)));
+      return;
+    }
+    final pdfBoxes = List<PdfHighlightBox>.of(selectedPdfBoxes);
+    final color = _highlightColor ?? 0xffffeb3b;
+    final highlight = BookHighlight(
+      start: start ?? 0,
+      end: end ?? quote.length,
+      quote: quote,
+      color: color,
+      note: '',
+      pdfBoxes: widget.book.ext == 'pdf' ? pdfBoxes : [],
+    );
+    final request = _pdfSelectionRequestId;
+    final highlights = widget.book.highlights;
+    highlights.add(highlight);
+    try {
+      await _persistReaderChanges();
+      if (mounted) {
+        if (request == _pdfSelectionRequestId && start == selectionStart && end == selectionEnd) {
+          _setReaderState(_clearTextSelection);
+        }
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(
+            content: Text(strings.highlight),
+            action: SnackBarAction(
+              label: _appStrings(context).uiAddNote,
+              onPressed: () async {
+                if (!mounted || !widget.book.highlights.contains(highlight))
+                  return;
+                final value = await _readerInput(
+                  context,
+                  strings.toolNote,
+                  multiline: true,
+                );
+                if (value == null || !mounted) return;
+                final old = highlight.note;
+                highlight.note = value.text;
+                try {
+                  await widget.onSave();
+                } catch (e) {
+                  highlight.note = old;
+                  if (mounted)
+                    ScaffoldMessenger.of(context).showTimedNotice(
+                      SnackBar(content: Text(strings.saveHighlightError(errorText(e)))),
+                    );
+                }
+              },
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      highlights.remove(highlight);
+      if (mounted) {
+        _setReaderState(() {});
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(content: Text(strings.saveHighlightError(errorText(error)))),
+        );
+      }
+    }
+  }
+}
+
+bool inkTouches(InkStroke stroke, Size size, List<Offset> path, double radius) {
+  final points = stroke.points.map((p) => Offset(p.dx * size.width, p.dy * size.height)).toList();
+  final half = stroke.width * inkScale(size.width) / 2;
+  final factors = stroke.widthFactors;
+  if (points.isEmpty) return false;
+  if (factors.length != points.length) return _pathsAreNear(path, points, radius + half);
+  if (points.length == 1) return _pathsAreNear(path, points, radius + half * factors.first);
+  for (var i = 1; i < points.length; i++) {
+    final local = half * (factors[i - 1] + factors[i]) / 2;
+    if (_pathsAreNear(path, [points[i - 1], points[i]], radius + local)) return true;
+  }
+  return false;
+}
+
+
+/// Saved strokes are immutable. Replace snapshots on edits so old painters
+/// retain their original lists for shouldRepaint and undo.
+class InkPageIndex {
+  List<InkStroke>? _source;
+  int _length = -1;
+  final _pages = <int, List<InkStroke>>{};
+  final _cells = <int, List<InkStroke>>{};
+  (int, Size)? _geometry;
+
+  void invalidate() {
+    _source = null;
+    _pages.clear();
+    _cells.clear();
+    _geometry = null;
+  }
+
+  List<InkStroke> page(List<InkStroke> source, int number) {
+    if (!identical(source, _source) || source.length != _length) {
+      invalidate();
+      _source = source;
+      _length = source.length;
+      for (final stroke in source) {
+        (_pages[stroke.page] ??= []).add(stroke);
+      }
+    }
+    return _pages[number] ?? const [];
+  }
+
+  Iterable<int> _keys(Rect rect, Size size) sync* {
+    int cell(double value, double extent) =>
+        (16 * value / extent).clamp(0, 15).floor();
+    final right = cell(rect.right, size.width);
+    final bottom = cell(rect.bottom, size.height);
+    for (var y = cell(rect.top, size.height); y <= bottom; y++) {
+      for (var x = cell(rect.left, size.width); x <= right; x++) {
+        yield y * 16 + x;
+      }
+    }
+  }
+
+  Iterable<InkStroke> candidates(List<InkStroke> source, int number,
+      Size size, List<Offset> path, double radius) {
+    final items = page(source, number);
+    if (items.isEmpty || path.isEmpty || size.isEmpty) return items;
+    if (_geometry != (number, size)) {
+      _cells.clear();
+      for (final stroke in items) {
+        if (stroke.points.isEmpty) continue;
+        var factor = 1.0;
+        for (final value in stroke.widthFactors) {
+          factor = math.max(factor, value.abs());
+        }
+        final half = stroke.width.abs() * inkScale(size.width) * factor / 2;
+        final points = stroke.points.map(
+          (p) => Offset(p.dx * size.width, p.dy * size.height),
+        );
+        final bounds = _bounds(points).inflate(half);
+        for (final key in _keys(bounds, size)) {
+          (_cells[key] ??= []).add(stroke);
+        }
+      }
+      _geometry = (number, size);
+    }
+    return <InkStroke>{
+      for (final key in _keys(_bounds(path).inflate(radius), size))
+        ...?_cells[key],
+    };
+  }
+
+  Rect _bounds(Iterable<Offset> points) {
+    final first = points.first;
+    var result = Rect.fromPoints(first, first);
+    for (final point in points) {
+      result = result.expandToInclude(Rect.fromPoints(point, point));
+    }
+    return result;
+  }
+}

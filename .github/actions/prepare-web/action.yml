@@ -1,0 +1,42 @@
+name: Preparar ReadCon Web
+description: Configura Flutter, Node, Cadernos e Playwright para testes e compilação
+runs:
+  using: composite
+  steps:
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        cache: true
+
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: |
+          package.json
+          tool/notebook/package-lock.json
+          cloudflare/push-worker/package-lock.json
+
+    - shell: bash
+      run: flutter pub get
+    - shell: bash
+      run: python3 tool/localize.py
+    - shell: bash
+      run: |
+        dart compile js -O2 --no-source-maps tool/archive_worker.dart -o "$RUNNER_TEMP/archive_worker.js"
+        cp "$RUNNER_TEMP/archive_worker.js" web/archive_worker.js
+    - name: Preparar editor local dos Cadernos
+      working-directory: tool/notebook
+      shell: bash
+      run: |
+        npm ci --ignore-scripts --no-audit --no-fund
+        node build.mjs
+        rm -rf node_modules
+    - name: Preparar Playwright e Chrome
+      shell: bash
+      run: |
+        npm install --prefix "$RUNNER_TEMP/browser-tests" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+        chrome="$(command -v google-chrome)"
+        test -x "$chrome"
+        echo "NODE_PATH=$RUNNER_TEMP/browser-tests/node_modules" >> "$GITHUB_ENV"
+        echo "CHROMIUM_PATH=$chrome" >> "$GITHUB_ENV"

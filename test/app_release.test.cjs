@@ -1,0 +1,61 @@
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
+const {chromium} = require('playwright')
+
+test('release starts, installs and serves lazy features offline', {timeout: 150000}, async t => {
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH})
+  t.after(() => browser.close())
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  page.on('pageerror', error => console.error(error.message))
+  page.on('console', message => {
+    if (['warning', 'error'].includes(message.type())) console.log(message.text())
+  })
+  const url = 'http://127.0.0.1:8089/ReadCon/app/'
+  async function start() {
+    await page.goto(url)
+    const missing = await page.evaluate(() => [
+      'readconRender', 'readconCache', 'readconPhoto', 'readconPdfVectors',
+      'readconNotebook', 'readconNotebookEnabled', 'readconGemini',
+      'readConDriveToken', 'readConOneDriveAcquireToken', 'readConReturningDrive',
+      'readConCheckForUpdates', 'readConInstall', 'readConActivatePwaUpdate',
+    ].filter(name => typeof window[name] !== 'function'))
+    assert.deepEqual(missing, [])
+    assert.ok(await page.evaluate(() =>
+      typeof window.ReadConOcr?.recognize === 'function' &&
+      typeof window.readconDevice?.tick === 'function' &&
+      typeof window.readConAssets?.google === 'function'
+    ))
+    await page.waitForFunction(() => document.querySelector('#loading')?.hidden, null, {timeout: 45000})
+    assert.equal(await page.evaluate(() =>
+      Boolean(window.katex || window.hljs || window.PDFLib || window.Tesseract || window.msal)
+    ), false)
+  }
+
+  await start()
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {timeout: 60000})
+  await context.setOffline(true)
+  await start()
+  const features = await page.evaluate(async () => {
+    const math = document.createElement('div')
+    const code = document.createElement('div')
+    await Promise.all([
+      window.readconRender(math, 'x^2', true, 18),
+      window.readconRender(code, 'function hello() { return 42; }', false, 18),
+      window.readConAssets.pdf(),
+      window.readConAssets.ocr(),
+      window.readConAssets.microsoft(),
+    ])
+    const pdf = await PDFLib.PDFDocument.create()
+    pdf.addPage()
+    const bytes = await window.readconPdfVectors(await pdf.save(), JSON.stringify({ink: [], shapes: [], texts: []}))
+    return {
+      math: !!math.querySelector('.katex'),
+      code: !!code.querySelector('code.hljs'),
+      pdf: (await PDFLib.PDFDocument.load(bytes)).getPageCount(),
+      ocr: typeof Tesseract.createWorker,
+      msal: typeof msal.PublicClientApplication,
+    }
+  })
+  assert.deepEqual(features, {math: true, code: true, pdf: 1, ocr: 'function', msal: 'function'})
+})
