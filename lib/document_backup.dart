@@ -40,8 +40,7 @@ Future<Object> backupStoredFile(
   final cached =
       info.hashes.length == count &&
       info.hashes.every(RegExp(r'^[a-f0-9]{64}$').hasMatch);
-  final hashes = <String>[];
-  for (var i = 0; i < count; i++) {
+  Future<String> upload(int i) async {
     final offset = i * blockSize;
     final length = audio
         ? info.length
@@ -64,13 +63,20 @@ Future<Object> backupStoredFile(
         }
         return bytes;
       });
-      hashes.add(hash);
+      return hash;
     } else {
       final bytes = await read();
       final hash = sha256.convert(bytes).toString();
       await save(hash, () async => bytes);
-      hashes.add(hash);
+      return hash;
     }
+  }
+  final hashes = <String>[];
+  for (var start = 0; start < count; start += 2) {
+    hashes.addAll(await Future.wait([
+      upload(start),
+      if (start + 1 < count) upload(start + 1),
+    ]));
   }
   await DocumentStorage.backupInfo(
     id,
@@ -200,4 +206,45 @@ class BackupInventory {
           entry.key: previous[entry.key] is int ? previous[entry.key] as int : now,
     };
   }
+}
+
+class PortableFile {
+  const PortableFile(this.id);
+  final String id;
+}
+
+Future<Uint8List> portableBytes(Map<String,dynamic> payload) async {
+  final out = BytesBuilder(copy:false);
+  final encoder = JsonUtf8Encoder();
+  void json(Object? value) => out.add(encoder.convert(value));
+  final books = payload['books'] as List;
+  final metadata = Map.of(payload)..remove('books');
+  final header = encoder.convert(metadata);
+  out.add(header.sublist(0,header.length-1));
+  if (metadata.isNotEmpty) out.addByte(44);
+  out.add(utf8.encode('"books":['));
+  for (var i=0;i<books.length;i++) {
+    if (i>0) out.addByte(44);
+    out.addByte(123);
+    var first = true;
+    for (final entry in (books[i] as Map).entries) {
+      if (!first) out.addByte(44);
+      first=false;
+      json(entry.key);
+      out.addByte(58);
+      final value = entry.value;
+      if (value is PortableFile) {
+        out.addByte(34);
+        await for (final part in base64.encoder.bind(DocumentStorage.blocks(value.id))) {
+          out.add(ascii.encode(part));
+        }
+        out.addByte(34);
+      } else {
+        json(value);
+      }
+    }
+    out.addByte(125);
+  }
+  out.add(utf8.encode(']}'));
+  return out.takeBytes();
 }

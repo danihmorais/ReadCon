@@ -388,6 +388,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _loadDocument() async {
     try {
       final isPdf = widget.book.ext == 'pdf';
+      if (isPdf) await pdfStartup.ready();
       final ext = widget.book.ext;
       if (ext == 'epub' || ext == 'cbz') {
         _archive = ArchiveClient(widget.book.storageId);
