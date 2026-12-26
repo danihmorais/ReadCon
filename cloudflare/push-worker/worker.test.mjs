@@ -233,3 +233,30 @@ test('FCM interrompe o lote em redirecionamento sem remover a inscrição', asyn
   assert.equal(calls.mock.calls[0].arguments[1].redirect,'manual')
   assert.equal(count(),1)
 })
+
+test('validação usa a renovação mais recente e não divulga a resposta bruta', async t => {
+  const {send,db,count} = fixture(t,3)
+  db.exec("UPDATE subscriptions SET updated=updated-60 WHERE fid!='id1'")
+  const calls = t.mock.method(globalThis,'fetch',async () => Response.json({
+    error:{status:'PERMISSION_DENIED',message:'private',details:[{errorCode:'SENDER_ID_MISMATCH',fid:'private'}]}
+  },{status:403}))
+  const result = await (await send({...message,validate:true})).json()
+  assert.equal(calls.mock.callCount(),1)
+  assert.equal(JSON.parse(calls.mock.calls[0].arguments[1].body).message.fid,'id1')
+  assert.deepEqual(result,{accepted:0,invalid:0,failed:1,next:null,
+    diagnostic:{status:403,code:'SENDER_ID_MISMATCH'}})
+  assert.equal(count(),3)
+})
+
+test('workflow mostra somente códigos conhecidos, inclusive quando o Worker interrompe o lote', async t => {
+  const old = process.env
+  process.env = {...old,MESSAGE:'Teste',MODE:'Validar sem enviar',
+    ACTIONS_ID_TOKEN_REQUEST_URL:'https://example.org/oidc',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'test'}
+  t.after(() => {process.env = old})
+  let code = 'SERVICE_DISABLED'
+  t.mock.method(globalThis,'fetch',async url => url instanceof URL ? Response.json({value:'test'}) :
+    Response.json({diagnostic:{status:403,code},message:'private'}, {status:503}))
+  await assert.rejects(import('./send.mjs?disabled'),/FCM HTTP 403 \(SERVICE_DISABLED\)/)
+  code = 'private'
+  await assert.rejects(import('./send.mjs?unknown'),/^Error: FCM HTTP 403 sem código reconhecido\.$/)
+})

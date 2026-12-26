@@ -1,3 +1,4 @@
+import {describeFailure} from './diagnostics.mjs'
 const body = process.env.MESSAGE?.trim()
 const validate = process.env.MODE === 'Validar sem enviar'
 if (!body || body.length > 240) throw Error('Informe uma mensagem de até 240 caracteres.')
@@ -34,6 +35,7 @@ do {
     failed += result.failed
     console.log(validate ? 'Validação sem entrega' : 'Envio', {accepted,invalid,failed})
   }
+  if (validate && result?.diagnostic) throw Error(describeFailure(result.diagnostic))
   if (!response.ok || result?.accepted == null) {
     throw Error('Lote interrompido (HTTP ' + response.status + '). Confira as configurações e os lotes anteriores antes de iniciar outro envio.')
   }
