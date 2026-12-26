@@ -99,8 +99,9 @@ jobs:
           READCON_FEEDBACK_ENDPOINT: ${{ vars.READCON_FEEDBACK_ENDPOINT }}
           MICROSOFT_OAUTH_WEB_CLIENT_ID: ${{ vars.MICROSOFT_OAUTH_WEB_CLIENT_ID }}
           READCON_PIX_KEY: ${{ vars.READCON_PIX_KEY }}
+          READCON_SUPPORT_EMAIL: ${{ vars.READCON_SUPPORT_EMAIL }}
         run: |
-          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --source-maps --no-web-resources-cdn --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_PIX_KEY=$READCON_PIX_KEY"
+          flutter build web --release --base-href /ReadCon/app/ --web-content-hash --source-maps --no-web-resources-cdn --dart-define="GOOGLE_OAUTH_WEB_CLIENT_ID=$GOOGLE_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_FEEDBACK_ENDPOINT=$READCON_FEEDBACK_ENDPOINT" --dart-define="MICROSOFT_OAUTH_WEB_CLIENT_ID=$MICROSOFT_OAUTH_WEB_CLIENT_ID" --dart-define="READCON_PIX_KEY=$READCON_PIX_KEY" --dart-define="READCON_SUPPORT_EMAIL=$READCON_SUPPORT_EMAIL"
           python3 - <<'PY'
           import os
           from pathlib import Path
