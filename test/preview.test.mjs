@@ -45,12 +45,21 @@ test('GA4 exige origem de produção e adesão; anúncios nunca são carregados'
   ]) {
     const loaded = [], window = {}
     vm.runInNewContext(script,{window,location:{origin,pathname},
-      READCON_GOOGLE:{measurement:'G-EXAMPLE',publisher:'ca-pub-0000000000000000'},
+      READCON_GOOGLE:{measurement:'G-EXAMPLE',version:'1.0.0'},
       document:{createElement:()=>({}),head:{appendChild:s=>loaded.push(s.src)}}})
     window.readconGoogle?.enable({})
     assert.deepEqual(loaded,[])
     window.readconGoogle?.enable({analytics:true})
     assert.equal(loaded.length,allowed ? 1 : 0)
+    if (allowed) {
+      const config = window.dataLayer.find(call => call[0] === 'config')
+      assert.equal(config[2].readcon_version,'1.0.0')
+      assert.equal(config[2].page_title,'ReadCon')
+      assert.equal(config[2].page_location,origin + '/ReadCon/app/')
+      assert.notEqual(config[2].send_page_view,false)
+    } else {
+      assert.equal(window.dataLayer,undefined)
+    }
     window.readconGoogle?.enable({analytics:true,ads:true})
     assert.equal(loaded.length,allowed ? 1 : 0)
     assert.ok(!loaded.some(src => /googlesyndication|adsbygoogle/.test(src)))
