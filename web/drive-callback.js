@@ -35,7 +35,13 @@
         signal: AbortSignal.timeout(20000),
       });
       if (!response.ok) throw new Error();
-      message.textContent = done;
+      message.textContent = t('Volte ao ReadCon para continuar. Se esta guia permanecer aberta, feche-a e toque no ícone do app.', 'Return to ReadCon to continue. If this tab stays open, close it and tap the app icon.');
+      try {
+        const ready = new BroadcastChannel('readcon-drive-' + state);
+        ready.postMessage('ready');
+        ready.close();
+      } catch {}
+      window.close();
     } catch {
       message.textContent = t('Falha na autorização. Volte ao ReadCon e tente novamente.', 'Authorization failed. Return to ReadCon and try again.');
     }

@@ -6,8 +6,10 @@ import {runInNewContext} from 'node:vm'
 const source = await readFile(new URL('../web/readcon_pwa.js', import.meta.url),'utf8')
 function browser(userAgent, maxTouchPoints = 0, standalone = false) {
   const window = new EventTarget()
+  window.location = {replace: url => {window.destination = url}}
+  const document = {baseURI:'https://reader.test/app/'}
   const navigator = {userAgent, maxTouchPoints, standalone}
-  runInNewContext(source, {window, navigator, matchMedia: () => ({matches:false})})
+  runInNewContext(source, {window, document, URL, navigator, matchMedia: () => ({matches:false})})
   return window
 }
 test('recognizes iOS Chrome, iPad desktop UA, Safari and standalone', () => {
@@ -30,7 +32,9 @@ test('defers native prompt until user request and consumes it only once', async 
   assert.ok(await w.readConInstall())
   assert.equal(await w.readConInstall(), false)
   assert.equal(calls, 1)
+  assert.equal(w.destination, undefined)
   w.dispatchEvent(new Event('appinstalled'))
+  assert.equal(w.destination, 'https://reader.test/app/installed.html')
   assert.equal(w.readConInstallMode(),'installed')
 })
 test('worker progress counts saved files, defers activation until requested', async () => {
@@ -150,4 +154,19 @@ test('offline install reuses hashed Flutter assets and retries a cached HTTP err
   assert.deepEqual(entries.map(path => requests.get(path)), [
     ['force-cache'], ['force-cache'], ['force-cache', 'no-cache'], ['no-cache'], ['no-cache'],
   ])
+})
+
+test('dismissal and an existing app window keep the editor open', async () => {
+  const w = browser('Android')
+  w.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), {
+    prompt:async()=>{}, userChoice:Promise.resolve({outcome:'dismissed'})
+  }))
+  assert.equal(await w.readConInstall(), false)
+  assert.equal(w.destination, undefined)
+  const app = browser('iPhone', 1, true)
+  app.dispatchEvent(new Event('appinstalled'))
+  assert.equal(app.destination, undefined)
+  const manual = browser('iPhone')
+  manual.readConFinishInstall()
+  assert.equal(manual.destination, 'https://reader.test/app/installed.html')
 })

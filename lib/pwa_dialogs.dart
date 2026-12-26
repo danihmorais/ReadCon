@@ -8,12 +8,20 @@ class _InstallDialog extends StatefulWidget {
 
 class _InstallDialogState extends State<_InstallDialog> {
   bool busy = false;
+  bool pending = false;
+  Timer? confirmationTimeout;
+
+  @override
+  void dispose() {
+    confirmationTimeout?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = _appStrings(context);
     final mode = pwaInstallMode();
-    final steps = switch (mode) {
+    final steps = switch (busy || pending ? 'prompt' : mode) {
       'chrome-ios' || 'ios' => [
         mode == 'chrome-ios' ? s.pwaChromeIos : s.pwaIos,
         s.pwaAdd,
@@ -40,7 +48,12 @@ class _InstallDialogState extends State<_InstallDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.pwaIntro),
+            if (busy || pending) ...[
+              const LinearProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(pending ? s.pwaPending : s.pwaInstalling),
+            ] else
+              Text(s.pwaIntro),
             for (final (index, step) in steps.indexed)
               Padding(
                 padding: const EdgeInsets.only(top: 16),
@@ -77,6 +90,8 @@ class _InstallDialogState extends State<_InstallDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(mode == 'prompt' ? s.pwaLater : s.close),
         ),
+        if (!busy && mode != 'prompt' && mode != 'installed')
+          FilledButton(onPressed: finishPwaInstall, child: Text(s.pwaAdded)),
         if (mode == 'prompt')
           FilledButton(
             onPressed: busy
@@ -85,11 +100,19 @@ class _InstallDialogState extends State<_InstallDialog> {
                     setState(() => busy = true);
                     final accepted = await installPwa();
                     if (!context.mounted) return;
-                    if (accepted) {
+                    if (accepted && pwaInstallMode() == 'installed') {
                       Navigator.pop(context);
-                    } else {
-                      setState(() => busy = false);
+                      return;
                     }
+                    if (accepted) {
+                      confirmationTimeout = Timer(const Duration(seconds: 15), () {
+                        setState(() => pending = false);
+                      });
+                    }
+                    setState(() {
+                      busy = false;
+                      pending = accepted;
+                    });
                   },
             child: Text(s.pwaInstall),
           ),

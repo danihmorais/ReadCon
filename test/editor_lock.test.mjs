@@ -29,3 +29,34 @@ test('second editor waits for the first tab to close', async () => {
     await browser.close()
   }
 })
+
+test('install frees the editor even when closing the browser tab is blocked', async () => {
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH})
+  try {
+    const ctx = await browser.newContext()
+    const installed = await readFile(new URL('../web/installed.html', import.meta.url), 'utf8')
+    const bridge = await readFile(new URL('../web/readcon_pwa.js', import.meta.url), 'utf8')
+    await ctx.route('https://reader.test/**', route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/app/installed.html') return route.fulfill({contentType:'text/html', body:installed})
+      if (path !== '/app/') return route.abort()
+      return route.fulfill({contentType:'text/html',
+        body:'<div id="loading-content"><span></span></div><script>'+bootstrap+'</script>'})
+    })
+    const first = await ctx.newPage()
+    await first.addInitScript(() => { window.close = () => { window.closeAttempted = true } })
+    await first.goto('https://reader.test/app/')
+    await first.waitForFunction(() => window.started)
+    await first.addScriptTag({content:bridge})
+    const app = await ctx.newPage()
+    await app.goto('https://reader.test/app/')
+    await app.waitForFunction(async () => (await navigator.locks.query()).pending.length === 1)
+    await first.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
+    await first.waitForURL('**/installed.html')
+    await app.waitForFunction(() => window.started)
+    await first.waitForFunction(() => window.closeAttempted, null, {timeout:10000})
+    assert.match(await first.locator('#status').innerText(), /manualmente/)
+  } finally {
+    await browser.close()
+  }
+})
