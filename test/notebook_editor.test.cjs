@@ -503,3 +503,24 @@ test('Section paper size, page override and dropped images survive reopening', a
   assert.ok(Math.abs((await sheet().boundingBox()).width - 148 * 96 / 25.4) < 1);
   assert.deepEqual(errors, []);
 });
+
+test('editor de cartões preserva seleção, formatação e campos independentes', async t => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 360, height: 640 } })
+  await page.setContent('<div id="front"></div><button>Negrito</button><div id="back"></div>')
+  await page.addScriptTag({ path: 'web/card_editor.js' })
+  await page.evaluate(() => {
+    window.values = {}
+    for (const id of ['front','back']) {
+      readconCardEditor(document.getElementById(id), '', value => { values[id] = value })
+    }
+  })
+  await page.locator('#front').pressSequentially('abc def')
+  await page.keyboard.press('Shift+Home')
+  await page.locator('button').click()
+  await page.evaluate(() => readconCardCommand(document.getElementById('front'), '<b>', '</b>'))
+  await page.locator('#back').pressSequentially('xyz')
+  assert.deepEqual(await page.evaluate(() => values), { front: '<b>abc def</b>', back: 'xyz' })
+  assert.equal(await page.evaluate(() => readconCardEditorSanitize('<x><b onclick="bad()">ok</b></x>')), '<b>ok</b>')
+})

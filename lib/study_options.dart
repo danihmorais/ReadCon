@@ -181,7 +181,7 @@ Future<Map<String, Object?>?> studySettings(
                     draft['algorithm'] == 'fsrs' ? 'FSRS' : 'SM-2',
                   ),
                   children: [
-                    DropdownButtonFormField<String>(
+                    _AppSelect<String>(
                       initialValue: draft['algorithm'] == 'fsrs'
                           ? 'fsrs'
                           : 'sm2',

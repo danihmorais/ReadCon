@@ -82,13 +82,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool stylusMode = false;
   bool get _compactDevice =>
       MediaQueryData.fromView(View.of(context)).size.shortestSide < 600;
-  bool get _penPaging =>
-      stylusMode &&
-      _usesHorizontalTextFlow &&
-      (activeTool == ReaderTool.pan ||
-          (!_compactDevice && isNativeTextSelectionTool(activeTool)));
-  bool get _touchLocked =>
-      stylusMode && _compactDevice && activeTool != ReaderTool.pan;
+  bool get _touchLocked => stylusMode;
+  bool _touchMenu = false;
+
+  Widget _guard(Widget child) => RawGestureDetector(
+    behavior: HitTestBehavior.opaque,
+    gestures: {
+      if (stylusMode)
+        _PenGesture: GestureRecognizerFactoryWithHandlers<_PenGesture>(
+          _PenGesture.new,
+          (gesture) => gesture.accepts = (event) => !_isStylus(event),
+        ),
+    },
+    child: child,
+  );
+
   ReaderTool get _initialPenTool => widget.book.ext == 'cbz'
       ? ReaderTool.highlighter
       : ReaderTool.textHighlight;
@@ -873,7 +881,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _handleReaderPointerDown(PointerDownEvent event) {
-    if (_choosingWord) return;
+    if (_choosingWord || (stylusMode && !_isStylus(event))) return;
     if (isTextMarkupTool(activeTool)) _selectionPointers.add(event.pointer);
     if (selectedImageIndex == null) return;
     final renderObject = _selectedPdfImageKey.currentContext
@@ -980,7 +988,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               icon: const Icon(Icons.chevron_left),
             ),
             Expanded(
-              child: Slider(
+              child: _guard(Slider(
                 min: 0,
                 max: (pageCount - 1).toDouble(),
                 divisions: pageCount - 1,
@@ -989,10 +997,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     setState(() => _pageNavigationPreview = value),
                 onChangeEnd: (value) =>
                     unawaited(_navigateToPage(value.round())),
-              ),
+              )),
             ),
             SizedBox(
-              child: Tooltip(
+              child: _guard(Tooltip(
                 message: strings.jumpToPage,
                 child: TextButton(
                   onPressed: () =>
@@ -1002,7 +1010,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     textAlign: TextAlign.center,
                   ),
                 ),
-              ),
+              )),
             ),
             IconButton(
               tooltip: strings.nextPage,
@@ -1121,36 +1129,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ),
         ),
       );
-    }
-  }
-
-  Future<void> _undoInkStroke() async {
-    final page = _currentInkPage;
-    final index = widget.book.inkStrokes.lastIndexWhere(
-      (stroke) => stroke.page == page,
-    );
-    if (index < 0) return;
-    _inkIndex.invalidate();
-    final items = widget.book.inkStrokes;
-    final removed = items.removeAt(index);
-    try {
-      if (widget.book.ext == 'pdf') {
-        await _rebuildPdf();
-      } else {
-        await widget.onSave();
-      }
-      if (mounted) setState(() {});
-    } catch (error) {
-      _inkIndex.invalidate();
-      items.insert(math.min(index, items.length), removed);
-      if (mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.undoStrokeError(errorText(error))),
-          ),
-        );
-      }
     }
   }
 
@@ -2278,7 +2256,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final isPdf = widget.book.ext == 'pdf';
     final strings = _appStrings(context);
-    final compact = MediaQuery.sizeOf(context).width < 430;
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = width < 560;
     return Listener(
       onPointerDown: _handleReaderPointerDown,
       onPointerUp: (event) {
@@ -2295,6 +2274,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         resizeToAvoidBottomInset: false,
         backgroundColor: _preferences.readerBackground.color,
         appBar: AppBar(
+          leading: Navigator.of(context).canPop()
+              ? _guard(const BackButton())
+              : null,
           backgroundColor: _preferences.readerBackground.color,
           foregroundColor: _preferences.readerBackground.foreground,
           surfaceTintColor: Colors.transparent,
@@ -2304,170 +2286,194 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
-            if (widget.cloudMenuBuilder case final menu?) menu(context),
-            if (_PaneScope.maybeOf(context)?.splitReader case final split?)
-              IconButton(
-                tooltip: _appStrings(context).uiSplitScreen,
-                onPressed: split,
-                icon: const Icon(Icons.vertical_split_outlined),
-              ),
-            if (!compact) ...[
-              IconButton(
-                tooltip: strings.savedMarkups,
-                onPressed: _showHighlights,
-                icon: Badge(
-                  isLabelVisible: widget.book.audioNotes.any(
-                    (n) => n.page == _currentInkPage,
-                  ),
-                  label: const Icon(
-                    Icons.headphones,
-                    size: 12,
-                    color: Colors.white,
-                  ),
-                  child: const Icon(Icons.edit_note),
-                ),
-              ),
-              IconButton(
-                tooltip: strings.searchInBook,
-                onPressed: _searchBook,
-                icon: const Icon(Icons.search),
-              ),
-            ],
-            PopupMenuButton<int>(
-              tooltip: strings.readerAppearance,
-              icon: const Icon(Icons.text_fields),
-              onSelected: (v) {
-                if (v == 0) {
-                  _openReaderAppearanceSettings();
-                } else {
-                  unawaited(_adjustReadingSize(v));
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: -1,
-                  child: Text(isPdf ? strings.zoomOut : strings.decreaseText),
-                ),
-                PopupMenuItem(
-                  value: 1,
-                  child: Text(isPdf ? strings.zoomIn : strings.increaseText),
-                ),
-                PopupMenuItem(value: 0, child: Text(strings.readerAppearance)),
-              ],
-            ),
-            PopupMenuButton<String>(
-              itemBuilder: (_) => [
-                if (compact) ...[
-                  PopupMenuItem(
-                    value: 'saved',
-                    child: Text(strings.savedMarkups),
-                  ),
-                  PopupMenuItem(
-                    value: 'search',
-                    child: Text(strings.searchInBook),
-                  ),
-                ],
-                if (widget.book.ext == 'cbz')
-                  PopupMenuItem(value: 'ocr', child: Text(strings.comicOcr)),
-                if (isPdf &&
-                    widget.book.calibrationScales.containsKey(_currentInkPage))
-                  PopupMenuItem(
-                    value: 'scale',
-                    child: Text(strings.clearScale),
-                  ),
-                PopupMenuItem(
-                  value: 'stylus',
-                  child: Row(
-                    children: [
-                      Icon(
-                        stylusMode
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank,
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: math.max(0, width - 164)),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ...<Widget>[
+                      if (widget.cloudMenuBuilder case final menu?)
+                        menu(context),
+                      if (_PaneScope.maybeOf(context)?.splitReader
+                          case final split?)
+                        IconButton(
+                          tooltip: _appStrings(context).uiSplitScreen,
+                          onPressed: split,
+                          icon: const Icon(Icons.vertical_split_outlined),
+                        ),
+                      if (!compact) ...[
+                        IconButton(
+                          tooltip: strings.savedMarkups,
+                          onPressed: _showHighlights,
+                          icon: Badge(
+                            isLabelVisible: widget.book.audioNotes.any(
+                              (n) => n.page == _currentInkPage,
+                            ),
+                            label: const Icon(
+                              Icons.headphones,
+                              size: 12,
+                              color: Colors.white,
+                            ),
+                            child: const Icon(Icons.edit_note),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: strings.searchInBook,
+                          onPressed: _searchBook,
+                          icon: const Icon(Icons.search),
+                        ),
+                      ],
+                      PopupMenuButton<int>(
+                        tooltip: isPdf
+                            ? '${strings.zoomOut} / ${strings.zoomIn}'
+                            : strings.fontSize,
+                        icon: const Icon(Icons.text_fields),
+                        onSelected: (v) => unawaited(_adjustReadingSize(v)),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: -1,
+                            child: Text(
+                              isPdf ? strings.zoomOut : strings.decreaseText,
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 1,
+                            child: Text(
+                              isPdf ? strings.zoomIn : strings.increaseText,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Flexible(child: Text(_modeLabel)),
-                    ],
-                  ),
+                      const AppStatisticsButton(),
+                      const AppThemeButton(),
+                      _bulletinButton(context),
+                    ].map(_guard),
+                  ],
                 ),
-                if (stylusMode)
-                  PopupMenuItem(
-                    value: 'undo-ink',
-                    child: Text(_appStrings(context).undoPageHandwriting),
-                  ),
-                if (isSpeaking)
-                  PopupMenuItem(
-                    value: 'stop',
-                    child: Text(AppLocalizations.of(context)!.stopReading),
-                  ),
-                PopupMenuItem(
-                  value: 'tts',
-                  child: Text(AppLocalizations.of(context)!.readAloud),
-                ),
-                PopupMenuItem(
-                  value: 'voice',
-                  child: Text(AppLocalizations.of(context)!.voiceSpeed),
-                ),
-                PopupMenuItem(
-                  value: 'sleep',
-                  child: Text(AppLocalizations.of(context)!.readingTimer),
-                ),
-                PopupMenuItem(
-                  value: 'note',
-                  child: Text(AppLocalizations.of(context)!.bookAnnotation),
-                ),
-              ],
-              onSelected: (v) async {
-                if (v == 'saved') {
-                  _showHighlights();
-                  return;
-                }
-                if (v == 'search') {
-                  _searchBook();
-                  return;
-                }
-                if (v == 'ocr') {
-                  await _ocrComicPage();
-                  return;
-                }
-                if (v == 'scale') {
-                  await _setScale([_currentInkPage], null, '');
-                  return;
-                }
-                if (v == 'stylus') {
-                  await _toggleStylusMode();
-                  return;
-                }
-                if (v == 'undo-ink') {
-                  await _undoInkStroke();
-                  return;
-                }
-                if (v == 'stop') {
-                  await _stopSpeaking();
-                  return;
-                }
-                if (v == 'tts') {
-                  await _speak();
-                  return;
-                }
-                if (v == 'voice') {
-                  await _voiceSettings();
-                  return;
-                }
-                if (v == 'sleep') {
-                  await _sleepSettings();
-                  return;
-                }
-                if (v == 'note') {
-                  await _editBookNote(context, widget.book, widget.onSave);
-                }
-              },
+              ),
             ),
-            const AppStatisticsButton(),
-            const AppThemeButton(),
-            _bulletinButton(context),
+            _guard(
+              IconButton(
+                tooltip: strings.readerAppearance,
+                icon: const Icon(Icons.tune),
+                onPressed: _openReaderAppearanceSettings,
+              ),
+            ),
+            Listener(
+              onPointerDown: (event) => _touchMenu = !_isStylus(event),
+              child: PopupMenuButton<String>(
+                itemBuilder: (_) => [
+                  if (!stylusMode || !_touchMenu) ...[
+                    if (compact) ...[
+                      PopupMenuItem(
+                        value: 'saved',
+                        child: Text(strings.savedMarkups),
+                      ),
+                      PopupMenuItem(
+                        value: 'search',
+                        child: Text(strings.searchInBook),
+                      ),
+                    ],
+                    if (widget.book.ext == 'cbz')
+                      PopupMenuItem(
+                        value: 'ocr',
+                        child: Text(strings.comicOcr),
+                      ),
+                    if (isPdf &&
+                        widget.book.calibrationScales.containsKey(
+                          _currentInkPage,
+                        ))
+                      PopupMenuItem(
+                        value: 'scale',
+                        child: Text(strings.clearScale),
+                      ),
+                  ],
+                  PopupMenuItem(
+                    value: 'stylus',
+                    child: Row(
+                      children: [
+                        Icon(
+                          stylusMode
+                              ? Icons.check_box
+                              : Icons.check_box_outline_blank,
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(child: Text(_modeLabel)),
+                      ],
+                    ),
+                  ),
+                  if (!stylusMode || !_touchMenu) ...[
+                    if (isSpeaking)
+                      PopupMenuItem(
+                        value: 'stop',
+                        child: Text(AppLocalizations.of(context)!.stopReading),
+                      ),
+                    PopupMenuItem(
+                      value: 'tts',
+                      child: Text(AppLocalizations.of(context)!.readAloud),
+                    ),
+                    PopupMenuItem(
+                      value: 'voice',
+                      child: Text(AppLocalizations.of(context)!.voiceSpeed),
+                    ),
+                    PopupMenuItem(
+                      value: 'sleep',
+                      child: Text(AppLocalizations.of(context)!.readingTimer),
+                    ),
+                    PopupMenuItem(
+                      value: 'note',
+                      child: Text(AppLocalizations.of(context)!.bookAnnotation),
+                    ),
+                  ],
+                ],
+                onSelected: (v) async {
+                  if (v == 'saved') {
+                    _showHighlights();
+                    return;
+                  }
+                  if (v == 'search') {
+                    _searchBook();
+                    return;
+                  }
+                  if (v == 'ocr') {
+                    await _ocrComicPage();
+                    return;
+                  }
+                  if (v == 'scale') {
+                    await _setScale([_currentInkPage], null, '');
+                    return;
+                  }
+                  if (v == 'stylus') {
+                    await _toggleStylusMode();
+                    return;
+                  }
+                  if (v == 'stop') {
+                    await _stopSpeaking();
+                    return;
+                  }
+                  if (v == 'tts') {
+                    await _speak();
+                    return;
+                  }
+                  if (v == 'voice') {
+                    await _voiceSettings();
+                    return;
+                  }
+                  if (v == 'sleep') {
+                    await _sleepSettings();
+                    return;
+                  }
+                  if (v == 'note') {
+                    await _editBookNote(context, widget.book, widget.onSave);
+                  }
+                },
+              ),
+            ),
           ],
         ),
-        body: _documentLoading
+        body: _PenZoom(locked: stylusMode, child: _guard(_documentLoading
             ? const Center(child: CircularProgressIndicator())
             : _documentLoadError != null
             ? Center(
@@ -3073,7 +3079,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           controller: comicController,
                           physics:
                               _touchLocked ||
-                                  _penPaging ||
                                   _capturesMarkupPointers ||
                                   selectedTextAnnotationIndex != null
                               ? const NeverScrollableScrollPhysics()
@@ -3531,14 +3536,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     ),
                   );
                 },
-              ),
+              ))),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         floatingActionButton: _selectedIndex == null
             ? null
             : Material(
                 elevation: 4,
                 borderRadius: BorderRadius.circular(20),
-                child: _objectActions(),
+                child: _guard(_objectActions()),
               ),
         bottomNavigationBar: ColoredBox(
           color: _preferences.readerBackground.color,
@@ -3567,12 +3572,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       children: [
                         const SizedBox(width: 12),
                         Expanded(child: Text(_pickPrompt)),
-                        TextButton(onPressed: _cancelPick, child: Text(strings.cancel)),
+                        _guard(TextButton(onPressed: _cancelPick, child: Text(strings.cancel))),
                       ],
                     ),
                   _pageNavigationBar(strings),
-                  if (activeSearchQuery.isNotEmpty) _searchStatusBar(isPdf),
-                  Padding(
+                  if (activeSearchQuery.isNotEmpty) _guard(_searchStatusBar(isPdf)),
+                  _guard(Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 6,
@@ -3702,7 +3707,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         ],
                       ),
                     ),
-                  ),
+                  )),
                 ],
               ),
             ),
@@ -4924,8 +4929,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   Text(AppLocalizations.of(context)!.flashcardCreationHint),
                   const SizedBox(height: 12),
                   if (destinations.isNotEmpty)
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
+                    _AppSelect<String>(
                       initialValue: selectedDeckId,
                       decoration: InputDecoration(
                         labelText: AppLocalizations.of(context)!.deckName,
@@ -4943,7 +4947,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       onChanged: (value) =>
                           setDialogState(() => selectedDeckId = value),
                     ),
-                  DropdownButtonFormField<String>(
+                  _AppSelect<String>(
                     initialValue: cardType,
                     decoration: InputDecoration(
                       labelText: AppLocalizations.of(context)!.cardTypeLabel,
@@ -6283,6 +6287,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _voiceSettings() async {
+    var voices = installedVoices();
+    var choice = deviceValue('readerVoice');
+    String id(CardVoice voice) => jsonEncode([voice.name, voice.locale]);
     final original = speechRate;
     double value = speechRate;
     final saved = await showDialog<bool>(
@@ -6290,26 +6297,64 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       builder: (d) => StatefulBuilder(
         builder: (d, setDialog) => AlertDialog(
           title: Text(AppLocalizations.of(context)!.readAloudSpeedTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Slider(
-                value: value,
-                min: .25,
-                max: 1.5,
-                divisions: 25,
-                label: '${(value * 100).round()}%',
-                onChanged: (v) => setDialog(() => value = v),
-                onChangeEnd: (v) {
-                  speechRate = v;
-                  unawaited(tts.setSpeechRate(v));
-                },
-              ),
-              Text(
-                AppLocalizations.of(context)!
-                    .normalSpeechSpeed((value * 100).round()),
-              ),
-            ],
+          scrollable: true,
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (kIsWeb) ...[
+                  _AppSelect<String>(
+                    key: ValueKey((choice, voices.length)),
+                    initialValue: voices.any((v) => id(v) == choice)
+                        ? choice
+                        : '',
+                    decoration: InputDecoration(
+                      labelText: _appStrings(d).uiLocalVoice,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: '',
+                        child: Text(_appStrings(d).uiAutomaticLocalVoice),
+                      ),
+                      for (final voice in voices)
+                        DropdownMenuItem(
+                          value: id(voice),
+                          child: Text(
+                            '${voice.name} · ${voice.locale}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setDialog(() => choice = v ?? ''),
+                  ),
+                  TextButton.icon(
+                    onPressed: () =>
+                        setDialog(() => voices = installedVoices()),
+                    icon: const Icon(Icons.refresh),
+                    label: Text(_appStrings(d).uiRefreshVoices),
+                  ),
+                  Text(_appStrings(d).readerVoiceHint),
+                ],
+                Slider(
+                  value: value,
+                  min: .25,
+                  max: 1.5,
+                  divisions: 25,
+                  label: '${(value * 100).round()}%',
+                  onChanged: (v) => setDialog(() => value = v),
+                  onChangeEnd: (v) {
+                    speechRate = v;
+                    unawaited(tts.setSpeechRate(v));
+                  },
+                ),
+                Text(
+                  AppLocalizations.of(context)!
+                      .normalSpeechSpeed((value * 100).round()),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -6327,6 +6372,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ),
     );
     if (!mounted) return;
+    if (saved == true && kIsWeb) saveDeviceValue('readerVoice', choice);
     final next = saved == true ? value : original;
     if (speechRate != next) {
       speechRate = next;

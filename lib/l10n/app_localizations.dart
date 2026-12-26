@@ -327,8 +327,6 @@ abstract class AppLocalizations {
 
   String get import;
 
-  String get nextChapterStarts;
-
   String minutesAndGoal(Object minutes, Object goal);
 
   String get searchLibrary;
@@ -503,8 +501,6 @@ abstract class AppLocalizations {
 
   String get textInsertionDisabled;
 
-  String undoStrokeError(Object error);
-
   String saveHandwritingError(Object error);
 
   String saveBookmarkError(Object error);
@@ -518,6 +514,8 @@ abstract class AppLocalizations {
   String get undoLastStroke;
 
   String get readAloud;
+
+  String get readerVoiceHint;
 
   String get voiceSpeed;
 
@@ -2253,8 +2251,6 @@ abstract class AppLocalizations {
   String get uiWhatToRead;
 
   String get uiWhenToNotify;
-
-  String get undoPageHandwriting;
 
   String get unreadableRecordsPreserved;
 

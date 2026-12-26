@@ -96,7 +96,7 @@ void main() {
     expect(find.text('Nova subpasta'), findsOneWidget);
     await tester.tap(find.text('Nova subpasta'));
     await tester.pumpAndSettle();
-    expect(find.text('Nome do baralho'), findsOneWidget);
+    expect(find.text('Nome da pasta'), findsOneWidget);
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(lookupAppLocalizations(const Locale('pt')).statistics));

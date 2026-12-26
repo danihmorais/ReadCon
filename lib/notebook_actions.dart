@@ -609,9 +609,9 @@ extension _NotebookActions on _NotebooksPageState {
     );
   }
 
-  _TabMenu tabMenu() {
+  HomeTabMenu tabMenu() {
     final actions = _menuActions();
-    return _TabMenu(
+    return HomeTabMenu(
       items: _menuItems<Object>(actions, _NotebookAction.new),
       onOpened: _openMenu,
       onClosed: () {

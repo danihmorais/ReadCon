@@ -378,9 +378,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get import => 'Importar';
 
   @override
-  String get nextChapterStarts => 'Seu próximo capítulo começa aqui.';
-
-  @override
   String minutesAndGoal(Object minutes, Object goal) {
     return '$minutes min lidos hoje · Meta: $goal min';
   }
@@ -698,11 +695,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get textInsertionDisabled => 'Inserção de texto desativada.';
 
   @override
-  String undoStrokeError(Object error) {
-    return 'Não foi possível desfazer o traço: $error';
-  }
-
-  @override
   String saveHandwritingError(Object error) {
     return 'Não foi possível salvar a escrita: $error';
   }
@@ -731,7 +723,11 @@ class AppLocalizationsPt extends AppLocalizations {
   String get readAloud => 'Ler em voz alta';
 
   @override
-  String get voiceSpeed => 'Velocidade da voz';
+  String get readerVoiceHint =>
+      'Para adicionar vozes, baixe-as nos ajustes de fala ou acessibilidade do dispositivo e atualize a lista. O navegador pode limitar as vozes disponíveis.';
+
+  @override
+  String get voiceSpeed => 'Voz e velocidade';
 
   @override
   String get readingTimer => 'Temporizador de leitura';
@@ -861,7 +857,7 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get readAloudSpeedTitle => 'Velocidade da leitura em voz alta';
+  String get readAloudSpeedTitle => 'Leitura em voz alta';
 
   @override
   String get stopVoiceAfter => 'Parar a voz após';
@@ -3664,10 +3660,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get uiWhenToNotify => 'Quando avisar';
-
-  @override
-  String get undoPageHandwriting =>
-      'Desfazer escrita do modo caneta nesta página';
 
   @override
   String get unreadableRecordsPreserved =>

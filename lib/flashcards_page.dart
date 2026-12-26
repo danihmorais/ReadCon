@@ -12,7 +12,7 @@ class FlashcardsPage extends StatefulWidget {
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
-  final Widget Function(Widget body, _TabMenu? menu, VoidCallback? statistics)? frame;
+  final Widget Function(Widget body, HomeTabMenu? menu, VoidCallback? statistics)? frame;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
   final Future<void> Function(FlashcardDeck)? onReview;
@@ -25,8 +25,8 @@ enum _CollectionAction { importPackage, exportPackage, restoreJson, saveJson }
 
 /// Actions of the current tab, merged into the top bar's single overflow menu.
 /// Values must not be Strings: those identify the general entries.
-class _TabMenu {
-  const _TabMenu({
+class HomeTabMenu {
+  const HomeTabMenu({
     required this.items,
     required this.onSelected,
     this.onOpened,
@@ -222,7 +222,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                 },
                 autofocus: true,
                 decoration: InputDecoration(
-                  labelText: AppLocalizations.of(context)!.deckName,
+                  labelText: folder ? _appStrings(context).uiFolderName : AppLocalizations.of(context)!.deckName,
                 ),
               ),
               TextField(
@@ -1043,6 +1043,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
           child: Text(strings.exportFlashcards),
         ),
     ];
+    final createFolder = IconButton(
+      tooltip: folder == null ? strings.newFolder : strings.newSubfolder,
+      icon: const Icon(Icons.create_new_folder_outlined),
+      onPressed: () => _createDeck(folder: true, parentId: folder?.id),
+    );
     final body = Scaffold(
       appBar: frame == null ? AppBar(
         centerTitle: false,
@@ -1060,6 +1065,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                     _search,
                   ),
                 ),
+                if (selected.isEmpty) createFolder,
                 if (frame == null && compact && selected.isEmpty) ...widget.warnings,
               ],
             ),
@@ -1190,7 +1196,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               label: Text(strings.newDeck),
             ),
       body: ListView(
-        padding: _pagePadding.copyWith(top: 8),
+        padding: _pagePadding,
         children: [
           if (frame != null) ...[
             _pageHeading(
@@ -1201,7 +1207,12 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: _SearchBox(strings.searchFlashcards, _search),
+              child: Row(
+                children: [
+                  Expanded(child: _SearchBox(strings.searchFlashcards, _search)),
+                  if (selected.isEmpty) createFolder,
+                ],
+              ),
             ),
             const SizedBox(height: 8),
           ],
@@ -1515,7 +1526,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
       ),
     );
     final tabMenu = showActions
-        ? _TabMenu(items: transferItems, onSelected: transfer)
+        ? HomeTabMenu(items: transferItems, onSelected: transfer)
         : null;
     return frame == null ? body : frame(body, tabMenu, () {
       Navigator.push(
@@ -2035,7 +2046,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DropdownButtonFormField<String>(
+                _AppSelect<String>(
                   initialValue: kind,
                   decoration: InputDecoration(labelText: strings.deckType),
                   items: [
@@ -2045,8 +2056,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                   onChanged: (v) => kind = v!,
                 ),
                 for (final key in ['frontStyle', 'backStyle'])
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
+                  _AppSelect<String>(
                     initialValue:
                         localizedStyles(strings).containsKey(settings[key])
                         ? settings[key] as String
@@ -2238,7 +2248,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    DropdownButtonFormField<String>(
+                    _AppSelect<String>(
                       initialValue: type,
                       decoration: InputDecoration(
                         labelText: AppLocalizations.of(context)!.cardTypeLabel,

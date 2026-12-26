@@ -76,7 +76,7 @@ String _editorLabel(AppLocalizations s, String key) => switch (key) {
   _ => 'TeX',
 };
 
-class _CardEditor extends StatelessWidget {
+class _CardEditor extends StatefulWidget {
   const _CardEditor(
     this.controller,
     this.label,
@@ -90,6 +90,71 @@ class _CardEditor extends StatelessWidget {
   final String? helper;
   final List<FlashcardMedia> media;
   final VoidCallback refresh;
+
+  @override
+  State<_CardEditor> createState() => _CardEditorState();
+}
+
+class _CardEditorState extends State<_CardEditor> {
+  TextEditingController get controller => widget.controller;
+  String get label => widget.label;
+  String get side => widget.side;
+  String? get helper => widget.helper;
+  List<FlashcardMedia> get media => widget.media;
+  VoidCallback get refresh => widget.refresh;
+  Object? host;
+  bool receiving = false;
+
+  void sync() {
+    if (!receiving && host != null) {
+      card_editor.updateCardEditor(host!, controller.text);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(sync);
+  }
+
+  @override
+  void didUpdateWidget(_CardEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (controller != oldWidget.controller) {
+      oldWidget.controller.removeListener(sync);
+      controller.addListener(sync);
+      sync();
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(sync);
+    super.dispose();
+  }
+
+  void attach(Object element) {
+    host = element;
+    card_editor.renderCardEditor(element, controller.text, (value) {
+      if (!mounted || host != element || controller.text == value) return;
+      receiving = true;
+      try {
+        controller.text = value;
+      } finally {
+        receiving = false;
+      }
+      refresh();
+    });
+  }
+
+  void insert(String open, String close, {String placeholder = 'texto'}) {
+    if (host != null) {
+      card_editor.command(host!, open, close);
+    } else {
+      insertMarkup(controller, open, close, placeholder: placeholder);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -100,150 +165,151 @@ class _CardEditor extends StatelessWidget {
         tilePadding: EdgeInsets.zero,
         title: Text(_appStrings(context).advancedTemplateEditor),
         children: [
-      Wrap(
-        children: [
-          for (final (id, icon, open, close) in [
-            ('tex', Icons.functions, r'\(', r'\)'),
-            ('code', Icons.code, '<pre><code>', '</code></pre>'),
-            ('bold', Icons.format_bold, '<b>', '</b>'),
-            ('italic', Icons.format_italic, '<i>', '</i>'),
-            ('list', Icons.format_list_bulleted, '<ul><li>', '</li></ul>'),
-            ('ordered', Icons.format_list_numbered, '<ol><li>', '</li></ol>'),
-          ])
-            if (barVisible(context, id))
-              IconButton(
-                tooltip: _editorLabel(_appStrings(context), id),
-                icon: Icon(icon),
-                onPressed: () => insertMarkup(controller, open, close),
-              ),
-          for (final photo in [
-            true,
-            false,
-          ].where((p) => barVisible(context, p ? 'camera' : 'mic')))
-            IconButton(
-              tooltip: _editorLabel(
-                _appStrings(context),
-                photo ? 'camera' : 'mic',
-              ),
-              icon: Icon(photo ? Icons.photo_camera : Icons.mic),
-              onPressed: () async {
-                try {
-                  final FlashcardMedia? item;
-                  if (photo) {
-                    final bytes = await takeCardPhoto();
-                    if (bytes.isEmpty) return;
-                    item = FlashcardMedia(
-                      name: '${_newFlashcardId()}.jpg',
-                      data: bytes,
-                      mimeType: 'image/jpeg',
-                      side: side,
-                    );
-                  } else {
-                    item = await recordCardAudio(context, side);
-                  }
-                  if (!context.mounted || item == null) return;
-                  media.add(item);
-                  insertMarkup(
-                    controller,
-                    photo ? '<img src="${item.name}">' : '[sound:${item.name}]',
-                    '',
-                    placeholder: '',
-                  );
-                  refresh();
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showTimedNotice(
-                      SnackBar(
-                        content: Text(_appStrings(context).captureFailed),
-                      ),
-                    );
-                  }
-                }
-              },
-            ),
-          PopupMenuButton<String>(
-            tooltip: _appStrings(context).colorLabel,
-            icon: const Icon(Icons.format_color_text),
-            onSelected: (color) {
-              if (color.isEmpty) {
-                clearCardColors(controller);
-              } else {
-                insertMarkup(controller, '<font color="$color">', '</font>');
-              }
-            },
-            itemBuilder: (_) => [
-              for (final (c, label) in [
-                ('#dc2626', _appStrings(context).swatchRed),
-                ('#2563eb', _appStrings(context).swatchBlue),
-                ('#059669', _appStrings(context).swatchGreen),
-                ('#9333ea', _appStrings(context).swatchPurple),
-              ])
-                _action(
-                  c,
-                  Icons.circle,
-                  label,
-                  Color(int.parse(c.substring(1), radix: 16) | 0xff000000),
+          Wrap(
+            children: [
+              for (final (id, icon, open, close) in [
+                ('tex', Icons.functions, r'\(', r'\)'),
+                ('code', Icons.code, '<pre><code>', '</code></pre>'),
+                ('bold', Icons.format_bold, '<b>', '</b>'),
+                ('italic', Icons.format_italic, '<i>', '</i>'),
+                ('list', Icons.format_list_bulleted, '<ul><li>', '</li></ul>'),
+                (
+                  'ordered',
+                  Icons.format_list_numbered,
+                  '<ol><li>',
+                  '</li></ol>',
                 ),
-              _action(
-                '',
-                Icons.format_color_reset,
-                _appStrings(context).clearColor,
+              ])
+                if (barVisible(context, id))
+                  IconButton(
+                    tooltip: _editorLabel(_appStrings(context), id),
+                    icon: Icon(icon),
+                    onPressed: () => insert(open, close),
+                  ),
+              for (final photo in [
+                true,
+                false,
+              ].where((p) => barVisible(context, p ? 'camera' : 'mic')))
+                IconButton(
+                  tooltip: _editorLabel(
+                    _appStrings(context),
+                    photo ? 'camera' : 'mic',
+                  ),
+                  icon: Icon(photo ? Icons.photo_camera : Icons.mic),
+                  onPressed: () async {
+                    try {
+                      final FlashcardMedia? item;
+                      if (photo) {
+                        final bytes = await takeCardPhoto();
+                        if (bytes.isEmpty) return;
+                        item = FlashcardMedia(
+                          name: '${_newFlashcardId()}.jpg',
+                          data: bytes,
+                          mimeType: 'image/jpeg',
+                          side: side,
+                        );
+                      } else {
+                        item = await recordCardAudio(context, side);
+                      }
+                      if (!context.mounted || item == null) return;
+                      media.add(item);
+                      insert(
+                        photo
+                            ? '<img src="${item.name}">'
+                            : '[sound:${item.name}]',
+                        '',
+                        placeholder: '',
+                      );
+                      refresh();
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showTimedNotice(
+                          SnackBar(
+                            content: Text(_appStrings(context).captureFailed),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
+              PopupMenuButton<String>(
+                tooltip: _appStrings(context).colorLabel,
+                icon: const Icon(Icons.format_color_text),
+                onSelected: (color) {
+                  if (color.isEmpty) {
+                    if (host != null) {
+                      card_editor.command(host!, 'clearColor', '');
+                    } else {
+                      clearCardColors(controller);
+                    }
+                  } else {
+                    insert('<font color="$color">', '</font>');
+                  }
+                },
+                itemBuilder: (_) => [
+                  for (final (c, label) in [
+                    ('#dc2626', _appStrings(context).swatchRed),
+                    ('#2563eb', _appStrings(context).swatchBlue),
+                    ('#059669', _appStrings(context).swatchGreen),
+                    ('#9333ea', _appStrings(context).swatchPurple),
+                  ])
+                    _action(
+                      c,
+                      Icons.circle,
+                      label,
+                      Color(int.parse(c.substring(1), radix: 16) | 0xff000000),
+                    ),
+                  _action(
+                    '',
+                    Icons.format_color_reset,
+                    _appStrings(context).clearColor,
+                  ),
+                ],
+              ),
+              IconButton(
+                tooltip: _appStrings(context).inlineImage,
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+                onPressed: () async {
+                  final files = await FilePicker.pickFiles(
+                    type: FileType.image,
+                  );
+                  if (files.isEmpty) return;
+                  final file = files.first;
+                  final data = await file.readAsBytes();
+                  if (!context.mounted) return;
+                  final ext = file.extension?.toLowerCase() ?? 'jpg';
+                  final name = '${_newFlashcardId()}.$ext';
+                  media.add(
+                    FlashcardMedia(
+                      name: name,
+                      data: base64Encode(data),
+                      mimeType: ext == 'jpg' ? 'image/jpeg' : 'image/$ext',
+                      side: side,
+                    ),
+                  );
+                  insert('<img src="$name">', '', placeholder: '');
+                  refresh();
+                },
               ),
             ],
-          ),
-          IconButton(
-            tooltip: _appStrings(context).inlineImage,
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            onPressed: () async {
-              final files = await FilePicker.pickFiles(type: FileType.image);
-              if (files.isEmpty) return;
-              final file = files.first;
-              final data = await file.readAsBytes();
-              if (!context.mounted) return;
-              final ext = file.extension?.toLowerCase() ?? 'jpg';
-              final name = '${_newFlashcardId()}.$ext';
-              media.add(
-                FlashcardMedia(
-                  name: name,
-                  data: base64Encode(data),
-                  mimeType: ext == 'jpg' ? 'image/jpeg' : 'image/$ext',
-                  side: side,
-                ),
-              );
-              insertMarkup(
-                controller,
-                '<img src="$name">',
-                '',
-                placeholder: '',
-              );
-              refresh();
-            },
           ),
         ],
       ),
       Container(
         decoration: BoxDecoration(
+          color: kIsWeb ? Colors.white : null,
           border: Border.all(color: Theme.of(context).colorScheme.outline),
           borderRadius: BorderRadius.circular(4),
         ),
+        height: kIsWeb ? 148 : null,
+        width: double.infinity,
         constraints: const BoxConstraints(minHeight: 112),
+
         child: kIsWeb
             ? HtmlElementView.fromTagName(
                 key: const ValueKey('readcon-card-rich-editor'),
                 tagName: 'div',
-                onElementCreated: (element) {
-                  card_editor.renderCardEditor(element, controller.text, (value) {
-                    if (controller.text == value) return;
-                    controller.value = TextEditingValue(
-                      text: value,
-                      selection: TextSelection.collapsed(offset: value.length),
-                    );
-                    refresh();
-                  });
-                  controller.addListener(() {
-                    card_editor.updateCardEditor(element, controller.text);
-                  });
-                },
+                onElementCreated: attach,
               )
             : TextField(
                 controller: controller,
@@ -257,8 +323,6 @@ class _CardEditor extends StatelessWidget {
           padding: const EdgeInsets.only(top: 6),
           child: Text(helper!, style: Theme.of(context).textTheme.bodySmall),
         ),
-        ],
-      ),
       ValueListenableBuilder(
         valueListenable: controller,
         builder: (context, value, _) => value.text.isEmpty
@@ -283,7 +347,6 @@ class _CardEditor extends StatelessWidget {
     ],
   );
 }
-
 class CardContent extends StatelessWidget {
   const CardContent(
     this.source,

@@ -73,6 +73,27 @@ void main() {
     expect(decks.single.cards.single.back, 'Verso');
     expect(bytes, orderedEquals(before));
   });
+  testWidgets('creates a folder directly from the flashcard library', (
+    tester,
+  ) async {
+    final decks = <FlashcardDeck>[];
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await tester.pumpWidget(
+      host(FlashcardsPage(decks: decks, onSave: () async {})),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.newFolder));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, strings.uiFolderName),
+      'Direito',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.createButton));
+    await tester.pumpAndSettle();
+    expect(decks.where((d) => d.folder).single.name, 'Direito');
+  });
+
   testWidgets('APKG and JSON actions share the transfer menu', (tester) async {
     await tester.pumpWidget(
       host(FlashcardsPage(decks: [], onSave: () async {})),

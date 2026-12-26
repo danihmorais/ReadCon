@@ -152,7 +152,6 @@
   "library": "Library",
   "discover": "Discover",
   "import": "Import",
-  "nextChapterStarts": "Your next chapter starts here.",
   "minutesAndGoal": "{minutes} min read today · Goal: {goal} min",
   "@minutesAndGoal": {
     "placeholders": {
@@ -257,7 +256,6 @@
   "stylusModeDisabled": "Pen mode off.",
   "textInsertionTapHint": "Tap the position on the page where you want to insert text.",
   "textInsertionDisabled": "Text insertion is off.",
-  "undoStrokeError": "Could not undo the stroke: {error}",
   "saveHandwritingError": "Could not save the handwriting: {error}",
   "saveBookmarkError": "Could not save the bookmark: {error}",
   "bookmarkAdded": "Bookmark added to page {page}.",
@@ -265,7 +263,8 @@
   "freehandWriting": "Freehand writing",
   "undoLastStroke": "Undo last stroke",
   "readAloud": "Read aloud",
-  "voiceSpeed": "Speech rate",
+  "readerVoiceHint": "Download voices in your device’s speech or accessibility settings and refresh this list. Your browser may limit the available voices.",
+  "voiceSpeed": "Voice and speed",
   "readingTimer": "Reading timer",
   "bookAnnotation": "Book note",
   "insertTextPageTitle": "Insert text on page",
@@ -300,7 +299,7 @@
   "ocrForReadAloudHint": "Run page OCR to make its text available for read aloud.",
   "noReadableTextFound": "No readable text was found on this page or document.",
   "startReadAloudError": "Could not start read aloud: {error}",
-  "readAloudSpeedTitle": "Read-aloud speed",
+  "readAloudSpeedTitle": "Read aloud",
   "stopVoiceAfter": "Stop speech after",
   "voiceStopsInMinutes": "Speech will stop in {minutes} minutes.",
   "occurrenceCounter": "{current} of {count} matches",
@@ -615,11 +614,6 @@
   "@conversionError": {
     "placeholders": {
       "name": {},
-      "error": {}
-    }
-  },
-  "@undoStrokeError": {
-    "placeholders": {
       "error": {}
     }
   },
@@ -1572,7 +1566,6 @@
   "uiWed": "Wed",
   "uiWhatToRead": "What to read",
   "uiWhenToNotify": "When to notify",
-  "undoPageHandwriting": "Undo pen mode handwriting on this page",
   "unreadableRecordsPreserved": "Some records could not be read and were preserved unchanged.",
   "unreadableRecordsWarning": "Some records could not be read and were preserved unchanged. Export a backup before attempting recovery.",
   "unusedBackupFilesWarning": "The current backup does not use {count} document or audio files flagged at least 7 days ago. Deletion may be permanent. Cancel if another device is syncing.",

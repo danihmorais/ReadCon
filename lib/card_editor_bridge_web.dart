@@ -20,3 +20,9 @@ void renderCardEditor(
 
 void updateCardEditor(Object element, String source) =>
     _update(element as JSObject, source.toJS);
+
+@JS('readconCardCommand')
+external void _command(JSObject host, JSString open, JSString close);
+
+void command(Object element, String open, String close) =>
+    _command(element as JSObject, open.toJS, close.toJS);

@@ -198,8 +198,7 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
         sources[config.source] ?? _appStrings(context).uiFieldUnavailable,
       ),
       children: [
-        DropdownButtonFormField<String>(
-          isExpanded: true,
+        _AppSelect<String>(
           initialValue: config.source,
           decoration: InputDecoration(
             labelText: _appStrings(context).uiWhatToRead,
@@ -219,8 +218,7 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
           onChanged: (v) => setState(() => draft['speechField'] = v),
         ),
         if (config.source != 'off') ...[
-          DropdownButtonFormField<String>(
-            isExpanded: true,
+          _AppSelect<String>(
             initialValue: config.locale,
             decoration: InputDecoration(
               labelText: _appStrings(context).kindLanguage,
@@ -247,9 +245,8 @@ class _SpeechOptionsState extends State<_SpeechOptions> {
             }),
           ),
           if (config.locale.isNotEmpty)
-            DropdownButtonFormField<String>(
+            _AppSelect<String>(
               key: ValueKey(config.locale),
-              isExpanded: true,
               initialValue: config.voice,
               decoration: InputDecoration(
                 labelText: _appStrings(context).uiLocalVoice,

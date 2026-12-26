@@ -630,6 +630,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
     expect(find.text(strings.searchAnnotations), findsOneWidget);
+    expect(find.text(strings.readingStatisticsTitle), findsNothing);
     expect(find.text(strings.dailyGoal), findsOneWidget);
     await tester.tapAt(const Offset(4, 300));
     await tester.pumpAndSettle();
@@ -641,6 +642,30 @@ void main() {
       1,
     );
     expect(find.byType(FlashcardsPage), findsOneWidget);
+  });
+
+  testWidgets('home headings and search fields share their top positions', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+    final title = find.text(strings.myLibrary);
+    final y = tester.getTopLeft(title).dy;
+    final fontSize = tester.widget<Text>(title).style!.fontSize;
+    final searchY = tester.getTopLeft(find.byType(TextField).first).dy;
+    for (final (icon, label) in [
+      (Icons.style_outlined, strings.flashcardLibraryTitle),
+      (Icons.auto_stories_outlined, strings.uiNotebooks),
+    ]) {
+      await tester.tap(find.byIcon(icon).first);
+      await tester.pumpAndSettle();
+      final heading = find.text(label).first;
+      expect(tester.getTopLeft(heading).dy, y);
+      expect(tester.widget<Text>(heading).style!.fontSize, fontSize);
+      expect(tester.getTopLeft(find.byType(TextField).first).dy, searchY);
+    }
   });
 
   testWidgets('reader text size updates while the reader route is open', (
@@ -673,7 +698,7 @@ void main() {
     await waitForReaderDocument(tester, book);
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.byTooltip(strings.readerAppearance));
+    await tester.tap(find.byIcon(Icons.text_fields));
     await tester.pumpAndSettle();
     final increaseTextButton = find.text(strings.increaseText);
     expect(increaseTextButton, findsOneWidget);
@@ -1054,7 +1079,7 @@ void main() {
   });
 
   testWidgets(
-    'Phone lock blocks swipes, keeps the initial navigation bar and allows explicit pan',
+    'Phone lock blocks swipes, keeps the initial navigation bar and blocks touch on tools',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -1105,15 +1130,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         (tester.state(find.byType(ReaderPage)) as dynamic).activeTool,
-        ReaderTool.pan,
+        ReaderTool.textHighlight,
       );
       await tester.drag(find.byType(PageView), const Offset(-330, 0));
       await tester.pumpAndSettle();
-      expect(book.currentPage, 3);
+      expect(book.currentPage, 2);
     },
   );
 
-  testWidgets('S Pen mode turns horizontal pages by finger without drawing', (
+  testWidgets('S Pen mode blocks horizontal paging by finger', (
     tester,
   ) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
@@ -1159,7 +1184,15 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(book.currentPage, 2);
+    final left = await tester.startGesture(start - const Offset(40, 0));
+    final right = await tester.startGesture(start + const Offset(40, 0));
+    await right.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(tester.getRect(find.byType(PageView)).width, greaterThan(pageRect.width));
+    await right.up();
+    await left.up();
+    await tester.pumpAndSettle();
+    expect(book.currentPage, 1);
     expect(book.inkStrokes, isEmpty);
   });
 
@@ -1203,7 +1236,9 @@ void main() {
       (tester.state(find.byType(ReaderPage)) as dynamic).activeTool,
       ReaderTool.textHighlight,
     );
-    await tester.tap(find.byTooltip(ReaderTool.ink.localizedLabel(strings)));
+    final tool = find.byTooltip(ReaderTool.ink.localizedLabel(strings));
+    final toolTap = await tester.startGesture(tester.getCenter(tool), kind: PointerDeviceKind.stylus);
+    await toolTap.up();
     await tester.pumpAndSettle();
     final pageRect = tester.getRect(find.byType(PageView));
     final start = pageRect.center;
@@ -1296,13 +1331,14 @@ void main() {
     expect(book.markups, isEmpty);
 
     expect(state.activeTool, ReaderTool.textHighlight);
-    await tester.tap(
-      find.byTooltip(
-        ReaderTool.ink.localizedLabel(
-          lookupAppLocalizations(const Locale('pt')),
-        ),
-      ),
+    final ink = find.byTooltip(
+      ReaderTool.ink.localizedLabel(lookupAppLocalizations(const Locale('pt'))),
     );
+    final chooseInk = await tester.startGesture(
+      tester.getCenter(ink),
+      kind: PointerDeviceKind.stylus,
+    );
+    await chooseInk.up();
     await tester.pumpAndSettle();
     state.penHover.observe('pointerdown', 0, 1, .5, start.dx, start.dy);
     final normal = await tester.startGesture(
@@ -1555,6 +1591,10 @@ void main() {
       await gesture.up();
       expect(book.inkStrokes, isEmpty);
       await tester.pump();
+      if (kind == PointerDeviceKind.touch) {
+        expect(book.highlights, isEmpty);
+        return;
+      }
       expect(book.highlights, hasLength(1));
       await tester.pumpAndSettle();
 
