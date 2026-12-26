@@ -30,7 +30,7 @@ async function exercise(t, microsoft, mode) {
     MICROSOFT_CLIENT_ID: 'client', MICROSOFT_CLIENT_SECRET: 'ms-secret',
     GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret',
     APP_URL: origin + '/app/', SESSION_KEY: btoa('k'.repeat(32)),
-    DB: {prepare(sql) {
+    DB: {batch: statements => Promise.all(statements.map(s => s.run())), prepare(sql) {
       const stmt = db.prepare(sql);
       return {bind: (...params) => ({
         first: () => stmt.get(...params),
@@ -54,6 +54,10 @@ async function exercise(t, microsoft, mode) {
   const callbackName = microsoft ? 'onedrive-callback.html' : 'drive-callback.html';
   const scope = microsoft ? 'Files.ReadWrite.AppFolder' : 'https://www.googleapis.com/auth/drive.appdata';
   t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://openidconnect.googleapis.com/v1/userinfo' && !microsoft) {
+      assert.match(options.headers.Authorization, /^Bearer access-/);
+      return Response.json({sub:'google-test-account'});
+    }
     assert.equal(url, microsoft ? 'https://login.microsoftonline.com/common/oauth2/v2.0/token'
       : 'https://oauth2.googleapis.com/token');
     const fields = options.body;
@@ -70,7 +74,7 @@ async function exercise(t, microsoft, mode) {
       if (offline) return Response.json({error: 'unavailable'}, {status: 503});
       if (revoked) return Response.json({error: 'invalid_grant'}, {status: 400});
     }
-    return Response.json({scope, access_token: 'access-' + (++count), expires_in: 3600,
+    return Response.json({scope:microsoft ? scope : 'openid email ' + scope, access_token: 'access-' + (++count), expires_in: 3600,
       ...(first ? {refresh_token: 'private-grant'} : microsoft ? {refresh_token: 'private-grant-2'} : {})});
   });
   const forbidden = await worker.fetch(new Request(endpoint + '/refresh', {
@@ -94,7 +98,10 @@ async function exercise(t, microsoft, mode) {
     if (url.hostname === (microsoft ? 'login.microsoftonline.com' : 'accounts.google.com')) {
       const q = url.searchParams;
       if (microsoft) assert.equal(q.get('scope'), 'offline_access https://graph.microsoft.com/Files.ReadWrite.AppFolder');
-      else assert.equal(q.get('access_type'), 'offline');
+      else {
+        assert.equal(q.get('access_type'), 'offline');
+        assert.equal(q.get('scope'), 'openid email ' + scope);
+      }
       assert.equal(q.get('code_challenge_method'), 'S256');
       assert.equal(q.has('code_verifier'), false);
       challenge = q.get('code_challenge');
@@ -254,6 +261,11 @@ async function exercise(t, microsoft, mode) {
   await page.evaluate(ms => (ms ? readConDisconnectDrive : readConDisconnectOneDrive)('client'), microsoft);
   assert.ok(row());
   assert.equal(await token(false), 'access-3');
+  if (!microsoft) {
+    db.exec('DELETE FROM sessions');
+    assert.equal(await token(false), '');
+    assert.equal(await token(true), 'access-4');
+  }
   await page.evaluate(ms => (ms ? readConDisconnectOneDrive : readConDisconnectDrive)('client'), microsoft);
   assert.equal(row(), undefined);
   assert.equal(await token(false), '');

@@ -1,3 +1,4 @@
+import {grantIndex, receive} from './risc.mjs';
 import {ratings} from './ratings.mjs';
 
 const scope = 'https://www.googleapis.com/auth/drive.appdata';
@@ -31,6 +32,7 @@ async function unseal(env, id, ciphertext) {
 }
 
 async function handle(request, env) {
+  if (new URL(request.url).pathname === '/risc') return receive(request, env);
   const origin = new URL(env.APP_URL).origin;
   if (request.headers.get('Origin') !== origin) return new Response(null, {status: 403});
   const route = new URL(request.url).pathname;
@@ -53,7 +55,7 @@ async function handle(request, env) {
     return reply(200, {enabled: Boolean(clientId && secret)});
   }
   const popup = route === '/popup';
-  if (!popup && !['/exchange', '/refresh', '/disconnect', '/handoff', '/claim'].includes(path)) return reply(404);
+  if (route !== '/session' && !popup && !['/exchange', '/refresh', '/disconnect', '/handoff', '/claim'].includes(path)) return reply(404);
   if (request.method !== 'POST' || request.headers.get('Content-Type') !== 'application/json' ||
       Number(request.headers.get('Content-Length')) > 8192) return reply(400);
   const body = await request.json().catch(() => null);
@@ -102,11 +104,16 @@ async function handle(request, env) {
   const session = exchange ? random() : body.session;
   if (!valid(session)) return reply(401);
   const id = base64(await crypto.subtle.digest('SHA-256', encoder.encode(microsoft ? 'microsoft:' + session : session)));
+  if (route === '/session') {
+    const active = await db('SELECT id FROM sessions WHERE id=? AND expires>?', id, Date.now()).first();
+    return reply(200, {active: Boolean(active)});
+  }
   const drop = () => db('DELETE FROM sessions WHERE id = ?', id).run();
   if (path === '/disconnect') {
     await drop();
     return reply(200);
   }
+  const started = Math.floor(Date.now() / 1000);
   let grant;
   let row;
   if (exchange) {
@@ -117,7 +124,8 @@ async function handle(request, env) {
       redirect_uri: new URL(microsoft ? 'onedrive-callback.html' : 'drive-callback.html', env.APP_URL).href,
     };
   } else {
-    row = await db('SELECT ciphertext FROM sessions WHERE id = ? AND expires > ?', id, Date.now()).first();
+    row = await db(`SELECT s.ciphertext,g.session_id,g.account FROM sessions s
+      LEFT JOIN google_grants g ON g.session_id=s.id WHERE s.id=? AND s.expires>?`, id, Date.now()).first();
     if (!row) return reply(401);
     grant = {grant_type: 'refresh_token', refresh_token: await unseal(env, id, row.ciphertext)};
   }
@@ -145,13 +153,17 @@ async function handle(request, env) {
   const ciphertext = result.refresh_token
     ? await seal(env, id, result.refresh_token) : row.ciphertext;
   const expires = Date.now() + lifetime;
-  if (exchange) {
-    await db('INSERT INTO sessions (id,ciphertext,expires) VALUES (?,?,?)', id, ciphertext, expires).run();
-  } else {
-    const updated = await db('UPDATE sessions SET ciphertext=?, expires=? WHERE id=? AND ciphertext=?',
-      ciphertext, expires, id, row.ciphertext).run();
+  const write = exchange
+    ? db('INSERT INTO sessions (id,ciphertext,expires) VALUES (?,?,?)', id, ciphertext, expires)
+    : db('UPDATE sessions SET ciphertext=?, expires=? WHERE id=? AND ciphertext=?',
+      ciphertext, expires, id, row.ciphertext);
+  if (!microsoft && (exchange || !row.session_id || result.refresh_token ||
+      (!row.account && granted.includes('openid')))) {
+    const index = await grantIndex(env, id, result.refresh_token || grant.refresh_token,
+      result, exchange ? started : 0, ciphertext);
+    const [updated] = await env.DB.batch([write, index]);
     if (!updated.meta.changes) return reply(409);
-  }
+  } else if (!(await write.run()).meta.changes) return reply(409);
   return reply(200, {access_token: result.access_token, expires_in: result.expires_in,
     ...(exchange ? {session} : {})});
 }
@@ -165,6 +177,7 @@ export default {
     }
   },
   async scheduled(event, env) {
+    await env.DB.prepare('DELETE FROM risc_receipts WHERE received < ?').bind(Date.now() - 7 * 86400000).run();
     await env.DB.prepare('DELETE FROM sessions WHERE expires <= ?').bind(Date.now()).run();
   },
 };

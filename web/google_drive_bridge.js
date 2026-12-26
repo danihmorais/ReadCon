@@ -9,7 +9,7 @@ window.readConGoogleCode = async (clientId, purpose, scope, hint) => {
     timer = setTimeout(() => reject(Error('authorization_timeout')), 120000);
     window.google.accounts.oauth2.initCodeClient({
       client_id: clientId, ux_mode: 'popup', state,
-      scope: (purpose === 'notebook' ? 'openid email ' : 'openid ') + scope,
+      scope: 'openid email ' + scope,
       include_granted_scopes: false,
       ...(hint ? {login_hint: hint} : {select_account: true}),
       callback: resolve,
@@ -204,6 +204,7 @@ function createDriveBridge(microsoft) {
       cache: 'no-store', redirect: 'error', credentials: 'omit',
       signal: AbortSignal.timeout(20000),
     });
+    if (path === '/session' && response.status === 404) return {active:true}; // Older Worker during rollout.
     if (path === '/status' && response.status === 404) return {enabled: false};
     if (response.status === 401 && path === '/refresh') return null;
     if (!response.ok) throw new Error('Drive OAuth HTTP ' + response.status);
@@ -257,7 +258,7 @@ function createDriveBridge(microsoft) {
     const callback = new URL(microsoft ? 'onedrive-callback.html' : 'drive-callback.html', document.baseURI);
     const challenge = encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     const params = new URLSearchParams({
-      client_id: clientId, scope, response_type: 'code',
+      client_id: clientId, scope: microsoft ? scope : 'openid email ' + scope, response_type: 'code',
       ...(microsoft ? {response_mode: 'query'} : {access_type: 'offline'}),
       redirect_uri: callback.href,
       prompt: microsoft ? 'select_account' : 'consent', state,
@@ -417,7 +418,7 @@ function createDriveBridge(microsoft) {
     const token = result.access_token;
     const expiresAt = Date.now() + Number(result.expires_in) * 1000;
     if (!token || !Number.isFinite(expiresAt)) throw new Error('invalid_response');
-    await save({clientId, token, expiresAt});
+    await save({clientId, token, expiresAt, managed:true});
     return token;
   }
 
@@ -445,7 +446,18 @@ function createDriveBridge(microsoft) {
       return resume(clientId, returned);
     }
     const saved = await restore(clientId);
-    if (saved) return saved;
+    if (saved && endpoint && !microsoft && memory?.managed) {
+      const name = deviceKey(clientId);
+      const record = await transaction('readonly', store => store.get(name));
+      if (record) {
+        const {session} = await decrypt(record);
+        const status = await request('/session', clientId, {session});
+        if (status.active) return saved;
+        await removeRecord(name, record.id);
+      }
+      await forget(saved);
+      if (!interactive) return '';
+    } else if (saved) return saved;
     if (pending?.clientId === clientId) return pending.result;
 
 

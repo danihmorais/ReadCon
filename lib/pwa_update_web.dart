@@ -34,4 +34,6 @@ external String _progress();
 String pwaUpdateProgress() => _progress();
 
 @JS('readConFinishInstall')
-external void finishPwaInstall();
+external void _finishPwaInstall();
+
+void finishPwaInstall() => _finishPwaInstall();
