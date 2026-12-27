@@ -692,6 +692,7 @@ class BookAudioNote {
     this.blobId,
     this.byteLength = 0,
     required this.durationMs,
+    this.sequence,
     this.name = '',
     this.mimeType = 'audio/mp4',
   });
@@ -738,6 +739,7 @@ class BookAudioNote {
   }
 
   final int durationMs;
+  final int? sequence;
   String name;
   final String mimeType;
 
@@ -748,6 +750,7 @@ class BookAudioNote {
     if (blobId != null) 'blobId': blobId,
     if (byteLength > 0) 'byteLength': byteLength,
     'durationMs': durationMs,
+    if (sequence != null) 'sequence': sequence,
     'name': name,
     'mimeType': mimeType,
   };
@@ -759,6 +762,7 @@ class BookAudioNote {
     blobId: json['blobId'] as String?,
     byteLength: (json['byteLength'] as num?)?.toInt() ?? 0,
     durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
+    sequence: (json['sequence'] as num?)?.toInt(),
     name: (json['name'] ?? '').toString(),
     mimeType: (json['mimeType'] ?? 'audio/mp4').toString(),
   );

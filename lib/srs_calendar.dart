@@ -34,7 +34,7 @@ class _CalendarState extends State<_Calendar> {
             math.min(1, n / 20),
           )!;
     return Tooltip(
-      message: _appStrings(context).uiReviews(_dateLabel(date), n),
+      message: _appStrings(context).uiReviews(_dateLabel(context, date), n),
       child: Container(
         margin: const EdgeInsets.all(1),
         alignment: Alignment.center,
@@ -73,7 +73,12 @@ class _CalendarState extends State<_Calendar> {
               onPressed: () => shift(-1),
               icon: const Icon(Icons.chevron_left),
             ),
-            Text('${month.month} / ${month.year}'),
+            Flexible(
+              child: Text(
+                DateFormat.yMMMM(_appStrings(context).localeName).format(month),
+                textAlign: TextAlign.center,
+              ),
+            ),
             IconButton(
               tooltip: _appStrings(context).uiNextMonth,
               onPressed: () => shift(1),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 
-const bootstrap = readFileSync('web/flutter_bootstrap.js', 'utf8')
+const bootstrap = readFileSync('web/messages.js', 'utf8') + readFileSync('web/flutter_bootstrap.js', 'utf8')
   .replace('{{flutter_js}}', '')
   .replace('{{flutter_build_config}}', '')
 

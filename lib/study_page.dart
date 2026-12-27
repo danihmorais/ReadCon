@@ -100,7 +100,14 @@ class _StudyPageState extends State<StudyPage> {
   Duration get elapsed =>
       _timer.elapsed + Duration(milliseconds: run.elapsedMs);
   bool _saving = false;
-  double _drag = 0;
+  final _drag = ValueNotifier<double>(0);
+  final _seconds = ValueNotifier<int>(0);
+  Timer? _editTimer;
+
+  void _scheduleEdit() {
+    _editTimer?.cancel();
+    _editTimer = Timer(const Duration(milliseconds: 400), () => _persist());
+  }
   final List<Future<void> Function()> _undoHistory = [];
   final List<StudyTarget> _againTargets = [];
   final Map<StudyTarget, int> _againCounts = {};
@@ -161,7 +168,7 @@ class _StudyPageState extends State<StudyPage> {
     if (!run.paused) _timer.start();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || run.paused || _saving || _currentCard == null) return;
-      if (_deck.settings['timer'] == true) setState(() {});
+      if (_deck.settings['timer'] == true) _seconds.value = elapsed.inSeconds;
       if (_timer.elapsed.inSeconds % 5 == 0) _persist(tick: true);
     });
     _persist();
@@ -171,6 +178,7 @@ class _StudyPageState extends State<StudyPage> {
   String? _checkpointId;
 
   void _persist({bool tick = false}) {
+    if (!tick) _editTimer?.cancel();
     final save = widget.checkpoint;
     if (_replaced || save == null || _saving) return;
     final offset = run.elapsedMs;
@@ -272,6 +280,7 @@ class _StudyPageState extends State<StudyPage> {
         final answers = run.answers;
         run.completedMs += spent;
         run.elapsedMs = 0;
+        _seconds.value = 0;
         _timer
           ..reset()
           ..start();
@@ -288,7 +297,7 @@ class _StudyPageState extends State<StudyPage> {
         _invite = recordDeviceReview(run.queue.isEmpty);
         run.revealed = false;
         run.answers = {};
-        _drag = 0;
+        _drag.value = 0;
         if (!(finishing && widget.undoFinish == null)) {
           _undoHistory.add(() async {
                 if (_saving || run.paused) return;
@@ -506,6 +515,8 @@ class _StudyPageState extends State<StudyPage> {
     listener.dispose();
     _persist();
     _ticker?.cancel();
+    _drag.dispose();
+    _seconds.dispose();
     unawaited(_speech.dispose());
     unawaited(_audioPlayer.dispose());
     super.dispose();
@@ -728,7 +739,10 @@ class _StudyPageState extends State<StudyPage> {
                 child: Column(
                   children: [
                     if (_deck.settings['timer'] == true)
-                      Text(_studyDuration(context, elapsed)),
+                      ValueListenableBuilder<int>(
+                        valueListenable: _seconds,
+                        builder: (context, _, _) => Text(_studyDuration(context, elapsed)),
+                      ),
                     LinearProgressIndicator(
                       value: _index / (_index + run.queue.length),
                       semanticsLabel: strings.progressCounter(
@@ -739,14 +753,14 @@ class _StudyPageState extends State<StudyPage> {
                     const SizedBox(height: 8),
                     Expanded(
                       child: GestureDetector(
-                        onHorizontalDragStart: (_) => _drag = 0,
+                        onHorizontalDragStart: (_) => _drag.value = 0,
                         onHorizontalDragUpdate: (e) {
-                          if (!_saving) setState(() => _drag += e.delta.dx);
+                          if (!_saving) _drag.value += e.delta.dx;
                         },
-                        onHorizontalDragCancel: () => setState(() => _drag = 0),
+                        onHorizontalDragCancel: () => _drag.value = 0,
                         onHorizontalDragEnd: (e) {
-                          final distance = _drag;
-                          setState(() => _drag = 0);
+                          final distance = _drag.value;
+                          _drag.value = 0;
                           final width = MediaQuery.sizeOf(context).width;
                           if (distance.abs() < math.min(120, width * 0.22))
                             return;
@@ -856,7 +870,7 @@ class _StudyPageState extends State<StudyPage> {
                                                   field,
                                                   _revealed,
                                                   drafts: run.answers,
-                                                  onEdit: _persist,
+                                                  onEdit: _scheduleEdit,
                                                   key: ValueKey((
                                                     card.id,
                                                     _index,
@@ -914,59 +928,37 @@ class _StudyPageState extends State<StudyPage> {
                                 ),
                               ),
                             ),
-                            if (_drag.abs() > 8)
-                              IgnorePointer(
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(16),
-                                    color:
-                                        (!_revealed
-                                                ? revealColor
-                                                : isAgain(_drag)
-                                                ? againColor
-                                                : goodColor)
-                                            .withValues(alpha: 0.14),
-                                  ),
-                                  alignment: Alignment.topCenter,
-                                  child: Chip(
-                                    backgroundColor: !_revealed
-                                        ? revealColor
-                                        : isAgain(_drag)
-                                        ? againColor
-                                        : goodColor,
-                                    avatar: Icon(
-                                      !_revealed
-                                          ? Icons.visibility
-                                          : isAgain(_drag)
-                                          ? Icons.replay
-                                          : Icons.check,
-                                      color: _inkFor(
-                                        !_revealed
-                                            ? revealColor
-                                            : isAgain(_drag)
-                                            ? againColor
-                                            : goodColor,
-                                      ),
+                            ValueListenableBuilder<double>(
+                              valueListenable: _drag,
+                              builder: (context, distance, _) {
+                                if (distance.abs() <= 8) return const SizedBox.shrink();
+                                final again = isAgain(distance);
+                                final color = !_revealed
+                                    ? revealColor
+                                    : again ? againColor : goodColor;
+                                final ink = _inkFor(color);
+                                return IgnorePointer(
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(16),
+                                      color: color.withValues(alpha: 0.14),
                                     ),
-                                    label: Text(
-                                      !_revealed
-                                          ? strings.showAnswer
-                                          : isAgain(_drag)
-                                          ? strings.gradeAgain
-                                          : strings.good,
-                                      style: TextStyle(
-                                        color: _inkFor(
-                                          !_revealed
-                                              ? revealColor
-                                              : isAgain(_drag)
-                                              ? againColor
-                                              : goodColor,
-                                        ),
+                                    alignment: Alignment.topCenter,
+                                    child: Chip(
+                                      backgroundColor: color,
+                                      avatar: Icon(
+                                        !_revealed ? Icons.visibility : again ? Icons.replay : Icons.check,
+                                        color: ink,
+                                      ),
+                                      label: Text(
+                                        !_revealed ? strings.showAnswer : again ? strings.gradeAgain : strings.good,
+                                        style: TextStyle(color: ink),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ),
+                                );
+                              },
+                            ),
                           ],
                         ),
                       ),

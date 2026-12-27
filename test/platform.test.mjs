@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {runInNewContext} from 'node:vm'
-const source=await readFile(new URL('../web/platform.js',import.meta.url),'utf8')
+const source=(await readFile(new URL('../web/messages.js',import.meta.url),'utf8')) + await readFile(new URL('../web/platform.js',import.meta.url),'utf8')
 function browser(extra={}){
   const storage=new Map(), messages=[], notices=[]
   let now=new Date(2026,1,10,9,59)
@@ -385,4 +385,16 @@ test('the reader requests landscape and releases the lock on exit', async () => 
   await api.landscape(false)
   assert.deepEqual(calls, ['landscape', 'unlock'])
   await browser().api.landscape(true)
+})
+
+test('changing language keeps the manifest in the same installation scope', () => {
+  const {api, window} = browser()
+  const base = 'https://example.org/ReadCon/app-teste/'
+  const link = {href: base + 'manifest.json'}
+  window.document.documentElement = {}
+  window.document.querySelector = () => link
+  api.write('language', 'en')
+  assert.equal(link.href, base + 'manifest.en.json')
+  api.write('language', 'pt')
+  assert.equal(link.href, base + 'manifest.json')
 })

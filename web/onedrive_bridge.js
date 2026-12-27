@@ -21,10 +21,10 @@
 
   function initializeClient(clientId) {
     if (!clientId || !clientId.trim()) {
-      throw new Error("MICROSOFT_OAUTH_WEB_CLIENT_ID is not configured.");
+      throw new Error(globalThis.readconText('bridgeMicrosoftConfig'));
     }
     if (!window.msal || !window.msal.PublicClientApplication) {
-      throw new Error("Microsoft Authentication Library did not load.");
+      throw new Error(globalThis.readconText('bridgeMicrosoftLoad'));
     }
     if (!clientPromise) {
       const redirectUri = new URL(".", document.baseURI || window.location.href).href.split("#")[0];

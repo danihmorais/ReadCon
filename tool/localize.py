@@ -28,3 +28,5 @@ def refresh():
 if __name__ == "__main__":
     subprocess.run(["flutter", "gen-l10n"], cwd=root, check=True)
     refresh()
+    from web_messages import generate
+    generate()

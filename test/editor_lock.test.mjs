@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
-const bootstrap = (await readFile(new URL('../web/flutter_bootstrap.js', import.meta.url), 'utf8'))
+const bootstrap = (await readFile(new URL('../web/messages.js', import.meta.url), 'utf8')) + (await readFile(new URL('../web/flutter_bootstrap.js', import.meta.url), 'utf8'))
   .replace('{{flutter_js}}', 'const _flutter = {loader:{load(){window.started=true}}}')
   .replace('{{flutter_build_config}}', '')
 

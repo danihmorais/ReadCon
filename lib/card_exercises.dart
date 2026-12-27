@@ -115,7 +115,7 @@ class _MarkedImage extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             Image.memory(
-              base64Decode(item.data),
+              _imageBytes(item, () => base64Decode(item.data)),
               width: 200,
               height: 160,
               fit: BoxFit.contain,

@@ -202,7 +202,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ReaderTool? activeTool;
   final GlobalKey _snapshotBoundaryKey = GlobalKey();
   final GlobalKey _selectedPdfImageKey = GlobalKey();
-  Timer? _pdfProgressSaveTimer;
+  Timer? _progressSaveTimer;
   bool _restoringPdfPage = false;
   final tts = ReadConTts();
   late String text;
@@ -380,15 +380,35 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     unawaited(_loadDocument());
   }
 
+  final _readingClock = Stopwatch();
+  int _creditedMinutes = 0;
+  bool _routeCurrent = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeCurrent = ModalRoute.of(context)?.isCurrent == true;
+    _trackReading(WidgetsBinding.instance.lifecycleState);
+  }
+
   void _trackReading(AppLifecycleState? state) {
     readingTimer?.cancel();
-    if (_documentLoading ||
-        _documentLoadError != null ||
-        (state != null && state != AppLifecycleState.resumed))
-      return;
-    readingTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted && ModalRoute.of(context)?.isCurrent == true)
+    _readingClock.stop();
+    if (!_routeCurrent || _documentLoading || _documentLoadError != null ||
+        (state != null && state != AppLifecycleState.resumed)) return;
+    _readingClock.start();
+    _scheduleMinute();
+  }
+
+  void _scheduleMinute() {
+    final remaining = Duration(minutes: _creditedMinutes + 1) - _readingClock.elapsed;
+    readingTimer = Timer(remaining, () {
+      if (!mounted || !_readingClock.isRunning) return;
+      while (_creditedMinutes < _readingClock.elapsed.inMinutes) {
+        _creditedMinutes++;
         widget.onMinute();
+      }
+      _scheduleMinute();
     });
   }
 
@@ -554,9 +574,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     readingTimer?.cancel();
     sleepTimer?.cancel();
     _pendingTextMarkup = null;
-    final savePdfProgress = _pdfProgressSaveTimer?.isActive ?? false;
-    _pdfProgressSaveTimer?.cancel();
-    if (savePdfProgress) _persistPdfReadingPosition();
+    final saveProgress = _progressSaveTimer?.isActive ?? false;
+    _progressSaveTimer?.cancel();
+    if (saveProgress) _persistReadingPosition();
     _audioRecordingLimit?.cancel();
     final recorder = _audioRecorder;
     if (recorder != null) {
@@ -591,8 +611,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _saveCurrentReadingPosition() {
     if (widget.book.ext == 'pdf') {
-      _pdfProgressSaveTimer?.cancel();
-      _pdfProgressSaveTimer = null;
       try {
         final page = pdfController.pageNumber ?? widget.book.currentPage;
         if (page != null) {
@@ -621,13 +639,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       }
     }
-    unawaited(
-      (widget.onPosition ?? widget.onSave)().then<void>(
-        (_) {},
-        onError: (Object error) =>
-            debugPrint('Could not save reading position: $error'),
-      ),
-    );
+    _persistReadingPosition();
   }
 
   void _handlePdfPageChanged(int? pageNumber) {
@@ -641,24 +653,35 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         1.0,
       );
     }
-    _pdfProgressSaveTimer?.cancel();
-    _pdfProgressSaveTimer = Timer(const Duration(milliseconds: 700), () {
-      _pdfProgressSaveTimer = null;
-      _persistPdfReadingPosition();
-    });
+    _schedulePositionSave();
     if (!mounted) return;
     _pdfPage.value = pageNumber;
     if (selected) setState(() {});
   }
 
-  void _persistPdfReadingPosition() {
-    unawaited(
-      (widget.onPosition ?? widget.onSave)().then<void>(
-        (_) {},
-        onError: (Object error) =>
-            debugPrint('Could not save PDF reading position: $error'),
-      ),
-    );
+  void _schedulePositionSave() {
+    _progressSaveTimer?.cancel();
+    _progressSaveTimer = Timer(const Duration(milliseconds: 700), () {
+      _progressSaveTimer = null;
+      _persistReadingPosition();
+    });
+  }
+
+  void _persistReadingPosition() => unawaited(_writePosition());
+
+  Future<void> _writePosition() async {
+    _progressSaveTimer?.cancel();
+    _progressSaveTimer = null;
+    try {
+      await Future<void>.sync(widget.onPosition ?? widget.onSave);
+    } catch (error) {
+      debugPrint('Could not save reading position: $error');
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showTimedNotice(
+          SnackBar(content: Text(_appStrings(context).positionSaveFailed)),
+        );
+      }
+    }
   }
 
   Future<void> _restorePdfReadingPosition(
@@ -685,7 +708,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (!mounted) return;
       widget.book.currentPage = targetPage;
       widget.book.progress = _lastVisible(targetPage - 1, pageCount) / pageCount;
-      await (widget.onPosition ?? widget.onSave)();
+      await _writePosition();
     } finally {
       _restoringPdfPage = false;
       if (mounted) setState(() {});
@@ -1237,7 +1260,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       widget.book.currentPage = target + 1;
       widget.book.progress = _lastVisible(target, _textPageRanges.length) / _textPageRanges.length;
       _isRestoringTextPage = false;
-      unawaited((widget.onPosition ?? widget.onSave)());
+      _persistReadingPosition();
       if (mounted) setState(() {});
     });
   }
@@ -1249,7 +1272,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     widget.book.textOffset = _textPageRanges[page].start;
     widget.book.currentPage = page + 1;
     widget.book.progress = _lastVisible(page, pageCount) / pageCount;
-    unawaited((widget.onPosition ?? widget.onSave)());
+    _persistReadingPosition();
     if (mounted) setState(() {});
   }
 
@@ -3316,7 +3339,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               widget.book.currentPage = index + 1;
                               widget.book.progress =
                                   _lastVisible(index, comicPages.length) / comicPages.length;
-                              (widget.onPosition ?? widget.onSave)();
+                              _persistReadingPosition();
                             }
                           },
                         )
@@ -3488,7 +3511,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               }
                               if (notification is ScrollEndNotification) {
                                 if (_editable != null) widget.book.textOffset = _visibleOffset();
-                                (widget.onPosition ?? widget.onSave)();
+                                _schedulePositionSave();
                               }
                             }
                             return false;
@@ -5164,6 +5187,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final question = TextEditingController();
     final answer = TextEditingController(text: selectedText);
     final tagsController = TextEditingController();
+    final hierarchy = _DeckIndex(widget.flashcardDecks);
     final destinations = widget.flashcardDecks
         .where((deck) => !deck.folder && !deck.archived)
         .toList();
@@ -5193,7 +5217,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           DropdownMenuItem(
                             value: deck.id,
                             child: Text(
-                              _trail(context, deck, widget.flashcardDecks),
+                              _trail(context, deck, widget.flashcardDecks, hierarchy),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

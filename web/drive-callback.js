@@ -1,9 +1,9 @@
 (async () => {
   let language;
   try { language = localStorage.getItem('readcon.device.language'); } catch {}
-  const t = (pt, en) => language === 'en' ? en : pt;
+  const t = key => globalThis.readconText(key, language);
   document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR';
-  const done = t('Volte ao ReadCon. Você pode fechar esta janela.', 'Return to ReadCon. You can close this window.');
+  const done = t('bridgeReturnToReadConYouCanClose');
   const message = document.querySelector('p');
   message.textContent = done;
   const params = new URLSearchParams(location.search);
@@ -25,7 +25,7 @@
     return;
   }
   if (state.startsWith('s.')) {
-    message.textContent = t('Concluindo autorização…', 'Completing authorization…');
+    message.textContent = t('bridgeCompletingAuthorization');
     try {
       const prefix = location.pathname.endsWith('/onedrive-callback.html') ? '/microsoft' : '';
       const response = await fetch(window.readConDriveWorker + prefix + '/handoff', {
@@ -35,7 +35,7 @@
         signal: AbortSignal.timeout(20000),
       });
       if (!response.ok) throw new Error();
-      message.textContent = t('Volte ao ReadCon para continuar. Se esta guia permanecer aberta, feche-a e toque no ícone do app.', 'Return to ReadCon to continue. If this tab stays open, close it and tap the app icon.');
+      message.textContent = t('bridgeReturnToReadConToContinueIf');
       try {
         const ready = new BroadcastChannel('readcon-drive-' + state);
         ready.postMessage('ready');
@@ -43,7 +43,7 @@
       } catch {}
       window.close();
     } catch {
-      message.textContent = t('Falha na autorização. Volte ao ReadCon e tente novamente.', 'Authorization failed. Return to ReadCon and try again.');
+      message.textContent = t('bridgeAuthorizationFailedReturnToReadConAnd');
     }
     return;
   }

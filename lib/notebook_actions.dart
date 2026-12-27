@@ -201,10 +201,11 @@ extension _NotebookActions on _NotebooksPageState {
   }
 
   Future<void> makeCard() async {
+    final hierarchy = _DeckIndex(widget.decks);
     final deck = await choose(
       _appStrings(context).uiChooseDeck,
       widget.decks.where((d) => !d.folder && !d.archived).toList(),
-      (d) => _trail(context, d, widget.decks),
+      (d) => _trail(context, d, widget.decks, hierarchy),
     );
     if (!mounted || deck == null) return;
     var front = page.name;

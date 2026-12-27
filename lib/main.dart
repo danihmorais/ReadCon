@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'pdf_vectors_stub.dart'
     if (dart.library.js_interop) 'pdf_vectors_web.dart';
 import 'notebook_stub.dart' if (dart.library.js_interop) 'notebook_web.dart';

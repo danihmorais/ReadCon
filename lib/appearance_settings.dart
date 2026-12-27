@@ -437,19 +437,20 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
     required int divisions,
     required AppPreferences Function(double) updatePreferences,
   }) {
+    final decimal = _decimal(context);
     final displayedValue = sliderPreviews[key] ?? value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$label · ${displayedValue.toStringAsFixed(1)}'),
+        Text('$label · ${decimal.format(displayedValue)}'),
         Slider(
           value: displayedValue,
           min: minimum,
           max: maximum,
           divisions: divisions,
-          label: displayedValue.toStringAsFixed(1),
+          label: decimal.format(displayedValue),
           semanticFormatterCallback: (value) =>
-              '$label: ${value.toStringAsFixed(1)}',
+              '$label: ${decimal.format(value)}',
           onChanged: saving
               ? null
               : (value) => setState(() => sliderPreviews[key] = value),

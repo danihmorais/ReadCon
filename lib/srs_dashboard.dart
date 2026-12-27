@@ -5,8 +5,14 @@ DateTime studyDay(DateTime value) {
   return DateTime.utc(local.year, local.month, local.day);
 }
 
-String _dateLabel(DateTime day) =>
-    '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}';
+String _dateLabel(BuildContext context, DateTime day) =>
+    DateFormat.Md(_appStrings(context).localeName).format(day);
+
+NumberFormat _decimal(BuildContext context, [int digits = 1]) =>
+    NumberFormat.decimalPatternDigits(
+      locale: _appStrings(context).localeName,
+      decimalDigits: digits,
+    );
 
 List<int> forecast(Iterable<FlashcardDeck> decks, DateTime now) {
   final today = studyDay(now);
@@ -58,7 +64,7 @@ class _Bars extends StatelessWidget {
                         ? '—'
                         : n is int
                         ? '$n'
-                        : n.toStringAsFixed(1),
+                        : _decimal(context).format(n),
                     textAlign: TextAlign.end,
                   ),
                 ),
@@ -84,7 +90,7 @@ class StudyDashboard extends StatelessWidget {
       for (int i = 6; i >= 0; i--) today.subtract(Duration(days: i)),
     ];
     final rows = [for (final d in dates) stats.days[d] ?? StudyDayStats()];
-    final labels = dates.map(_dateLabel).toList();
+    final labels = dates.map((date) => _dateLabel(context, date)).toList();
     final strings = AppLocalizations.of(context)!;
     final attempts = rows.fold<int>(0, (n, r) => n + r.attempts);
     final remembered = rows.fold<int>(0, (n, r) => n + r.remembered);
@@ -96,7 +102,7 @@ class StudyDashboard extends StatelessWidget {
       ),
       (
         strings.minutesMetric,
-        rows.fold<double>(0, (n, r) => n + r.minutes).toStringAsFixed(1),
+        _decimal(context).format(rows.fold<double>(0, (n, r) => n + r.minutes)),
       ),
       (
         strings.retentionMetric,
@@ -201,7 +207,7 @@ class StudyDashboard extends StatelessWidget {
                     child: Tooltip(
                       triggerMode: TooltipTriggerMode.tap,
                       message:
-                          '${_dateLabel(today.add(Duration(days: i)))} · $count',
+                          '${_dateLabel(context, today.add(Duration(days: i)))} · $count',
                       child: Container(
                         alignment: Alignment.bottomCenter,
                         padding: const EdgeInsets.symmetric(horizontal: 1),
@@ -222,7 +228,7 @@ class StudyDashboard extends StatelessWidget {
             children: [
               Text(strings.todayLabel),
               for (final i in [7, 14, 21, 29])
-                Text(_dateLabel(today.add(Duration(days: i)))),
+                Text(_dateLabel(context, today.add(Duration(days: i)))),
             ],
           ),
         ],
@@ -258,12 +264,12 @@ void showMemory(BuildContext context, FlashcardDeck deck, BookFlashcard card) {
           ),
           if (deck.usesFsrs && state.stability != null) ...[
             Text(
-              '${s.stabilityLabel} · ${state.stability!.toStringAsFixed(2)}',
+              '${s.stabilityLabel} · ${_decimal(context, 2).format(state.stability!)}',
             ),
             Text(
-              '${s.difficultyLabel} · ${state.difficulty!.toStringAsFixed(2)} / 10',
+              '${s.difficultyLabel} · ${_decimal(context, 2).format(state.difficulty!)} / 10',
             ),
-            Text('${s.recallLabel} · ${(recall * 100).toStringAsFixed(1)}%'),
+            Text('${s.recallLabel} · ${_decimal(context).format(recall * 100)}%'),
             Text('${s.retentionLabel} · ${deck.targetRetention}%'),
           ] else if (deck.usesFsrs)
             Text(s.firstRatingHint),
