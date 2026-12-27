@@ -4927,4 +4927,70 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pwaDescription => "Read PDFs, take notes and review flashcards to prepare for exams.";
+
+  @override
+  String get cardPlaceholder => "text";
+
+  @override
+  String get unitExamples => "e.g. cm, m, mm";
+
+  @override
+  String get filePickerUnavailable => "The file picker is unavailable.";
+
+  @override
+  String get invalidVersion => "Invalid version. Use the X.Y.Z format.";
+
+  @override
+  String get emptySearchQuery => "Select text to search for.";
+
+  @override
+  String get unsupportedSearchTool => "This tool does not support external searches.";
+
+  @override
+  String shortHours(int value) => "$value h";
+
+  @override
+  String shortDays(int value) => "$value d";
+
+  @override
+  String secondsPerAnswer(String value) => "$value sec per answer";
+
+  @override
+  String audioStorageSize(String value) => "Audio · $value MiB";
+
+  @override
+  String bridgeAssetFailure(String path) => "Could not load $path.";
+
+  @override
+  String get bridgeCameraPreview => "Camera preview";
+
+  @override
+  String get bridgePreviewTitle => "ReadCon Test";
+
+  @override
+  String get bridgePreviewWarning => "This version shares your ReadCon library. Changes and deletions affect both versions.";
+
+  @override
+  String get bridgePreviewPassword => "Test password";
+
+  @override
+  String get bridgePreviewEnter => "Sign in";
+
+  @override
+  String get bridgePreviewPasswordFormat => "Use 12 to 128 visible ASCII characters without spaces.";
+
+  @override
+  String get bridgePreviewChecking => "Checking…";
+
+  @override
+  String get bridgePreviewWrongPassword => "Incorrect password. Try again.";
+
+  @override
+  String get bridgePreviewMismatch => "Version mismatch. Reload the page after deployment.";
+
+  @override
+  String get bridgePreviewLoadError => "Could not load the app. Reload the page.";
+
+  @override
+  String get bridgePreviewOffline => "Could not open the test version. Check your connection and try again.";
 }

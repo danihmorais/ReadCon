@@ -18,13 +18,13 @@ void insertMarkup(
   TextEditingController c,
   String open,
   String close, {
-  String placeholder = 'texto',
+  String? placeholder,
 }) {
   final range = c.selection;
   final text = c.text;
   final start = range.isValid ? range.start : text.length;
   final end = range.isValid ? range.end : start;
-  final raw = start == end ? placeholder : text.substring(start, end);
+  final raw = start == end ? (placeholder ?? appMessages.cardPlaceholder) : text.substring(start, end);
   final selected = open == '<pre><code>' || open == '<code>'
       ? const HtmlEscape(HtmlEscapeMode.element).convert(raw)
       : raw;
@@ -151,11 +151,11 @@ class _CardEditorState extends State<_CardEditor> {
     });
   }
 
-  void insert(String open, String close, {String placeholder = 'texto'}) {
+  void insert(String open, String close, {String? placeholder}) {
     if (host != null) {
       card_editor.command(host!, open, close);
     } else {
-      insertMarkup(controller, open, close, placeholder: placeholder);
+      insertMarkup(controller, open, close, placeholder: placeholder ?? _appStrings(context).cardPlaceholder);
     }
   }
 

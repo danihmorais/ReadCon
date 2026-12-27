@@ -40,6 +40,14 @@ class _AwardsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hierarchy = _DeckIndex(decks);
+    final strings = _appStrings(context);
+    final dates = DateFormat.yMd(strings.localeName);
+    String earnedDate(Object? value) {
+      if (value == null) return strings.uiPending;
+      final date = DateTime.tryParse(value.toString());
+      return date == null ? value.toString() : dates.format(date);
+    }
+
     return Scaffold(
       appBar: AppBar(
         actions: _infoActions(context),
@@ -68,7 +76,7 @@ class _AwardsPage extends StatelessWidget {
                         ),
                         title: Text(entry.value),
                         subtitle: Text(
-                          earned[entry.key] ?? _appStrings(context).uiPending,
+                          earnedDate(earned[entry.key]),
                         ),
                       ),
                   ],

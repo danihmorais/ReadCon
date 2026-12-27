@@ -54,16 +54,17 @@ test('cancel releases the camera even while playback is pending', async () => {
   const navigator = {mediaDevices: {getUserMedia: async () => ({
     getTracks: () => [{stop: () => { stopped = true }}],
   })}}
-  const dialog = {append(node) { if (node.textContent) labels.push(node.textContent) }, remove() {}, showModal() { queueMicrotask(() => this.onclose()) }}
+  const dialog = {setAttribute() {}, append(node) { if (node.textContent) labels.push(node.textContent) }, remove() {}, showModal() { queueMicrotask(() => this.onclose()) }}
   const document = {
     body: {append() {}},
-    createElement: tag => tag === 'dialog' ? dialog : {style: {}, play: () => new Promise(() => {})},
+    createElement: tag => tag === 'dialog' ? dialog : {style: {}, setAttribute() {}, play: () => new Promise(() => {})},
   }
-  runInNewContext(await readFile(new URL('../web/card_render.js', import.meta.url), 'utf8'),
-    {window, navigator, document})
+  const context = {window, navigator, document, readconDevice: window.readconDevice}
+  runInNewContext(await readFile(new URL('../web/messages.js', import.meta.url), 'utf8'), context)
+  runInNewContext(await readFile(new URL('../web/card_render.js', import.meta.url), 'utf8'), context)
   const photo = window.readconPhoto()
   await new Promise(resolve => setImmediate(resolve))
-  assert.deepEqual(labels, ['Cancel', 'Take photo'])
+  assert.deepEqual(labels, ['Cancel', 'Take a photo'])
   assert.equal(stopped, true)
   assert.equal(await photo, '')
 })

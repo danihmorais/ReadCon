@@ -4957,4 +4957,70 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get pwaDescription => "Leia PDFs, faça anotações e revise com flashcards para concursos públicos.";
+
+  @override
+  String get cardPlaceholder => "texto";
+
+  @override
+  String get unitExamples => "Ex.: cm, m, mm";
+
+  @override
+  String get filePickerUnavailable => "O seletor de arquivos está indisponível.";
+
+  @override
+  String get invalidVersion => "Versão inválida. Use o formato X.Y.Z.";
+
+  @override
+  String get emptySearchQuery => "Selecione um texto para pesquisar.";
+
+  @override
+  String get unsupportedSearchTool => "Esta ferramenta não permite pesquisas externas.";
+
+  @override
+  String shortHours(int value) => "$value h";
+
+  @override
+  String shortDays(int value) => "$value d";
+
+  @override
+  String secondsPerAnswer(String value) => "$value s por resposta";
+
+  @override
+  String audioStorageSize(String value) => "Áudio · $value MiB";
+
+  @override
+  String bridgeAssetFailure(String path) => "Falha ao carregar $path.";
+
+  @override
+  String get bridgeCameraPreview => "Prévia da câmera";
+
+  @override
+  String get bridgePreviewTitle => "ReadCon Teste";
+
+  @override
+  String get bridgePreviewWarning => "Esta versão usa a mesma biblioteca do ReadCon. Alterações e exclusões valem nas duas versões.";
+
+  @override
+  String get bridgePreviewPassword => "Senha de teste";
+
+  @override
+  String get bridgePreviewEnter => "Entrar";
+
+  @override
+  String get bridgePreviewPasswordFormat => "Use de 12 a 128 caracteres ASCII visíveis, sem espaços.";
+
+  @override
+  String get bridgePreviewChecking => "Verificando…";
+
+  @override
+  String get bridgePreviewWrongPassword => "Senha incorreta. Tente novamente.";
+
+  @override
+  String get bridgePreviewMismatch => "Versões diferentes. Recarregue a página após a publicação.";
+
+  @override
+  String get bridgePreviewLoadError => "Falha ao carregar. Recarregue a página.";
+
+  @override
+  String get bridgePreviewOffline => "Não foi possível abrir a versão de teste. Confira a conexão e tente de novo.";
 }

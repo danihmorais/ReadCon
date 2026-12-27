@@ -3073,6 +3073,50 @@ abstract class AppLocalizations {
   String get pwaName;
 
   String get pwaDescription;
+
+  String get cardPlaceholder;
+
+  String get unitExamples;
+
+  String get filePickerUnavailable;
+
+  String get invalidVersion;
+
+  String get emptySearchQuery;
+
+  String get unsupportedSearchTool;
+
+  String shortHours(int value);
+
+  String shortDays(int value);
+
+  String secondsPerAnswer(String value);
+
+  String audioStorageSize(String value);
+
+  String bridgeAssetFailure(String path);
+
+  String get bridgeCameraPreview;
+
+  String get bridgePreviewTitle;
+
+  String get bridgePreviewWarning;
+
+  String get bridgePreviewPassword;
+
+  String get bridgePreviewEnter;
+
+  String get bridgePreviewPasswordFormat;
+
+  String get bridgePreviewChecking;
+
+  String get bridgePreviewWrongPassword;
+
+  String get bridgePreviewMismatch;
+
+  String get bridgePreviewLoadError;
+
+  String get bridgePreviewOffline;
 }
 
 class _AppLocalizationsDelegate

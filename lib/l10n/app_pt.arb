@@ -2101,5 +2101,62 @@
   "bridgeCloseManually": "Você pode fechar esta guia manualmente. A biblioteca já está liberada para o app.",
   "bridgeCountdown": "Vamos tentar fechar esta guia em %s s.",
   "pwaName": "ReadCon — Estudos para concursos",
-  "pwaDescription": "Leia PDFs, faça anotações e revise com flashcards para concursos públicos."
+  "pwaDescription": "Leia PDFs, faça anotações e revise com flashcards para concursos públicos.",
+  "cardPlaceholder": "texto",
+  "unitExamples": "Ex.: cm, m, mm",
+  "filePickerUnavailable": "O seletor de arquivos está indisponível.",
+  "invalidVersion": "Versão inválida. Use o formato X.Y.Z.",
+  "emptySearchQuery": "Selecione um texto para pesquisar.",
+  "unsupportedSearchTool": "Esta ferramenta não permite pesquisas externas.",
+  "shortHours": "{value} h",
+  "@shortHours": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "shortDays": "{value} d",
+  "@shortDays": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "secondsPerAnswer": "{value} s por resposta",
+  "@secondsPerAnswer": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "audioStorageSize": "Áudio · {value} MiB",
+  "@audioStorageSize": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeAssetFailure": "Falha ao carregar {path}.",
+  "@bridgeAssetFailure": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeCameraPreview": "Prévia da câmera",
+  "bridgePreviewTitle": "ReadCon Teste",
+  "bridgePreviewWarning": "Esta versão usa a mesma biblioteca do ReadCon. Alterações e exclusões valem nas duas versões.",
+  "bridgePreviewPassword": "Senha de teste",
+  "bridgePreviewEnter": "Entrar",
+  "bridgePreviewPasswordFormat": "Use de 12 a 128 caracteres ASCII visíveis, sem espaços.",
+  "bridgePreviewChecking": "Verificando…",
+  "bridgePreviewWrongPassword": "Senha incorreta. Tente novamente.",
+  "bridgePreviewMismatch": "Versões diferentes. Recarregue a página após a publicação.",
+  "bridgePreviewLoadError": "Falha ao carregar. Recarregue a página.",
+  "bridgePreviewOffline": "Não foi possível abrir a versão de teste. Confira a conexão e tente de novo."
 }

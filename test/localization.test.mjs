@@ -39,8 +39,8 @@ test('web messages and install metadata match the Flutter catalogs', () => {
   const pt = JSON.parse(source('web/manifest.json'))
   const en = JSON.parse(source('web/manifest.en.json'))
   const files = ['google_drive_bridge.js', 'drive-callback.js', 'flutter_bootstrap.js',
-    'ocr_bridge.js', 'gemini.js', 'gemini_study.js', 'installed.html', 'platform.js',
-    'sw.js', 'onedrive_bridge.js', 'pdf_vectors.js']
+    'ocr_bridge.js', 'gemini.js', 'gemini_study.js', 'platform.js',
+    'card_render.js', 'feature_assets.js', 'sw.js', 'onedrive_bridge.js', 'pdf_vectors.js']
   const calls = files.flatMap(file => [...source('web/' + file)
     .matchAll(/\b(?:t|loadingText|readconText)\('([\w]+)'\)/g)].map(m => m[1]))
   assert.ok(calls.length > 100)
@@ -57,3 +57,37 @@ test('web messages and install metadata match the Flutter catalogs', () => {
     assert.deepEqual(en[key], pt[key])
   }
 })
+
+for (const lang of ['pt', 'en']) {
+  const arb = JSON.parse(source('lib/l10n/app_' + lang + '.arb'))
+  const localStorage = {getItem: () => lang}
+  test('installation countdown works without external scripts in ' + lang, () => {
+    const html = source('web/installed.html')
+    const nodes = {}
+    let tick, now = 0, closed = false
+    const document = {documentElement:{}, querySelector: key => nodes[key] ??= {}}
+    runInNewContext(html.split('<script>')[1].split('</script>')[0], {
+      document, localStorage, Date:{now:()=>now}, window:{close(){closed=true}},
+      setInterval(fn){tick=fn}, clearInterval(){}
+    })
+    assert.equal(nodes.h1.textContent, arb.bridgeInstalled)
+    assert.equal(nodes['#status'].textContent, arb.bridgeCountdown.replace('%s', 5))
+    now = 5000
+    tick()
+    assert.equal(closed, true)
+    assert.equal(nodes['#status'].textContent, arb.bridgeCloseManually)
+  })
+
+  test('preview login shows validation before loading the app in ' + lang, async () => {
+    const gate = {querySelector: key => gate[key] ??= {}}
+    gate.form = {querySelector: gate.querySelector}
+    const document = {documentElement:{}, querySelector: () => gate}
+    const html = source('cloudflare/app-teste/login.html')
+    runInNewContext(html.split('<script>')[1].split('</script>')[0], {document, localStorage, window:{}})
+    assert.equal(gate.p.textContent, arb.bridgePreviewWarning)
+    assert.equal(gate.label.textContent, arb.bridgePreviewPassword)
+    gate.input.value = 'too short'
+    await gate.form.onsubmit({preventDefault(){}})
+    assert.equal(gate.output.textContent, arb.bridgePreviewPasswordFormat)
+  })
+}

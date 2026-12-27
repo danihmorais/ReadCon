@@ -1989,5 +1989,62 @@
   "bridgeCloseManually": "You can close this tab manually. The library is available in the app.",
   "bridgeCountdown": "We will try to close this tab in %s s.",
   "pwaName": "ReadCon — Exam preparation",
-  "pwaDescription": "Read PDFs, take notes and review flashcards to prepare for exams."
+  "pwaDescription": "Read PDFs, take notes and review flashcards to prepare for exams.",
+  "cardPlaceholder": "text",
+  "unitExamples": "e.g. cm, m, mm",
+  "filePickerUnavailable": "The file picker is unavailable.",
+  "invalidVersion": "Invalid version. Use the X.Y.Z format.",
+  "emptySearchQuery": "Select text to search for.",
+  "unsupportedSearchTool": "This tool does not support external searches.",
+  "shortHours": "{value} h",
+  "@shortHours": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "shortDays": "{value} d",
+  "@shortDays": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "secondsPerAnswer": "{value} sec per answer",
+  "@secondsPerAnswer": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "audioStorageSize": "Audio · {value} MiB",
+  "@audioStorageSize": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeAssetFailure": "Could not load {path}.",
+  "@bridgeAssetFailure": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeCameraPreview": "Camera preview",
+  "bridgePreviewTitle": "ReadCon Test",
+  "bridgePreviewWarning": "This version shares your ReadCon library. Changes and deletions affect both versions.",
+  "bridgePreviewPassword": "Test password",
+  "bridgePreviewEnter": "Sign in",
+  "bridgePreviewPasswordFormat": "Use 12 to 128 visible ASCII characters without spaces.",
+  "bridgePreviewChecking": "Checking…",
+  "bridgePreviewWrongPassword": "Incorrect password. Try again.",
+  "bridgePreviewMismatch": "Version mismatch. Reload the page after deployment.",
+  "bridgePreviewLoadError": "Could not load the app. Reload the page.",
+  "bridgePreviewOffline": "Could not open the test version. Check your connection and try again."
 }

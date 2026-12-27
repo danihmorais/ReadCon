@@ -13,11 +13,11 @@
 <main id="gate">
   <form method="post">
     <img src="icons/readcon-192.png" alt="">
-    <h1>ReadCon Teste</h1>
-    <p>Esta versão usa a mesma biblioteca do ReadCon. Alterações e exclusões valem nas duas versões.</p>
-    <label for="password">Senha de teste</label>
+    <h1></h1>
+    <p></p>
+    <label for="password"></label>
     <input id="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password">
-    <button>Entrar</button>
+    <button></button>
     <output role="status"></output>
   </form>
 </main>
@@ -29,15 +29,52 @@
   const input = form.querySelector('input')
   const button = form.querySelector('button')
   const status = form.querySelector('output')
+  // Generated messages from tool/web_messages.py
+  const labels = {
+  "pt": {
+    "bridgePreviewChecking": "Verificando…",
+    "bridgePreviewEnter": "Entrar",
+    "bridgePreviewLoadError": "Falha ao carregar. Recarregue a página.",
+    "bridgePreviewMismatch": "Versões diferentes. Recarregue a página após a publicação.",
+    "bridgePreviewOffline": "Não foi possível abrir a versão de teste. Confira a conexão e tente de novo.",
+    "bridgePreviewPassword": "Senha de teste",
+    "bridgePreviewPasswordFormat": "Use de 12 a 128 caracteres ASCII visíveis, sem espaços.",
+    "bridgePreviewTitle": "ReadCon Teste",
+    "bridgePreviewWarning": "Esta versão usa a mesma biblioteca do ReadCon. Alterações e exclusões valem nas duas versões.",
+    "bridgePreviewWrongPassword": "Senha incorreta. Tente novamente."
+  },
+  "en": {
+    "bridgePreviewChecking": "Checking…",
+    "bridgePreviewEnter": "Sign in",
+    "bridgePreviewLoadError": "Could not load the app. Reload the page.",
+    "bridgePreviewMismatch": "Version mismatch. Reload the page after deployment.",
+    "bridgePreviewOffline": "Could not open the test version. Check your connection and try again.",
+    "bridgePreviewPassword": "Test password",
+    "bridgePreviewPasswordFormat": "Use 12 to 128 visible ASCII characters without spaces.",
+    "bridgePreviewTitle": "ReadCon Test",
+    "bridgePreviewWarning": "This version shares your ReadCon library. Changes and deletions affect both versions.",
+    "bridgePreviewWrongPassword": "Incorrect password. Try again."
+  }
+}
+  // End messages
+  let lang = 'pt'
+  try { if (localStorage.getItem('readcon.device.language') === 'en') lang = 'en' } catch {}
+  document.documentElement.lang = lang === 'en' ? 'en' : 'pt-BR'
+  const t = key => labels[lang][key]
+  document.title = t('bridgePreviewTitle')
+  gate.querySelector('h1').textContent = document.title
+  gate.querySelector('p').textContent = t('bridgePreviewWarning')
+  gate.querySelector('label').textContent = t('bridgePreviewPassword')
+  button.textContent = t('bridgePreviewEnter')
   form.onsubmit = async event => {
     event.preventDefault()
     if (button.disabled) return
     if (!/^[!-~]{12,128}$/.test(input.value)) {
-      status.textContent = 'Use de 12 a 128 caracteres ASCII visíveis, sem espaços.'
+      status.textContent = t('bridgePreviewPasswordFormat')
       return
     }
     button.disabled = true
-    button.textContent = 'Verificando…'
+    button.textContent = t('bridgePreviewChecking')
     status.textContent = ''
     try {
       const auth = 'Basic ' + btoa('readcon:' + input.value)
@@ -47,7 +84,7 @@
         referrerPolicy:'no-referrer', cache:'no-store', signal:AbortSignal.timeout(20000)
       })
       if (response.status === 401) {
-        status.textContent = 'Senha incorreta. Tente novamente.'
+        status.textContent = t('bridgePreviewWrongPassword')
         input.focus()
         return
       }
@@ -55,7 +92,7 @@
       const bytes = await response.arrayBuffer()
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
       if (btoa(String.fromCharCode(...digest)) !== '__DIGEST__') {
-        status.textContent = 'Versões diferentes. Recarregue a página após a publicação.'
+        status.textContent = t('bridgePreviewMismatch')
         return
       }
       const bridge = document.createElement('script')
@@ -68,14 +105,14 @@
       const flutter = document.createElement('script')
       flutter.src = 'flutter_bootstrap.js'
       flutter.onerror = () => {
-        document.querySelector('#loading-content span').textContent = 'Falha ao carregar. Recarregue a página.'
+        document.querySelector('#loading-content span').textContent = t('bridgePreviewLoadError')
       }
       document.head.appendChild(flutter)
     } catch {
-      status.textContent = 'Não foi possível abrir a versão de teste. Confira a conexão e tente de novo.'
+      status.textContent = t('bridgePreviewOffline')
     } finally {
       button.disabled = false
-      button.textContent = 'Entrar'
+      button.textContent = t('bridgePreviewEnter')
     }
   }
 })()

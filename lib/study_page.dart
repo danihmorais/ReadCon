@@ -496,6 +496,7 @@ class _StudyPageState extends State<StudyPage> {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     _delayLabel(
+                      _appStrings(context),
                       prediction(_deck, _currentCard!, rating, DateTime.now()),
                     ),
                     maxLines: 1,
@@ -707,7 +708,9 @@ class _StudyPageState extends State<StudyPage> {
                             trailing: Text('${run.grades[i]}'),
                           ),
                         Text(
-                          '${(run.completedMs / 1000 / _index).toStringAsFixed(1)} s ${strings.perAnswer}',
+                          strings.secondsPerAnswer(
+                            _decimal(context).format(run.completedMs / 1000 / _index),
+                          ),
                         ),
                       ],
                       if (_invite)

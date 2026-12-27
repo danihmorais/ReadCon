@@ -148,8 +148,8 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
                       value == 0
                           ? _appStrings(context).uiOnceADay
                           : value == 30
-                          ? '30 min'
-                          : '${value ~/ 60} h',
+                          ? _appStrings(context).shortMinutes(value)
+                          : _appStrings(context).shortHours(value ~/ 60),
                     ),
                     selected: !custom && interval == value,
                     onSelected: (_) => setState(() {

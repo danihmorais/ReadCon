@@ -13,6 +13,7 @@ function setup() {
     },
   }
   window.window = window
+  runInNewContext(source('messages.js'), window)
   runInNewContext(source('feature_assets.js'), window)
   runInNewContext(source('card_render.js'), window)
   return {window, requests, assets: window.readConAssets}
@@ -72,4 +73,12 @@ test('inline math reports intrinsic size and keeps block math in display mode', 
   await window.readconRender(host,'y',true,18)
   assert.deepEqual(size,[13,21])
   assert.deepEqual(modes,[false,true])
+})
+
+test('asset failure uses the current device language and includes the path', async () => {
+  const {window, requests, assets} = setup()
+  window.readconDevice = {read: () => 'en'}
+  const pending = assets.pdf()
+  requests[0].onerror()
+  await assert.rejects(pending, /Could not load card-assets\/pdf-lib\.min\.js\./)
 })

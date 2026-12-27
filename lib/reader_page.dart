@@ -1733,7 +1733,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ? '²'
         : '';
     final value = _markupMeasurement(tool, activeMarkupPoints!, page, area);
-    return '${value.toStringAsFixed(1)} $unit$power';
+    return '${_decimal(context).format(value)} $unit$power';
   }
 
   double _markupWidthFor(ReaderTool tool) => tool == ReaderTool.highlighter

@@ -1188,7 +1188,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final strings = _appStrings(context);
       final pendingBackup = _newAnnotations >= 20;
       final audio = _audioBytes > 0
-          ? '${strings.fieldAudio} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB'
+          ? strings.audioStorageSize(_decimal(context, 2).format(_audioBytes / 1048576))
           : null;
       final backupDetails = [
         if (pendingBackup) strings.uiBackUpYourNewAnnotations,

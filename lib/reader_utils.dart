@@ -47,7 +47,7 @@ Uri externalSearchUri(ReaderTool tool, String selectedText) {
     throw ArgumentError.value(
       selectedText,
       'selectedText',
-      'Must not be empty.',
+      appMessages.emptySearchQuery,
     );
   }
   return switch (tool) {
@@ -58,7 +58,7 @@ Uri externalSearchUri(ReaderTool tool, String selectedText) {
     _ => throw ArgumentError.value(
       tool,
       'tool',
-      'Tool does not search external services.',
+      appMessages.unsupportedSearchTool,
     ),
   };
 }
@@ -70,7 +70,7 @@ int compareSemanticVersions(String left, String right) {
   final leftMatch = pattern.firstMatch(left.trim());
   final rightMatch = pattern.firstMatch(right.trim());
   if (leftMatch == null || rightMatch == null) {
-    throw FormatException('Invalid version. Use the X.Y.Z format.', left);
+    throw FormatException(appMessages.invalidVersion, left);
   }
 
   for (var i = 1; i <= 3; i++) {

@@ -19,12 +19,31 @@
   <p id="status" role="status"></p>
   <button></button>
 </main>
-<script src="messages.js"></script>
 <script>
-  const t = globalThis.readconText
+  // Generated messages from tool/web_messages.py
+  const labels = {
+  "pt": {
+    "bridgeCloseManually": "Você pode fechar esta guia manualmente. A biblioteca já está liberada para o app.",
+    "bridgeCloseNow": "Fechar agora",
+    "bridgeCountdown": "Vamos tentar fechar esta guia em %s s.",
+    "bridgeInstalled": "Instalação confirmada",
+    "bridgeOpenInstalled": "Abra o ReadCon pelo ícone na tela inicial ou na lista de aplicativos. Ele pode levar alguns segundos para aparecer."
+  },
+  "en": {
+    "bridgeCloseManually": "You can close this tab manually. The library is available in the app.",
+    "bridgeCloseNow": "Close now",
+    "bridgeCountdown": "We will try to close this tab in %s s.",
+    "bridgeInstalled": "Installation confirmed",
+    "bridgeOpenInstalled": "Open ReadCon from your home screen or apps list. The icon may take a few seconds to appear."
+  }
+}
+  // End messages
+  let lang = 'pt'
+  try { if (localStorage.getItem('readcon.device.language') === 'en') lang = 'en' } catch {}
+  document.documentElement.lang = lang === 'en' ? 'en' : 'pt-BR'
+  const t = key => labels[lang][key]
   const button = document.querySelector('button')
   const statusLabel = document.querySelector('#status')
-  document.documentElement.lang = globalThis.readconLanguage()
   document.querySelector('h1').textContent = t('bridgeInstalled')
   document.querySelector('p').textContent = t('bridgeOpenInstalled')
   button.textContent = t('bridgeCloseNow')
