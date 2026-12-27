@@ -184,3 +184,17 @@ test('refresh and study edits respect a separate bulletin opt-out', async () => 
   assert.equal(requests.at(-1).bulletin,false)
   assert.equal(requests.at(-1).study.days,'24')
 })
+
+test('failed study registration preserves an earlier bulletin opt-out', async () => {
+  const {context, configure, requests, values} = device()
+  assert.equal(await configure(false), 'ok')
+  const fetch = context.fetch
+  context.fetch = async (url, options) => JSON.parse(options.body).enabled
+    ? {ok:false} : fetch(url, options)
+  assert.equal(await context.readconPush.study(JSON.stringify(schedule)), 'error')
+  context.fetch = fetch
+  requests.length = 0
+  await context.readconPush.refresh()
+  assert.equal(values.get('push'), 'off')
+  assert.deepEqual(requests, [])
+})

@@ -98,7 +98,7 @@ async function change(patch) {
       await storage.delete(studyConsent)
       await storage.delete(consent)
       write('push','pending')
-      await sync(false,null,false).then(() => write('push','')).catch(() => {})
+      await sync(false,null,false).then(() => write('push','off')).catch(() => {})
     }
     return error.message === 'unsupported' ? 'unsupported' : 'error'
   }

@@ -142,11 +142,11 @@ class _StudyPageState extends State<StudyPage> {
     final options = CardSpeechOptions(_deck.settings);
     final text = _speechText(card);
     if (text.isEmpty) return;
-    unawaited(_audioPlayer.stop());
+    unawaited(_audioPlayer?.stop());
     unawaited(_speech.play(options, text));
   }
 
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  AudioPlayer? _audioPlayer;
   BookFlashcard? get _currentCard => run.queue.firstOrNull?.card;
   late final AppLifecycleListener listener;
   @override
@@ -162,7 +162,7 @@ class _StudyPageState extends State<StudyPage> {
         ]);
     listener = AppLifecycleListener(
       onHide: () {
-        if (!run.paused && !_saving && _currentCard != null) _pause();
+        if (!run.paused && (_saving || _currentCard != null)) _pause();
       },
     );
     if (!run.paused) _timer.start();
@@ -202,12 +202,26 @@ class _StudyPageState extends State<StudyPage> {
     );
   }
 
+  // The app can be hidden while a review, undo or favorite is being saved.
+  void _finishSave() {
+    setState(() {
+      _saving = false;
+      if (run.queue.isEmpty) {
+        run.paused = false;
+        _timer.stop();
+      } else if (!run.paused) {
+        _timer.start();
+      }
+    });
+    _persist();
+  }
+
   void _pause() {
     setState(() => run.paused = !run.paused);
     if (run.paused) {
       _timer.stop();
       unawaited(_speech.stop());
-      unawaited(_audioPlayer.stop());
+      unawaited(_audioPlayer?.stop());
     } else {
       _timer.start();
     }
@@ -255,7 +269,7 @@ class _StudyPageState extends State<StudyPage> {
     final card = _currentCard;
     if (card == null || _saving || run.paused || !_revealed) return;
     unawaited(_speech.stop());
-    unawaited(_audioPlayer.stop());
+    unawaited(_audioPlayer?.stop());
     final cardIndex = _deck.cards.indexOf(card);
     final before = BookFlashcard.fromJson(card.toJson());
     setState(() => _saving = true);
@@ -278,15 +292,12 @@ class _StudyPageState extends State<StudyPage> {
       if (!mounted) return;
       vibrateReview();
       setState(() {
-        _saving = false;
         final spent = elapsed.inMilliseconds;
         final answers = run.answers;
         run.completedMs += spent;
         run.elapsedMs = 0;
         _seconds.value = 0;
-        _timer
-          ..reset()
-          ..start();
+        _timer.reset();
         final target = run.queue.removeAt(0);
         if (rating == FlashcardRating.again) {
           final count = (_againCounts[target] ?? 0) + 1;
@@ -307,7 +318,7 @@ class _StudyPageState extends State<StudyPage> {
                 setState(() => _saving = true);
                 _timer.stop();
                 unawaited(_speech.stop());
-                unawaited(_audioPlayer.stop());
+                unawaited(_audioPlayer?.stop());
                 final after = deck.cards[cardIndex];
                 before.favorite = after.favorite;
                 final settings = deck.settings;
@@ -351,22 +362,17 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                     );
                 } finally {
-                  if (mounted) {
-                    _timer.start();
-                    setState(() => _saving = false);
-                    _persist();
-                  }
+                  if (mounted) _finishSave();
                 }
           });
         }
       });
-      _persist();
+      _finishSave();
     } catch (error) {
       deck.settings = old;
       deck.cards[cardIndex] = before;
       if (mounted) {
-        _timer.start();
-        setState(() => _saving = false);
+        _finishSave();
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(
             content: Text(
@@ -414,10 +420,11 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   Future<void> _playAudio(FlashcardMedia media) async {
+    final card = _currentCard;
     await _speech.stop();
-    if (!mounted) return;
+    if (!mounted || run.paused || _saving || card != _currentCard) return;
     try {
-      await _audioPlayer.play(
+      await (_audioPlayer ??= AudioPlayer()).play(
         BytesSource(base64Decode(media.data), mimeType: media.mimeType),
       );
     } catch (error) {
@@ -518,7 +525,7 @@ class _StudyPageState extends State<StudyPage> {
     _drag.dispose();
     _seconds.dispose();
     unawaited(_speech.dispose());
-    unawaited(_audioPlayer.dispose());
+    unawaited(_audioPlayer?.dispose());
     super.dispose();
   }
 
@@ -615,7 +622,7 @@ class _StudyPageState extends State<StudyPage> {
                           } finally {
                             if (mounted) {
                               setState(() => _saving = false);
-                              if (_editTimer?.isActive == false) _persist();
+                              if (run.paused || _editTimer?.isActive == false) _persist();
                             }
                           }
                         },
@@ -645,12 +652,12 @@ class _StudyPageState extends State<StudyPage> {
                       Text(_studyDuration(context, elapsed)),
                       const SizedBox(height: 20),
                       FilledButton(
-                        onPressed: _pause,
+                        onPressed: _saving ? null : _pause,
                         child: Text(strings.studyResume),
                       ),
                       const SizedBox(height: 8),
                       TextButton(
-                        onPressed: () => Navigator.pop(context, _index > 0),
+                        onPressed: _saving ? null : () => Navigator.pop(context, _index > 0),
                         child: Text(strings.close),
                       ),
                     ],
