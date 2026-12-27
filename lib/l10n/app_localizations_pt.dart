@@ -82,6 +82,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get readerAppearance => 'Personalização de leitura';
 
   @override
+  String get readingMode => 'Modo leitura';
+
+  @override
   String get readerPageFlow => 'Modo de navegação';
 
   @override

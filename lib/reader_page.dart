@@ -84,6 +84,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       MediaQueryData.fromView(View.of(context)).size.shortestSide < 600;
   bool get _touchLocked => stylusMode;
   bool _touchMenu = false;
+  bool _readingMode = false;
+  bool _barsHidden = false;
+  bool _readerMenuOpen = false;
+  Timer? _hideBarsTimer;
+  final _readerPointers = <int>{};
 
   Widget _guard(Widget child) => RawGestureDetector(
     behavior: HitTestBehavior.opaque,
@@ -523,6 +528,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _hideBarsTimer?.cancel();
     _pdfQueues[widget.book]?.flush();
     _archive?.dispose();
     _stopPenHover();
@@ -901,7 +907,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
+  void _scheduleBarHiding() {
+    _hideBarsTimer?.cancel();
+    if (!_readingMode || _readerMenuOpen || _readerPointers.isNotEmpty) return;
+    _hideBarsTimer = Timer(const Duration(seconds: 2), () {
+      setState(() => _barsHidden = true);
+    });
+  }
+
+  void _finishReaderPointer(PointerEvent event) {
+    _readerPointers.remove(event.pointer);
+    if (_readerPointers.isNotEmpty || !_readingMode) return;
+    if (_barsHidden) setState(() => _barsHidden = false);
+    _scheduleBarHiding();
+  }
+
   void _handleReaderPointerDown(PointerDownEvent event) {
+    _readerPointers.add(event.pointer);
+    _hideBarsTimer?.cancel();
     if (_choosingWord || (stylusMode && !_isStylus(event))) return;
     if (isTextMarkupTool(activeTool)) _selectionPointers.add(event.pointer);
     if (selectedImageIndex == null) return;
@@ -2288,13 +2311,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 560;
     return Listener(
+      behavior: HitTestBehavior.opaque,
       onPointerDown: _handleReaderPointerDown,
       onPointerUp: (event) {
+        _finishReaderPointer(event);
         if (!_selectionPointers.remove(event.pointer)) return;
         final apply = _pendingTextMarkup;
         if (apply != null) _scheduleTextMarkup(apply);
       },
       onPointerCancel: (event) {
+        _finishReaderPointer(event);
         if (!_selectionPointers.remove(event.pointer)) return;
         _pendingTextMarkup = null;
         _pdfSelectionRequestId++;
@@ -2302,7 +2328,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: _preferences.readerBackground.color,
-        appBar: AppBar(
+        appBar: _barsHidden ? null : AppBar(
           leading: Navigator.of(context).canPop()
               ? _guard(const BackButton())
               : null,
@@ -2396,7 +2422,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             Listener(
               onPointerDown: (event) => _touchMenu = !_isStylus(event),
               child: PopupMenuButton<String>(
+                onOpened: () {
+                  _readerMenuOpen = true;
+                  _hideBarsTimer?.cancel();
+                },
+                onCanceled: () {
+                  _readerMenuOpen = false;
+                  _scheduleBarHiding();
+                },
                 itemBuilder: (_) => [
+                  CheckedPopupMenuItem<String>(
+                    value: 'readingMode',
+                    checked: _readingMode,
+                    child: Text(strings.readingMode),
+                  ),
                   if (!stylusMode || !_touchMenu) ...[
                     if (compact) ...[
                       PopupMenuItem(
@@ -2461,6 +2500,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   ],
                 ],
                 onSelected: (v) async {
+                  _readerMenuOpen = false;
+                  if (v == 'readingMode') {
+                    setState(() => _readingMode = !_readingMode);
+                  }
+                  _scheduleBarHiding();
                   if (v == 'saved') {
                     _showHighlights();
                     return;
@@ -3573,14 +3617,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 },
               ))),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-        floatingActionButton: _selectedIndex == null
+        floatingActionButton: _barsHidden || _selectedIndex == null
             ? null
             : Material(
                 elevation: 4,
                 borderRadius: BorderRadius.circular(20),
                 child: _guard(_objectActions()),
               ),
-        bottomNavigationBar: ColoredBox(
+        bottomNavigationBar: _barsHidden ? null : ColoredBox(
           color: _preferences.readerBackground.color,
           child: Theme(
             data: Theme.of(context).copyWith(

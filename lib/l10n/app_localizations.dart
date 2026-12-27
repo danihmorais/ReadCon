@@ -141,6 +141,8 @@ abstract class AppLocalizations {
 
   String get readerAppearance;
 
+  String get readingMode;
+
   String get readerPageFlow;
 
   String get readerPageFlowAutomatic;

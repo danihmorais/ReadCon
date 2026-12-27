@@ -24,6 +24,7 @@
   "portuguese": "Portuguese",
   "english": "English",
   "readerAppearance": "Reading customization",
+  "readingMode": "Reading mode",
   "readerPageFlow": "Page navigation",
   "readerPageFlowAutomatic": "Automatic",
   "readerPageFlowVertical": "Continuous vertical scrolling",

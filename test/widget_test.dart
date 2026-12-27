@@ -847,6 +847,65 @@ void main() {
     ]);
   });
 
+  testWidgets('reading mode expands the page after the last contact', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode('Texto de teste para desenhar.'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    Scaffold reader() => tester.widget<Scaffold>(find.byType(Scaffold));
+    double height() => tester.getSize(find.byWidget(reader().body!)).height;
+    Future<void> toggle() async {
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.tap(find.text(strings.readingMode));
+      await tester.pumpAndSettle();
+    }
+
+    final original = height();
+    await toggle();
+    final contact = await tester.startGesture(const Offset(15, 25));
+    await tester.pump(const Duration(seconds: 3));
+    expect(height(), original);
+    await contact.up();
+    await tester.pump(const Duration(milliseconds: 1999));
+    expect(reader().appBar, isNotNull);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(reader().appBar, isNull);
+    expect(reader().bottomNavigationBar, isNull);
+    expect(height(), greaterThan(original));
+
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pump();
+    expect(height(), original);
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(reader().bottomNavigationBar, isNotNull);
+    await toggle();
+    await tester.pump(const Duration(seconds: 3));
+    expect(height(), original);
+  });
+
   testWidgets('reader tool picker exposes the native markup tools', (
     tester,
   ) async {
