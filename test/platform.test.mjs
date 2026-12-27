@@ -374,3 +374,15 @@ test('permissão manual é imediata, sem alterar lembretes ou repetir a solicita
   assert.equal(api.read('reminder'),'')
   assert.equal(await browser({Notification:undefined}).api.requestNotifications(),'unsupported')
 })
+
+test('the reader requests landscape and releases the lock on exit', async () => {
+  const calls = []
+  const {api} = browser({screen: {orientation: {
+    lock: async mode => calls.push(mode),
+    unlock: () => calls.push('unlock')
+  }}})
+  await api.landscape(true)
+  await api.landscape(false)
+  assert.deepEqual(calls, ['landscape', 'unlock'])
+  await browser().api.landscape(true)
+})

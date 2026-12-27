@@ -91,6 +91,7 @@ class AppPreferences {
     this.accentColor = 0xff185d9b,
     this.readerMarkupColor = 0xff185d9b,
     this.readerMarkupWidth = 3,
+    this.readerTwoPages = false,
     this.readerPageFlow = ReaderPageFlow.automatic,
     this.stylusButtonTool = 'eraserSelect',
     this.favoriteReaderTools = defaultFavoriteReaderTools,
@@ -111,6 +112,7 @@ class AppPreferences {
   final int accentColor;
   final int readerMarkupColor;
   final double readerMarkupWidth;
+  final bool readerTwoPages;
   final ReaderPageFlow readerPageFlow;
   final String stylusButtonTool;
   final List<String> favoriteReaderTools;
@@ -128,6 +130,7 @@ class AppPreferences {
     int? accentColor,
     int? readerMarkupColor,
     double? readerMarkupWidth,
+    bool? readerTwoPages,
     ReaderPageFlow? readerPageFlow,
     String? stylusButtonTool,
     List<String>? favoriteReaderTools,
@@ -144,6 +147,7 @@ class AppPreferences {
     accentColor: accentColor ?? this.accentColor,
     readerMarkupColor: readerMarkupColor ?? this.readerMarkupColor,
     readerMarkupWidth: readerMarkupWidth ?? this.readerMarkupWidth,
+    readerTwoPages: readerTwoPages ?? this.readerTwoPages,
     readerPageFlow: readerPageFlow ?? this.readerPageFlow,
     stylusButtonTool: stylusButtonTool ?? this.stylusButtonTool,
     favoriteReaderTools: List.unmodifiable(
@@ -164,6 +168,7 @@ class AppPreferences {
     'accentColor': accentColor,
     'readerMarkupColor': readerMarkupColor,
     'readerMarkupWidth': readerMarkupWidth,
+    'readerTwoPages': readerTwoPages,
     'readerPageFlow': readerPageFlow.name,
     'stylusButtonTool': stylusButtonTool,
     'favoriteReaderTools': favoriteReaderTools,
@@ -229,6 +234,7 @@ class AppPreferences {
       readerMarkupWidth: (number('readerMarkupWidth')?.toDouble() ?? 3)
           .clamp(1, 40)
           .toDouble(),
+      readerTwoPages: json['readerTwoPages'] == true,
       readerPageFlow: pageFlow ?? ReaderPageFlow.automatic,
       stylusButtonTool: stylusButtonToolNames.contains(requestedStylusTool)
           ? requestedStylusTool

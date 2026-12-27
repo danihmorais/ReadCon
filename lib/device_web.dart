@@ -192,3 +192,10 @@ void studyProgress(String completed, int review) {
     return;
   }
 }
+
+@JS('readconDevice.landscape')
+external JSPromise<JSAny?> _landscapeLock(bool enabled);
+
+Future<void> readerLandscape(bool enabled) async {
+  await _landscapeLock(enabled).toDart;
+}

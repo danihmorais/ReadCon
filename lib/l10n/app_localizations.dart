@@ -141,6 +141,18 @@ abstract class AppLocalizations {
 
   String get readerAppearance;
 
+  String get readingMode;
+
+  String get readerTwoPages;
+
+  String get readerTwoPagesHint;
+
+  String readerSpread(int first, int last, int total);
+
+  String shortSeconds(int value);
+
+  String shortMinutes(int value);
+
   String get readerPageFlow;
 
   String get readerPageFlowAutomatic;

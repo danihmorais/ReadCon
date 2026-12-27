@@ -28,10 +28,12 @@ List<Color> _gradeColors(BuildContext context) =>
         Color(0xff00695c),
       ];
 
-String _studyDuration(Duration duration) {
+String _studyDuration(BuildContext context, Duration duration) {
   final minutes = duration.inMinutes;
   final seconds = duration.inSeconds.remainder(60);
-  return minutes == 0 ? '$seconds s' : '$minutes min $seconds s';
+  final strings = _appStrings(context);
+  final remainder = strings.shortSeconds(seconds);
+  return minutes == 0 ? remainder : '${strings.shortMinutes(minutes)} $remainder';
 }
 
 String studyCardText(String template, BookFlashcard card, {required bool revealed}) {
@@ -626,7 +628,7 @@ class _StudyPageState extends State<StudyPage> {
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                       const SizedBox(height: 8),
-                      Text(_studyDuration(elapsed)),
+                      Text(_studyDuration(context, elapsed)),
                       const SizedBox(height: 20),
                       FilledButton(
                         onPressed: _pause,
@@ -668,7 +670,7 @@ class _StudyPageState extends State<StudyPage> {
                               label: Text(strings.undo),
                             ),
                           ),
-                        Text(_studyDuration(Duration(milliseconds: run.completedMs))),
+                        Text(_studyDuration(context, Duration(milliseconds: run.completedMs))),
                         if (_againTargets.isNotEmpty)
                           FilledButton.tonalIcon(
                             onPressed: _saving ? null : _reviewMistakes,
@@ -726,7 +728,7 @@ class _StudyPageState extends State<StudyPage> {
                 child: Column(
                   children: [
                     if (_deck.settings['timer'] == true)
-                      Text(_studyDuration(elapsed)),
+                      Text(_studyDuration(context, elapsed)),
                     LinearProgressIndicator(
                       value: _index / (_index + run.queue.length),
                       semanticsLabel: strings.progressCounter(

@@ -57,15 +57,19 @@ window.readconPhoto = async function () {
     video.style.cssText = 'display:block;max-width:75vw;max-height:65vh'
     video.srcObject = stream
     dialog.append(video)
-    for (const name of ['Cancelar','Fotografar']) {
+    const english = window.readconDevice?.read('language') === 'en'
+    for (const [action, name] of [
+      ['cancel', english ? 'Cancel' : 'Cancelar'],
+      ['capture', english ? 'Take photo' : 'Fotografar']
+    ]) {
       const button = document.createElement('button')
       button.textContent = name
       button.style.cssText = 'font-size:16px;padding:12px;margin:8px'
-      if (name === 'Fotografar') {
+      if (action === 'capture') {
         button.disabled = true
         video.onplaying = () => { button.disabled = false }
       }
-      button.onclick = () => dialog.close(name)
+      button.onclick = () => dialog.close(action)
       dialog.append(button)
     }
     document.body.append(dialog)
@@ -73,7 +77,7 @@ window.readconPhoto = async function () {
     dialog.showModal()
     await Promise.race([video.play(), closed])
     await closed
-    if (dialog.returnValue !== 'Fotografar') return ''
+    if (dialog.returnValue !== 'capture') return ''
     const canvas = document.createElement('canvas')
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight

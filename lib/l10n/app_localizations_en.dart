@@ -83,6 +83,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerAppearance => 'Reading customization';
 
   @override
+  String get readingMode => 'Reading mode';
+
+  @override
+  String get readerTwoPages => 'Two pages side by side';
+
+  @override
+  String get readerTwoPagesHint => 'On phones, the reader stays in landscape. On tablets, it follows screen rotation.';
+
+  @override
+  String readerSpread(int first, int last, int total) => 'Pages $first–$last of $total';
+
+  @override
+  String shortSeconds(int value) => '$value sec';
+
+  @override
+  String shortMinutes(int value) => '$value min';
+
+  @override
   String get readerPageFlow => 'Page navigation';
 
   @override

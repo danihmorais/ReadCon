@@ -28,3 +28,5 @@ Future<String> setBulletinPush(bool enabled) async => 'unsupported';
 
 Future<String> setStudyPush(String value) async => 'unsupported';
 void studyProgress(String completed, int review) {}
+
+Future<void> readerLandscape(bool enabled) async {}

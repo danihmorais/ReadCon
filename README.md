@@ -8,6 +8,8 @@ Abra **Sobre o ReadCon** pelo ícone de informações para consultar o ambiente 
 
 ## Leitura, revisão e sincronização
 
+- Em preferências de leitura, ative **Duas páginas lado a lado** para ler PDF, CBZ ou texto em pares. O leitor acompanha a rotação do tablet. No celular, solicita a orientação horizontal e gira a área de leitura se o navegador impedir o bloqueio. Textos com desenhos presos à rolagem vertical mantêm a disposição original para preservar as anotações.
+- No menu de três pontos do leitor, ative **Modo leitura** para ampliar a área do documento. As barras somem dois segundos após o último toque. Toque na página para vê-las novamente. Desative a opção no mesmo menu ou feche o livro para encerrar o modo.
 - A leitura de HTML e EPUB mantém os parágrafos e preserva a posição dos realces existentes. O leitor usa a posição no texto para reabrir páginas após mudanças de fonte ou de tela. Para livros antigos sem essa posição, usa o progresso salvo.
 - Ao criar uma frente com `{{c1::A}}` e `{{c2::B}}`, o ReadCon cria dois cartões. Repetir o mesmo número oculta os trechos juntos. Fórmulas entre `\(` e `\)` ficam na linha do texto.
 - A reimportação de um APKG usa o GUID da nota e o número do cartão para atualizar conteúdo, mídias e etiquetas, mantendo o histórico e o agendamento locais. Importações anteriores que não guardaram o GUID precisam de uma primeira importação com a nova versão para estabelecer o vínculo.

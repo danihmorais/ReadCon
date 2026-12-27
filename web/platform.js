@@ -327,6 +327,11 @@
       speakPart(narration)
     })
   }
-  window.readconDevice = {narrate, controlVoice, recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, requestNotifications, reminder, tick}
+  async function landscape(enabled) {
+    const orientation = window.screen?.orientation
+    if (enabled) await orientation?.lock?.("landscape")
+    else orientation?.unlock?.()
+  }
+  window.readconDevice = {landscape, narrate, controlVoice, recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, requestNotifications, reminder, tick}
 
 })()

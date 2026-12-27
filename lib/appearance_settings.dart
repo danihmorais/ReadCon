@@ -217,6 +217,17 @@ class _AppearanceSettingsSheetState extends State<AppearanceSettingsSheet> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(strings.readerTwoPages),
+                    subtitle: Text(strings.readerTwoPagesHint),
+                    value: preferences.readerTwoPages,
+                    onChanged: saving
+                        ? null
+                        : (enabled) => _update(
+                            preferences.copyWith(readerTwoPages: enabled),
+                          ),
+                  ),
                   Text(
                     strings.readerPageFlow,
                     style: Theme.of(context).textTheme.labelLarge,
