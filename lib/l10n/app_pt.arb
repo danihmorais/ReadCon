@@ -292,6 +292,7 @@
   "textInsertionDisabled": "Inserção de texto desativada.",
   "saveHandwritingError": "Não foi possível salvar a escrita: {error}",
   "saveBookmarkError": "Não foi possível salvar o marcador: {error}",
+  "saveBookFavoriteError": "Não foi possível atualizar os favoritos: {error}",
   "bookmarkAdded": "Marcador adicionado à página {page}.",
   "imageOnlyPdf": "A inserção de imagem está disponível em páginas PDF.",
   "freehandWriting": "Escrever à mão livre",
@@ -657,6 +658,11 @@
     }
   },
   "@saveBookmarkError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveBookFavoriteError": {
     "placeholders": {
       "error": {}
     }

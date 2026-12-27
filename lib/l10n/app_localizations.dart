@@ -565,6 +565,8 @@ abstract class AppLocalizations {
 
   String saveBookmarkError(Object error);
 
+  String saveBookFavoriteError(Object error);
+
   String bookmarkAdded(Object page);
 
   String get imageOnlyPdf;

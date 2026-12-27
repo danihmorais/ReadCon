@@ -796,6 +796,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String saveBookmarkError(Object error) {
     return 'Não foi possível salvar o marcador: $error';
   }
+  @override
+  String saveBookFavoriteError(Object error) {
+    return 'Não foi possível atualizar os favoritos: $error';
+  }
 
   @override
   String bookmarkAdded(Object page) {

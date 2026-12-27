@@ -10,6 +10,7 @@ class BookPages {
   bool pending = false;
   Future<void>? _loading;
   String? row;
+  String? savedPosition;
   Object? _metadata;
 
   static Object metadata(Book b) => (
@@ -27,6 +28,7 @@ class BookPages {
 
   void attach(Book b, String saved, Map<String, dynamic>? data) {
     row = saved;
+    savedPosition = b.encodedPosition;
     _metadata = metadata(b);
     index = data;
     pending = data != null;
@@ -123,6 +125,7 @@ class BookPages {
   ({String row, void Function() commit}) prepare(Book b, Map<String,Object?> changes,
       AnnotationDigests hashes, {bool dirty = false, bool paged = kIsWeb}) {
     final signature = metadata(b);
+    final position = b.encodedPosition;
     if (!dirty && row != null && signature == _metadata) {
       return (row: row!, commit: () {});
     }
@@ -168,6 +171,7 @@ class BookPages {
     });
     return (row: value, commit: () {
       row = value;
+      savedPosition = position;
       _metadata = signature;
       index = next;
       if (groups != null) {

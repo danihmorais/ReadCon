@@ -292,6 +292,7 @@
   "textInsertionDisabled": "Text insertion is off.",
   "saveHandwritingError": "Could not save the handwriting: {error}",
   "saveBookmarkError": "Could not save the bookmark: {error}",
+  "saveBookFavoriteError": "Could not update favorites: {error}",
   "bookmarkAdded": "Bookmark added to page {page}.",
   "imageOnlyPdf": "Image insertion is available on PDF pages.",
   "freehandWriting": "Freehand writing",
@@ -657,6 +658,11 @@
     }
   },
   "@saveBookmarkError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "@saveBookFavoriteError": {
     "placeholders": {
       "error": {}
     }

@@ -427,8 +427,10 @@ class _LibraryPageState extends State<LibraryPage> {
     return result;
   }
 
-  Map<String, Object> _nextRevision(PreferencesStore prefs) => {
+  Map<String, Object> _nextRevision(PreferencesStore prefs, {bool reading = false}) => {
     'readcon_local_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
+    if (!reading)
+      'readcon_content_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
     'readcon_local_modified_at': DateTime.now().toUtc().toIso8601String(),
   };
 
@@ -437,11 +439,13 @@ class _LibraryPageState extends State<LibraryPage> {
         .run(() async {
           if (_libraryLoadFailed) return;
           final prefs = await PreferencesStore.getInstance();
+          if (prefs.getInt('minutes') == minutes &&
+              prefs.getString('readingMinutesByDay') == jsonEncode(readingMinutesByDay)) return;
           await prefs.writeBatch({
             'minutes': minutes,
             'readingDays': readingDays.toList(),
             'readingMinutesByDay': jsonEncode(readingMinutesByDay),
-            ..._nextRevision(prefs),
+            ..._nextRevision(prefs, reading: true),
           });
           _refreshCloud();
         })
@@ -689,12 +693,13 @@ class _LibraryPageState extends State<LibraryPage> {
       await _saveNow(scheduleSync: true, dirty: book);
       return;
     }
-    if (positionOnly && kIsWeb) {
+    if (positionOnly) {
+      final key = 'readcon_position:${book.storageId}';
+      final position = book.encodedPosition;
+      if ((prefs.getString(key) ?? BookPages.of(book).savedPosition) == position) return;
       await prefs.writeBatch({
-        'readcon_position:${book.storageId}': jsonEncode([
-          book.currentPage, if (book.textOffset != null) book.textOffset, book.progress,
-        ]),
-        ..._nextRevision(prefs),
+        key: position,
+        ..._nextRevision(prefs, reading: true),
       });
     } else {
       for (final note in book.audioNotes.toList()) {
@@ -708,7 +713,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ..._nextRevision(prefs),
       });
       snapshot.commit();
-      if (!positionOnly) _newAnnotations = _countNewAnnotations(book);
+      _newAnnotations = _countNewAnnotations(book);
     }
     _refreshCloud();
     if (!_backupBlocked) {
@@ -1884,7 +1889,7 @@ class _LibraryPageState extends State<LibraryPage> {
       book.favorite = !book.favorite;
       if (mounted) {
         _messages.showTimedNotice(
-          SnackBar(content: Text(_appStrings(context).saveBookmarkError(errorText(error)))),
+          SnackBar(content: Text(_appStrings(context).saveBookFavoriteError(errorText(error)))),
         );
       }
     } finally {
@@ -2462,7 +2467,18 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!mounted || confirmed != true || url.isEmpty) return;
     if (!catalogs.contains(url)) {
       setState(() => catalogs.add(url));
-      await _save();
+      try {
+        await _save();
+      } catch (_) {
+        catalogs.remove(url);
+        if (mounted) {
+          setState(() {});
+          _messages.showTimedNotice(
+            SnackBar(content: Text(_appStrings(context).catalogSaveFailure)),
+          );
+        }
+        return;
+      }
     }
     if (!mounted) return;
     await _openCatalog(url);
@@ -2804,6 +2820,7 @@ class _LibraryPageState extends State<LibraryPage> {
         final pdfOutputStorageId = encodedPdfOutput == null || encodedPdfOutput == ''
             ? null : await documents.restore(encodedPdfOutput, loadBlock);
 
+        payload['readingId'] ??= payload['storageId'];
         payload['storageId'] = storageId;
         payload['pdfOutputStorageId'] = pdfOutputStorageId;
         for (final note in payload['audioNotes'] as List? ?? []) {
@@ -3299,6 +3316,7 @@ class _LibraryPageState extends State<LibraryPage> {
           await prefs.setBool('${prefix}_linked', false);
           await prefs.remove('${prefix}_checksum');
           await prefs.remove('${prefix}_synced_revision');
+          await prefs.remove('${prefix}_reading_base');
           await prefs.remove('${prefix}_last_success');
           schedule.cancel();
           _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
@@ -4227,6 +4245,9 @@ class _LibraryPageState extends State<LibraryPage> {
     Map<String, dynamic> data,
     int checkpoint, {
     bool local = false,
+    String? provider,
+    String? remoteTag,
+    ReadingDelta? delta,
     LoadBlock? loadBlock,
   }) async {
     final message =
@@ -4262,7 +4283,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final restoredDailyMinutes = _decodeReadingMinutesByDay(
       data['readingMinutesByDay'],
     );
-    final restoredMinutes = (data['minutes'] as num?)?.toInt() ?? 0;
+    var restoredMinutes = (data['minutes'] as num?)?.toInt() ?? 0;
     final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
     final days = List<String>.from(data['readingDays'] as List? ?? []);
     final folderNames = (data['readingFolders'] as List? ?? [])
@@ -4282,6 +4303,22 @@ class _LibraryPageState extends State<LibraryPage> {
     final restored = await _restoreBooksFromPayload(bookPayloads, loadBlock);
     final restoredFolders = ReadingFolders.restore(folderNames, restored);
     try {
+      final sync = <String, Object?>{};
+      if (provider != null) {
+        final remote = ReadingSnapshot(restored, restoredDailyMinutes);
+        final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
+        // Commit the remote baseline with the library. A merged reading
+        // delta remains pending until its upload succeeds.
+        final synced = revision;
+        sync['${provider}_checksum'] = remoteTag;
+        sync['${provider}_synced_revision'] = synced;
+        sync['${provider}_reading_base'] = remote.encode(synced);
+        if (delta != null) {
+          if (!remote.unique) throw StateError(appMessages.invalidBook);
+          restoredMinutes += delta.apply(restored, restoredDailyMinutes, days);
+          sync['readcon_local_revision'] = synced + 1;
+        }
+      }
       for (final b in restored) {
         for (final note in b.audioNotes) {
           await note.store();
@@ -4320,6 +4357,7 @@ class _LibraryPageState extends State<LibraryPage> {
           if (preferences != null)
             'readcon_appearance_preferences': jsonEncode(preferences.toJson()),
           ..._nextRevision(prefs),
+          ...sync,
         });
         for (final snapshot in snapshots) { snapshot.commit(); }
       });
@@ -4468,6 +4506,11 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!_localWrites.isCurrent(checkpoint)) throw StateError(appMessages.libraryBusy);
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt('readcon_google_drive_synced_revision');
+      final reading = ReadingSnapshot(books, readingMinutesByDay);
+      final delta = lastTag == null || remoteTag == null ? null : reading.changes(
+        prefs.getString('readcon_google_drive_reading_base'), lastRevision,
+        prefs.getInt('readcon_content_revision'), localRevision,
+      );
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
                 books.isNotEmpty ||
@@ -4487,7 +4530,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final remoteChanged =
           remoteExists && (lastTag == null || remoteTag != lastTag);
       var direction = '';
-      if (remoteData != null && localChanged && remoteChanged) {
+      if (remoteData != null && localChanged && remoteChanged && delta == null) {
         if (!interactiveAuth) {
           _showDriveStatus(_DriveStatus.failed);
           if (mounted) {
@@ -4555,7 +4598,9 @@ class _LibraryPageState extends State<LibraryPage> {
             AppLocalizations.of(context)!.driveBackupIncompatible,
           );
         await _applyCloudBackup(
-          data, checkpoint, loadBlock: (hash) => read('ReadCon-block-$hash.json'),
+          data, checkpoint, provider: 'readcon_google_drive',
+          remoteTag: remoteTag, delta: delta,
+          loadBlock: (hash) => read('ReadCon-block-$hash.json'),
         );
       } else {
         _phase(appMessages.driveListing);
@@ -4597,14 +4642,16 @@ class _LibraryPageState extends State<LibraryPage> {
         await prefs.writeBatch({
           'readcon_google_drive_checksum': tag,
           'readcon_google_drive_synced_revision': localRevision,
+          'readcon_google_drive_reading_base': reading.encode(localRevision),
         });
         await _cleanupBackup(prefs, inventory, token, uploaded, interactiveAuth);
       }
-      if (direction == 'remote') {
-        await prefs.writeBatch({
-          'readcon_google_drive_checksum': remoteTag,
-          'readcon_google_drive_synced_revision': localRevision + 1,
-        });
+      if (mounted && direction == 'remote' && delta != null) {
+        if (!retry) {
+          await _syncGoogleDriveNow(interactiveAuth, retry: true);
+          return;
+        }
+        _driveFollowUp = true;
       }
       if (!mounted) return;
       final strings = _appStrings(context);
@@ -4882,6 +4929,11 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!_localWrites.isCurrent(checkpoint)) throw StateError(appMessages.libraryBusy);
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt('readcon_onedrive_app_synced_revision');
+      final reading = ReadingSnapshot(books, readingMinutesByDay);
+      final delta = lastTag == null || remoteTag == null ? null : reading.changes(
+        prefs.getString('readcon_onedrive_app_reading_base'), lastRevision,
+        prefs.getInt('readcon_content_revision'), localRevision,
+      );
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
                 books.isNotEmpty ||
@@ -4902,7 +4954,7 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteExists && (lastTag == null || remoteTag != lastTag);
 
       var direction = '';
-      if (remoteData != null && localChanged && remoteChanged) {
+      if (remoteData != null && localChanged && remoteChanged && delta == null) {
         if (!interactiveAuth) {
           _showDriveStatus(_DriveStatus.failed, oneDrive: true);
           if (mounted) {
@@ -4970,7 +5022,9 @@ class _LibraryPageState extends State<LibraryPage> {
         }
 
         await _applyCloudBackup(
-          data, checkpoint, loadBlock: (hash) => read('ReadCon-block-$hash.json'),
+          data, checkpoint, provider: 'readcon_onedrive_app',
+          remoteTag: remoteTag, delta: delta,
+          loadBlock: (hash) => read('ReadCon-block-$hash.json'),
         );
       } else {
         _phase(appMessages.driveListing);
@@ -5000,15 +5054,17 @@ class _LibraryPageState extends State<LibraryPage> {
         await prefs.writeBatch({
           'readcon_onedrive_app_checksum': tag,
           'readcon_onedrive_app_synced_revision': localRevision,
+          'readcon_onedrive_app_reading_base': reading.encode(localRevision),
         });
         await _cleanupBackup(prefs, inventory, token, uploaded, interactiveAuth, folder: folderId);
       }
 
-      if (direction == 'remote') {
-        await prefs.writeBatch({
-          'readcon_onedrive_app_checksum': remoteTag,
-          'readcon_onedrive_app_synced_revision': localRevision + 1,
-        });
+      if (mounted && direction == 'remote' && delta != null) {
+        if (!retry) {
+          await _syncOneDriveNow(interactiveAuth, retry: true);
+          return;
+        }
+        _oneFollowUp = true;
       }
       if (!mounted) return;
       final strings = _appStrings(context);

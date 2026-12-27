@@ -931,6 +931,7 @@ class Book {
     required this.name,
     required this.ext,
     required this.storageId,
+    String? readingId,
     this.pdfOutputStorageId,
     this.pdfOutputDirty = false,
     this.favorite = false,
@@ -952,7 +953,8 @@ class Book {
     List<BookImage>? images,
     List<BookTextAnnotation>? textAnnotations,
     List<BookAudioNote>? audioNotes,
-  }) : highlights = highlights ?? [],
+  }) : readingId = readingId ?? storageId,
+       highlights = highlights ?? [],
        flashcards = flashcards ?? [],
        inkStrokes = inkStrokes ?? [],
        markups = markups ?? [],
@@ -965,6 +967,11 @@ class Book {
        audioNotes = audioNotes ?? [];
 
   String name, ext, storageId, note, collection, folderPath;
+  // File storage IDs can change during a restore.
+  final String readingId;
+  String get encodedPosition => jsonEncode([
+    currentPage, if (textOffset != null) textOffset, progress,
+  ]);
   String? pdfOutputStorageId;
   bool pdfOutputDirty;
   bool favorite;
@@ -1024,6 +1031,7 @@ class Book {
     'name': name,
     'ext': ext,
     'storageId': storageId,
+    'readingId': readingId,
     if (collection.isNotEmpty) 'collection': collection,
     if (folderPath.isNotEmpty) 'folderPath': folderPath,
     'pdfOutputStorageId': pdfOutputStorageId,
@@ -1064,6 +1072,7 @@ class Book {
     name: j['name'],
     ext: j['ext'],
     storageId: j['storageId'],
+    readingId: j['readingId'] as String?,
     collection: j['collection']?.toString() ?? '',
     folderPath: ReadingFolders.normalize(j['folderPath']),
     pdfOutputStorageId: j['pdfOutputStorageId'],

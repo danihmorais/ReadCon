@@ -371,9 +371,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
     _stopPenHover = observePenHover(penHover);
     _readerFontSize = _preferences.readerFontSize;
-    _restoringPdfPage =
-        widget.book.ext == 'pdf' &&
-        (widget.book.currentPage != null || widget.book.progress > 0);
+    _restoringPdfPage = widget.book.ext == 'pdf';
     WidgetsBinding.instance.addObserver(this);
     text = '';
     comicPages = [];
@@ -388,8 +386,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
     });
     pdfController = PdfViewerController();
-    pdfTextSearcher = PdfTextSearcher(pdfController)
-      ..addListener(_onPdfSearchChanged);
+    pdfTextSearcher = PdfTextSearcher(pdfController);
     unawaited(_loadDocument());
   }
 
@@ -607,7 +604,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _audioRequest++;
     final player = _audioPlayer;
     if (player != null) unawaited(player.dispose());
-    pdfTextSearcher.removeListener(_onPdfSearchChanged);
     pdfTextSearcher.dispose();
     _speechSession++;
     _releaseVoice();
@@ -632,7 +628,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (widget.book.ext == 'pdf') {
       try {
         final page = pdfController.pageNumber ?? widget.book.currentPage;
-        if (page != null) {
+        if (_restoringPdfPage || page == null) return;
+        if (page == _pdfPage.value && _progressSaveTimer == null) return;
+        if (page != _pdfPage.value) {
           widget.book.currentPage = page;
           if (pdfController.pageCount > 0) {
             widget.book.progress =
@@ -661,7 +659,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _handlePdfPageChanged(int? pageNumber) {
-    if (pageNumber == null || _restoringPdfPage) return;
+    if (!mounted || pageNumber == null || _restoringPdfPage ||
+        pageNumber == _pdfPage.value) return;
     final selected = _selectedIndex != null;
     if (widget.book.currentPage != pageNumber) _clearObjectSelection();
     widget.book.currentPage = pageNumber;
@@ -724,9 +723,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         );
       }
       if (!mounted) return;
-      widget.book.currentPage = targetPage;
-      widget.book.progress = _lastVisible(targetPage - 1, pageCount) / pageCount;
-      await _writePosition();
+      _pdfPage.value = targetPage;
+      // Opening a PDF is not a reading edit, even for an unread first page.
+      if (targetPage != savedPage) {
+        widget.book.currentPage = targetPage;
+        widget.book.progress = _lastVisible(targetPage - 1, pageCount) / pageCount;
+        await _writePosition();
+      }
     } finally {
       _restoringPdfPage = false;
       if (mounted) setState(() {});
@@ -845,10 +848,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         readerFontSize: (_readerFontSize + delta).clamp(14, 34).toDouble(),
       ),
     );
-  }
-
-  void _onPdfSearchChanged() {
-    if (mounted) setState(() {});
   }
 
   bool get _canHighlightSelection {
@@ -6748,6 +6747,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Widget _searchStatusBar(bool isPdf) {
+    if (!isPdf) return _searchControls(false);
+    return ListenableBuilder(
+      listenable: pdfTextSearcher,
+      builder: (_, _) => _searchControls(true),
+    );
+  }
+
+  Widget _searchControls(bool isPdf) {
     final count = isPdf
         ? (pdfTextSearcher.totalMatchCount ?? pdfTextSearcher.matches.length)
         : textSearchMatches.length;
