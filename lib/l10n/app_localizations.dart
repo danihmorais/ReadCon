@@ -3117,6 +3117,14 @@ abstract class AppLocalizations {
   String get bridgePreviewLoadError;
 
   String get bridgePreviewOffline;
+
+  String get studyAlertBoth;
+
+  String get studyAlertCards;
+
+  String get studyAlertGoal;
+
+  String get studyAlertGeneral;
 }
 
 class _AppLocalizationsDelegate

@@ -449,12 +449,7 @@ class _StudyPageState extends State<StudyPage> {
               !inline.contains(item.name))
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: Image.memory(
-                _imageBytes(item, () => base64Decode(item.data)),
-                gaplessPlayback: true,
-                height: 160,
-                fit: BoxFit.contain,
-              ),
+              child: _cardImage(item, height: 160),
             )
           else if (item.data.isNotEmpty && item.mimeType.startsWith('audio/'))
             ActionChip(

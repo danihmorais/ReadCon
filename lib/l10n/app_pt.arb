@@ -2158,5 +2158,9 @@
   "bridgePreviewWrongPassword": "Senha incorreta. Tente novamente.",
   "bridgePreviewMismatch": "Versões diferentes. Recarregue a página após a publicação.",
   "bridgePreviewLoadError": "Falha ao carregar. Recarregue a página.",
-  "bridgePreviewOffline": "Não foi possível abrir a versão de teste. Confira a conexão e tente de novo."
+  "bridgePreviewOffline": "Não foi possível abrir a versão de teste. Confira a conexão e tente de novo.",
+  "studyAlertBoth": "Há flashcards para revisar e sua meta de leitura ainda está pendente.",
+  "studyAlertCards": "Você tem flashcards para revisar.",
+  "studyAlertGoal": "Que tal ler um pouco para completar sua meta de hoje?",
+  "studyAlertGeneral": "Hora de estudar. Retome seus estudos no ReadCon."
 }

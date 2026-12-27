@@ -8,6 +8,31 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('notebooks import highlights even before the book is opened', () async {
+    final book = Book(
+      name: 'Test', storageId: 'a', ext: 'txt', note: 'Intro',
+      highlights: [BookHighlight(start: 0, end: 5, quote: 'First', note: 'Note')],
+    );
+    final layers = <String, Object?>{};
+    final row = BookPages.of(book).prepare(
+      book, layers, AnnotationDigests(), paged: true,
+    ).row;
+    final json = jsonDecode(row);
+    final restored = Book.fromJson(json);
+    BookPages.of(restored).attach(restored, row, json['readconPages']);
+    expect(restored.highlights, isEmpty);
+    var reads = 0;
+    Future<String?> read(String key) async {
+      reads++;
+      return layers[key] as String?;
+    }
+    final expected = await notebookBookHighlights(book);
+    expect(expected.map((entry) => entry.text), ['Intro', 'First', 'Note']);
+    expect(await notebookBookHighlights(restored, readLayer: read), expected);
+    expect(await notebookBookHighlights(restored, readLayer: read), expected);
+    expect(reads, 1);
+  });
+
   test('a malformed position leaves the last complete book state intact', () {
     final book = Book(name: 'A', storageId: 'a', ext: 'txt');
     expect(book.restorePosition('[2,15,0.25]'), isTrue);

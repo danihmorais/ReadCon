@@ -72,3 +72,15 @@ test('only transient failures and unsent reminders return to the queue', async (
   }), /FCM/)
   assert.deepEqual(batches[1],[1,2,4,5].map(id => [at,id,at+2700,7]))
 })
+
+test('a skipped weekly slot still schedules the following week', () => {
+  assert.equal(slot('2026-03-02T12:00', {
+    zone:'America/New_York', days:'7', start:150, interval:0
+  }), '2026-03-15T06:30')
+})
+
+test('valid fixed-offset device time zones are accepted', () => {
+  const fixed = parseStudy({...plan,zone:'Etc/GMT+3'},0)
+  assert.equal(fixed?.zone, 'Etc/GMT+3')
+  assert.equal(slot('2026-12-21T11:59',fixed), '2026-12-21T12:00')
+})

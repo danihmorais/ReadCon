@@ -14,6 +14,27 @@ Uint8List _imageBytes(Object owner, Uint8List Function() decode) {
   return bytes;
 }
 
+Widget _cardImage(FlashcardMedia item, {double? width, double? height}) {
+  Widget broken() => SizedBox(
+    width: width,
+    height: height,
+    child: const Icon(Icons.broken_image),
+  );
+  try {
+    final bytes = _imageBytes(item, () => base64Decode(item.data));
+    if (bytes.isEmpty) return broken();
+    return Image.memory(
+      bytes,
+      width: width,
+      height: height,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => broken(),
+    );
+  } on FormatException {
+    return broken();
+  }
+}
+
 void insertMarkup(
   TextEditingController c,
   String open,
@@ -656,12 +677,7 @@ class CardContent extends StatelessWidget {
     if (item == null) return null;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 320, maxHeight: 220),
-      child: Image.memory(
-        _imageBytes(item, () => base64Decode(item.data)),
-        gaplessPlayback: true,
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-      ),
+      child: _cardImage(item),
     );
   }
 

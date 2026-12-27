@@ -5023,4 +5023,16 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get bridgePreviewOffline => "Não foi possível abrir a versão de teste. Confira a conexão e tente de novo.";
+
+  @override
+  String get studyAlertBoth => "Há flashcards para revisar e sua meta de leitura ainda está pendente.";
+
+  @override
+  String get studyAlertCards => "Você tem flashcards para revisar.";
+
+  @override
+  String get studyAlertGoal => "Que tal ler um pouco para completar sua meta de hoje?";
+
+  @override
+  String get studyAlertGeneral => "Hora de estudar. Retome seus estudos no ReadCon.";
 }

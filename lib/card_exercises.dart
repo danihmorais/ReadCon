@@ -123,17 +123,7 @@ class _MarkedImage extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Image.memory(
-              _imageBytes(item, () => base64Decode(item.data)),
-              width: 200,
-              height: 160,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => const SizedBox(
-                width: 200,
-                height: 160,
-                child: Icon(Icons.broken_image),
-              ),
-            ),
+            _cardImage(item, width: 200, height: 160),
             if (field.x != null)
               Positioned(
                 left: 200 * field.x! - 10,

@@ -24,6 +24,15 @@ Future<void> openDeckGrid(WidgetTester tester) async {
 
 void main() {
   configureCardTests();
+  testWidgets('malformed inline media does not prevent studying a card', (tester) async {
+    await tester.pumpWidget(host(const Scaffold(
+      body: CardContent('<img src="damaged.png">', [
+        FlashcardMedia(name: 'damaged.png', mimeType: 'image/png', data: '!!!'),
+      ]),
+    )));
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(Icons.broken_image), findsOneWidget);
+  });
   testWidgets('favorite and new filters count a shared card once', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;

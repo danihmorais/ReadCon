@@ -2046,5 +2046,9 @@
   "bridgePreviewWrongPassword": "Incorrect password. Try again.",
   "bridgePreviewMismatch": "Version mismatch. Reload the page after deployment.",
   "bridgePreviewLoadError": "Could not load the app. Reload the page.",
-  "bridgePreviewOffline": "Could not open the test version. Check your connection and try again."
+  "bridgePreviewOffline": "Could not open the test version. Check your connection and try again.",
+  "studyAlertBoth": "You have flashcards to review and your reading goal is still pending.",
+  "studyAlertCards": "You have flashcards to review.",
+  "studyAlertGoal": "How about reading a little to reach your goal for today?",
+  "studyAlertGeneral": "Time to study. Continue studying in ReadCon."
 }

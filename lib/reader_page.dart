@@ -631,8 +631,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final position = _readerScrollPosition;
       if (position != null && position.viewportDimension > 0) {
         if (_editable != null) widget.book.textOffset = _visibleOffset();
-        widget.book.currentPage =
-            (position.pixels / position.viewportDimension).floor() + 1;
+        widget.book.currentPage = _readingPageIndex + 1;
         if (position.maxScrollExtent > 0) {
           widget.book.progress = (position.pixels / position.maxScrollExtent)
               .clamp(0.0, 1.0);
@@ -3495,19 +3494,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         )
                       : NotificationListener<ScrollNotification>(
                           onNotification: (notification) {
+                            if (notification.depth != 0) return false;
                             if (notification.metrics.maxScrollExtent > 0) {
                               widget.book.progress =
                                   (notification.metrics.pixels /
                                           notification.metrics.maxScrollExtent)
                                       .clamp(0.0, 1.0);
                               if (notification.metrics.viewportDimension > 0) {
-                                widget.book.currentPage =
-                                    (notification.metrics.pixels /
-                                            notification
-                                                .metrics
-                                                .viewportDimension)
-                                        .floor() +
-                                    1;
+                                widget.book.currentPage = _readingPageIndex + 1;
                               }
                               if (notification is ScrollEndNotification) {
                                 if (_editable != null) widget.book.textOffset = _visibleOffset();
