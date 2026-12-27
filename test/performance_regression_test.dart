@@ -149,6 +149,71 @@ void main() {
 
   InkStroke stroke(int page) => InkStroke(page: page,
     points: const [Offset.zero, Offset(0.5, 0.5)], widthFactors: const [1, 2]);
+  test('large indexes migrate, retry, repair and delete per page', () async {
+    final book = Book(name: 'A', ext: 'pdf', storageId: 'a',
+      inkStrokes: List.generate(1023, (i) => stroke(i ~/ 50)));
+    final hashes = AnnotationDigests();
+    final state = BookPages.of(book);
+    final store = <String, Object?>{};
+    state.prepare(book, store, hashes, paged: true).commit();
+    expect(state.index!['keys'], hasLength(1023));
+    book.inkStrokes.add(stroke(21));
+    final split = state.prepare(book, store, hashes, paged: true, dirty: true);
+    split.commit();
+    expect(state.committedDigests, hasLength(1024));
+    final data = jsonDecode(split.row);
+    final copy = Book.fromJson(data);
+    final lazy = BookPages.of(copy)..attach(copy, split.row, data['readconPages'],
+        readHashes: (key) => store[key] as List<String>?);
+    expect(lazy.digests, orderedEquals(state.committedDigests!));
+    expect(lazy.needsHashRepair, isFalse);
+    final repair = Book.fromJson(data);
+    final missing = BookPages.of(repair)..attach(repair, split.row, data['readconPages']);
+    expect(missing.needsHashRepair, isTrue);
+    await missing.load(repair, (key) async => store[key] as String?);
+    final fixed = <String, Object?>{};
+    missing.prepare(repair, fixed, hashes, paged: true, dirty: true).commit();
+    expect(fixed, hasLength(22));
+    expect(missing.needsHashRepair, isFalse);
+    expect(missing.committedDigests, orderedEquals(state.committedDigests!));
+    book.inkStrokes.removeLast();
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final changes = <String, Object?>{};
+      final edit = state.prepare(book, changes, hashes, paged: true, dirty: true);
+      expect(changes, {'readcon_layers:a:21': null, 'readcon_layer_keys:a:21': null});
+      expect(state.committedDigests, hasLength(1024));
+      if (attempt == 1) edit.commit();
+    }
+    expect(state.committedDigests, hasLength(1023));
+    expect(state.keys(book), hasLength(42));
+  });
+
+  test('incremental backup counts preserve duplicates, edits and removals', () {
+    final original = stroke(1);
+    final other = stroke(2);
+    final book = Book(name: 'A', ext: 'pdf', storageId: 'a',
+        inkStrokes: [original, other]);
+    final hashes = AnnotationDigests();
+    final counter = AnnotationCounter(hashes);
+    final backup = [hashes.key('a', original), hashes.key('a', other)];
+    int count() => counter.count([book], backup, 2, book);
+    expect(count(), 0);
+    book.inkStrokes.insert(1, original);
+    expect(count(), 1);
+    book.inkStrokes.removeLast();
+    expect(count(), 1);
+    book.inkStrokes[0] = other;
+    expect(count(), 0);
+    final highlight = BookHighlight(start: 0, end: 1, quote: 'a');
+    book.highlights.add(highlight);
+    backup.add(hashes.key('a', highlight));
+    expect(counter.count([book], backup, 3), 0);
+    highlight.note = 'edited';
+    expect(count(), 1);
+    book.highlights.clear();
+    expect(count(), 0);
+  });
+
 
   test('page order survives separation and failed writes remain dirty', () {
     final book = Book(name: 'A', ext: 'pdf', storageId: 'abc',

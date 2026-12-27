@@ -84,15 +84,20 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
     }
   }
 
+  String _searchInput = '';
+
   void _search(String value) {
+    _searchInput = value;
     _searchTimer?.cancel();
     final request = ++_searchRequest;
     Future<void> apply() async {
       final needle = value.trim().toLowerCase();
       if (needle.isNotEmpty) {
-        for (final deck in widget.decks.toList()) {
+        final hierarchy = _DeckIndex(widget.decks.toList());
+        for (final deck in hierarchy.decks) {
           if (!mounted || request != _searchRequest) return;
           if (deck.loaded || deck.archived != showArchived ||
+              !hierarchy.inFolder(deck, widget.folder) ||
               deck._displayName(context).toLowerCase().contains(needle) ||
               deck.name.toLowerCase().contains(needle) ||
               deck.description.toLowerCase().contains(needle)) continue;
@@ -1009,9 +1014,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
 
     final visibleDecks =
         orderedDecks(widget.decks).where((d) {
-          if (d.archived != showArchived || !_matches(d)) return false;
+          if (d.archived != showArchived) return false;
           if (searching || showArchived) {
-            return folder == null || hierarchy.ancestorsOf(d).contains(folder);
+            return hierarchy.inFolder(d, folder) && _matches(d);
           }
           return hierarchy.folders[d.parentId] == folder;
         }).toList()..sort((a, b) {
@@ -1088,6 +1093,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
                   child: _SearchBox(
                     strings.searchFlashcards,
                     _search,
+                    initial: _searchInput,
                   ),
                 ),
                 if (selected.isEmpty) createFolder,
@@ -1234,7 +1240,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  Expanded(child: _SearchBox(strings.searchFlashcards, _search)),
+                  Expanded(child: _SearchBox(
+                    strings.searchFlashcards, _search, initial: _searchInput,
+                  )),
                   if (selected.isEmpty) createFolder,
                 ],
               ),

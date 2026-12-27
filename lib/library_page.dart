@@ -167,52 +167,12 @@ class _LibraryPageState extends State<LibraryPage> {
   int _lastBackup = 0, _backedUpCount = 0;
   List<String>? _backupKeys;
   final _digests = AnnotationDigests();
-  List<String> _bookKeys(Book b) => [
-    ...?BookPages.of(b).digests,
-    for (final item in [
-      ...b.inkStrokes, ...b.highlights, ...b.markups, ...b.textAnnotations,
-      ...b.audioNotes,
-    ])
-      _digests.key(b.storageId, item),
-  ];
-  List<String> get _annotationKeys => books.expand(_bookKeys).toList();
+  late final _annotations = AnnotationCounter(_digests);
+  List<String> get _annotationKeys => books.expand(_annotations._bookKeys).toList();
   int _newAnnotations = 0;
-  final _keysByBook = Map<Book, List<String>>.identity();
-  // Current multiplicity minus the backup multiplicity, including duplicates.
-  final _balance = <String, int>{};
-  int _countNewAnnotations([Book? changed]) {
-    var added = _newAnnotations;
-    void adjust(String key, int delta) {
-      final before = _balance[key] ?? 0;
-      final after = before + delta;
-      added += math.max(0, after) - math.max(0, before);
-      if (after == 0) {
-        _balance.remove(key);
-      } else {
-        _balance[key] = after;
-      }
-    }
+  int _countNewAnnotations([Book? changed]) =>
+      _annotations.count(books, _backupKeys, _backedUpCount, changed);
 
-    if (changed == null || !_keysByBook.containsKey(changed)) {
-      changed = null;
-      _keysByBook.clear();
-      _balance.clear();
-      added = _backupKeys == null ? -_backedUpCount : 0;
-      for (final key in _backupKeys ?? const <String>[]) {
-        adjust(key, -1);
-      }
-    }
-    for (final book in changed == null ? books : [changed]) {
-      for (final key in _keysByBook[book] ?? const <String>[]) {
-        adjust(key, -1);
-      }
-      final keys = _keysByBook[book] = _bookKeys(book);
-      for (final key in keys) {
-        adjust(key, 1);
-      }
-    }
-    return added;
-  }
   int get _audioBytes => books
       .expand((b) => b.audioNotes)
       .fold(
@@ -372,28 +332,7 @@ class _LibraryPageState extends State<LibraryPage> {
   void _refreshStudyProgress() {
     if (!kIsWeb || !bulletinPushAvailable() || _libraryLoadFailed) return;
     final now = DateTime.now();
-    var review = -1;
-    for (final deck in flashcardDecks) {
-      if (review == 0) break;
-      if (deck.archived) continue;
-      if (!deck.loaded) {
-        final ms = deck.deferredDue;
-        if (ms != null) {
-          final due = ms <= now.millisecondsSinceEpoch ? 0 : (ms + 999) ~/ 1000;
-          if (review < 0 || due < review) review = due;
-        }
-        continue;
-      }
-      for (final card in deck.cards) {
-        if (card.isNew || card.suspended) continue;
-        if (card.isDue(now)) {
-          review = 0;
-          break;
-        }
-        final due = (card.dueAt!.millisecondsSinceEpoch + 999) ~/ 1000;
-        if (review < 0 || due < review) review = due;
-      }
-    }
+    final review = nextStudyReview(flashcardDecks, now);
     studyProgress(
       _todayMinutes >= dailyGoal ? _readingDateKey(DateTime.now()) : '',
       review,
@@ -427,8 +366,10 @@ class _LibraryPageState extends State<LibraryPage> {
     return result;
   }
 
-  Map<String, Object> _nextRevision(PreferencesStore prefs) => {
+  Map<String, Object> _nextRevision(PreferencesStore prefs, {bool reading = false}) => {
     'readcon_local_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
+    if (!reading)
+      'readcon_content_revision': (prefs.getInt('readcon_local_revision') ?? 0) + 1,
     'readcon_local_modified_at': DateTime.now().toUtc().toIso8601String(),
   };
 
@@ -437,11 +378,13 @@ class _LibraryPageState extends State<LibraryPage> {
         .run(() async {
           if (_libraryLoadFailed) return;
           final prefs = await PreferencesStore.getInstance();
+          if (prefs.getInt('minutes') == minutes &&
+              prefs.getString('readingMinutesByDay') == jsonEncode(readingMinutesByDay)) return;
           await prefs.writeBatch({
             'minutes': minutes,
             'readingDays': readingDays.toList(),
             'readingMinutesByDay': jsonEncode(readingMinutesByDay),
-            ..._nextRevision(prefs),
+            ..._nextRevision(prefs, reading: true),
           });
           _refreshCloud();
         })
@@ -570,13 +513,18 @@ class _LibraryPageState extends State<LibraryPage> {
             throw FormatException(appMessages.invalidBook);
           }
           final book = Book.fromJson(Map<String, dynamic>.from(decoded));
-          BookPages.of(book).attach(book, item, decoded['readconPages'] as Map<String,dynamic>?);
+          final pages = BookPages.of(book);
+          pages.attach(
+            book, item, decoded['readconPages'] as Map<String,dynamic>?,
+            readHashes: prefs.getStringList,
+          );
           final position = prefs.getString('readcon_position:${book.storageId}');
           if (position != null && !book.restorePosition(position)) {
             debugPrint('Ignoring an invalid reading position.');
           }
-          if (kIsWeb && decoded['readconPages'] == null &&
-              BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true)) {
+          if (pages.needsHashRepair) await pages.load(book, prefs.readLayer);
+          if (kIsWeb && (pages.needsHashRepair || (decoded['readconPages'] == null &&
+              BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true)))) {
             final changes = <String, Object?>{};
             final snapshot = BookPages.of(book).prepare(book, changes, _digests, dirty: true);
             migrated[i] = snapshot.row;
@@ -689,12 +637,13 @@ class _LibraryPageState extends State<LibraryPage> {
       await _saveNow(scheduleSync: true, dirty: book);
       return;
     }
-    if (positionOnly && kIsWeb) {
+    if (positionOnly) {
+      final key = 'readcon_position:${book.storageId}';
+      final position = book.encodedPosition;
+      if ((prefs.getString(key) ?? BookPages.of(book).savedPosition) == position) return;
       await prefs.writeBatch({
-        'readcon_position:${book.storageId}': jsonEncode([
-          book.currentPage, if (book.textOffset != null) book.textOffset, book.progress,
-        ]),
-        ..._nextRevision(prefs),
+        key: position,
+        ..._nextRevision(prefs, reading: true),
       });
     } else {
       for (final note in book.audioNotes.toList()) {
@@ -708,7 +657,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ..._nextRevision(prefs),
       });
       snapshot.commit();
-      if (!positionOnly) _newAnnotations = _countNewAnnotations(book);
+      _newAnnotations = _countNewAnnotations(book);
     }
     _refreshCloud();
     if (!_backupBlocked) {
@@ -721,7 +670,7 @@ class _LibraryPageState extends State<LibraryPage> {
     // Notify a mounted FlashcardsPage about edits made from the reader or
     // another pane without invalidating all counters on unrelated rebuilds.
     for (final deck in changed == null ? flashcardDecks : [changed]) {
-      deck._statsRevision++;
+      deck.invalidateStats();
     }
     return _localWrites.run(() async {
       if (_libraryLoadFailed) throw StateError(appMessages.unavailableLibrary);
@@ -1884,7 +1833,7 @@ class _LibraryPageState extends State<LibraryPage> {
       book.favorite = !book.favorite;
       if (mounted) {
         _messages.showTimedNotice(
-          SnackBar(content: Text(_appStrings(context).saveBookmarkError(errorText(error)))),
+          SnackBar(content: Text(_appStrings(context).saveBookFavoriteError(errorText(error)))),
         );
       }
     } finally {
@@ -1917,7 +1866,7 @@ class _LibraryPageState extends State<LibraryPage> {
           : 1;
       return (_bookStatus == 0 || _bookStatus == status) &&
           (current == null || b.collection == current) &&
-          b.name.toLowerCase().contains(searchQuery);
+          (searchQuery.isEmpty || b.name.toLowerCase().contains(searchQuery));
     }).toList();
     if (_bookOrder != 0) {
       visible.sort(
@@ -1926,259 +1875,202 @@ class _LibraryPageState extends State<LibraryPage> {
             : b.progress.compareTo(a.progress),
       );
     }
-    return ListView(
-      padding: _pagePadding,
-      children: [
-        _pageHeading(context, strings.myLibrary),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: _SearchBox(
-                  strings.searchLibrary,
-                  (v) => setState(() => searchQuery = v.toLowerCase()),
-                  initial: searchQuery,
-                ),
+    final header = <Widget>[
+      _pageHeading(context, strings.myLibrary),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: _SearchBox(
+                strings.searchLibrary,
+                (v) => setState(() => searchQuery = v.toLowerCase()),
+                initial: searchQuery,
               ),
-              PopupMenuButton<int>(
-                tooltip: strings.sortBy,
-                initialValue: _bookOrder,
-                onSelected: (v) => setState(() => _bookOrder = v),
-                itemBuilder: (_) => [
-                  for (final (i, title) in [
-                    strings.importOrder,
-                    strings.sortTitle,
-                    strings.sortProgress,
-                  ].indexed)
-                    PopupMenuItem(value: i, child: Text(title)),
-                ],
-                child: const SizedBox.square(
-                  dimension: 48,
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.only(end: 4),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Icon(Icons.sort, size: 24),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (updateAvailable) ...[
-          _updateAvailableCard(),
-          const SizedBox(height: 12),
-        ],
-        if (!_installHidden &&
-            !updateAvailable &&
-            _canInstall &&
-            const {
-              'chrome-ios',
-              'ios',
-              'prompt',
-            }.contains(pwaInstallMode())) ...[
-          Material(
-            elevation: 3,
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(24),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              children: [
-                TextButton.icon(
-                  onPressed: _showInstall,
-                  icon: const Icon(Icons.install_mobile_outlined),
-                  label: Text(_appStrings(context).pwaInstall),
-                ),
-                IconButton(
-                  tooltip: _appStrings(context).close,
-                  onPressed: () => _dismissInstall(),
-                  icon: const Icon(Icons.close, size: 18),
-                ),
+            ),
+            PopupMenuButton<int>(
+              tooltip: strings.sortBy,
+              initialValue: _bookOrder,
+              onSelected: (v) => setState(() => _bookOrder = v),
+              itemBuilder: (_) => [
+                for (final (i, title) in [
+                  strings.importOrder,
+                  strings.sortTitle,
+                  strings.sortProgress,
+                ].indexed)
+                  PopupMenuItem(value: i, child: Text(title)),
               ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (_loadWarning != null)
-          Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.errorContainer,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.warning_amber_rounded,
-                  color: Theme.of(context).colorScheme.onErrorContainer,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _loadWarning!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onErrorContainer,
-                    ),
+              child: const SizedBox.square(
+                dimension: 48,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(end: 4),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Icon(Icons.sort, size: 24),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        if (books.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final (i, title) in [
-                strings.allBooks,
-                strings.notStarted,
-                strings.readingNow,
-                strings.finishedBooks,
-              ].indexed)
-                ChoiceChip(
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  label: Text(title),
-                  selected: _bookStatus == i,
-                  onSelected: (v) => setState(() => _bookStatus = v ? i : 0),
-                ),
-              if (collections.any((name) => name.isNotEmpty))
-                PopupMenuButton<int>(
-                  initialValue: current == null
-                      ? -1
-                      : collections.indexOf(current),
-                  onSelected: (i) => setState(
-                    () => _collection = i < 0 ? null : collections[i],
-                  ),
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: -1,
-                      child: Text(strings.allCollections),
-                    ),
-                    for (final (i, name) in collections.indexed)
-                      PopupMenuItem(
-                        value: i,
-                        child: Text(name.isEmpty ? strings.noCollection : name),
-                      ),
-                  ],
-                  child: Chip(
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    avatar: const Icon(Icons.arrow_drop_down),
-                    label: Text(
-                      current == null
-                          ? strings.allCollections
-                          : current.isEmpty
-                          ? strings.noCollection
-                          : current,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        const SizedBox(height: 6),
-        Semantics(
-          header: true,
-          child: Text(strings.bookCount(visible.length), style: _sectionStyle(context)),
+          ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
+      ),
+      if (updateAvailable) ...[
+        _updateAvailableCard(),
         const SizedBox(height: 12),
-        LinearProgressIndicator(
-          value: (_todayMinutes / dailyGoal).clamp(0.0, 1.0),
-          minHeight: 5,
-          borderRadius: BorderRadius.circular(8),
-          semanticsLabel: _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
-        ),
-        const SizedBox(height: 12),
-        ..._folderControls(context, children),
-        if (books.isEmpty && children.isEmpty)
-          _empty()
-        else if (visible.isEmpty && (children.isEmpty || recursive))
-          Text(
-            recursive
-                ? strings.emptyBookSearch
-                : _appStrings(context).uiEmptyFolder,
-          ),
-        ...visible.where((b) => b.favorite).followedBy(
-          visible.where((b) => !b.favorite),
-        ).map(
-          (b) => Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            child: ListTile(
-              contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
-              titleAlignment: ListTileTitleAlignment.center,
-              leading: b.ext == 'pdf'
-                  ? _PdfBookCover(storageId: b.storageId)
-                  : Container(
-                      width: 48,
-                      height: 58,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        _icon(b.ext),
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-              title: Text(
-                b.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _appStrings(context).readProgress(
-                      b.ext.toUpperCase(),
-                      (b.progress * 100).round(),
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  LinearProgressIndicator(
-                    value: b.progress,
-                    minHeight: 3,
-                    semanticsLabel: _appStrings(context).readProgress(
-                      b.ext.toUpperCase(),
-                      (b.progress * 100).round(),
-                    ),
-                  ),
-                  if (b.folderPath != _readingPath)
-                    Text(
-                      b.folderPath,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                ],
-              ),
-              minTileHeight: 76,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _FavoriteButton(
-                    b.favorite,
-                    _savingFavorites.contains(b) ? null : () => _toggleBookFavorite(b),
-                  ),
-                  IconButton(
-                    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                    icon: const Icon(Icons.more_vert),
-                    onPressed: () => _bookMenu(b),
-                  ),
-                ],
-              ),
-              onTap: () => _open(b),
-            ),
-          ),
-        ),
       ],
+      if (!_installHidden &&
+          !updateAvailable &&
+          _canInstall &&
+          const {
+            'chrome-ios',
+            'ios',
+            'prompt',
+          }.contains(pwaInstallMode())) ...[
+        Material(
+          elevation: 3,
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              TextButton.icon(
+                onPressed: _showInstall,
+                icon: const Icon(Icons.install_mobile_outlined),
+                label: Text(_appStrings(context).pwaInstall),
+              ),
+              IconButton(
+                tooltip: _appStrings(context).close,
+                onPressed: () => _dismissInstall(),
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (_loadWarning != null)
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.errorContainer,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                color: Theme.of(context).colorScheme.onErrorContainer,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _loadWarning!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (books.isNotEmpty)
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final (i, title) in [
+              strings.allBooks,
+              strings.notStarted,
+              strings.readingNow,
+              strings.finishedBooks,
+            ].indexed)
+              ChoiceChip(
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                label: Text(title),
+                selected: _bookStatus == i,
+                onSelected: (v) => setState(() => _bookStatus = v ? i : 0),
+              ),
+            if (collections.any((name) => name.isNotEmpty))
+              PopupMenuButton<int>(
+                initialValue: current == null
+                    ? -1
+                    : collections.indexOf(current),
+                onSelected: (i) => setState(
+                  () => _collection = i < 0 ? null : collections[i],
+                ),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: -1,
+                    child: Text(strings.allCollections),
+                  ),
+                  for (final (i, name) in collections.indexed)
+                    PopupMenuItem(
+                      value: i,
+                      child: Text(name.isEmpty ? strings.noCollection : name),
+                    ),
+                ],
+                child: Chip(
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  avatar: const Icon(Icons.arrow_drop_down),
+                  label: Text(
+                    current == null
+                        ? strings.allCollections
+                        : current.isEmpty
+                        ? strings.noCollection
+                        : current,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      const SizedBox(height: 6),
+      Semantics(
+        header: true,
+        child: Text(strings.bookCount(visible.length), style: _sectionStyle(context)),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+      const SizedBox(height: 12),
+      LinearProgressIndicator(
+        value: (_todayMinutes / dailyGoal).clamp(0.0, 1.0),
+        minHeight: 5,
+        borderRadius: BorderRadius.circular(8),
+        semanticsLabel: _appStrings(context).minutesAndGoal(_todayMinutes, dailyGoal),
+      ),
+      const SizedBox(height: 12),
+      _folderHeading(context),
+      if (children.isEmpty) const SizedBox(height: 8),
+      if (books.isEmpty && children.isEmpty)
+        _empty()
+      else if (visible.isEmpty && (children.isEmpty || recursive))
+        Text(
+          recursive
+              ? strings.emptyBookSearch
+              : _appStrings(context).uiEmptyFolder,
+        ),
+    ];
+    final ordered = [
+      for (final book in visible) if (book.favorite) book,
+      for (final book in visible) if (!book.favorite) book,
+    ];
+    return libraryList(
+      header: header,
+      folderCount: children.length,
+      folderBuilder: (ctx, i) => _folderTile(ctx, children[i]),
+      bookCount: ordered.length,
+      bookBuilder: (ctx, i) {
+        final book = ordered[i];
+        return libraryBookCard(ctx, book, _readingPath,
+          toggle: _savingFavorites.contains(book) ? null : () => _toggleBookFavorite(book),
+          menu: () => _bookMenu(book),
+          open: () => _open(book),
+        );
+      },
     );
   }
 
@@ -2462,7 +2354,18 @@ class _LibraryPageState extends State<LibraryPage> {
     if (!mounted || confirmed != true || url.isEmpty) return;
     if (!catalogs.contains(url)) {
       setState(() => catalogs.add(url));
-      await _save();
+      try {
+        await _save();
+      } catch (_) {
+        catalogs.remove(url);
+        if (mounted) {
+          setState(() {});
+          _messages.showTimedNotice(
+            SnackBar(content: Text(_appStrings(context).catalogSaveFailure)),
+          );
+        }
+        return;
+      }
     }
     if (!mounted) return;
     await _openCatalog(url);
@@ -2804,6 +2707,7 @@ class _LibraryPageState extends State<LibraryPage> {
         final pdfOutputStorageId = encodedPdfOutput == null || encodedPdfOutput == ''
             ? null : await documents.restore(encodedPdfOutput, loadBlock);
 
+        payload['readingId'] ??= payload['storageId'];
         payload['storageId'] = storageId;
         payload['pdfOutputStorageId'] = pdfOutputStorageId;
         for (final note in payload['audioNotes'] as List? ?? []) {
@@ -3299,6 +3203,7 @@ class _LibraryPageState extends State<LibraryPage> {
           await prefs.setBool('${prefix}_linked', false);
           await prefs.remove('${prefix}_checksum');
           await prefs.remove('${prefix}_synced_revision');
+          await prefs.remove('${prefix}_reading_base');
           await prefs.remove('${prefix}_last_success');
           schedule.cancel();
           _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
@@ -4227,6 +4132,9 @@ class _LibraryPageState extends State<LibraryPage> {
     Map<String, dynamic> data,
     int checkpoint, {
     bool local = false,
+    String? provider,
+    String? remoteTag,
+    ReadingDelta? delta,
     LoadBlock? loadBlock,
   }) async {
     final message =
@@ -4262,7 +4170,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final restoredDailyMinutes = _decodeReadingMinutesByDay(
       data['readingMinutesByDay'],
     );
-    final restoredMinutes = (data['minutes'] as num?)?.toInt() ?? 0;
+    var restoredMinutes = (data['minutes'] as num?)?.toInt() ?? 0;
     final remoteGoal = (data['goal'] as num?)?.toInt() ?? 20;
     final days = List<String>.from(data['readingDays'] as List? ?? []);
     final folderNames = (data['readingFolders'] as List? ?? [])
@@ -4282,6 +4190,22 @@ class _LibraryPageState extends State<LibraryPage> {
     final restored = await _restoreBooksFromPayload(bookPayloads, loadBlock);
     final restoredFolders = ReadingFolders.restore(folderNames, restored);
     try {
+      final sync = <String, Object?>{};
+      if (provider != null) {
+        final remote = ReadingSnapshot(restored, restoredDailyMinutes);
+        final revision = (prefs.getInt('readcon_local_revision') ?? 0) + 1;
+        // Commit the remote baseline with the library. A merged reading
+        // delta remains pending until its upload succeeds.
+        final synced = revision;
+        sync['${provider}_checksum'] = remoteTag;
+        sync['${provider}_synced_revision'] = synced;
+        sync['${provider}_reading_base'] = remote.encode(synced);
+        if (delta != null) {
+          if (!remote.unique) throw StateError(appMessages.invalidBook);
+          restoredMinutes += delta.apply(restored, restoredDailyMinutes, days);
+          sync['readcon_local_revision'] = synced + 1;
+        }
+      }
       for (final b in restored) {
         for (final note in b.audioNotes) {
           await note.store();
@@ -4320,6 +4244,7 @@ class _LibraryPageState extends State<LibraryPage> {
           if (preferences != null)
             'readcon_appearance_preferences': jsonEncode(preferences.toJson()),
           ..._nextRevision(prefs),
+          ...sync,
         });
         for (final snapshot in snapshots) { snapshot.commit(); }
       });
@@ -4468,6 +4393,12 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!_localWrites.isCurrent(checkpoint)) throw StateError(appMessages.libraryBusy);
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt('readcon_google_drive_synced_revision');
+      late final reading = ReadingSnapshot(books, readingMinutesByDay);
+      final delta = lastRevision == localRevision || lastTag == null ||
+          remoteTag == null || lastTag == remoteTag ? null : reading.changes(
+        prefs.getString('readcon_google_drive_reading_base'), lastRevision,
+        prefs.getInt('readcon_content_revision'), localRevision,
+      );
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
                 books.isNotEmpty ||
@@ -4487,7 +4418,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final remoteChanged =
           remoteExists && (lastTag == null || remoteTag != lastTag);
       var direction = '';
-      if (remoteData != null && localChanged && remoteChanged) {
+      if (remoteData != null && localChanged && remoteChanged && delta == null) {
         if (!interactiveAuth) {
           _showDriveStatus(_DriveStatus.failed);
           if (mounted) {
@@ -4555,9 +4486,12 @@ class _LibraryPageState extends State<LibraryPage> {
             AppLocalizations.of(context)!.driveBackupIncompatible,
           );
         await _applyCloudBackup(
-          data, checkpoint, loadBlock: (hash) => read('ReadCon-block-$hash.json'),
+          data, checkpoint, provider: 'readcon_google_drive',
+          remoteTag: remoteTag, delta: delta,
+          loadBlock: (hash) => read('ReadCon-block-$hash.json'),
         );
       } else {
+        final baseline = reading.encode(localRevision);
         _phase(appMessages.driveListing);
         final inventory = await _blobNames(token);
         _phase(appMessages.driveSending);
@@ -4597,14 +4531,16 @@ class _LibraryPageState extends State<LibraryPage> {
         await prefs.writeBatch({
           'readcon_google_drive_checksum': tag,
           'readcon_google_drive_synced_revision': localRevision,
+          'readcon_google_drive_reading_base': baseline,
         });
         await _cleanupBackup(prefs, inventory, token, uploaded, interactiveAuth);
       }
-      if (direction == 'remote') {
-        await prefs.writeBatch({
-          'readcon_google_drive_checksum': remoteTag,
-          'readcon_google_drive_synced_revision': localRevision + 1,
-        });
+      if (mounted && direction == 'remote' && delta != null) {
+        if (!retry) {
+          await _syncGoogleDriveNow(interactiveAuth, retry: true);
+          return;
+        }
+        _driveFollowUp = true;
       }
       if (!mounted) return;
       final strings = _appStrings(context);
@@ -4882,6 +4818,12 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!_localWrites.isCurrent(checkpoint)) throw StateError(appMessages.libraryBusy);
       final localRevision = prefs.getInt('readcon_local_revision') ?? 0;
       final lastRevision = prefs.getInt('readcon_onedrive_app_synced_revision');
+      late final reading = ReadingSnapshot(books, readingMinutesByDay);
+      final delta = lastRevision == localRevision || lastTag == null ||
+          remoteTag == null || lastTag == remoteTag ? null : reading.changes(
+        prefs.getString('readcon_onedrive_app_reading_base'), lastRevision,
+        prefs.getInt('readcon_content_revision'), localRevision,
+      );
       final localChanged = lastRevision == null
           ? localRevision > 0 ||
                 books.isNotEmpty ||
@@ -4902,7 +4844,7 @@ class _LibraryPageState extends State<LibraryPage> {
           remoteExists && (lastTag == null || remoteTag != lastTag);
 
       var direction = '';
-      if (remoteData != null && localChanged && remoteChanged) {
+      if (remoteData != null && localChanged && remoteChanged && delta == null) {
         if (!interactiveAuth) {
           _showDriveStatus(_DriveStatus.failed, oneDrive: true);
           if (mounted) {
@@ -4970,9 +4912,12 @@ class _LibraryPageState extends State<LibraryPage> {
         }
 
         await _applyCloudBackup(
-          data, checkpoint, loadBlock: (hash) => read('ReadCon-block-$hash.json'),
+          data, checkpoint, provider: 'readcon_onedrive_app',
+          remoteTag: remoteTag, delta: delta,
+          loadBlock: (hash) => read('ReadCon-block-$hash.json'),
         );
       } else {
+        final baseline = reading.encode(localRevision);
         _phase(appMessages.driveListing);
         final inventory = await _blobNames(token, folderId);
         _phase(appMessages.driveSending);
@@ -5000,15 +4945,17 @@ class _LibraryPageState extends State<LibraryPage> {
         await prefs.writeBatch({
           'readcon_onedrive_app_checksum': tag,
           'readcon_onedrive_app_synced_revision': localRevision,
+          'readcon_onedrive_app_reading_base': baseline,
         });
         await _cleanupBackup(prefs, inventory, token, uploaded, interactiveAuth, folder: folderId);
       }
 
-      if (direction == 'remote') {
-        await prefs.writeBatch({
-          'readcon_onedrive_app_checksum': remoteTag,
-          'readcon_onedrive_app_synced_revision': localRevision + 1,
-        });
+      if (mounted && direction == 'remote' && delta != null) {
+        if (!retry) {
+          await _syncOneDriveNow(interactiveAuth, retry: true);
+          return;
+        }
+        _oneFollowUp = true;
       }
       if (!mounted) return;
       final strings = _appStrings(context);
@@ -5200,14 +5147,104 @@ class _LibraryPageState extends State<LibraryPage> {
   );
   void _note(Book b) => _editBookNote(context, b, _save);
 
-  IconData _icon(String e) => e == 'pdf'
+}
+
+Widget libraryList({
+  required List<Widget> header,
+  required int folderCount,
+  required IndexedWidgetBuilder folderBuilder,
+  required int bookCount,
+  required IndexedWidgetBuilder bookBuilder,
+}) => ListView.builder(
+  padding: _pagePadding,
+  itemCount: header.length + folderCount + bookCount,
+  itemBuilder: (context, i) {
+    if (i < header.length) return header[i];
+    final index = i - header.length;
+    if (index < folderCount) return folderBuilder(context, index);
+    return bookBuilder(context, index - folderCount);
+  },
+);
+
+Widget libraryBookCard(BuildContext context, Book b, String path, {
+  required VoidCallback? toggle,
+  required VoidCallback menu,
+  required VoidCallback open,
+}) {
+  final progress = _appStrings(context).readProgress(
+    b.ext.toUpperCase(), (b.progress * 100).round(),
+  );
+  return Card(
+    key: ObjectKey(b),
+    margin: const EdgeInsets.only(bottom: 10),
+    child: ListTile(
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
+      titleAlignment: ListTileTitleAlignment.center,
+      leading: b.ext == 'pdf'
+          ? _PdfBookCover(storageId: b.storageId)
+          : Container(
+              width: 48,
+              height: 58,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                _bookIcon(b.ext),
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+      title: Text(
+        b.name,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(progress),
+          const SizedBox(height: 5),
+          LinearProgressIndicator(
+            value: b.progress,
+            minHeight: 3,
+            semanticsLabel: progress,
+          ),
+          if (b.folderPath != path)
+            Text(
+              b.folderPath,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+        ],
+      ),
+      minTileHeight: 76,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _FavoriteButton(
+            b.favorite,
+            toggle,
+          ),
+          IconButton(
+            tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+            icon: const Icon(Icons.more_vert),
+            onPressed: menu,
+          ),
+        ],
+      ),
+      onTap: open,
+    ),
+  );
+}
+
+IconData _bookIcon(String e) => e == 'pdf'
       ? Icons.picture_as_pdf
       : e == 'cbz'
       ? Icons.collections_bookmark
       : e == 'epub'
       ? Icons.auto_stories
       : Icons.description;
-}
 
 class _PdfBookCover extends StatefulWidget {
   const _PdfBookCover({required this.storageId});
@@ -5494,4 +5531,85 @@ String decodeArticle(List<int> bytes, String? contentType) {
   return String.fromCharCodes(bytes.map(
     (b) => b >= 128 && b < 160 ? windows.codeUnitAt(b - 128) : b,
   ));
+}
+
+
+class AnnotationCounter {
+  AnnotationCounter(this._digests);
+  final AnnotationDigests _digests;
+  int _count = 0;
+  List<String> _bookKeys(Book b) => [
+    ...?BookPages.of(b).digests,
+    for (final item in [
+      ...b.inkStrokes, ...b.highlights, ...b.markups, ...b.textAnnotations,
+      ...b.audioNotes,
+    ])
+      _digests.key(b.storageId, item),
+  ];
+  final _keysByBook = Map<Book, List<String>>.identity();
+  // Current multiplicity minus the backup multiplicity, including duplicates.
+  final _balance = <String, int>{};
+  int count(List<Book> books, List<String>? backup, int backedUpCount, [Book? changed]) {
+    var added = _count;
+    void adjust(String key, int delta) {
+      final before = _balance[key] ?? 0;
+      final after = before + delta;
+      added += math.max(0, after) - math.max(0, before);
+      if (after == 0) {
+        _balance.remove(key);
+      } else {
+        _balance[key] = after;
+      }
+    }
+
+    if (changed == null || !_keysByBook.containsKey(changed)) {
+      changed = null;
+      _keysByBook.clear();
+      _balance.clear();
+      added = backup == null ? -backedUpCount : 0;
+      for (final key in backup ?? const <String>[]) {
+        adjust(key, -1);
+      }
+    }
+    for (final book in changed == null ? books : [changed]) {
+      final previous = _keysByBook[book] ?? const <String>[];
+      // A successful page commit already computed these hashes. A full
+      // recount still reads the live objects (e.g. during a backup).
+      final committed = changed == null ? null : BookPages.of(book).committedDigests;
+      final keys = _keysByBook[book] = committed == null ? _bookKeys(book) : [
+        ...committed,
+        for (final note in book.audioNotes) _digests.key(book.storageId, note),
+      ];
+      // Keep the common prefix and suffix in the multiset. Repeated keys
+      // are significant, so a set difference would undercount duplicates.
+      var start = 0, oldEnd = previous.length, end = keys.length;
+      while (start < oldEnd && start < end && previous[start] == keys[start]) {
+        start++;
+      }
+      while (oldEnd > start && end > start && previous[oldEnd - 1] == keys[end - 1]) {
+        oldEnd--;
+        end--;
+      }
+      for (var i = start; i < oldEnd; i++) {
+        adjust(previous[i], -1);
+      }
+      for (var i = start; i < end; i++) {
+        adjust(keys[i], 1);
+      }
+    }
+    return _count = added;
+  }
+}
+
+int nextStudyReview(List<FlashcardDeck> decks, DateTime now) {
+  var review = -1;
+  for (final deck in decks) {
+    if (deck.archived) continue;
+    final ms = deck.nextReviewMillis(now);
+    if (ms == null) continue;
+    if (ms <= now.millisecondsSinceEpoch) return 0;
+    final due = (ms + 999) ~/ 1000;
+    if (review < 0 || due < review) review = due;
+  }
+  return review;
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -25,6 +26,43 @@ Future<void> openDeckGrid(WidgetTester tester) async {
 
 void main() {
   configureCardTests();
+  testWidgets('folder search only opens matching scope including nested decks', (tester) async {
+    final folder = FlashcardDeck(name: 'Course', type: 'folder');
+    final child = FlashcardDeck(name: 'Module', type: 'folder', parentId: folder.id);
+    for (final scoped in [false, true]) {
+      final opened = <int>[];
+      FlashcardDeck deferred(int i) {
+        final deck = FlashcardDeck(
+          name: 'Deck $i',
+          parentId: i == 0 ? folder.id : i == 1 ? child.id : null,
+          cards: List.generate(100, (j) => BookFlashcard(
+            front: i == 1 && j == 99 ? 'needle' : 'front $j',
+            back: 'answer',
+          )),
+        );
+        final row = encodeLocalDeck(deck);
+        return FlashcardDeck.deferred(jsonDecode(deck.header()), () {
+          opened.add(i);
+          return row;
+        });
+      }
+      final decks = [folder, child, ...List.generate(50, deferred)];
+      await tester.pumpWidget(host(FlashcardsPage(
+        key: ValueKey(scoped), decks: decks, onSave: () async {},
+        folder: scoped ? folder : null,
+      )));
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+      await tester.enterText(find.byType(TextField).first, 'needle');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(find.text('Deck 1'), findsOneWidget);
+      expect(opened, scoped ? [0, 1] : List.generate(50, (i) => i));
+      // ignore: avoid_print
+      print('RCBENCH search scoped=$scoped opened=${opened.length} cards=${opened.length * 100}');
+    }
+  });
+
   testWidgets('malformed inline media does not prevent studying a card', (tester) async {
     await tester.pumpWidget(host(const Scaffold(
       body: CardContent('<img src="damaged.png">', [

@@ -551,6 +551,38 @@ class FlashcardDeck {
   bool get loaded => _loadCards == null;
   Map<String,dynamic>? _summary;
   int _statsRevision = 0;
+  void invalidateStats() => _statsRevision++;
+
+  int _reviewRevision = -1;
+  int _reviewLength = -1;
+  DateTime? _reviewChecked;
+  int? _reviewMillis;
+
+  // Cache an absolute time, never a countdown. A past-due result only
+  // remains valid while the clock moves forward.
+  int? nextReviewMillis(DateTime now) {
+    if (!loaded) return deferredDue;
+    final checked = _reviewChecked;
+    if (_reviewRevision == _statsRevision && _reviewLength == cards.length &&
+        checked != null && !now.isBefore(checked)) {
+      return _reviewMillis;
+    }
+    int? next;
+    for (final card in cards) {
+      if (card.isNew || card.suspended) continue;
+      if (card.isDue(now)) {
+        next = 0;
+        break;
+      }
+      final due = card.dueAt!.millisecondsSinceEpoch;
+      if (next == null || due < next) next = due;
+    }
+    _reviewRevision = _statsRevision;
+    _reviewLength = cards.length;
+    _reviewChecked = now;
+    return _reviewMillis = next;
+  }
+
   int get cardCount => _summary?['length'] as int? ?? cards.length;
   int? get deferredDue => _summary?['nextDue'] as int?;
   List<BookFlashcard> get cards {
@@ -931,6 +963,7 @@ class Book {
     required this.name,
     required this.ext,
     required this.storageId,
+    String? readingId,
     this.pdfOutputStorageId,
     this.pdfOutputDirty = false,
     this.favorite = false,
@@ -952,7 +985,8 @@ class Book {
     List<BookImage>? images,
     List<BookTextAnnotation>? textAnnotations,
     List<BookAudioNote>? audioNotes,
-  }) : highlights = highlights ?? [],
+  }) : readingId = readingId ?? storageId,
+       highlights = highlights ?? [],
        flashcards = flashcards ?? [],
        inkStrokes = inkStrokes ?? [],
        markups = markups ?? [],
@@ -965,6 +999,11 @@ class Book {
        audioNotes = audioNotes ?? [];
 
   String name, ext, storageId, note, collection, folderPath;
+  // File storage IDs can change during a restore.
+  final String readingId;
+  String get encodedPosition => jsonEncode([
+    currentPage, if (textOffset != null) textOffset, progress,
+  ]);
   String? pdfOutputStorageId;
   bool pdfOutputDirty;
   bool favorite;
@@ -1024,6 +1063,7 @@ class Book {
     'name': name,
     'ext': ext,
     'storageId': storageId,
+    'readingId': readingId,
     if (collection.isNotEmpty) 'collection': collection,
     if (folderPath.isNotEmpty) 'folderPath': folderPath,
     'pdfOutputStorageId': pdfOutputStorageId,
@@ -1064,6 +1104,7 @@ class Book {
     name: j['name'],
     ext: j['ext'],
     storageId: j['storageId'],
+    readingId: j['readingId'] as String?,
     collection: j['collection']?.toString() ?? '',
     folderPath: ReadingFolders.normalize(j['folderPath']),
     pdfOutputStorageId: j['pdfOutputStorageId'],

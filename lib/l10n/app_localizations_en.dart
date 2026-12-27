@@ -795,6 +795,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String saveBookmarkError(Object error) {
     return 'Could not save the bookmark: $error';
   }
+  @override
+  String saveBookFavoriteError(Object error) {
+    return 'Could not update favorites: $error';
+  }
 
   @override
   String bookmarkAdded(Object page) {

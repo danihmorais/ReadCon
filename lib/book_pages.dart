@@ -10,6 +10,7 @@ class BookPages {
   bool pending = false;
   Future<void>? _loading;
   String? row;
+  String? savedPosition;
   Object? _metadata;
 
   static Object metadata(Book b) => (
@@ -19,14 +20,33 @@ class BookPages {
 
   static String key(Book b, String page) => 'readcon_layers:${b.storageId}:$page';
 
-  Iterable<String> keys(Book b) =>
-      (index?['pages'] as Map? ?? const {}).keys.cast<String>().map((p) => key(b, p));
+  static String _hashKey(Book book, String page) =>
+      'readcon_layer_keys:${book.storageId}:$page';
 
-  List<String>? get digests => pending ? (index!['keys'] as List).cast<String>() : null;
+  // Large books keep derived annotation hashes outside the book row. They
+  // share the transaction of the page they describe, never the cloud format.
+  Map<String, List<String>> _pageHashes = {};
+  bool needsHashRepair = false;
+
+  Iterable<String> keys(Book b) sync* {
+    for (final page in (index?['pages'] as Map? ?? const {}).keys.cast<String>()) {
+      yield key(b, page);
+      if (index?['pageKeys'] == true) yield _hashKey(b, page);
+    }
+  }
+
+  Iterable<String>? get digests => pending ? committedDigests : null;
+  Iterable<String>? get committedDigests {
+    if (index?['pageKeys'] == true) return _pageHashes.values.expand((v) => v);
+    return (index?['keys'] as List?)?.cast<String>();
+  }
+
   int get highlightCount => (index!['order']['highlights'] as List).length;
 
-  void attach(Book b, String saved, Map<String, dynamic>? data) {
+  void attach(Book b, String saved, Map<String, dynamic>? data,
+      {List<String>? Function(String)? readHashes}) {
     row = saved;
+    savedPosition = b.encodedPosition;
     _metadata = metadata(b);
     index = data;
     pending = data != null;
@@ -37,6 +57,26 @@ class BookPages {
               !RegExp(r'^[a-f0-9]{64}$').hasMatch(e.value)) ||
           (data['keys'] as List).any((key) => key is! String)) {
         throw FormatException(appMessages.invalidBook);
+      }
+      if (data['pageKeys'] == true) {
+        final expected = <String, int>{};
+        for (final field in fields) {
+          if (field == 'images') continue;
+          for (final page in data['order'][field] as List) {
+            expected[page as String] = (expected[page] ?? 0) + 1;
+          }
+        }
+        for (final page in (data['pages'] as Map).keys.cast<String>()) {
+          final hashes = readHashes?.call(_hashKey(b, page));
+          if (hashes == null || hashes.length != (expected[page] ?? 0) ||
+              hashes.any((hash) => hash.length != 64)) {
+            // The original layers are authoritative. Rebuild this derived
+            // record from verified layers instead of hiding the book.
+            needsHashRepair = true;
+            continue;
+          }
+          _pageHashes[page] = hashes;
+        }
       }
       for (final field in fields) {
         final sequence = data['order'][field];
@@ -123,6 +163,7 @@ class BookPages {
   ({String row, void Function() commit}) prepare(Book b, Map<String,Object?> changes,
       AnnotationDigests hashes, {bool dirty = false, bool paged = kIsWeb}) {
     final signature = metadata(b);
+    final position = b.encodedPosition;
     if (!dirty && row != null && signature == _metadata) {
       return (row: row!, commit: () {});
     }
@@ -130,9 +171,14 @@ class BookPages {
     final order = <String,List<String>>{};
     final groups = paged && !pending ? _groups(b, order) : null;
     final highlightKeys = <BookHighlight,String>{};
+    final pageHashes = <String, List<String>>{};
     if (groups != null) {
       final pages = <String,String>{};
       final old = index?['pages'] as Map? ?? const {};
+      // Avoid extra records on small books and keep the split after deletions.
+      final split = index?['pageKeys'] == true ||
+          b.inkStrokes.length + b.highlights.length + b.markups.length +
+              b.textAnnotations.length >= 1024;
       for (final h in b.highlights) {
         highlightKeys[h] = hashes.key(b.storageId, h);
       }
@@ -150,13 +196,32 @@ class BookPages {
           if (digest != old[page]) changes[key(b, page)] = value;
           pages[page] = digest;
         }
+        if (split) {
+          final cached = _pageHashes[page];
+          if (unchanged && cached != null) {
+            pageHashes[page] = cached;
+          } else {
+            final values = [
+              for (final field in fields)
+                if (field != 'images')
+                  for (final item in entry.value[field] ?? const <Object>[])
+                    hashes.key(b.storageId, item),
+            ];
+            pageHashes[page] = values;
+            if (!listEquals(values, cached)) changes[_hashKey(b, page)] = values;
+          }
+        }
       }
       for (final page in old.keys.cast<String>()) {
-        if (!pages.containsKey(page)) changes[key(b, page)] = null;
+        if (!pages.containsKey(page)) {
+          changes[key(b, page)] = null;
+          if (split) changes[_hashKey(b, page)] = null;
+        }
       }
       next = pages.isEmpty ? null : {
         'pages':pages, 'order':order,
-        'keys':[
+        if (split) 'pageKeys': true,
+        'keys': split ? const <String>[] : [
           for (final item in [...b.inkStrokes,...b.highlights,...b.markups,...b.textAnnotations])
             hashes.key(b.storageId, item),
         ],
@@ -168,10 +233,13 @@ class BookPages {
     });
     return (row: value, commit: () {
       row = value;
+      savedPosition = position;
       _metadata = signature;
       index = next;
       if (groups != null) {
         _snapshot = groups;
+        _pageHashes = pageHashes;
+        needsHashRepair = false;
         _highlightKeys..clear()..addAll(highlightKeys);
       }
     });
