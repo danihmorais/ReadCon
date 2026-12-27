@@ -51,7 +51,39 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection)
         }[kind] ?? points;
       return path;
   }
-  function geometry({kind, points}) {
+  const measure = document.createElement?.('canvas').getContext('2d');
+  if (measure) measure.font = '14px sans-serif';
+  const layouts = new Map();
+  function noteLayout(label = '') {
+    if (layouts.has(label)) return layouts.get(label);
+    const lines = [];
+    const width = text => measure?.measureText(text).width ?? Array.from(text).length * 9;
+    for (const paragraph of label.split(/\r?\n/)) {
+      let line = '';
+      for (const word of paragraph.split(/(\s+)/u)) {
+        if (width(line + word) > 100 && line.trim()) {
+          lines.push(line.trimEnd());
+          line = '';
+        }
+        for (const ch of word) {
+          if (!line && !ch.trim()) continue;
+          if (width(line + ch) > 100) {
+            lines.push(line);
+            line = '';
+          }
+          line += ch;
+        }
+      }
+      lines.push(line.trimEnd());
+    }
+    const result = {lines, half: Math.max(22, lines.length * 9 + 6)};
+    if (layouts.size >= 256) layouts.clear();
+    layouts.set(label, result);
+    return result;
+  }
+  const branch = i => t('notebookBranch') + ' ' + (i + 2);
+  const spacing = () => Math.max(56, ...[-1,0,1].map(i => noteLayout(branch(i)).half * 2 + 12));
+  function geometry({kind, points, label}) {
     const [x,y] = points[0], [a,b] = points.at(-1);
     if (kind === 'ellipse') {
       const n = Math.max(48, Math.ceil(Math.sqrt(Math.max(Math.abs(a-x),Math.abs(b-y))) * 8));
@@ -61,10 +93,13 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection)
       })];
     }
     if (kind === 'map' || kind.startsWith('sticky-')) {
-      const box = (u,v) => outline('rect', [[u-58,v-22],[u+58,v+22]]);
-      const paths = [box(x,y)];
+      const box = (u,v,text) => {
+        const {half} = noteLayout(text);
+        return outline('rect', [[u-58,v-half],[u+58,v+half]]);
+      };
+      const paths = [box(x,y,label)];
       if (kind === 'map') for (const i of [-1,0,1])
-        paths.push([[x,y],[x+145,y+i*56]],box(x+145,y+i*56));
+        paths.push([[x,y],[x+145,y+i*spacing()]],box(x+145,y+i*spacing(),branch(i)));
       return paths;
     }
     return [outline(kind,points)];
@@ -113,31 +148,32 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection)
       group.append(svg('ellipse', { cx, cy, rx: Math.abs(x - a) / 2, ry: Math.abs(y - b) / 2 }));
     } else if (kind === 'map' || kind.startsWith('sticky-')) {
       const note = (u, v, text, fill) => {
+        const {lines, half} = noteLayout(text);
         group.append(
           svg('rect', {
             x: u - 58,
-            y: v - 22,
+            y: v - half,
             width: 116,
-            height: 44,
+            height: half * 2,
             rx: 6,
             fill,
             stroke: 'none',
           }),
         );
-        const node = svg('text', {
-          x: u,
-          y: v + 5,
-          'text-anchor': 'middle',
-          stroke: 'none',
-          fill: '#202020',
+        lines.forEach((line, index) => {
+          const node = svg('text', {
+            x: u, y: v + 5 + (index - (lines.length - 1) / 2) * 18,
+            'text-anchor': 'middle', 'font-size': 14, 'font-family': 'sans-serif',
+            stroke: 'none', fill: '#202020',
+          });
+          node.textContent = line;
+          group.append(node);
         });
-        node.textContent = text;
-        group.append(node);
       };
       if (kind === 'map') {
         for (const i of [-1, 0, 1]) {
-          group.append(svg('line', { x1: x, y1: y, x2: x + 145, y2: y + i * 56 }));
-          note(x + 145, y + i * 56, t('notebookBranch') + ' ' + (i + 2), '#cde7ff');
+          group.append(svg('line', { x1: x, y1: y, x2: x + 145, y2: y + i * spacing() }));
+          note(x + 145, y + i * spacing(), branch(i), '#cde7ff');
         }
       }
       note(
@@ -199,7 +235,7 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection)
         const radius = (mark.width || 1) / 2;
         for (const [x, y] of mark.points) {
           item.right = Math.max(item.right, x + (map ? 203 : sticky ? 58 : radius));
-          item.bottom = Math.max(item.bottom, y + (map ? 78 : sticky ? 22 : radius));
+          item.bottom = Math.max(item.bottom, y + (map ? Math.max(noteLayout(mark.label).half, spacing() + noteLayout(branch(1)).half) : sticky ? noteLayout(mark.label).half : radius));
           if (map || sticky) break;
         }
       }
@@ -558,13 +594,14 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection)
         if (tool === 'map' || tool.startsWith('sticky-')) {
           const box = layer.getBoundingClientRect();
           const right = tool === 'map' ? 203 : 58;
-          const halfHeight = tool === 'map' ? 78 : 22;
+          mark.label = window.prompt(t('fieldText'), t('notebookIdea'));
+          if (!mark.label) return;
+          const halfHeight = Math.max(noteLayout(mark.label).half,
+            tool === 'map' ? spacing() + noteLayout(branch(-1)).half : 0);
           mark.points = [[
             Math.max(58, Math.min(x, box.width - right)),
             Math.max(halfHeight, Math.min(y, box.height - halfHeight)),
           ]];
-          mark.label = window.prompt(t('fieldText'), t('notebookIdea'));
-          if (!mark.label) return;
         }
         commit(() => marks.set(crypto.randomUUID(), mark));
       }

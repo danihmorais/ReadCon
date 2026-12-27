@@ -77,7 +77,7 @@ extension _ReaderAudioTools on _ReaderPageState {
     Future<void> exit(BuildContext sheet, {bool close = true}) async {
       if (prompting || _audioBusy || !_isRecordingAudio) return;
       prompting = true;
-      final action = await showDialog<String>(
+      final decision = showDialog<String>(
         context: sheet,
         builder: (c) => AlertDialog(
           title: Text(
@@ -102,6 +102,9 @@ extension _ReaderAudioTools on _ReaderPageState {
           ],
         ),
       );
+      _recordingDecision = decision;
+      final action = await decision;
+      _recordingDecision = null;
       prompting = false;
       if (action == null || !mounted || !_isRecordingAudio || _audioBusy) {
         return;
@@ -347,11 +350,18 @@ extension _ReaderAudioTools on _ReaderPageState {
       _audioRequest++;
       await _audioPlayer?.stop();
       _playingNote = null;
+      final encoder = kIsWeb && await recorder.isEncoderSupported(AudioEncoder.opus)
+          ? AudioEncoder.opus
+          : AudioEncoder.aacLc;
+      if (encoder == AudioEncoder.aacLc && !await recorder.isEncoderSupported(encoder)) {
+        throw UnsupportedError(encoder.name);
+      }
+      if (!mounted || !_audioSheetOpen) return;
       final path = createAudioRecordingPath();
       _audioRecordingPath = path;
       await recorder.start(
         RecordConfig(
-          encoder: AudioEncoder.opus,
+          encoder: encoder,
           bitRate: 64000,
           sampleRate: 22050,
           numChannels: 1,
@@ -412,6 +422,7 @@ extension _ReaderAudioTools on _ReaderPageState {
     if (recorder == null) return;
     _audioBusy = true;
     _refreshAudioSheet();
+    final decision = _recordingDecision;
     final stoppedAt = DateTime.now();
     String? stoppedPath;
     String? filePath;
@@ -425,6 +436,9 @@ extension _ReaderAudioTools on _ReaderPageState {
       _audioRecordingStartedAt = null;
       if (mounted) _setReaderState(() => _isRecordingAudio = false);
       _refreshAudioSheet();
+      // Stop on time, but respect the open dialog before persisting anything.
+      if (decision != null && await decision == 'discard') return;
+      if (!mounted) return;
       if (filePath == null || page == null || startedAt == null) {
         throw FormatException(strings.audioRecordingNoFile);
       }

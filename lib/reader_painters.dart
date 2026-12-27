@@ -217,7 +217,21 @@ class _MarkupPainter extends CustomPainter {
       !listEquals(markups, oldDelegate.markups);
 }
 
+// Legacy annotations stored fixed pixels with no viewport metadata.
+// Use a 595-point reference (A4) to preserve their typical exported size.
+double markupScale(double pageWidth) => pageWidth / 595;
+
 void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
+  if (size.isEmpty || markup.hidden) return;
+  final fixed = markup.kind == 'eraser' || markup.kind == 'eraserSelect';
+  final scale = fixed ? 1.0 : markupScale(size.width);
+  canvas.save();
+  canvas.scale(scale);
+  _paintMarkupAtReferenceSize(canvas, size / scale, markup);
+  canvas.restore();
+}
+
+void _paintMarkupAtReferenceSize(Canvas canvas, Size size, BookMarkup markup) {
   if (markup.hidden) return;
   final color = Color(markup.color).withValues(alpha: markup.opacity);
   final strokeWidth = (markup.width * size.width / 400)
@@ -282,7 +296,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
   }
   if (markup.points.isEmpty) return;
   final sourcePoints = markup.kind == 'polyLine'
-      ? _simplifyMarkupPoints(markup.points, size)
+      ? simplifyMarkupPoints(markup.points, size)
       : markup.points;
   final points = sourcePoints
       .map((point) => Offset(point.dx * size.width, point.dy * size.height))
@@ -571,16 +585,12 @@ String _formattedMarkupMeasure(String kind, List<Offset> points) {
   if (kind == 'rectangleArea' || kind == 'volume') {
     return decimal.format((last.dx - first.dx).abs() * (last.dy - first.dy).abs());
   }
-  if (kind == 'perimeter') {
-    final width = (last.dx - first.dx).abs();
-    final height = (last.dy - first.dy).abs();
-    return decimal.format(2 * (width + height));
-  }
-  if (kind == 'polyLength') {
+  if (kind == 'polyLength' || kind == 'perimeter') {
     var length = 0.0;
     for (var index = 1; index < points.length; index++) {
       length += (points[index] - points[index - 1]).distance;
     }
+    if (kind == 'perimeter') length += (last - first).distance;
     return decimal.format(length);
   }
   return decimal.format((last - first).distance);

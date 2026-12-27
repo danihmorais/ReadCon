@@ -91,6 +91,8 @@ class AppPreferences {
     this.accentColor = 0xff185d9b,
     this.readerMarkupColor = 0xff185d9b,
     this.readerMarkupWidth = 3,
+    this.readerEraserRadius = 12,
+    this.readerMarkerWidth = 18,
     this.readerTwoPages = false,
     this.readerPageFlow = ReaderPageFlow.automatic,
     this.stylusButtonTool = 'eraserSelect',
@@ -112,6 +114,8 @@ class AppPreferences {
   final int accentColor;
   final int readerMarkupColor;
   final double readerMarkupWidth;
+  final double readerEraserRadius;
+  final double readerMarkerWidth;
   final bool readerTwoPages;
   final ReaderPageFlow readerPageFlow;
   final String stylusButtonTool;
@@ -130,6 +134,8 @@ class AppPreferences {
     int? accentColor,
     int? readerMarkupColor,
     double? readerMarkupWidth,
+    double? readerEraserRadius,
+    double? readerMarkerWidth,
     bool? readerTwoPages,
     ReaderPageFlow? readerPageFlow,
     String? stylusButtonTool,
@@ -147,6 +153,8 @@ class AppPreferences {
     accentColor: accentColor ?? this.accentColor,
     readerMarkupColor: readerMarkupColor ?? this.readerMarkupColor,
     readerMarkupWidth: readerMarkupWidth ?? this.readerMarkupWidth,
+    readerEraserRadius: readerEraserRadius ?? this.readerEraserRadius,
+    readerMarkerWidth: readerMarkerWidth ?? this.readerMarkerWidth,
     readerTwoPages: readerTwoPages ?? this.readerTwoPages,
     readerPageFlow: readerPageFlow ?? this.readerPageFlow,
     stylusButtonTool: stylusButtonTool ?? this.stylusButtonTool,
@@ -168,6 +176,8 @@ class AppPreferences {
     'accentColor': accentColor,
     'readerMarkupColor': readerMarkupColor,
     'readerMarkupWidth': readerMarkupWidth,
+    'readerEraserRadius': readerEraserRadius,
+    'readerMarkerWidth': readerMarkerWidth,
     'readerTwoPages': readerTwoPages,
     'readerPageFlow': readerPageFlow.name,
     'stylusButtonTool': stylusButtonTool,
@@ -234,6 +244,10 @@ class AppPreferences {
       readerMarkupWidth: (number('readerMarkupWidth')?.toDouble() ?? 3)
           .clamp(1, 40)
           .toDouble(),
+      readerMarkerWidth: (number('readerMarkerWidth')?.toDouble() ?? 18)
+          .clamp(8, 40).toDouble(),
+      readerEraserRadius: (number('readerEraserRadius')?.toDouble() ?? 12)
+          .clamp(6, 24).toDouble(),
       readerTwoPages: json['readerTwoPages'] == true,
       readerPageFlow: pageFlow ?? ReaderPageFlow.automatic,
       stylusButtonTool: stylusButtonToolNames.contains(requestedStylusTool)
