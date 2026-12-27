@@ -551,6 +551,38 @@ class FlashcardDeck {
   bool get loaded => _loadCards == null;
   Map<String,dynamic>? _summary;
   int _statsRevision = 0;
+  void invalidateStats() => _statsRevision++;
+
+  int _reviewRevision = -1;
+  int _reviewLength = -1;
+  DateTime? _reviewChecked;
+  int? _reviewMillis;
+
+  // Cache an absolute time, never a countdown. A past-due result only
+  // remains valid while the clock moves forward.
+  int? nextReviewMillis(DateTime now) {
+    if (!loaded) return deferredDue;
+    final checked = _reviewChecked;
+    if (_reviewRevision == _statsRevision && _reviewLength == cards.length &&
+        checked != null && !now.isBefore(checked)) {
+      return _reviewMillis;
+    }
+    int? next;
+    for (final card in cards) {
+      if (card.isNew || card.suspended) continue;
+      if (card.isDue(now)) {
+        next = 0;
+        break;
+      }
+      final due = card.dueAt!.millisecondsSinceEpoch;
+      if (next == null || due < next) next = due;
+    }
+    _reviewRevision = _statsRevision;
+    _reviewLength = cards.length;
+    _reviewChecked = now;
+    return _reviewMillis = next;
+  }
+
   int get cardCount => _summary?['length'] as int? ?? cards.length;
   int? get deferredDue => _summary?['nextDue'] as int?;
   List<BookFlashcard> get cards {

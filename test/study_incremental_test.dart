@@ -4,6 +4,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
 void main() {
+  test('reminders follow time, edits, suspension and archival', () {
+    final now = DateTime.utc(2026);
+    final due = now.add(const Duration(milliseconds: 1250));
+    final card = BookFlashcard(front: 'Q', back: 'A', dueAt: due);
+    final deck = FlashcardDeck(name: 'deck', cards: [card]);
+    int check(DateTime at) => nextStudyReview([deck], at);
+    final seconds = now.millisecondsSinceEpoch ~/ 1000;
+    expect(check(now), seconds + 2);
+    expect(check(due), 0);
+    deck.invalidateStats();
+    expect(check(due), 0);
+    expect(check(now), seconds + 2);
+    deck.settings['archived'] = true;
+    expect(check(now), -1);
+    deck.settings['archived'] = false;
+    card.suspended = true;
+    deck.invalidateStats();
+    expect(check(now), -1);
+    card.suspended = false;
+    card.dueAt = null;
+    deck.invalidateStats();
+    expect(check(now), -1);
+    card.reviewCount = 1;
+    deck.invalidateStats();
+    expect(check(now), 0);
+    deck.cards.clear();
+    expect(check(now), -1);
+  });
+
   test('metadata is enough to open the library and read the next due date', () {
     final deck = FlashcardDeck(
       name: 'A',
@@ -22,6 +51,7 @@ void main() {
     });
     expect(lazy.name, 'A');
     expect(lazy.deferredDue, 0);
+    expect(nextStudyReview([lazy], DateTime.now()), 0);
     expect(DeckSummary(lazy, DateTime.now()).due, 1);
     expect(reads, 0);
     expect(lazy.cards.first.front, 'B');

@@ -513,13 +513,18 @@ class _LibraryPageState extends State<LibraryPage> {
             throw FormatException(appMessages.invalidBook);
           }
           final book = Book.fromJson(Map<String, dynamic>.from(decoded));
-          BookPages.of(book).attach(book, item, decoded['readconPages'] as Map<String,dynamic>?);
+          final pages = BookPages.of(book);
+          pages.attach(
+            book, item, decoded['readconPages'] as Map<String,dynamic>?,
+            readHashes: prefs.getStringList,
+          );
           final position = prefs.getString('readcon_position:${book.storageId}');
           if (position != null && !book.restorePosition(position)) {
             debugPrint('Ignoring an invalid reading position.');
           }
-          if (kIsWeb && decoded['readconPages'] == null &&
-              BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true)) {
+          if (pages.needsHashRepair) await pages.load(book, prefs.readLayer);
+          if (kIsWeb && (pages.needsHashRepair || (decoded['readconPages'] == null &&
+              BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true)))) {
             final changes = <String, Object?>{};
             final snapshot = BookPages.of(book).prepare(book, changes, _digests, dirty: true);
             migrated[i] = snapshot.row;
@@ -665,7 +670,7 @@ class _LibraryPageState extends State<LibraryPage> {
     // Notify a mounted FlashcardsPage about edits made from the reader or
     // another pane without invalidating all counters on unrelated rebuilds.
     for (final deck in changed == null ? flashcardDecks : [changed]) {
-      deck._statsRevision++;
+      deck.invalidateStats();
     }
     return _localWrites.run(() async {
       if (_libraryLoadFailed) throw StateError(appMessages.unavailableLibrary);
@@ -5530,12 +5535,29 @@ class AnnotationCounter {
       }
     }
     for (final book in changed == null ? books : [changed]) {
-      for (final key in _keysByBook[book] ?? const <String>[]) {
-        adjust(key, -1);
+      final previous = _keysByBook[book] ?? const <String>[];
+      // A successful page commit already computed these hashes. A full
+      // recount still reads the live objects (e.g. during a backup).
+      final committed = changed == null ? null : BookPages.of(book).committedDigests;
+      final keys = _keysByBook[book] = committed == null ? _bookKeys(book) : [
+        ...committed,
+        for (final note in book.audioNotes) _digests.key(book.storageId, note),
+      ];
+      // Keep the common prefix and suffix in the multiset. Repeated keys
+      // are significant, so a set difference would undercount duplicates.
+      var start = 0, oldEnd = previous.length, end = keys.length;
+      while (start < oldEnd && start < end && previous[start] == keys[start]) {
+        start++;
       }
-      final keys = _keysByBook[book] = _bookKeys(book);
-      for (final key in keys) {
-        adjust(key, 1);
+      while (oldEnd > start && end > start && previous[oldEnd - 1] == keys[end - 1]) {
+        oldEnd--;
+        end--;
+      }
+      for (var i = start; i < oldEnd; i++) {
+        adjust(previous[i], -1);
+      }
+      for (var i = start; i < end; i++) {
+        adjust(keys[i], 1);
       }
     }
     return _count = added;
@@ -5545,25 +5567,12 @@ class AnnotationCounter {
 int nextStudyReview(List<FlashcardDeck> decks, DateTime now) {
   var review = -1;
   for (final deck in decks) {
-    if (review == 0) break;
     if (deck.archived) continue;
-    if (!deck.loaded) {
-      final ms = deck.deferredDue;
-      if (ms != null) {
-        final due = ms <= now.millisecondsSinceEpoch ? 0 : (ms + 999) ~/ 1000;
-        if (review < 0 || due < review) review = due;
-      }
-      continue;
-    }
-    for (final card in deck.cards) {
-      if (card.isNew || card.suspended) continue;
-      if (card.isDue(now)) {
-        review = 0;
-        break;
-      }
-      final due = (card.dueAt!.millisecondsSinceEpoch + 999) ~/ 1000;
-      if (review < 0 || due < review) review = due;
-    }
+    final ms = deck.nextReviewMillis(now);
+    if (ms == null) continue;
+    if (ms <= now.millisecondsSinceEpoch) return 0;
+    final due = (ms + 999) ~/ 1000;
+    if (review < 0 || due < review) review = due;
   }
   return review;
 }

@@ -63,7 +63,9 @@ void main() {
       final row = reopened.getStringList('books')!.single;
       final data = jsonDecode(row);
       final copy = Book.fromJson(data);
-      final state = BookPages.of(copy)..attach(copy, row, data['readconPages']);
+      final state = BookPages.of(copy)..attach(copy, row, data['readconPages'],
+          readHashes: reopened.getStringList);
+      expect(state.digests, hasLength(size + 14));
       await state.load(copy, reopened.readLayer);
       expect(copy.inkStrokes.length, size + 14);
       expect(copy.inkStrokes.last.color, size + 13);
@@ -78,6 +80,8 @@ void main() {
         ))));
       final times = <int>[];
       for (var i = 0; i < 14; i++) {
+        // Each partial save invalidates one deck, leaving the other 49 alone.
+        decks[i].invalidateStats();
         final clock = Stopwatch()..start();
         final due = nextStudyReview(decks, now);
         final elapsed = clock.elapsedMicroseconds;
