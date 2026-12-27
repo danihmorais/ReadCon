@@ -639,13 +639,13 @@ test('Paper rejects taps on shapes, erases nearby strokes and deletes a selectio
   await p.mouse.down();
   await p.mouse.move(180, 250);
   await p.mouse.up();
-  await marks.first().waitFor();
+  await marks.first().waitFor({ state: 'attached' });
   await choose('eraser');
   await p.mouse.click(110, 259);
   await marks.first().waitFor({ state: 'detached' });
   const undo = async () => {
     await frame.locator('affine-paragraph').first().evaluate(el => el.doc.undo());
-    await marks.first().waitFor();
+    await marks.first().waitFor({ state: 'attached' });
   };
   await undo();
   await choose('default');

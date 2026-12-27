@@ -502,7 +502,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final layers = <String, Object?>{};
       final commits = <void Function()>[];
       for (final (i, item) in savedBooks.indexed) {
-        if (kIsWeb && slice.elapsedMilliseconds >= 12) {
+        if (slice.elapsedMilliseconds >= 12) {
           await Future<void>.delayed(Duration.zero);
           if (!mounted) return;
           slice.reset();
@@ -523,8 +523,8 @@ class _LibraryPageState extends State<LibraryPage> {
             debugPrint('Ignoring an invalid reading position.');
           }
           if (pages.needsHashRepair) await pages.load(book, prefs.readLayer);
-          if ((pages.needsHashRepair || (decoded['readconPages'] == null &&
-              BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true)))) {
+          if (pages.needsHashRepair || (decoded['readconPages'] == null &&
+              BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true))) {
             final changes = <String, Object?>{};
             final snapshot = BookPages.of(book).prepare(book, changes, _digests, dirty: true);
             migrated[i] = snapshot.row;
@@ -653,7 +653,8 @@ class _LibraryPageState extends State<LibraryPage> {
       final snapshot = BookPages.of(book).prepare(book, layers, _digests, dirty: true);
       await prefs.writeBook(index, snapshot.row, {
         ...layers,
-        'readcon_position:${book.storageId}': null,
+        if (prefs.getString('readcon_position:${book.storageId}') != null)
+          'readcon_position:${book.storageId}': null,
         ..._nextRevision(prefs),
       });
       snapshot.commit();

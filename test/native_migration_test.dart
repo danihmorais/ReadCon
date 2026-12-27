@@ -51,11 +51,16 @@ void main() {
       pageKey: '{"id":"p","assetRefs":["a"]}',
       asset: '{"data":"YWJj"}',
     });
+    // Simulate an interrupted cleanup after the migration committed.
+    await StoreRef<String, Object?>('migration_cleanup').record('keys').put(db, ['books']);
     await db.close();
     await prefs.setStringList('books', ['stale']);
+    await prefs.setBool('addedAfterMigration', true);
     db = await databaseFactoryIo.openDatabase(path);
     final reopened = await migratePreferences(db, prefs);
     expect(reopened.getInt('readcon_local_revision'), 3);
+    expect(prefs.getBool('addedAfterMigration'), isTrue);
+    expect(prefs.containsKey('books'), isFalse);
     final row = reopened.getStringList('books')!.single;
     final data = jsonDecode(row);
     final restored = Book.fromJson(data);

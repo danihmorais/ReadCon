@@ -577,16 +577,6 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection)
     });
     return true;
   }
-  window.addEventListener('keydown', event => {
-    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
-    if (event.isComposing || event.defaultPrevented || document.querySelector('dialog[open]') ||
-        event.composedPath().some(el => el.isContentEditable ||
-          el.matches?.('input,textarea,select,[role="textbox"]'))) return;
-    if (deleteSelection()) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  }, true);
   return {
     deleteSelection,
     mount,

@@ -33,20 +33,35 @@ Future<PreferencesStore> _open(SharedPreferences prefs) async {
 Future<PreferencesStore> migratePreferences(Database db, SharedPreferences prefs) async {
   final store = StoreRef<String, Object?>.main();
   final marker = StoreRef<String, int>('migration').record('preferences');
-  final keys = prefs.getKeys().toList();
+  final cleanup = StoreRef<String, Object?>('migration_cleanup').record('keys');
   await db.transaction((txn) async {
     if (await marker.get(txn) != null) return;
+    final keys = prefs.getKeys().toList();
     for (final key in keys) {
       final value = prefs.get(key);
       if (value != null) await store.record(key).put(txn, value);
     }
+    await cleanup.put(txn, keys);
     await marker.put(txn, 1);
   });
   final result = await PreferencesStore.fromDatabase(db);
   // Cleanup can be interrupted. The committed marker prevents replay even
   // after the user has subsequently cleared the library.
-  for (final key in keys) {
-    await prefs.remove(key);
+  final pending = await cleanup.get(db) as List?;
+  if (pending == null) return result;
+  final retry = <String>[];
+  for (final key in pending.cast<String>()) {
+    if (!prefs.containsKey(key)) continue;
+    try {
+      if (!await prefs.remove(key)) retry.add(key);
+    } catch (_) {
+      retry.add(key);
+    }
+  }
+  if (retry.isEmpty) {
+    await cleanup.delete(db);
+  } else {
+    await cleanup.put(db, retry);
   }
   return result;
 }

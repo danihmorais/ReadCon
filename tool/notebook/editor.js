@@ -562,6 +562,16 @@ window.readconStart = async (config, notify) => {
   );
   const strokeToggle = action(t('notebookStroke'), () => showStroke(stroke.hidden));
   strokeToggle.setAttribute('aria-controls', stroke.id);
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+    if (event.isComposing || event.defaultPrevented || document.querySelector('dialog[open]') ||
+        event.composedPath().some(el => el.isContentEditable ||
+          el.matches?.('input,textarea,select,[role="textbox"]'))) return;
+    if (paperEditor.deleteSelection()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
   paperEditor.mount();
   installPen(paperEditor, config.eraser);
   closeStroke.onclick = () => {
