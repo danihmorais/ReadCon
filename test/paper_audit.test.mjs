@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 
 const source = file => readFileSync(new URL('../tool/notebook/'+file+'.js', import.meta.url), 'utf8')
 
-function paper() {
+function paper(label = '') {
   const element = () => ({
     isConnected:true, children:[], style:{}, dataset:{}, classList:{toggle(){}},
     get firstChild(){ return this.children[0] ?? null },
@@ -42,7 +42,7 @@ function paper() {
     requestAnimationFrame(fn){ frames.set(++sequence,fn); return sequence },
     cancelAnimationFrame(id){ frames.delete(id) },
     doc, ResizeObserver:observer, MutationObserver:observer,
-    window:{getSelection(){}}, crypto,
+    window:{getSelection(){}, prompt:()=>label}, crypto,
     document:{createElementNS:element, querySelector:()=>viewport, elementFromPoint:()=>({closest:()=>viewport.children[0].children.findLast(g=>g.dataset.mark)})},
   }
   const api = vm.runInNewContext(source('paper').replace('export function','function')+
@@ -308,4 +308,16 @@ test('hover and compatibility mouse events cannot erase or connect to first cont
   send('pointerdown',180,.4)
   send('pointerup',180)
   assert.deepEqual(erased,['180'])
+})
+
+test('wrapped notes and map centers can be erased on the last line', () => {
+  for (const tool of ['sticky-blue', 'map']) {
+    const {api, marks, drag} = paper('W'.repeat(100))
+    drag(tool, [[110,180],[110,180]])
+    assert.equal(marks.size, 1)
+    const group = api.layer.children.find(g => g.dataset.mark)
+    assert.ok(group.children.length > 9)
+    drag('eraser', [[110,245],[111,245]])
+    assert.equal(marks.size, 0)
+  }
 })

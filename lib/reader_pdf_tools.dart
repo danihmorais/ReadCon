@@ -2,6 +2,27 @@
 
 part of 'main.dart';
 
+// JPEG metadata precedes the compressed scan. Route EXIF photos through
+// the same decoder as the reader, including photos saved by earlier builds.
+bool jpegHasExif(Uint8List bytes) {
+  if (bytes.length < 4 || bytes[0] != 0xff || bytes[1] != 0xd8) return false;
+  var i = 2;
+  while (i < bytes.length && bytes[i] == 0xff) {
+    while (i < bytes.length && bytes[i] == 0xff) { i++; }
+    if (i + 2 >= bytes.length) break;
+    final marker = bytes[i++];
+    if (marker == 0xda || marker == 0xd9) break;
+    final length = bytes[i] * 256 + bytes[i + 1];
+    if (length < 2 || i + length > bytes.length) break;
+    if (marker == 0xe1 && length >= 8 &&
+        bytes[i + 2] == 69 && bytes[i + 3] == 120 &&
+        bytes[i + 4] == 105 && bytes[i + 5] == 102 &&
+        bytes[i + 6] == 0 && bytes[i + 7] == 0) return true;
+    i += length;
+  }
+  return false;
+}
+
 double annotationRasterScale(double w, double h) {
   if (!w.isFinite || !h.isFinite || w <= 0 || h <= 0)
     throw const FormatException('PDF');
@@ -405,10 +426,11 @@ extension _ReaderPdfTools on _ReaderPageState {
   Future<_PdfRaster> _imageOnPagePng(
     AppLocalizations strings,
     BookImage image,
+    Uint8List bytes,
     double pageWidth,
     double pageHeight,
   ) async {
-    final codec = await ui.instantiateImageCodec(base64Decode(image.data));
+    final codec = await ui.instantiateImageCodec(bytes);
     final frame = await codec.getNextFrame();
     final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
@@ -727,9 +749,10 @@ extension _ReaderPdfTools on _ReaderPageState {
           );
         }
         for (final image in images) {
-          if (image.rotation == 0) {
+          final bytes = base64Decode(image.data);
+          if (image.rotation == 0 && !jpegHasExif(bytes)) {
             await editor.addImageStamp(
-              pdfm.MemorySource(base64Decode(image.data)),
+              pdfm.MemorySource(bytes),
               bounds: pdfm.PdfRect(
                 x: image.x,
                 y: image.y,
@@ -745,6 +768,7 @@ extension _ReaderPdfTools on _ReaderPageState {
               () => _imageOnPagePng(
                 strings,
                 image,
+                bytes,
                 page.width,
                 page.height,
               ),

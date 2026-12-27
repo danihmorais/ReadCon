@@ -112,9 +112,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   _PenSurfaceState? _shortcutSurface;
   final _hoverWarning = ValueNotifier(false);
   bool _reportedLargePage = false;
-  double _eraserRadius = 12;
+  double get _eraserRadius => _preferences.readerEraserRadius;
   int? _highlightColor;
-  double _markerWidth = 18;
+  double get _markerWidth => _preferences.readerMarkerWidth;
   final _textMetrics = <(String, double, double, TextDirection), Size>{};
   final _hoverReady = ValueNotifier<bool>(false);
   late final PenHoverButton penHover;
@@ -125,7 +125,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       inkPointerId == null &&
       _activeMarkupPointerId == null &&
       ModalRoute.of(context)?.isCurrent == true;
-  bool insertTextMode = false;
   bool isSpeaking = false;
   bool _choosingWord = false;
   int _pickRequest = 0;
@@ -259,6 +258,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _selectionPointers = <int>{};
   VoidCallback? _pendingTextMarkup;
   final _eraserHits = Set<Object>.identity();
+  // A shortcut that starts on the last ink sample must not immediately
+  // erase the stroke it just committed. Allow a deliberate return pass.
+  final _shortcutInk = <InkStroke>{};
   final _pdfLayers = PdfLayerIndex();
   final _pictures = InkPagePictures();
   final _pdfPage = ValueNotifier<int>(0);
@@ -306,14 +308,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int? _activeMarkupPointerId;
   ReaderTool? _activeMarkupPointerTool;
   BookMarkup? _markupPreview;
+  Set<Object> _selectedMarks = const {};
   int? _selectedIndex;
   void _clearObjectSelection() {
+    _selectedMarks = const {};
     _selectedIndex = null;
     _selectedType = null;
   }
   String? _selectedType;
   void _selectObject(String type, int? index) {
     if (index == null && _selectedType != type) return;
+    _selectedMarks = const {};
     _selectedType = index == null ? null : type;
     _selectedIndex = index;
   }
@@ -353,6 +358,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   double _level = 0;
   bool _readingLevel = false;
   Timer? _audioRecordingLimit;
+  Future<String?>? _recordingDecision;
   String? _audioRecordingPath;
   DateTime? _audioRecordingStartedAt;
   int? _audioRecordingPage;
@@ -1314,6 +1320,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     penHover.reset();
     setState(() {
       activeTool = stylusMode ? null : _initialPenTool;
+      _shortcutInk.clear();
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       _eraserHits.clear();
@@ -1325,7 +1332,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       inkPointerId = null;
       stylusMode = !stylusMode;
       if (stylusMode) {
-        insertTextMode = false;
         _clearTextSelection();
       }
     });
@@ -1374,14 +1380,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return area.height > 0 ? (documentY / area.height).floor() : 0;
   }
 
-  double _virtualPageY(Offset position, Size area, int page) {
-    if (_usesHorizontalTextFlow) {
-      return position.dy;
-    }
-    final documentY = (_readerScrollPosition?.pixels ?? 0.0) + position.dy;
-    return (documentY - page * area.height).clamp(0.0, area.height).toDouble();
-  }
-
   bool _isStylus(PointerEvent event) =>
       event.kind == PointerDeviceKind.stylus ||
       event.kind == PointerDeviceKind.invertedStylus;
@@ -1399,6 +1397,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     final tool = readerToolFromName(_preferences.stylusButtonTool);
     if (tool == null || !_usesMarkupGestures(tool)) return false;
+    _shortcutInk.clear();
+    if (inkPointerId != null) {
+      if (inkPointerId != event.pointer || activeInkPoints == null) return false;
+      final pieces = _commitInk();
+      if (tool == ReaderTool.eraserSelect) _shortcutInk.addAll(pieces);
+      if (_verticalMarkupFlow) pageNumber = null;
+    }
     penHover.hold();
     _activeMarkupPointerId = event.pointer;
     _activeMarkupPointerTool = tool;
@@ -1426,14 +1431,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _isToolActive(ReaderTool tool) =>
       activeTool == tool ||
       _activeMarkupPointerTool == tool ||
-      (tool == ReaderTool.text && insertTextMode) ||
       (tool == ReaderTool.ink && stylusMode && activeTool == null);
 
   bool get _capturesMarkupPointers =>
       (stylusMode &&
           activeTool != ReaderTool.pan &&
           !isNativeTextSelectionTool(activeTool)) ||
-      insertTextMode ||
       (activeTool != null && _usesMarkupGestures(activeTool!));
 
   bool _rejectPalm(PointerEvent event) =>
@@ -1442,6 +1445,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       (inkPointerId != null ||
           _activeMarkupPointerId != null ||
           event.radiusMajor >= 30);
+
+  bool get _verticalMarkupFlow =>
+      !_usesHorizontalTextFlow && widget.book.ext != 'pdf' && widget.book.ext != 'cbz';
 
   bool _freeStroke(ReaderTool tool) =>
       tool == ReaderTool.ink || tool == ReaderTool.highlighter || tool == ReaderTool.signature;
@@ -1462,6 +1468,51 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
+  List<InkStroke> _commitInk() {
+    final modeler = InkStrokeModeler();
+    for (final point in activeInkPoints!) {
+      modeler.addPoint(point);
+    }
+    final stroke = InkStroke(
+      page: inkPage,
+      points: modeler.optimizedPath,
+      widthFactors: _inkWidths.any((w) => w != 1) ? _inkWidths : const [],
+      color: _preferences.readerMarkupColor,
+      width: _preferences.readerMarkupWidth,
+    );
+    final pieces = splitInkPages(stroke);
+    _inkIndex.invalidate();
+    final items = widget.book.inkStrokes;
+    items.addAll(pieces);
+    activeInkPoints = null;
+    inkPointerId = null;
+    setState(() {});
+    () async {
+      try {
+        if (widget.book.ext == 'pdf') {
+          await _rebuildPdf();
+        } else {
+          await widget.onSave();
+        }
+      } catch (error, stackTrace) {
+        debugPrint('Saving handwriting failed: $error\n$stackTrace');
+        _inkIndex.invalidate();
+        items.removeWhere(pieces.contains);
+        if (mounted) {
+          setState(() {});
+          ScaffoldMessenger.of(context).showTimedNotice(
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context)!.saveHandwritingError(errorText(error)),
+              ),
+            ),
+          );
+        }
+      }
+    }();
+    return pieces;
+  }
+
   void _pointerDown(PointerDownEvent event, Size area, {int? pageNumber}) {
     if (_activeMarkupPointerId != null ||
         inkPointerId != null ||
@@ -1471,6 +1522,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       fingerPointerId = null;
       fingerDownPosition = null;
     }
+    _shortcutInk.clear();
     if (_beginStylusButtonMarkup(event, area, pageNumber: pageNumber)) return;
     if (activeTool != null &&
         !(stylusMode && activeTool == ReaderTool.ink) &&
@@ -1493,7 +1545,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       setState(() {});
       return;
     }
-    if (insertTextMode) return;
     if (stylusMode && activeTool != ReaderTool.pan && _isStylus(event)) {
       inkPointerId = event.pointer;
       inkPage = pageNumber ?? _virtualPageAt(event.localPosition, area);
@@ -1523,9 +1574,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _activeMarkupPointerTool != null &&
         activeMarkupPoints != null) {
       final tool = _activeMarkupPointerTool!;
-      final point = _freeStroke(tool)
-          ? _strokePoint(event.localPosition, area, activeMarkupPage!)
-          : _normalizedMarkupPoint(event.localPosition, area);
+      final point = _strokePoint(event.localPosition, area, activeMarkupPage!);
       if (tool == ReaderTool.ink ||
           tool == ReaderTool.highlighter ||
           tool == ReaderTool.eraser ||
@@ -1565,9 +1614,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final points = List<Offset>.of(activeMarkupPoints!);
       final tool = _activeMarkupPointerTool!;
       final page = activeMarkupPage;
-      final finalPoint = _freeStroke(tool)
-          ? _strokePoint(event.localPosition, area, page!)
-          : _normalizedMarkupPoint(event.localPosition, area, pageNumber ?? page);
+      final finalPoint = _strokePoint(event.localPosition, area, page!);
       if ({
         ReaderTool.ink,
         ReaderTool.highlighter,
@@ -1590,6 +1637,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         activeMarkupPoints!.add(finalPoint);
         _previewEraser(area);
       }
+      _shortcutInk.clear();
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       activeMarkupPoints = null;
@@ -1598,57 +1646,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       setState(() {});
       return;
     }
-    if (insertTextMode &&
-        (event.kind == PointerDeviceKind.touch || _isStylus(event))) {
-      unawaited(
-        _insertTextAt(event.localPosition, area, pageNumber: pageNumber),
-      );
-      return;
-    }
-
     if (event.pointer == inkPointerId && activeInkPoints != null) {
       _sampleInk(event, area);
-      final modeler = InkStrokeModeler();
-      for (final point in activeInkPoints!) {
-        modeler.addPoint(point);
-      }
-      final stroke = InkStroke(
-        page: inkPage,
-        points: modeler.optimizedPath,
-        widthFactors: _inkWidths.any((w) => w != 1) ? _inkWidths : const [],
-        color: _preferences.readerMarkupColor,
-        width: _preferences.readerMarkupWidth,
-      );
-      final pieces = splitInkPages(stroke);
-      _inkIndex.invalidate();
-      final items = widget.book.inkStrokes;
-      items.addAll(pieces);
-      activeInkPoints = null;
-      inkPointerId = null;
-      setState(() {});
-      () async {
-        try {
-          if (widget.book.ext == 'pdf') {
-            await _rebuildPdf();
-          } else {
-            await widget.onSave();
-          }
-        } catch (error, stackTrace) {
-          debugPrint('Saving handwriting failed: $error\n$stackTrace');
-          _inkIndex.invalidate();
-          items.removeWhere(pieces.contains);
-          if (mounted) {
-            setState(() {});
-            ScaffoldMessenger.of(context).showTimedNotice(
-              SnackBar(
-                content: Text(
-                  AppLocalizations.of(context)!.saveHandwritingError(errorText(error)),
-                ),
-              ),
-            );
-          }
-        }
-      }();
+      _commitInk();
       return;
     }
 
@@ -1682,6 +1682,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _pointerCancel(PointerCancelEvent event) {
     if (event.pointer == _activeMarkupPointerId) {
+      _shortcutInk.clear();
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       _eraserHits.clear();
@@ -1756,7 +1757,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }.contains(tool)
         ? '²'
         : '';
-    final value = _markupMeasurement(tool, activeMarkupPoints!, page, area);
+    final path = switch (tool) {
+      ReaderTool.polyLength || ReaderTool.area || ReaderTool.perimeter =>
+        simplifyMarkupPoints(activeMarkupPoints!, area),
+      _ => activeMarkupPoints!,
+    };
+    final value = _markupMeasurement(tool, path, page, area);
     return '${_decimal(context).format(value)} $unit$power';
   }
 
@@ -1926,10 +1932,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _pdfSelectionRequestId++;
     }
     if (_selectedIndex != null) {
-      setState(() {
-        _selectedIndex = null;
-        _selectedType = null;
-      });
+      setState(_clearObjectSelection);
     }
     if (tool == ReaderTool.textSelect) {
       setState(() {
@@ -1940,7 +1943,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         activeMarkupPoints = null;
         activeMarkupPage = null;
         selectedMarkupIndex = null;
-        insertTextMode = false;
         activeInkPoints = null;
         inkPointerId = null;
         _clearTextSelection();
@@ -1951,7 +1953,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _pendingTextMarkup = null;
       setState(() {
         activeTool = tool;
-        insertTextMode = false;
         activeInkPoints = null;
         inkPointerId = null;
         _eraserHits.clear();
@@ -2071,9 +2072,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     setState(() {
       activeTool = tool;
-      insertTextMode = false;
       activeInkPoints = null;
       inkPointerId = null;
+      _shortcutInk.clear();
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       activeMarkupPage = null;
@@ -2184,17 +2185,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     label: width.round().toString(),
                     onChanged: (value) => refresh(() => width = value),
                     onChangeEnd: (value) {
-                      if (erasing) {
-                        _eraserRadius = value;
-                      } else if (marker) {
-                        _markerWidth = value;
-                      } else {
-                        unawaited(
-                          _updateReaderPreferences(
-                            _preferences.copyWith(readerMarkupWidth: value),
-                          ),
-                        );
-                      }
+                      unawaited(_updateReaderPreferences(_preferences.copyWith(
+                        readerEraserRadius: erasing ? value : null,
+                        readerMarkerWidth: marker ? value : null,
+                        readerMarkupWidth: !marker && !erasing ? value : null,
+                      )));
                     },
                   ),
                 ),
@@ -4264,111 +4259,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return _spanPages[key] = spans;
   }
 
-  Future<void> _insertTextAt(
-    Offset position,
-    Size area, {
-    int? pageNumber,
-  }) async {
-    var value = '';
-    final accepted = await showDialog<bool>(
-      barrierDismissible: false,
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.insertTextPageTitle),
-        content: TextFormField(
-          key: const ValueKey('reader-text-insertion-input'),
-          autofocus: true,
-          minLines: 2,
-          maxLines: 6,
-          onChanged: (text) => value = text,
-          decoration: InputDecoration(
-            hintText: AppLocalizations.of(context)!.insertTextHint,
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(AppLocalizations.of(context)!.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(AppLocalizations.of(context)!.insert),
-          ),
-        ],
-      ),
-    );
-    value = value.trim();
-    if (accepted != true || value.isEmpty || !mounted) return;
-
-    late final BookTextAnnotation annotation;
-    if (widget.book.ext == 'pdf') {
-      final number = (pageNumber ?? pdfController.pageNumber ?? 1)
-          .clamp(1, pdfController.pages.length)
-          .toInt();
-      final page = pdfController.pages[number - 1];
-      final width = (page.width * .58).clamp(80.0, page.width).toDouble();
-      annotation = BookTextAnnotation(
-        page: number,
-        pageWidth: page.width,
-        pageHeight: page.height,
-        x: (position.dx / area.width * page.width)
-            .clamp(0.0, page.width - width)
-            .toDouble(),
-        y: (position.dy / area.height * page.height)
-            .clamp(0.0, page.height)
-            .toDouble(),
-        width: width,
-        fontSize: 16,
-        text: value,
-        color: _preferences.readerMarkupColor,
-      );
-    } else {
-      final isComic = widget.book.ext == 'cbz';
-      final number = isComic
-          ? (pageNumber ?? comicPageIndex)
-          : _virtualPageAt(position, area);
-      final y = isComic ? position.dy : _virtualPageY(position, area, number);
-      final width = area.width * .58;
-      annotation = BookTextAnnotation(
-        page: number,
-        pageWidth: area.width,
-        pageHeight: area.height,
-        x: position.dx.clamp(0.0, area.width - width).toDouble(),
-        y: y.clamp(0.0, area.height).toDouble(),
-        width: width,
-        fontSize: 18,
-        text: value,
-        color: _preferences.readerMarkupColor,
-      );
-    }
-
-    final inserted = _fitText(annotation);
-    final items = widget.book.textAnnotations;
-    items.add(inserted);
-    selectedTextAnnotationIndex = items.length - 1;
-    insertTextMode = false;
-    setState(() {});
-    try {
-      if (widget.book.ext == 'pdf') {
-        await _rebuildPdf();
-      } else {
-        await widget.onSave();
-      }
-    } catch (error) {
-      items.remove(inserted);
-      selectedTextAnnotationIndex = null;
-      if (mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showTimedNotice(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.insertTextError(errorText(error))),
-          ),
-        );
-      }
-    }
-  }
-
   Future<void> _editTextAnnotation(int index) async {
     if (index < 0 || index >= widget.book.textAnnotations.length) return;
     final original = widget.book.textAnnotations[index];
@@ -4767,6 +4657,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Widget _objectActions() {
+    if (_selectedType == 'marks') {
+      final targets = _selectedMarks;
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        Text('  ${targets.length}'),
+        IconButton(
+          tooltip: _appStrings(context).deleteButton,
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () => _eraseItems(targets, onlyPage: _selectedIndex),
+        ),
+        CloseButton(onPressed: () => setState(_clearObjectSelection)),
+      ]);
+    }
     final b = widget.book;
     final i = _selectedIndex!;
     final m = selectedMarkupIndex == null ? null : b.markups.elementAtOrNull(i);
@@ -4777,7 +4679,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ? null
         : b.images.elementAtOrNull(i);
     final item = m ?? a ?? image;
-    if (item == null || (m?.page ?? a?.page ?? image?.page) != _currentInkPage) {
+    if (item == null ||
+        (!_verticalMarkupFlow && (m?.page ?? a?.page ?? image?.page) != _currentInkPage)) {
       return const SizedBox.shrink();
     }
     final strings = _appStrings(context);
@@ -4931,21 +4834,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       markup.points.first.dx * area.width,
       markup.points.first.dy * area.height,
     );
+    final scale = markupScale(area.width);
     final textPainter = TextPainter(
       text: TextSpan(
         text: markup.text.isEmpty ? markup.kind : markup.text,
         style: TextStyle(fontSize: markup.fontSize),
       ),
       textDirection: TextDirection.ltr,
-    )..layout(maxWidth: (area.width - anchor.dx).clamp(30.0, 320.0));
+    )..layout(maxWidth: ((area.width - anchor.dx) / scale).clamp(30.0, 320.0));
     final pin = markup.kind == 'pin';
-    final width = pin ? 28.0 : textPainter.width + 12;
-    final height = pin ? 28.0 : textPainter.height + 8;
+    final width = (pin ? 28.0 : textPainter.width + 12) * scale;
+    final height = (pin ? 28.0 : textPainter.height + 8) * scale;
     textPainter.dispose();
     final selected = selectedMarkupIndex == index;
     return Positioned(
-      left: anchor.dx - (pin ? 14 : 0),
-      top: anchor.dy + topOffset - (pin ? 14 : 0),
+      left: anchor.dx - (pin ? 14 * scale : 0),
+      top: anchor.dy + topOffset - (pin ? 14 * scale : 0),
       child: Transform.rotate(
         angle: pin ? 0 : markup.rotation,
         alignment: Alignment.topLeft,
@@ -6133,11 +6037,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     erase(b.bookmarks, removal);
     erase(b.audioNotes, removal);
     b.bookmarkOffsets.removeWhere((page, _) => removal.contains(page));
-    setState(() {
-      selectedImageIndex = null;
-      selectedMarkupIndex = null;
-      selectedTextAnnotationIndex = null;
-    });
+    setState(_clearObjectSelection);
     try {
       if (rebuild) {
         await _persistReaderChanges();
@@ -6525,7 +6425,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       _deactivateMarkupTool();
       setState(() {
-        insertTextMode = false;
         _pendingTextMarkup = null;
         _choosingWord = true;
       });

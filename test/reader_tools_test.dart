@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' show Offset, PointerDeviceKind;
+import 'dart:ui' show Offset, PointerDeviceKind, Size;
 
 import 'package:flutter/gestures.dart'
     show PointerMoveEvent, kPrimaryStylusButton, kSecondaryStylusButton;
@@ -8,6 +8,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/main.dart';
 
 void main() {
+  test('EXIF before JPEG scan triggers oriented export, invalid segments stop', () {
+    final header = [255, 216, 255, 224, 0, 2];
+    final exif = [255, 225, 0, 8, ...ascii.encode('Exif'), 0, 0];
+    expect(jpegHasExif(Uint8List.fromList([...header, ...exif])), isTrue);
+    expect(jpegHasExif(Uint8List.fromList([...header, 255, 218, ...exif])), isFalse);
+    expect(jpegHasExif(Uint8List.fromList([...header, 255, 225, 0, 0])), isFalse);
+  });
+
+  test('measurement simplification removes jitter and keeps a corner', () {
+    const points = [
+      Offset(0, 0), Offset(.25, .003), Offset(.5, 0),
+      Offset(.502, .25), Offset(.5, .5),
+    ];
+    expect(simplifyMarkupPoints(points, const Size(600, 800)),
+        [points.first, points[2], points.last]);
+  });
+
+  test('marker proportions match between PDF and screen', () {
+    expect(markupScale(595), 1);
+    expect(18 * markupScale(1200) / 1200, closeTo(18 / 595, 1e-9));
+  });
+
   test('arrow hit path and drawing share both wings in screen coordinates', () {
     const tip = Offset(100, 50);
     final head = readerArrowHead(const Offset(0, 50), tip);
@@ -452,11 +474,15 @@ void main() {
       const AppPreferences(
         readerMarkupColor: 0xffc62828,
         readerMarkupWidth: 9,
+        readerMarkerWidth: 23,
+        readerEraserRadius: 17,
         stylusButtonTool: 'highlighter',
       ).toJson(),
     );
     expect(restored.readerMarkupColor, 0xffc62828);
     expect(restored.readerMarkupWidth, 9);
+    expect(restored.readerMarkerWidth, 23);
+    expect(restored.readerEraserRadius, 17);
     expect(restored.stylusButtonTool, 'highlighter');
   });
 

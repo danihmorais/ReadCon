@@ -468,6 +468,43 @@ void main() {
     },
   );
 
+  test('redaction follows the rotated and cropped page on screen', () async {
+    // MediaBox 400x520, CropBox [40 60 340 460], Rotate 90.
+    // In the 400x300 viewport SECRET occupies x=277..292, y=30..75.
+    final original = base64Decode(
+      'JVBERi0xLjcKJcK1wrYKCjEgMCBvYmoKPDwvVHlwZS9DYXRhbG9nL1BhZ2VzIDIgMCBSPj4KZW5k'
+      'b2JqCgoyIDAgb2JqCjw8L1R5cGUvUGFnZXMvQ291bnQgMS9LaWRzWzMgMCBSXT4+CmVuZG9iagoK'
+      'MyAwIG9iago8PC9UeXBlL1BhZ2UvTWVkaWFCb3hbMCAwIDQwMCA1MjBdL1JvdGF0ZSA5MC9SZXNv'
+      'dXJjZXM8PC9Gb250PDwvaGVsdiA0IDAgUj4+Pj4vUGFyZW50IDIgMCBSL0NvbnRlbnRzIDUgMCBS'
+      'L0Nyb3BCb3hbNDAgNjAgMzQwIDQ2MF0+PgplbmRvYmoKCjQgMCBvYmoKPDwvVHlwZS9Gb250L1N1'
+      'YnR5cGUvVHlwZTEvQmFzZUZvbnQvSGVsdmV0aWNhL0VuY29kaW5nL1dpbkFuc2lFbmNvZGluZz4+'
+      'CmVuZG9iagoKNSAwIG9iago8PC9MZW5ndGggMTAyPj4Kc3RyZWFtCnEgQlQvaGVsdiAxMSBUZiAx'
+      'IDAgMCAxIDcwIDM0MCBUbVsoU0VDUkVUKV1USiBFVCBRIHEgQlQvaGVsdiAxMSBUZiAxIDAgMCAx'
+      'IDIxNSAxNDAgVG1bKFBVQkxJQyldVEogRVQgUQplbmRzdHJlYW0KZW5kb2JqCgp4cmVmCjAgNgow'
+      'MDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTYgMDAwMDAgbiAKMDAwMDAwMDA2MiAwMDAwMCBu'
+      'IAowMDAwMDAwMTE0IDAwMDAwIG4gCjAwMDAwMDAyNjIgMDAwMDAgbiAKMDAwMDAwMDM1MSAwMDAw'
+      'MCBuIAoKdHJhaWxlcgo8PC9TaXplIDYvUm9vdCAxIDAgUj4+CnN0YXJ0eHJlZgo1MDMKJSVFT0YK'
+    );
+    final region = pdfRectFromNormalizedBounds(
+      const Rect.fromLTRB(.675, .08, .75, .28),
+      pageWidth: 300, pageHeight: 400, cropX: 40, cropY: 60, rotation: 90,
+    );
+    final result = await const PdfSecureRedactor().apply(
+      source: original, page: 0, regions: [region],
+    );
+    final verifier = pdfm.Pdf();
+    try {
+      final text = await verifier
+          .readOnce(pdfm.PdfInput(pdfm.MemorySource(result.bytes)))
+          .text();
+      expect(text, isNot(contains('SECRET')));
+      expect(text, contains('PUBLIC'));
+      expect(result.report.glyphsRemoved, greaterThan(0));
+    } finally {
+      await verifier.dispose();
+    }
+  });
+
   test('native PDF redaction removes text from a new copy only', () async {
     final pdf = pdfm.Pdf();
     final source = pdfm.MemorySink();
@@ -1521,6 +1558,85 @@ void main() {
     await normal.up();
     await tester.pumpAndSettle();
     expect(book.inkStrokes, hasLength(1));
+  });
+
+  testWidgets('vertical eraser crosses a virtual page and undo restores both sides',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Uma linha de texto.\n' * 150)),
+      inkStrokes: [
+        InkStroke(page: 0, points: const [Offset(.3, .88), Offset(.7, .88)]),
+        InkStroke(page: 1, points: const [Offset(.3, .12), Offset(.7, .12)]),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('pt'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+    ));
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await chooseEraser(tester, strings);
+    final view = find.byType(ListView).first;
+    final rect = tester.getRect(view);
+    tester.widget<ListView>(view).controller!.jumpTo(rect.height / 2);
+    await tester.pumpAndSettle();
+    final delta = Offset(0, rect.height * .23);
+    await tester.dragFrom(rect.center - delta, delta * 2);
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, isEmpty);
+    await tester.tap(find.text(strings.undo));
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes.map((s) => s.page), [0, 1]);
+  });
+
+  testWidgets('switching to eraser at the pen tip preserves the stroke', (tester) async {
+    SharedPreferences.setMockInitialValues({'readcon_stylus_highlighter': true});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Traço')),
+      markups: [
+        BookMarkup(page: 0, kind: 'line',
+            points: const [Offset(.7, .2), Offset(.7, .8)]),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('pt'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+    ));
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    // Reflowable books start in text highlighting mode. Choose handwriting.
+    final ink = find.byTooltip(
+      ReaderTool.ink.localizedLabel(lookupAppLocalizations(const Locale('pt'))),
+    );
+    final chooseInk = await tester.startGesture(
+      tester.getCenter(ink), kind: PointerDeviceKind.stylus,
+    );
+    await chooseInk.up();
+    await tester.pumpAndSettle();
+    final area = tester.getRect(find.byType(ListView).first);
+    Offset point(double x) => Offset(area.left + x * area.width, area.center.dy);
+    final pen = TestPointer(41, PointerDeviceKind.stylus);
+    const button = kPrimaryButton | kSecondaryStylusButton;
+    tester.binding.handlePointerEvent(pen.down(point(.2), buttons: kPrimaryButton));
+    tester.binding.handlePointerEvent(pen.move(point(.4), buttons: kPrimaryButton));
+    tester.binding.handlePointerEvent(pen.move(point(.402), buttons: button));
+    tester.binding.handlePointerEvent(pen.move(point(.8), buttons: button));
+    tester.binding.handlePointerEvent(pen.up());
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, hasLength(1));
+    expect(book.markups, isEmpty);
   });
 
   testWidgets('S Pen primary button activates the configured eraser', (
