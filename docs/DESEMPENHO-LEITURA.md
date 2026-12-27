@@ -52,3 +52,30 @@ Com Flutter, Chrome e dependências do projeto preparados, execute
 `flutter test --no-pub --platform chrome --reporter expanded test/performance_storage_browser.dart`.
 O CI executa o mesmo arquivo por meio de `tool/test_cards_web.sh`.
 Os testes verificam persistência, contagem e vencimentos sem exigir tempos fixos.
+
+## Biblioteca, sincronização e busca por pasta
+
+A [segunda medição no Chrome](https://github.com/danihmorais/ReadCon/actions/runs/52158753094/job/161286467017)
+comparou a criação de todos os cartões da biblioteca com a criação sob demanda.
+O teste usa os mesmos cartões de livros TXT, alterna a ordem das duas variantes
+e mede o tempo até o retorno de `tester.pump()`. A tabela mostra a mediana de
+nove amostras após uma de aquecimento por variante.
+
+| Livros | Todos os cartões | Sob demanda |
+|---|---:|---:|
+| 200 | 61,0 ms | 55,8 ms |
+| 2.000 | 78,8 ms | 46,3 ms |
+
+Os tempos incluem o trabalho do ambiente de teste Flutter. O ensaio isola
+a lista e exclui a leitura inicial do banco, a busca, a classificação e a
+renderização de capas PDF. O teste também verifica a abertura do livro certo
+após reordenar os itens e a remoção de cartões distantes durante a rolagem.
+
+Na mesma execução, montar a referência das posições de leitura consumiu
+0,3 ms com 200 livros e 2,9 ms com 2.000. A sincronização sem alterações
+dispensa essa etapa nos dois provedores. Os tempos excluem solicitações de rede.
+
+O teste de busca em `test/card_library_test.dart` registra quantos baralhos
+foram decodificados para localizar uma palavra em um cartão de uma subpasta.
+Ele compara a busca global e a busca restrita a uma pasta entre 50 baralhos
+com 100 cartões cada, contando as leituras pelo carregador de cada baralho.

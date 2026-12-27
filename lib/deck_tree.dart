@@ -607,12 +607,15 @@ class _DeckIndex {
     return chain.reversed.toList();
   }
 
+  bool inFolder(FlashcardDeck deck, FlashcardDeck? folder) =>
+      folder == null || ancestorsOf(deck).contains(folder);
+
   List<FlashcardDeck> scope(FlashcardDeck? folder) => decks
       .where(
         (d) =>
             !d.folder &&
             !d.archived &&
-            (folder == null || ancestorsOf(d).contains(folder)),
+            inFolder(d, folder),
       )
       .toList();
 }
