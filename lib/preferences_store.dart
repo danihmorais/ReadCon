@@ -15,7 +15,9 @@ String notebookAssetKey(String page, String id) =>
 
 Iterable<String> _assetKeys(String page, Object? value) sync* {
   if (!page.startsWith(_pagePrefix) || value is! String ||
-      !value.contains('"assetRefs"')) return;
+      !value.contains('"assetRefs"')) {
+    return;
+  }
   final body = jsonDecode(value);
   for (final id in body['assetRefs'] as List? ?? const []) {
     yield notebookAssetKey(page, id as String);
@@ -24,7 +26,9 @@ Iterable<String> _assetKeys(String page, Object? value) sync* {
 
 String? expandNotebookAssets(String key, String? value, String? Function(String) read) {
   if (!key.startsWith(_pagePrefix) || value == null ||
-      !value.contains('"assetRefs"')) return value;
+      !value.contains('"assetRefs"')) {
+    return value;
+  }
   final body = jsonDecode(value) as Map<String, dynamic>;
   final refs = body.remove('assetRefs') as List?;
   if (refs == null) return value;

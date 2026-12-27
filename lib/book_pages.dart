@@ -228,7 +228,8 @@ class BookPages {
       };
     }
     final value = jsonEncode({
-      ...b.toJson(includeLayers: !paged),
+      // Preserve the native row format for books without annotations.
+      ...b.toJson(includeLayers: !paged || (!kIsWeb && next == null)),
       'readconPages': ?next,
     });
     return (row: value, commit: () {
