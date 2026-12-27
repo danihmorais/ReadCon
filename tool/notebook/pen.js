@@ -42,8 +42,9 @@ export function installPen(paper, enabled) {
     if (!mouse && active && e.pointerId !== owner) return;
     if (e.type === 'pointerout' && e.relatedTarget) return;
     if (['pointercancel', 'pointerout', 'pointerup', 'mouseup'].includes(e.type)) {
+      const wasTouching = contact;
       contact = false;
-      if (active && e.type === 'pointerup') {
+      if (active && wasTouching && e.type === 'pointerup') {
         const end = pointOnPaper(layer, e);
         if (end) sample(layer, end);
       }
@@ -51,8 +52,12 @@ export function installPen(paper, enabled) {
       return;
     }
     const held = (e.buttons & 3) !== 0;
-    if (e.pressure > 0) contact = true;
-    if (!e.buttons) contact = false;
+    // A pressed barrel button can report buttons=1 even above the screen.
+    // Compatibility mouse events carry no pressure and cannot start contact.
+    if (!mouse) {
+      contact = e.pressure > 0 || (e.type === 'pointerdown' && e.button === 0);
+      if (!contact) previous = null;
+    }
     const shortcut = mouse
       ? held
       : (e.buttons & 2) !== 0 ||
@@ -81,7 +86,7 @@ export function installPen(paper, enabled) {
     tip.hidden = false;
     tip.style.left = e.clientX + 'px';
     tip.style.top = e.clientY + 'px';
-    sample(layer, point);
+    if (contact) sample(layer, point);
   }
   function pointOnPaper(layer, e) {
     const rect = layer.getBoundingClientRect();

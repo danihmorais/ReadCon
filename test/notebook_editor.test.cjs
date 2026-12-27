@@ -240,18 +240,18 @@ test('ReadCon editor embeds locally and round-trips text, assets, database, pape
   assert.equal(await ink.getAttribute('stroke'),'#c62828');
   assert.equal(await ink.getAttribute('stroke-width'),'5');
   await editor().evaluate((e) => {
-    for (const y of [170, 300])
+    for (const [y, pressure] of [[170, 0], [170, 0.5], [300, 0.5]])
       window.dispatchEvent(
         new PointerEvent('pointermove', {
           pointerType: 'pen',
-          pressure: 0,
+          pressure,
           button: -1,
           buttons: 1,
           clientX: 120,
           clientY: y,
         }),
       );
-    window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'pen' }));
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'pen', clientX: 120, clientY: 300 }));
   });
   assert.equal(await frame.locator('.paper-marks polyline').count(),0);
   frame = await mount();

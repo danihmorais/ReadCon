@@ -176,7 +176,7 @@ test('pen includes the release segment, ignores other pens and clips scrolled pa
     window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},paper,
   })
   const send=(type,x,y,pointerId=1)=>handlers[type]({type,pointerId,pointerType:'pen',
-    buttons:type==='pointerup'?0:2,button:-1,clientX:x,clientY:y,pressure:0,stopImmediatePropagation(){}})
+    buttons:type==='pointerup'?0:2,button:-1,clientX:x,clientY:y,pressure:type==='pointermove' ? .5 : 0,stopImmediatePropagation(){}})
   send('pointermove',50,20)
   send('pointerup',50,20)
   assert.deepEqual(erased,[])
@@ -260,7 +260,7 @@ test('a pen detour across the toolbar keeps previous hits without erasing a shor
     window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>tip},paper,
   })
   const send=(x,y,type='pointermove')=>handlers[type]({type,pointerId:1,pointerType:'pen',
-    buttons:type==='pointerup'?0:2,pressure:0,button:-1,clientX:x,clientY:y,stopImmediatePropagation(){}})
+    buttons:type==='pointerup'?0:2,pressure:type==='pointermove' ? .5 : 0,button:-1,clientX:x,clientY:y,stopImmediatePropagation(){}})
   send(20,90)
   send(20,20)
   assert.equal(tip.hidden,true)
@@ -286,4 +286,26 @@ test('compatibility mouse moves with both buttons do not commit pen erasure befo
       clientX:20,clientY:50,stopImmediatePropagation(){}})
   assert.deepEqual(erased,[])
   assert.equal(mark.style.opacity,'.6')
+})
+
+test('hover and compatibility mouse events cannot erase or connect to first contact',()=>{
+  const handlers={}, erased=[]
+  const marks=new Map([20,100,180].map(x=>[String(x),{kind:'brush',width:2,points:[[x,30],[x,80]]}]))
+  const paper={
+    marks,eraseInk:ids=>erased.push(...ids),
+    layer:{isConnected:true,children:[...marks.keys()].map(mark=>({dataset:{mark},style:{}})),
+      getBoundingClientRect:()=>({left:0,top:0,width:200,height:200})},
+  }
+  const tip={style:{}}
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>tip},paper,
+  })
+  const send=(type,x,pressure=0)=>handlers[type]({type,pointerId:1,pointerType:'pen',
+    buttons:type==='pointerup'?0:1,pressure,button:-1,clientX:x,clientY:50,stopImmediatePropagation(){}})
+  send('pointerrawupdate',20)
+  send('mousemove',20)
+  assert.equal(tip.style.left,'20px')
+  send('pointerdown',180,.4)
+  send('pointerup',180)
+  assert.deepEqual(erased,['180'])
 })
