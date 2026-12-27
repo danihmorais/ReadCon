@@ -3,12 +3,92 @@ import 'dart:typed_data';
 
 import 'package:readcon/document_backup.dart';
 import 'package:readcon/document_storage.dart';
-import 'package:readcon/main.dart' show Book, BookPages, AnnotationDigests, InkStroke;
+import 'package:readcon/main.dart' show Book, BookPages, AnnotationDigests, InkStroke, AnnotationCounter, BookFlashcard, FlashcardDeck, nextStudyReview;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
 
 void main() {
+  test('measure incremental annotation saves and study reminders', () async {
+    final name = 'measurement-${DateTime.now().microsecondsSinceEpoch}';
+    final db = await databaseFactoryWeb.openDatabase(name);
+    addTearDown(() async {
+      await db.close();
+      await databaseFactoryWeb.deleteDatabase(name);
+    });
+    final store = await PreferencesStore.fromDatabase(db);
+    String median(List<int> samples) {
+      samples.sort();
+      return (samples[samples.length ~/ 2] / 1000).toStringAsFixed(3);
+    }
+
+    for (final size in [500, 10000]) {
+      InkStroke stroke(int i) => InkStroke(page: i ~/ 50, points: const [], color: i);
+      final book = Book(name: 'test', storageId: 'b$size', ext: 'pdf',
+          inkStrokes: List.generate(size, stroke));
+      final pages = BookPages.of(book);
+      final hashes = AnnotationDigests();
+      final counter = AnnotationCounter(hashes);
+      final layers = <String, Object?>{};
+      final first = pages.prepare(book, layers, hashes);
+      await store.writeBatch({'books': [first.row], ...layers});
+      first.commit();
+      final books = [book];
+      expect(counter.count(books, null, 0), size);
+      final prep = <int>[], write = <int>[], count = <int>[], total = <int>[];
+      var bytes = 0;
+      for (var i = 0; i < 14; i++) {
+        book.inkStrokes.add(stroke(size + i));
+        final changes = <String, Object?>{};
+        final clock = Stopwatch()..start();
+        final edit = pages.prepare(book, changes, hashes, dirty: true);
+        final prepared = clock.elapsedMicroseconds;
+        await store.writeBook(0, edit.row, changes);
+        edit.commit();
+        final written = clock.elapsedMicroseconds;
+        final current = counter.count(books, null, 0, book);
+        final end = clock.elapsedMicroseconds;
+        expect(current, size + i + 1);
+        if (i >= 3) {
+          prep.add(prepared);
+          write.add(written - prepared);
+          count.add(end - written);
+          total.add(end);
+        }
+        bytes = utf8.encode(edit.row).length;
+      }
+      // ignore: avoid_print
+      print('RCBENCH D2 n=$size row=$bytes prep=${median(prep)} write=${median(write)} count=${median(count)} total=${median(total)} ms');
+      final reopened = await PreferencesStore.fromDatabase(db);
+      final row = reopened.getStringList('books')!.single;
+      final data = jsonDecode(row);
+      final copy = Book.fromJson(data);
+      final state = BookPages.of(copy)..attach(copy, row, data['readconPages']);
+      await state.load(copy, reopened.readLayer);
+      expect(copy.inkStrokes.length, size + 14);
+      expect(copy.inkStrokes.last.color, size + 13);
+    }
+
+    final now = DateTime.utc(2026);
+    final future = now.add(const Duration(days: 1));
+    for (final size in [1000, 50000]) {
+      final decks = List.generate(50, (i) => FlashcardDeck(name: '$i',
+        cards: List.generate(size ~/ 50, (j) => BookFlashcard(
+          id: '$i-$j', front: 'a', back: 'b', dueAt: future, createdAt: now,
+        ))));
+      final times = <int>[];
+      for (var i = 0; i < 14; i++) {
+        final clock = Stopwatch()..start();
+        final due = nextStudyReview(decks, now);
+        final elapsed = clock.elapsedMicroseconds;
+        expect(due, future.millisecondsSinceEpoch ~/ 1000);
+        if (i >= 3) times.add(elapsed);
+      }
+      // ignore: avoid_print
+      print('RCBENCH D4 n=$size due=${median(times)} ms');
+    }
+  });
+
   test('a stale tab cannot overwrite newer library data or orphan a page', () async {
     final name = 'stale-library-${DateTime.now().microsecondsSinceEpoch}';
     final db = await databaseFactoryWeb.openDatabase(name);
