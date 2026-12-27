@@ -244,6 +244,8 @@ class _NotebooksPageState extends State<NotebooksPage>
   static const versionPrefix = 'readcon_notebook_version_';
   // Only persisted, immutable snapshots get a local key. Exports and sync
   // always use expanded documents and never trust IDs supplied by imports.
+  // BlockSuite file objects are immutable and shared between snapshots.
+  final _encodedFiles = Expando<String>();
   final _versionIds = Map<Map<String, dynamic>, String>.identity();
 
   static Future<Map<String, dynamic>?> expanded(
@@ -579,7 +581,17 @@ class _NotebooksPageState extends State<NotebooksPage>
                 refs.add(id);
               }
               if (body != null) {
-                batch['$pagePrefix${node.id}'] = jsonEncode(body);
+                final key = '$pagePrefix${node.id}';
+                final assets = body.remove('assets') as Map<String, dynamic>?;
+                if (assets != null) {
+                  body['assetRefs'] = assets.keys.toList();
+                  for (final file in assets.entries) {
+                    final value = file.value as Map;
+                    batch[notebookAssetKey(key, file.key)] =
+                        _encodedFiles[value] ??= jsonEncode(value);
+                  }
+                }
+                batch[key] = jsonEncode(body);
               }
               return {
                 'pageRef': node.id,

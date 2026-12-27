@@ -855,7 +855,7 @@ packages:
     source: hosted
     version: "0.28.0"
   sembast:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: sembast
       sha256: "9fe1093a0116fb7e0d4dfe9c814890ecfe577f582d75830c6a8a2200a407f44c"

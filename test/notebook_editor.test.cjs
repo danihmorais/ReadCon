@@ -620,3 +620,43 @@ test('formatação no cartão mantém o texto fora da seleção', async t => {
     assert.deepEqual(result, ['abc', 'b'])
   }
 })
+
+test('Paper rejects taps on shapes, erases nearby strokes and deletes a selection with undo', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  const choose = async key => {
+    await frame.getByRole('button', { name: 'Ferramentas', exact: true }).click();
+    await frame.getByRole('dialog').locator('button[value="' + key + '"]').click();
+  };
+  const marks = frame.locator('.paper-marks g[data-mark]');
+  for (const kind of ['rect', 'diamond', 'triangle', 'connector', 'ellipse']) {
+    await choose(kind);
+    await p.mouse.click(120, 250);
+    assert.equal(await marks.count(), 0);
+  }
+  await choose('brush');
+  await p.mouse.move(70, 250);
+  await p.mouse.down();
+  await p.mouse.move(180, 250);
+  await p.mouse.up();
+  await marks.first().waitFor();
+  await choose('eraser');
+  await p.mouse.click(110, 259);
+  await marks.first().waitFor({ state: 'detached' });
+  const undo = async () => {
+    await frame.locator('affine-paragraph').first().evaluate(el => el.doc.undo());
+    await marks.first().waitFor();
+  };
+  await undo();
+  await choose('default');
+  for (const key of ['Delete', 'Backspace', 'button']) {
+    await p.mouse.click(110, 250);
+    const remove = frame.locator('#actions button').filter({ hasText: /^Excluir$/ });
+    await remove.waitFor();
+    if (key === 'button') await remove.click();
+    else await p.keyboard.press(key);
+    await marks.first().waitFor({ state: 'detached' });
+    await undo();
+  }
+  assert.deepEqual(errors, []);
+});

@@ -523,7 +523,7 @@ class _LibraryPageState extends State<LibraryPage> {
             debugPrint('Ignoring an invalid reading position.');
           }
           if (pages.needsHashRepair) await pages.load(book, prefs.readLayer);
-          if (kIsWeb && (pages.needsHashRepair || (decoded['readconPages'] == null &&
+          if ((pages.needsHashRepair || (decoded['readconPages'] == null &&
               BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true)))) {
             final changes = <String, Object?>{};
             final snapshot = BookPages.of(book).prepare(book, changes, _digests, dirty: true);
@@ -749,8 +749,9 @@ class _LibraryPageState extends State<LibraryPage> {
     ];
     await p.writeBatch({
       ...layers,
-      for (final b in order) 'readcon_position:${b.storageId}': null,
-      if (removed != null) 'readcon_position:${removed.storageId}': null,
+      for (final b in [...order, ?removed])
+        if (p.getString('readcon_position:${b.storageId}') != null)
+          'readcon_position:${b.storageId}': null,
       'books': [
         for (final snapshot in snapshots) snapshot.row,
         ..._unreadableBookEntries,

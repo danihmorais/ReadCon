@@ -293,6 +293,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Timer? sleepTimer;
   final _inkRepaint = ValueNotifier<int>(0);
+  static const _idleMarkup = AlwaysStoppedAnimation<int>(0);
   final _markupRepaint = ValueNotifier<int>(0);
   List<double> _inkWidths = [];
   int? inkPointerId;
@@ -2953,7 +2954,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 Positioned.fill(
                                   child: IgnorePointer(
                                     child: ListenableBuilder(
-                                      listenable: _markupRepaint,
+                                      listenable: activeMarkupPage == page.pageNumber ? _markupRepaint : _idleMarkup,
                                       builder: (_, _) => _DrawingLayers(painter: _MarkupPainter(
                                         markups: pageMarkups,
                                         page: page.pageNumber,
@@ -2963,6 +2964,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                     page.pageNumber
                                             ? null
                                             : BookMarkup(
+                                                preview: true,
                                                 page: page.pageNumber,
                                                 kind:
                                                     _effectiveActiveMarkupTool
@@ -3280,7 +3282,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                     Positioned.fill(
                                       child: IgnorePointer(
                                         child: ListenableBuilder(
-                                          listenable: _markupRepaint,
+                                          listenable: activeMarkupPage == index ? _markupRepaint : _idleMarkup,
                                           builder: (_, _) => _DrawingLayers(painter: _MarkupPainter(
                                             markups: pageGraphics.page(index),
                                             page: index,
@@ -3289,6 +3291,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                     activeMarkupPage != index
                                                 ? null
                                                 : BookMarkup(
+                                                    preview: true,
                                                     page: index,
                                                     kind:
                                                         _effectiveActiveMarkupTool
@@ -3454,7 +3457,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                   Positioned.fill(
                                     child: IgnorePointer(
                                       child: ListenableBuilder(
-                                        listenable: _markupRepaint,
+                                        listenable: activeMarkupPage == index ? _markupRepaint : _idleMarkup,
                                         builder: (_, _) => _DrawingLayers(painter: _MarkupPainter(
                                           markups: pageGraphics.page(index),
                                           page: index,
@@ -3463,6 +3466,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                   activeMarkupPage != index
                                               ? null
                                               : BookMarkup(
+                                                  preview: true,
                                                   page: index,
                                                   kind:
                                                       _effectiveActiveMarkupTool
@@ -3703,7 +3707,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                             Positioned.fill(
                                               child: IgnorePointer(
                                                 child: ListenableBuilder(
-                                                  listenable: _markupRepaint,
+                                                  listenable: activeMarkupPage != null ? _markupRepaint : _idleMarkup,
                                                   builder: (_, _) => _DrawingLayers(painter: _VirtualPageMarkupPainter(
                                                     markups: pageGraphics.window(firstPage),
                                                     active:
@@ -3713,6 +3717,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                                                 null
                                                         ? null
                                                         : BookMarkup(
+                                                            preview: true,
                                                             page:
                                                                 activeMarkupPage ??
                                                                 inkPage,

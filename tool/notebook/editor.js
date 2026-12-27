@@ -131,11 +131,12 @@ window.readconStart = async (config, notify) => {
   root.dataset.theme = config.theme;
   let paper = config.rich?.paper ?? 'plain';
   root.dataset.paper = paper;
-  let timer;
+  let timer, deadline;
   let sent = new Map(assets.files);
   const save = () => {
     clearTimeout(timer);
-    timer = undefined;
+    clearTimeout(deadline);
+    timer = deadline = undefined;
     try {
       notify({
         title: doc.root.title.toString(),
@@ -164,7 +165,11 @@ window.readconStart = async (config, notify) => {
   window.addEventListener('pagehide', flush);
   window.addEventListener('blur', flush);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
-  doc.spaceDoc.on('update', () => { timer ??= setTimeout(save, 600); });
+  doc.spaceDoc.on('update', () => {
+    clearTimeout(timer);
+    timer = setTimeout(save, 1500);
+    deadline ??= setTimeout(save, 4000);
+  });
   const toolbar = $('#actions');
   function action(label, fn, active) {
     const control = document.createElement('button');
@@ -524,7 +529,10 @@ window.readconStart = async (config, notify) => {
     const width = pageWidths.find(w => w >= minimum) ?? pageWidths.at(-1);
     if (width > (Number(layout.get('width')) || 0)) layout.set('width', String(width));
   }
-  const paperEditor = paperTools(doc, () => ({ color: color.value, width: thickness.valueAsNumber }), t, expandPage, toolChanged);
+  const removeSelection = action(t('deleteButton'), () => paperEditor.deleteSelection());
+  removeSelection.hidden = true;
+  const paperEditor = paperTools(doc, () => ({ color: color.value, width: thickness.valueAsNumber }), t, expandPage, toolChanged,
+    selected => { removeSelection.hidden = !selected; });
   action(t('write'), () => paperEditor.select('text'));
   action('↶', () => doc.undo()).title = t('undo');
   action('↷', () => doc.redo()).title = t('notebookRedo');
