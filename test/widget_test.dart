@@ -1616,6 +1616,15 @@ void main() {
     ));
     await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
+    // Reflowable books start in text highlighting mode. Choose handwriting.
+    final ink = find.byTooltip(
+      ReaderTool.ink.localizedLabel(lookupAppLocalizations(const Locale('pt'))),
+    );
+    final chooseInk = await tester.startGesture(
+      tester.getCenter(ink), kind: PointerDeviceKind.stylus,
+    );
+    await chooseInk.up();
+    await tester.pumpAndSettle();
     final area = tester.getRect(find.byType(ListView).first);
     Offset point(double x) => Offset(area.left + x * area.width, area.center.dy);
     final pen = TestPointer(41, PointerDeviceKind.stylus);
