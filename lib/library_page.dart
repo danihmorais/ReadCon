@@ -3242,8 +3242,8 @@ class _LibraryPageState extends State<LibraryPage> {
                 seconds == 0
                     ? strings.driveManualOnly
                     : seconds < 60
-                    ? '$seconds s'
-                    : '${seconds ~/ 60} min',
+                    ? strings.shortSeconds(seconds)
+                    : strings.shortMinutes(seconds ~/ 60),
               ),
               onTap: () => Navigator.pop(dialog, seconds),
             ),

@@ -49,11 +49,12 @@ test('cache cleanup preserves nested installations under the same path', async (
 
 test('cancel releases the camera even while playback is pending', async () => {
   let stopped = false
-  const window = {}
+  const labels = []
+  const window = {readconDevice: {read: () => 'en'}}
   const navigator = {mediaDevices: {getUserMedia: async () => ({
     getTracks: () => [{stop: () => { stopped = true }}],
   })}}
-  const dialog = {append() {}, remove() {}, showModal() { queueMicrotask(() => this.onclose()) }}
+  const dialog = {append(node) { if (node.textContent) labels.push(node.textContent) }, remove() {}, showModal() { queueMicrotask(() => this.onclose()) }}
   const document = {
     body: {append() {}},
     createElement: tag => tag === 'dialog' ? dialog : {style: {}, play: () => new Promise(() => {})},
@@ -62,6 +63,7 @@ test('cancel releases the camera even while playback is pending', async () => {
     {window, navigator, document})
   const photo = window.readconPhoto()
   await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(labels, ['Cancel', 'Take photo'])
   assert.equal(stopped, true)
   assert.equal(await photo, '')
 })

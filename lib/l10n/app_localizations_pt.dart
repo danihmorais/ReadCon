@@ -85,6 +85,21 @@ class AppLocalizationsPt extends AppLocalizations {
   String get readingMode => 'Modo leitura';
 
   @override
+  String get readerTwoPages => 'Duas páginas lado a lado';
+
+  @override
+  String get readerTwoPagesHint => 'Nos celulares, o leitor fica na horizontal. Nos tablets, acompanha a rotação da tela.';
+
+  @override
+  String readerSpread(int first, int last, int total) => 'Páginas $first–$last de $total';
+
+  @override
+  String shortSeconds(int value) => '$value s';
+
+  @override
+  String shortMinutes(int value) => '$value min';
+
+  @override
   String get readerPageFlow => 'Modo de navegação';
 
   @override

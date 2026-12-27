@@ -456,7 +456,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (loadedComicPageIndex > 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && comicController.hasClients) {
-            comicController.jumpToPage(loadedComicPageIndex);
+            comicController.jumpToPage(loadedComicPageIndex ~/ _stride);
           }
         });
       }
@@ -500,12 +500,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (previous.readerFontSize != _preferences.readerFontSize) {
       _readerFontSize = _preferences.readerFontSize;
     }
-    if (previous.readerPageFlow != _preferences.readerPageFlow) {
+    if (previous.readerPageFlow != _preferences.readerPageFlow ||
+        previous.readerTwoPages != _preferences.readerTwoPages) {
       _resetPageFlow();
     }
   }
 
   void _resetPageFlow() {
+    if (widget.book.ext == 'cbz') {
+      final target = comicPageIndex ~/ _stride;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && comicController.hasClients) {
+          comicController.jumpToPage(target);
+        }
+      });
+    }
     _textPageRestorationScheduled = false;
     _pageMetricsInitialized = false;
     _isRestoringTextPage = _usesHorizontalTextFlow;
@@ -528,6 +537,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _setLandscape(false);
     _hideBarsTimer?.cancel();
     _pdfQueues[widget.book]?.flush();
     _archive?.dispose();
@@ -588,7 +598,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (page != null) {
           widget.book.currentPage = page;
           if (pdfController.pageCount > 0) {
-            widget.book.progress = page / pdfController.pageCount;
+            widget.book.progress =
+                _lastVisible(page - 1, pdfController.pageCount) / pdfController.pageCount;
           }
         }
       } catch (_) {}
@@ -596,7 +607,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (comicPages.isEmpty) return;
       widget.book.currentPage = comicPageIndex + 1;
       if (comicPages.isNotEmpty) {
-        widget.book.progress = (comicPageIndex + 1) / comicPages.length;
+        widget.book.progress = _lastVisible(comicPageIndex, comicPages.length) / comicPages.length;
       }
     } else {
       final position = _readerScrollPosition;
@@ -625,7 +636,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (widget.book.currentPage != pageNumber) _clearObjectSelection();
     widget.book.currentPage = pageNumber;
     if (pdfController.pageCount > 0) {
-      widget.book.progress = (pageNumber / pdfController.pageCount).clamp(
+      widget.book.progress = (_lastVisible(pageNumber - 1, pdfController.pageCount) / pdfController.pageCount).clamp(
         0.0,
         1.0,
       );
@@ -673,7 +684,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       if (!mounted) return;
       widget.book.currentPage = targetPage;
-      widget.book.progress = targetPage / pageCount;
+      widget.book.progress = _lastVisible(targetPage - 1, pageCount) / pageCount;
       await (widget.onPosition ?? widget.onSave)();
     } finally {
       _restoringPdfPage = false;
@@ -695,6 +706,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         (value.readerFontSize != _readerFontSize ||
             value.readerLineSpacing != _lineSpacing ||
             value.readerPageFlow != _preferences.readerPageFlow ||
+            value.readerTwoPages != _preferences.readerTwoPages ||
             value.readerFontFamily != _preferences.readerFontFamily)) {
       ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
@@ -709,7 +721,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (value.readerFontSize != _readerFontSize) {
         _readerFontSize = value.readerFontSize;
       }
-      if (value.readerPageFlow != previous.readerPageFlow) _resetPageFlow();
+      if (value.readerPageFlow != previous.readerPageFlow ||
+          value.readerTwoPages != previous.readerTwoPages) {
+        _resetPageFlow();
+      }
     });
     try {
       await widget.onPreferencesChanged(value);
@@ -719,7 +734,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           setState(() {
             _preferences = previous;
             _readerFontSize = previousFontSize;
-            if (value.readerPageFlow != previous.readerPageFlow) {
+            if (value.readerPageFlow != previous.readerPageFlow ||
+                value.readerTwoPages != previous.readerTwoPages) {
               _resetPageFlow();
             }
           });
@@ -805,7 +821,50 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         selectionStart! < selectionEnd!;
   }
 
+  // Vertical ink uses continuous coordinates. Preserve that canvas until
+  // its annotations are removed, just like the other locked layout settings.
+  bool get _spread => _preferences.readerTwoPages &&
+      (!_flowing || _layout == null || _layout!['horizontal'] == true);
+
+  int get _stride => _spread ? 2 : 1;
+  int _firstPage(int page) => page ~/ _stride * _stride;
+  int _lastVisible(int page, int count) =>
+      math.min(_firstPage(page) + _stride, count);
+
+  Widget _pagedReader({
+    required PageController controller,
+    required ScrollPhysics? physics,
+    required int itemCount,
+    required IndexedWidgetBuilder itemBuilder,
+    required ValueChanged<int> onPageChanged,
+  }) {
+    final stride = _stride;
+    return PageView.builder(
+      controller: controller,
+      physics: physics,
+      itemCount: (itemCount + stride - 1) ~/ stride,
+      onPageChanged: (index) => onPageChanged(index * stride),
+      itemBuilder: (context, index) {
+        if (stride == 1) return itemBuilder(context, index);
+        final first = index * stride;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: itemBuilder(context, first)),
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: first + 1 < itemCount
+                  ? itemBuilder(context, first + 1)
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   bool get _usesHorizontalPageFlow =>
+      _spread ||
       _preferences.readerPageFlow == ReaderPageFlow.horizontal ||
       (_preferences.readerPageFlow == ReaderPageFlow.automatic &&
           widget.book.ext == 'cbz');
@@ -813,8 +872,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool get _usesHorizontalTextFlow =>
       widget.book.ext != 'pdf' &&
       widget.book.ext != 'cbz' &&
-      (_layout?['horizontal'] as bool? ??
-          (_preferences.readerPageFlow == ReaderPageFlow.horizontal));
+      (_spread || (_layout?['horizontal'] as bool? ??
+          (_preferences.readerPageFlow == ReaderPageFlow.horizontal)));
 
   int get _readingPageCount {
     if (widget.book.ext == 'pdf') {
@@ -874,7 +933,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (widget.book.ext == 'cbz' || _usesHorizontalTextFlow) {
       if (comicController.hasClients) {
         await comicController.animateToPage(
-          page,
+          page ~/ _stride,
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
@@ -1015,11 +1074,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     builder: (context, _) {
       final pageCount = _readingPageCount;
       if (pageCount <= 1) return const SizedBox.shrink();
-      final pageIndex = _readingPageIndex;
+      final pageIndex = _firstPage(_readingPageIndex);
       final sliderValue = (_pageNavigationPreview ?? pageIndex.toDouble())
           .clamp(0.0, (pageCount - 1).toDouble())
           .toDouble();
-      final displayedPage = sliderValue.round() + 1;
+      final displayedPage = _firstPage(sliderValue.round()) + 1;
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
         child: Row(
@@ -1027,7 +1086,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             IconButton(
               tooltip: strings.previousPage,
               onPressed: pageIndex > 0
-                  ? () => unawaited(_navigateToPage(pageIndex - 1))
+                  ? () => unawaited(_navigateToPage(pageIndex - _stride))
                   : null,
               icon: const Icon(Icons.chevron_left),
             ),
@@ -1050,7 +1109,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   onPressed: () =>
                       _showPageJumpDialog(strings, displayedPage, pageCount),
                   child: Text(
-                    strings.readerPageIndicator(displayedPage, pageCount),
+                    _spread && displayedPage < pageCount
+                        ? strings.readerSpread(displayedPage, displayedPage + 1, pageCount)
+                        : strings.readerPageIndicator(displayedPage, pageCount),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -1058,8 +1119,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ),
             IconButton(
               tooltip: strings.nextPage,
-              onPressed: pageIndex < pageCount - 1
-                  ? () => unawaited(_navigateToPage(pageIndex + 1))
+              onPressed: pageIndex + _stride < pageCount
+                  ? () => unawaited(_navigateToPage(pageIndex + _stride))
                   : null,
               icon: const Icon(Icons.chevron_right),
             ),
@@ -1069,7 +1130,65 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     },
   );
 
+  (Size, double, double, String?, double)? _measuredLayout;
+  List<TextRange> _measuredPages = const [];
+
+  // Measure actual lines in narrow columns. Lay out a bounded chunk at a
+  // time and keep its last partial page for the next chunk.
+  List<TextRange> _bookPages(Size area) {
+    final scale = (_layout?['scale'] as num?)?.toDouble() ??
+        MediaQuery.textScalerOf(context).scale(16) / 16;
+    final key = (area, _readerFontSize, _lineSpacing, _readerFontFamily, scale);
+    if (_measuredLayout == key) return _measuredPages;
+    final pages = <TextRange>[];
+    final style = Theme.of(context).textTheme.bodyLarge?.copyWith(
+      fontSize: _readerFontSize,
+      height: _lineSpacing,
+      fontFamily: _readerFontFamily,
+    );
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.linear(scale),
+    );
+    try {
+      var start = 0;
+      while (start < text.length) {
+        final limit = math.min(start + 8192, text.length);
+        painter.text = TextSpan(text: text.substring(start, limit), style: style);
+        painter.layout(maxWidth: math.max(1.0, area.width - 54));
+        final base = start;
+        var height = 0.0;
+        for (final line in painter.computeLineMetrics()) {
+          if (height > 0 && height + line.height > area.height - 58) {
+            final offset = painter.getPositionForOffset(
+              Offset(0, line.baseline - line.ascent / 2),
+            ).offset;
+            final end = base + offset;
+            if (end > start) {
+              pages.add(TextRange(start: start, end: end));
+              start = end;
+            }
+            height = 0;
+          }
+          height += line.height;
+        }
+        if ((limit == text.length || start == base) && start < limit) {
+          pages.add(TextRange(start: start, end: limit));
+          start = limit;
+        }
+      }
+    } finally {
+      painter.dispose();
+    }
+    _measuredLayout = key;
+    return _measuredPages = pages;
+  }
+
   List<TextRange> _paginateText(Size area) {
+    if (text.isNotEmpty && (_layout?['measured'] == true ||
+        (_layout == null && _spread))) {
+      return _bookPages(area);
+    }
     final contentWidth = (area.width - 52).clamp(1.0, double.infinity);
     final contentHeight = (area.height - 56).clamp(1.0, double.infinity);
     final averageCharacterWidth = _readerFontSize * .52;
@@ -1113,10 +1232,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         widget.book.currentPage,
       );
       widget.book.textOffset ??= _textPageRanges[target].start;
-      comicController.jumpToPage(target);
+      comicController.jumpToPage(target ~/ _stride);
       comicPageIndex = target;
       widget.book.currentPage = target + 1;
-      widget.book.progress = (target + 1) / _textPageRanges.length;
+      widget.book.progress = _lastVisible(target, _textPageRanges.length) / _textPageRanges.length;
       _isRestoringTextPage = false;
       unawaited((widget.onPosition ?? widget.onSave)());
       if (mounted) setState(() {});
@@ -1129,7 +1248,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     comicPageIndex = page;
     widget.book.textOffset = _textPageRanges[page].start;
     widget.book.currentPage = page + 1;
-    widget.book.progress = (page + 1) / pageCount;
+    widget.book.progress = _lastVisible(page, pageCount) / pageCount;
     unawaited((widget.onPosition ?? widget.onSave)());
     if (mounted) setState(() {});
   }
@@ -1188,7 +1307,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int get _currentInkPage {
     if (widget.book.ext == 'cbz') return comicPageIndex;
     if (_usesHorizontalTextFlow && comicController.hasClients) {
-      return (comicController.page ?? 0).round();
+      return (comicController.page ?? 0).round() * _stride;
     }
     if (widget.book.ext == 'pdf') {
       try {
@@ -1202,7 +1321,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   int _virtualPageAt(Offset position, Size area) {
     if (_usesHorizontalTextFlow && comicController.hasClients) {
-      return (comicController.page ?? 0).round();
+      return (comicController.page ?? 0).round() * _stride;
     }
     final documentY = (_readerScrollPosition?.pixels ?? 0.0) + position.dy;
     return area.height > 0 ? (documentY / area.height).floor() : 0;
@@ -2268,6 +2387,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _turnPageByFinger(Offset tap, Size area, {int? step}) {
     if (_touchLocked) return;
     step ??= tap.dx < area.width * .35 ? -1 : 1;
+    if (_spread) {
+      final next = _firstPage(_readingPageIndex) + step * _stride;
+      if (next >= 0 && next < _readingPageCount) {
+        unawaited(_navigateToPage(next));
+      }
+      return;
+    }
     if (_usesHorizontalTextFlow) {
       unawaited(_navigateToPage(comicPageIndex + step));
       return;
@@ -2306,6 +2432,44 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final phone = _preferences.readerTwoPages && _compactDevice &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    _setLandscape(phone);
+    final rotate = phone && media.orientation == Orientation.portrait;
+    return RotatedBox(
+      quarterTurns: rotate ? 1 : 0,
+      child: MediaQuery(
+        data: rotate ? media.copyWith(size: media.size.flipped) : media,
+        child: Builder(builder: _buildReader),
+      ),
+    );
+  }
+
+  bool _landscape = false;
+
+  void _setLandscape(bool enabled) {
+    if (_landscape == enabled) return;
+    _landscape = enabled;
+    unawaited(_applyOrientation(enabled));
+  }
+
+  Future<void> _applyOrientation(bool enabled) async {
+    try {
+      if (kIsWeb) {
+        await readerLandscape(enabled);
+      } else {
+        await keys.SystemChrome.setPreferredOrientations(enabled
+            ? [keys.DeviceOrientation.landscapeLeft, keys.DeviceOrientation.landscapeRight]
+            : []);
+      }
+    } catch (_) {
+      // The rotated viewport also works when the platform refuses a lock.
+    }
+  }
+
+  Widget _buildReader(BuildContext context) {
     final isPdf = widget.book.ext == 'pdf';
     final strings = _appStrings(context);
     final width = MediaQuery.sizeOf(context).width;
@@ -2564,15 +2728,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             : LayoutBuilder(
                 builder: (context, constraints) {
                   final viewportSize = constraints.biggest;
+                  final leafWidth = math.max(1.0, (viewportSize.width - 1) / 2);
                   if (_flowing && !viewportSize.isEmpty) {
                     if (!_hasDrawing || widget.book.drawingLayout == null) {
                       widget.book.drawingLayout = {
-                        'w': viewportSize.width,
+                        'w': _spread ? leafWidth : viewportSize.width,
                         'h': viewportSize.height,
                         'font': _preferredFontSize,
                         'spacing': _preferences.readerLineSpacing,
                         'family': _preferences.readerFontFamily,
                         'horizontal': _usesHorizontalTextFlow,
+                        'measured': _spread,
                         'scale':
                             MediaQuery.textScalerOf(context).scale(16) / 16,
                       };
@@ -2588,7 +2754,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                   }
                   final horizontalTextFlow = _usesHorizontalTextFlow;
                   final textPageRanges = horizontalTextFlow
-                      ? _paginateText(constraints.biggest)
+                      ? _paginateText(_spread && _layout == null
+                          ? Size(leafWidth, viewportSize.height)
+                          : constraints.biggest)
                       : const <TextRange>[];
                   if (horizontalTextFlow) {
                     if (!listEquals(_textPageRanges, textPageRanges)) {
@@ -2624,7 +2792,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     backgroundColor: _preferences.readerBackground.color,
                     pageImageColorFilter:
                         _preferences.readerBackground.pdfFilter,
-                    layoutStrategy: _usesHorizontalPageFlow
+                    layoutStrategy: _spread
+                        ? const FacingPagesLayout(
+                            coverPage: false,
+                            fitMode: PdfFitMode.fit,
+                          )
+                        : _usesHorizontalPageFlow
                         ? const SequentialPagesLayout(
                             scrollDirection: Axis.horizontal,
                             fitMode: PdfFitMode.fit,
@@ -2944,7 +3117,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                 params: pdfViewerParams,
                               ))
                       : widget.book.ext == 'cbz'
-                      ? PageView.builder(
+                      ? _pagedReader(
                           controller: comicController,
                           physics: _touchLocked || _capturesMarkupPointers
                               ? const NeverScrollableScrollPhysics()
@@ -3142,13 +3315,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             if (comicPages.isNotEmpty) {
                               widget.book.currentPage = index + 1;
                               widget.book.progress =
-                                  (index + 1) / comicPages.length;
+                                  _lastVisible(index, comicPages.length) / comicPages.length;
                               (widget.onPosition ?? widget.onSave)();
                             }
                           },
                         )
                       : horizontalTextFlow
-                      ? PageView.builder(
+                      ? _pagedReader(
                           controller: comicController,
                           physics:
                               _touchLocked ||
@@ -3361,7 +3534,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     );
                   }
 
-                  final area = constraints.biggest;
+                  final area = _spread && _layout != null
+                      ? Size(constraints.maxWidth * 2 + 1, constraints.maxHeight)
+                      : constraints.biggest;
                   final acceptsPointerInput =
                       !_usesHorizontalTextFlow && _capturesMarkupPointers;
                   return FittedBox(

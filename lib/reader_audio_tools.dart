@@ -148,11 +148,11 @@ extension _ReaderAudioTools on _ReaderPageState {
                           page + (widget.book.ext == 'pdf' ? 0 : 1),
                         ),
                       ),
-                      subtitle: Text('$sync · 90 s'),
+                      subtitle: Text('$sync · ${_appStrings(context).shortSeconds(90)}'),
                     ),
                     if (_isRecordingAudio) ...[
                       Text(
-                        '$elapsed / 90 s',
+                        '$elapsed / ${_appStrings(context).shortSeconds(90)}',
                         style: TextStyle(
                           color: elapsed >= 80 ? Colors.red : null,
                           fontWeight: FontWeight.bold,
@@ -231,7 +231,7 @@ extension _ReaderAudioTools on _ReaderPageState {
                                                   ),
                                             )
                                           : Text(
-                                              '${(note.durationMs / 1000).round()} s',
+                                              _appStrings(context).shortSeconds((note.durationMs / 1000).round()),
                                             ),
                                       trailing: Wrap(
                                         children: [

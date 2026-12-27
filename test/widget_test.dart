@@ -548,6 +548,7 @@ void main() {
         readerLineSpacing: 2,
         readerBackground: ReaderBackground.mint,
         accentColor: 0xff6750a4,
+        readerTwoPages: true,
         readerPageFlow: ReaderPageFlow.horizontal,
         favoriteReaderTools: [],
       );
@@ -564,6 +565,8 @@ void main() {
       expect(restored.readerLineSpacing, 2);
       expect(restored.readerBackground, ReaderBackground.mint);
       expect(restored.accentColor, 0xff6750a4);
+      expect(restored.readerTwoPages, isTrue);
+      expect(AppPreferences.fromJson({}).readerTwoPages, isFalse);
       expect(restored.readerPageFlow, ReaderPageFlow.horizontal);
       expect(restored.favoriteReaderTools, isEmpty);
     },
@@ -1112,6 +1115,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(book.bookmarkOffsets, isEmpty);
     expect(book.bookmarks, isEmpty);
+  });
+
+  testWidgets('book view advances and returns by two pages', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerTwoPages: true,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PageView), findsOneWidget);
+    expect(find.byTooltip(strings.nextPage), findsOneWidget);
+    await tester.tap(find.byTooltip(strings.nextPage));
+    await tester.pumpAndSettle();
+
+    expect(book.currentPage, 3);
+    expect(find.byType(SelectableText).hitTestable(), findsNWidgets(2));
+    await tester.tap(find.byTooltip(strings.previousPage));
+    await tester.pumpAndSettle();
+    expect(book.currentPage, 1);
   });
 
   testWidgets('text reader paginates horizontally with quick page navigation', (
