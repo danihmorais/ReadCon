@@ -13,6 +13,7 @@ function currentStudy() {
   catch { return null }
 }
 const subscribed = () => read('push') === 'on'
+const declined = () => ['off','pending'].includes(read('push'))
 let messaging
 let task = Promise.resolve()
 let progressTimer
@@ -73,7 +74,7 @@ async function change(patch) {
   const oldPlan = currentStudy()
   const oldBulletin = subscribed()
   const plan = 'plan' in patch ? patch.plan : oldPlan
-  const bulletin = patch.bulletin ?? oldBulletin
+  const bulletin = patch.bulletin ?? (patch.plan && !declined() ? true : oldBulletin)
   const removing = (oldBulletin && !bulletin) || (oldPlan && !plan) || (!plan && !bulletin)
   const modern = Boolean(plan || oldPlan || read('studyPending'))
   const storage = await caches.open('readcon-consent-' + scope)
@@ -88,7 +89,7 @@ async function change(patch) {
     if (plan) await storage.put(studyConsent,new Response(plan.version))
     if (bulletin) await storage.put(consent,new Response('on'))
     if (!write('studyPlan',plan ? JSON.stringify(plan) : '') ||
-        !write('push',bulletin ? 'on' : '') || !write('studyPending','')) throw Error('storage')
+        !write('push',bulletin ? 'on' : 'off') || !write('studyPending','')) throw Error('storage')
     if (plan) write('reminder','')
     return 'ok'
   } catch (error) {
@@ -97,7 +98,7 @@ async function change(patch) {
       await storage.delete(studyConsent)
       await storage.delete(consent)
       write('push','pending')
-      await sync(false,null,false).then(() => write('push','')).catch(() => {})
+      await sync(false,null,false).then(() => write('push','off')).catch(() => {})
     }
     return error.message === 'unsupported' ? 'unsupported' : 'error'
   }
@@ -124,11 +125,12 @@ function configure(enabled) {
 
 function study(value) {
   const plan = value ? {...JSON.parse(value),version:randomKey(16)} : null
-  return configurePatch(plan ? {plan,bulletin:true} : {plan})
+  return configurePatch({plan})
 }
 
 function refresh() {
-  if (window.Notification?.permission === 'granted' && !subscribed()) return configure(true)
+  if (window.Notification?.permission === 'granted' && !subscribed() &&
+      !declined() && !read('studyPending')) return configure(true)
   if (!subscribed() && !read('studyPlan') && read('push') !== 'pending' && !read('studyPending')) return
   return enqueue(window.Notification?.permission === 'granted' ? {} : {plan:null,bulletin:false})
 }

@@ -1,3 +1,4 @@
+import 'l10n/active_messages.dart';
 import 'pen_probe.dart';
 
 import 'dart:typed_data';
@@ -62,7 +63,7 @@ Future<String> shareCsv(String name, String csv) async {
 
 Future<Uint8List?> pickAnkiBytes() async {
   final device = _device;
-  if (device == null) throw StateError('File picker unavailable');
+  if (device == null) throw StateError(appMessages.filePickerUnavailable);
   return (await device.pickAnkiBytes().toDart)?.toDart;
 }
 

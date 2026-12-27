@@ -5,11 +5,11 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
   const main = node('main', [], {className:'studio'});
   const result = node('div');
   const status = node('p', '', {role:'status'});
-  const source = node('select', [node('option', t('Colar texto ou abrir arquivo','Paste text or open file'), {value:''})]);
+  const source = node('select', [node('option', t('bridgePasteTextOrOpenFile'), {value:''})]);
   materials.forEach((item, i) => source.add(new Option(item.name, String(i))));
   const text = node('textarea', null, {
     rows:5, maxLength:1000000,
-    placeholder:t('Cole aqui o conteúdo que quer estudar…','Paste your study material here…'),
+    placeholder:t('bridgePasteYourStudyMaterialHere'),
   });
   const upload = node('input', null, {type:'file', multiple:true, accept:'.txt,.md,.csv,audio/*,image/*'});
   let files = [], urls = [], generation = 0, sourceVersion = 0, speaking = false;
@@ -48,7 +48,7 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
   function activities() {
     const parts = lines();
     if (parts.length) return parts;
-    status.textContent = t('Escolha um material do ReadCon ou cole um trecho de estudo.','Select material or paste some study text.');
+    status.textContent = t('bridgeSelectMaterialOrPasteSomeStudy');
     text.focus();
     return [];
   }
@@ -74,7 +74,7 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
       if (quiz.length === 20) break;
     }
     if (!quiz.length) {
-      status.textContent = t('Inclua pelo menos uma frase completa para gerar uma questão.','Include a full sentence to make a question.');
+      status.textContent = t('bridgeIncludeAFullSentenceToMake');
       return;
     }
     let score = 0, index = 0;
@@ -82,12 +82,12 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
       const card = node('article');
       result.replaceChildren(card);
       if (index === quiz.length) {
-        card.append(node('h2', t('Acertos','Correct') + ' · ' + score + '/' + quiz.length),
-          button(t('Tentar de novo','Try again'),questions));
+        card.append(node('h2', t('bridgeCorrect') + ' · ' + score + '/' + quiz.length),
+          button(t('bridgeTryAgain'),questions));
         return;
       }
       const {sentence, answer, choices} = quiz[index];
-      card.append(node('small', t('Complete o trecho','Complete the sentence') + ' · ' + (index + 1) + '/' + quiz.length),
+      card.append(node('small', t('bridgeCompleteTheSentence') + ' · ' + (index + 1) + '/' + quiz.length),
         node('h2', sentence.replace(/[\p{L}]+|\d+(?:[,.]\d+)?%?/gu, word => key(word) === key(answer) ? '_____' : word)));
       function check(value) {
         const correct = key(value.trim()) === key(answer);
@@ -97,14 +97,14 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
           if (control.textContent === answer) control.dataset.correct = 'true';
           else if (control.textContent === value) control.dataset.correct = 'false';
         }
-        card.append(node('strong', correct ? t('Resposta correta!','Correct!') : t('Resposta correta: ','Correct answer: ') + answer, {role:'status'}),
-          node('p',sentence), button(index + 1 === quiz.length ? t('Ver resultado','See score') : t('Próxima','Next'), () => { index++; show(); focus(); }, true));
+        card.append(node('strong', correct ? t('bridgeCorrectResponse') : t('bridgeCorrectAnswer') + answer, {role:'status'}),
+          node('p',sentence), button(index + 1 === quiz.length ? t('bridgeSeeScore') : t('bridgeNext'), () => { index++; show(); focus(); }, true));
       }
       if (choices.length > 1) {
         for (const word of choices) card.append(button(word, () => check(word)));
       } else {
-        const field = node('input',null,{placeholder:t('Sua resposta','Your answer')});
-        card.append(field,button(t('Conferir','Check'),() => check(field.value)));
+        const field = node('input',null,{placeholder:t('bridgeYourAnswer')});
+        card.append(field,button(t('bridgeCheck'),() => check(field.value)));
       }
     }
     show();
@@ -121,7 +121,7 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
     }
     const branches = new Map();
     for (const sentence of parts) {
-      const subject = terms(sentence).sort((a,b) => counts.get(key(b)) - counts.get(key(a)))[0] || t('Outros','Other');
+      const subject = terms(sentence).sort((a,b) => counts.get(key(b)) - counts.get(key(a)))[0] || t('bridgeOther');
       const group = key(subject);
       if (!branches.has(group)) branches.set(group, {subject, sentences:[]});
       branches.get(group).sentences.push(sentence);
@@ -136,7 +136,7 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
       populate();
       tree.append(branch);
     }
-    result.append(node('h2', materials[source.value]?.name || t('Mapa mental','Mind map')),tree);
+    result.append(node('h2', materials[source.value]?.name || t('notebookMindMap')),tree);
     focus();
   }
   function listen() {
@@ -144,7 +144,7 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
     const audio = files.find(f => f.type.startsWith('audio/'));
     if (audio) {
       const player = node('audio',null,{src:url(audio), controls:true});
-      player.onerror = () => { status.textContent = t('Formato de áudio incompatível.','Unsupported audio format.'); };
+      player.onerror = () => { status.textContent = t('bridgeUnsupportedAudioFormat'); };
       result.append(node('h2',audio.name),player);
       focus();
       return;
@@ -152,26 +152,26 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
     const queue = activities().flatMap(line => line.match(/.{1,135}(?:\s+|$)|.{1,135}/gu) || []);
     if (!queue.length) return;
     if (!window.speechSynthesis) {
-      status.textContent = t('Voz indisponível. Abra um áudio do aparelho.','Voice unavailable. Open an audio file.');
+      status.textContent = t('bridgeVoiceUnavailableOpenAnAudioFile');
       return;
     }
     let i = 0;
     const session = generation;
     const excerpt = node('p');
-    const play = button(t('Pausar','Pause'), () => {
+    const play = button(t('studyPause'), () => {
       if (speechSynthesis.paused) {
         speechSynthesis.resume();
-        play.textContent = t('Pausar','Pause');
+        play.textContent = t('studyPause');
       } else {
         speechSynthesis.pause();
-        play.textContent = t('Continuar','Resume');
+        play.textContent = t('bridgeResume');
       }
     });
     function next() {
       if (generation !== session || !speaking) return;
       if (i === queue.length) {
         speaking = false;
-        result.replaceChildren(button(t('Ouvir novamente','Listen again'), listen));
+        result.replaceChildren(button(t('listenAgain'), listen));
         return;
       }
       excerpt.textContent = queue[i++];
@@ -181,12 +181,12 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
       voice.onerror = () => {
         if (generation !== session || !speaking) return;
         clear();
-        status.textContent = t('Não foi possível reproduzir a voz.','Unable to play voice.');
+        status.textContent = t('bridgeUnableToPlayVoice');
       };
       speechSynthesis.speak(voice);
     }
     speaking = true;
-    result.append(node('nav',[play,button(t('Parar','Stop'),clear)]),excerpt);
+    result.append(node('nav',[play,button(t('bridgeStop'),clear)]),excerpt);
     next();
     focus();
   }
@@ -197,8 +197,8 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
       let page = 0;
       function draw() {
         stop();
-        const prev = button(t('Anterior','Previous'),() => {page--; draw();});
-        const next = button(t('Próxima','Next'),() => {page++; draw();});
+        const prev = button(t('bridgePrevious'),() => {page--; draw();});
+        const next = button(t('bridgeNext'),() => {page++; draw();});
         prev.disabled = !page;
         next.disabled = page === pages.length-1;
         result.replaceChildren(node('nav',[prev,node('strong',(page+1)+' / '+pages.length),next]),
@@ -210,7 +210,7 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
       if (!parts.length) return;
       const strip = node('div',[],{className:'comics'});
       let index = 0;
-      const more = button(t('Ler mais','Read more'), show);
+      const more = button(t('bridgeReadMore'), show);
       function show() {
         for (const sentence of parts.slice(index,index+8)) {
           strip.append(node('figure',[
@@ -236,7 +236,7 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
     if (file.type.startsWith('audio/')) return listen();
     if (file.type.startsWith('image/')) return comics();
     if (files.some(f => !/\.(txt|md|csv)$/i.test(f.name)) || files.reduce((sum,f) => sum + f.size, 0) > 1000000) {
-      status.textContent = t('Use um texto de até 1 MB, áudio ou imagens. Para PDFs, escolha os realces do leitor.','Use up to 1 MB of text, audio or images. For PDFs choose reader highlights.');
+      status.textContent = t('bridgeUseUpTo1MBOf');
       return;
     }
     try {
@@ -246,28 +246,28 @@ window.readconStudy = async ({root, node, t, language, materials, initial, back}
         text.value = value;
       }
     } catch {
-      if (token === sourceVersion) status.textContent = t('Falha ao abrir o arquivo.','Could not open file.');
+      if (token === sourceVersion) status.textContent = t('bridgeCouldNotOpenFile');
     }
   }
   source.onchange = () => { upload.value = ''; load(materials[source.value]); };
   upload.onchange = () => { source.value = ''; load(); };
   text.oninput = () => { sourceVersion++; source.value = ''; clear(); files = []; upload.value = ''; };
-  main.append(node('header', [node('h1',t('Estudar no ReadCon','Study in ReadCon')),
-    button(t('Voltar ao Notebook','Back to Notebook'), () => {
+  main.append(node('header', [node('h1',t('bridgeStudyInReadCon')),
+    button(t('bridgeBackToNotebook'), () => {
       sourceVersion++;
       clear();
       window.removeEventListener('pagehide', stop);
       document.removeEventListener('visibilitychange', onVisibility);
       back();
     })]),
-    node('p', t('Use anotações e realces, cole um texto ou abra arquivos. As atividades são feitas neste aparelho.','Use notes and highlights, paste text or open files. Activities run on this device.')),
-    node('label',[t('Meu material','My material'),source]),
-    node('label',[t('Texto, áudio ou imagens dos quadrinhos','Text, audio or comic images'),upload]),
+    node('p', t('bridgeUseNotesAndHighlightsPasteText')),
+    node('label',[t('bridgeMyMaterial'),source]),
+    node('label',[t('bridgeTextAudioOrComicImages'),upload]),
     text, node('nav',[
-      button(t('Resolver questões','Practice questions'),questions,true),
-      button(t('Mapa mental','Mind map'),map),
-      button(t('Ouvir áudio','Listen'),listen),
-      button(t('Quadrinhos','Comics'),comics),
+      button(t('bridgePracticeQuestions'),questions,true),
+      button(t('notebookMindMap'),map),
+      button(t('bridgeListen'),listen),
+      button(t('bridgeComics'),comics),
     ]),status,result);
   root.replaceChildren(main);
   if (initial) {

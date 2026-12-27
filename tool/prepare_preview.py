@@ -62,3 +62,7 @@ for icon in manifest['icons']:
     icon['src'] = '/ReadCon/app-teste/' + icon['src']
 manifest.pop('file_handlers', None)
 (target / 'manifest.json').write_text(json.dumps(manifest))
+english = json.loads((web / 'manifest.en.json').read_text())
+manifest.update(lang='en', name='ReadCon Test', short_name='ReadCon Test',
+                description=english['description'])
+(target / 'manifest.en.json').write_text(json.dumps(manifest))

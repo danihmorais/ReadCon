@@ -1,6 +1,7 @@
+if (typeof importScripts === 'function') importScripts('messages.js');
 const CACHE_PREFIX = 'readcon-pwa-' + encodeURIComponent(self.registration?.scope ?? self.location.origin) + ':';
 const CACHE_NAME = CACHE_PREFIX + '__READCON_BUILD_VERSION__';
-const SHELL = ['./', './index.html', './manifest.json', './flutter_bootstrap.js'];
+const SHELL = ['./', './index.html', './manifest.json', './manifest.en.json', './messages.js', './flutter_bootstrap.js'];
 
 // Tabs may open after the initial client snapshot, while assets are downloading.
 const progressClients = new Map();
@@ -20,7 +21,7 @@ self.addEventListener('install', (event) => {
       cache: 'no-store',
     });
     if (!manifestResponse.ok) {
-      throw new Error('Flutter precache manifest is unavailable.');
+      throw new Error(globalThis.readconText('bridgeMissingManifest'));
     }
     const manifest = await manifestResponse.json();
     const entries = Array.isArray(manifest) ? manifest : (manifest.entries || []);
@@ -73,7 +74,7 @@ self.addEventListener('install', (event) => {
         if (versioned && !asset.ok) {
           asset = await fetch(url, {cache: 'no-cache', priority: 'low'});
         }
-        if (!asset.ok) throw new Error('Missing ReadCon asset: ' + url.pathname);
+        if (!asset.ok) throw new Error(globalThis.readconText('bridgeMissingAsset') + url.pathname);
         await cache.put(url, asset);
         completed++;
         notify();

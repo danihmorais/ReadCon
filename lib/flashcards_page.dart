@@ -394,6 +394,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   }
 
   Future<void> _deleteSelected() async {
+    final hierarchy = _DeckIndex(widget.decks);
     final s = AppLocalizations.of(context)!;
     final items = {
       for (final (i, d) in widget.decks.indexed)
@@ -409,7 +410,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
             [
               s.deleteBatch(items.length),
               for (final d in items.keys)
-                '${_trail(context, d, widget.decks)} · ${s.deckCardCount(d.cards.length)}',
+                '${_trail(context, d, widget.decks, hierarchy)} · ${s.deckCardCount(d.cards.length)}',
             ].join('\n'),
           ),
         ),
@@ -705,12 +706,13 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   }
 
   Future<void> _exportAnkiPackage() async {
+    final hierarchy = _DeckIndex(widget.decks);
     try {
       final invalid = {
         for (final deck in widget.decks)
           for (final card in deck.cards)
             if (card.isCloze && _ankiClozeOrdinals(card.front).isEmpty)
-              card: '${_trail(context, deck, widget.decks)} · ${card.front.characters.take(80)}',
+              card: '${_trail(context, deck, widget.decks, hierarchy)} · ${card.front.characters.take(80)}',
       };
       var decks = widget.decks;
       if (invalid.isNotEmpty) {

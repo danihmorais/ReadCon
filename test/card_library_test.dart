@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -24,6 +25,15 @@ Future<void> openDeckGrid(WidgetTester tester) async {
 
 void main() {
   configureCardTests();
+  testWidgets('malformed inline media does not prevent studying a card', (tester) async {
+    await tester.pumpWidget(host(const Scaffold(
+      body: CardContent('<img src="damaged.png">', [
+        FlashcardMedia(name: 'damaged.png', mimeType: 'image/png', data: '!!!'),
+      ]),
+    )));
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(Icons.broken_image), findsOneWidget);
+  });
   testWidgets('favorite and new filters count a shared card once', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
@@ -205,6 +215,33 @@ void main() {
       expect(saves, 3);
     },
   );
+  testWidgets('hiding during a favorite write saves a paused session', (tester) async {
+    final card = BookFlashcard(front: 'Q', back: 'A');
+    final deck = FlashcardDeck(name: 'D', cards: [card]);
+    final run = StudyRun([StudyTarget(deck, card.id)]);
+    final saving = Completer<void>();
+    String? saved;
+    await tester.pumpWidget(host(StudyPage(
+      deck: deck,
+      run: run,
+      onSave: () => saving.future,
+      checkpoint: (data) async { saved = data; },
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+    expect(card.favorite, isTrue);
+    for (final state in [
+      AppLifecycleState.inactive, AppLifecycleState.hidden,
+      AppLifecycleState.inactive, AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    saving.complete();
+    await tester.pumpAndSettle();
+    expect(run.paused, isTrue);
+    expect(StudyRun.restore(saved, [deck])?.paused, isTrue);
+  });
+
   testWidgets('centers the pause control and review counter together', (
     tester,
   ) async {

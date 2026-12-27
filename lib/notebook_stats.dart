@@ -77,7 +77,7 @@ class NotebookStats {
           words += count;
           notebookWords += count;
           final trimmed = content.trim();
-          if (trimmed.isNotEmpty) characters += trimmed.runes.length;
+          if (trimmed.isNotEmpty) characters += trimmed.characters.length;
           if (node.book?.isNotEmpty == true) bookPages++;
         }
         for (final child in node.children) {

@@ -2847,6 +2847,284 @@ abstract class AppLocalizations {
   String get notebookDone;
 
   String get notebookMore;
+
+  String get bridgeClose;
+
+  String get defaultDeck;
+
+  String get positionSaveFailed;
+
+  String get bridgeContinueWithOneDrive;
+
+  String get bridgeContinueWithGoogleDrive;
+
+  String get bridgeConnectToOneDrive;
+
+  String get bridgeConnectToGoogleDrive;
+
+  String get bridgeIfYouAreAlreadySignedIn;
+
+  String get bridgeContinueInChrome;
+
+  String get bridgeFinishSigningInToChromeReturn;
+
+  String get bridgeContinueInThisWindow;
+
+  String get bridgeReturnToReadConYouCanClose;
+
+  String get bridgeCompletingAuthorization;
+
+  String get bridgeReturnToReadConToContinueIf;
+
+  String get bridgeAuthorizationFailedReturnToReadConAnd;
+
+  String get bridgeTheOCREngineHasNotLoaded;
+
+  String get bridgeNoOCRModelIsConfiguredFor;
+
+  String get bridgeCheckGoogleLoginConfigurationAndConnectivity;
+
+  String get bridgePleaseGrantNotebookAccess;
+
+  String get bridgeAllowPopUpsAndRetry;
+
+  String get bridgeSignInCancelled;
+
+  String get bridgeAccountMismatchUseSwitchAccount;
+
+  String get bridgeCouldNotSaveAccountLink;
+
+  String get bridgeCheckSourceContentFormatAndLimits;
+
+  String get bridgeSessionExpiredReconnect;
+
+  String get bridgeCheckAPIEnablementPermissionsAndPersonal;
+
+  String get bridgeItemUnavailableSignInOnThe;
+
+  String get bridgeRateLimitReachedTryLater;
+
+  String get bridgeLimitOf200MiBPerFile;
+
+  String get bridgeReconnect;
+
+  String get bridgeUnableToFinishCheckYourConnection;
+
+  String get bridgeOpenInGoogle;
+
+  String get bridgeStudyThisSource;
+
+  String get bridgeStudyInReadCon;
+
+  String get bridgeNotebookName;
+
+  String get bridgeFile;
+
+  String get bridgeSourceType;
+
+  String get bridgeOptionalTitle;
+
+  String get bridgeSourceWillBeSentToGemini;
+
+  String get bridgeConnectGoogleAccount;
+
+  String get bridgeSwitchAccount;
+
+  String get bridgeUnlink;
+
+  String get bridgePracticeQuestionsExploreMindMapsListen;
+
+  String get bridgeUseAPersonalGoogleAccountIt;
+
+  String get bridgeReadConSyncsTheAccountIDAuthorize;
+
+  String get bridgeChatStudioSharingAndDeletionAre;
+
+  String get bridgeBack;
+
+  String get bridgeAllNotebooks;
+
+  String get bridgeMyNotebooks;
+
+  String get bridgeSharedWithMe;
+
+  String get bridgeOwnership;
+
+  String get bridgeRefresh;
+
+  String get bridgeAddSource;
+
+  String get bridgeNewNotebook;
+
+  String get bridgeSearchSources;
+
+  String get bridgeSearchNotebooks;
+
+  String get bridgeReady;
+
+  String get bridgeProcessing;
+
+  String get bridgeFailed;
+
+  String get bridgeDeleting;
+
+  String get bridgeViewOriginal;
+
+  String get bridgeNoResults;
+
+  String get bridgeAddYourFirstSource;
+
+  String get bridgeNoNotebooksHere;
+
+  String get bridgeRefreshToCheckTheSource;
+
+  String get bridgePasteTextOrOpenFile;
+
+  String get bridgePasteYourStudyMaterialHere;
+
+  String get bridgeSelectMaterialOrPasteSomeStudy;
+
+  String get bridgeIncludeAFullSentenceToMake;
+
+  String get bridgeCorrect;
+
+  String get bridgeTryAgain;
+
+  String get bridgeCompleteTheSentence;
+
+  String get bridgeCorrectResponse;
+
+  String get bridgeCorrectAnswer;
+
+  String get bridgeSeeScore;
+
+  String get bridgeNext;
+
+  String get bridgeYourAnswer;
+
+  String get bridgeCheck;
+
+  String get bridgeOther;
+
+  String get bridgeUnsupportedAudioFormat;
+
+  String get bridgeVoiceUnavailableOpenAnAudioFile;
+
+  String get bridgeResume;
+
+  String get bridgeUnableToPlayVoice;
+
+  String get bridgeStop;
+
+  String get bridgePrevious;
+
+  String get bridgeReadMore;
+
+  String get bridgeUseUpTo1MBOf;
+
+  String get bridgeCouldNotOpenFile;
+
+  String get bridgeBackToNotebook;
+
+  String get bridgeUseNotesAndHighlightsPasteText;
+
+  String get bridgeMyMaterial;
+
+  String get bridgeTextAudioOrComicImages;
+
+  String get bridgePracticeQuestions;
+
+  String get bridgeListen;
+
+  String get bridgeComics;
+
+  String get bridgeLoadingReadCon;
+
+  String get bridgeWaitingForLibraryAccessCloseReadCon;
+
+  String get bridgeCouldNotOpenTheLibrarySafely;
+
+  String get bridgeReadConIsOpenInAnotherTab;
+
+  String get bridgeTimeToReviewYourCards;
+
+  String get bridgeCouldNotOpenTheFileTry;
+
+  String get bridgeMicrosoftConfig;
+
+  String get bridgeMicrosoftLoad;
+
+  String get bridgePdfRenderer;
+
+  String get bridgeMissingManifest;
+
+  String get bridgeMissingAsset;
+
+  String get bridgeInstalled;
+
+  String get bridgeOpenInstalled;
+
+  String get bridgeCloseNow;
+
+  String get bridgeCloseManually;
+
+  String get bridgeCountdown;
+
+  String get pwaName;
+
+  String get pwaDescription;
+
+  String get cardPlaceholder;
+
+  String get unitExamples;
+
+  String get filePickerUnavailable;
+
+  String get invalidVersion;
+
+  String get emptySearchQuery;
+
+  String get unsupportedSearchTool;
+
+  String shortHours(int value);
+
+  String shortDays(int value);
+
+  String secondsPerAnswer(String value);
+
+  String audioStorageSize(String value);
+
+  String bridgeAssetFailure(String path);
+
+  String get bridgeCameraPreview;
+
+  String get bridgePreviewTitle;
+
+  String get bridgePreviewWarning;
+
+  String get bridgePreviewPassword;
+
+  String get bridgePreviewEnter;
+
+  String get bridgePreviewPasswordFormat;
+
+  String get bridgePreviewChecking;
+
+  String get bridgePreviewWrongPassword;
+
+  String get bridgePreviewMismatch;
+
+  String get bridgePreviewLoadError;
+
+  String get bridgePreviewOffline;
+
+  String get studyAlertBoth;
+
+  String get studyAlertCards;
+
+  String get studyAlertGoal;
+
+  String get studyAlertGeneral;
 }
 
 class _AppLocalizationsDelegate

@@ -4,10 +4,15 @@
     try { return localStorage.getItem(prefix + key) || '' }
     catch { return '' }
   }
-  const t = (pt, en) => read('language') === 'en' ? en : pt
+  const t = key => globalThis.readconText(key, read('language'));
   function write(key, value) {
     if (key === 'language' && document.documentElement) {
       document.documentElement.lang = value === 'en' ? 'en' : 'pt-BR'
+      const manifest = document.querySelector?.('link[rel="manifest"]')
+      if (manifest) {
+        const file = value === 'en' ? 'manifest.en.json' : 'manifest.json'
+        if (!manifest.href.endsWith('/' + file)) manifest.href = new URL(file, manifest.href).href
+      }
       if (read(key) !== value && read('studyPlan')) {
         queueMicrotask(() => window.readconPush?.refresh?.())
       }
@@ -24,7 +29,7 @@
     if (id === 'readcon-tabs') { box.style.top = 'max(20px,env(safe-area-inset-top))'; box.style.bottom = 'auto' }
     box.textContent = text
     const close = document.createElement('button')
-    close.textContent = t('Fechar', 'Close')
+    close.textContent = t('bridgeClose')
     close.style.cssText = 'margin:8px;padding:8px 12px;border:0;border-radius:8px;cursor:pointer'
     close.onclick = () => box.remove()
     box.append(close)
@@ -41,7 +46,7 @@
       if (data.type === 'hello') send({type:'present', from:id, to:data.from})
       if (data.type === 'present' && data.to === id && !warned) {
         warned = true
-        notice('readcon-tabs',t('ReadCon já está aberto em outra aba. Para evitar conflitos, edite a biblioteca em apenas uma delas.', 'ReadCon is open in another tab. To avoid conflicts, edit the library in only one tab.'))
+        notice('readcon-tabs',t('bridgeReadConIsOpenInAnotherTab'))
       }
     }
     try {
@@ -94,7 +99,7 @@
     const previous = read('lastReminder')
     if (previous === day) return
     if (!write('lastReminder', day)) return
-    const body = t('Hora de revisar seus cartões.', 'Time to review your cards.')
+    const body = t('bridgeTimeToReviewYourCards')
     if (permission() === 'granted') {
       const options = { body, tag: 'readcon-study', icon: new URL('icons/readcon-192.png', document.baseURI).href }
       try {
@@ -159,7 +164,7 @@
         pending = pending.then(async () => {
           const file = await handle.getFile()
           await handler(file.name, new Uint8Array(await file.arrayBuffer()))
-        }).catch(() => notice('readcon-file', t('Não foi possível abrir o arquivo. Tente importar pelo menu de cartões.', 'Could not open the file. Try importing it from the cards menu.')))
+        }).catch(() => notice('readcon-file', t('bridgeCouldNotOpenTheFileTry')))
       }
       return pending
     })
@@ -206,7 +211,7 @@
         if (!current() || job.paused) return
         if (job.retried) {
           finish('speech-timeout')
-          speechSynthesis.cancel()
+          cancelVoice()
           return
         }
         job.retried = true
@@ -218,7 +223,10 @@
       if (!current() || job.paused || !Number.isInteger(event.charIndex)) return
       if (event.charIndex >= 0 && event.charIndex < part.length) {
         if (event.charIndex > 0) job.boundaries = true
-        job.offset = Math.max(job.offset, start + event.charIndex)
+        if (start + event.charIndex > job.offset) {
+          job.offset = start + event.charIndex
+          job.retried = false
+        }
       }
       watch()
     }
@@ -231,6 +239,7 @@
         return
       }
       if (start + part.length < job.text.length) {
+        job.retried = false
         job.offset = start + part.length
         job.utterance = null
         clearTimeout(job.timer)
@@ -255,11 +264,18 @@
       if (current()) watch()
     } catch (error) { finish(error.message) }
   }
+  // Some mobile engines throw when the OS has already stopped the utterance.
+  function cancelVoice() {
+    try { speechSynthesis.cancel() } catch {}
+  }
+  function resumeAfterCancel() {
+    try { speechSynthesis.resume() } catch {}
+  }
   function restartVoice(job) {
     job.utterance = null
     clearTimeout(job.timer)
-    speechSynthesis.cancel()
-    if (job.nativePaused) speechSynthesis.resume()
+    cancelVoice()
+    if (job.nativePaused) resumeAfterCancel()
     job.nativePaused = false
     if (!job.paused) speakPart(job)
   }
@@ -270,8 +286,8 @@
     if (action === 'stop') {
       narration = null
       clearTimeout(job.timer)
-      speechSynthesis.cancel()
-      if (job.nativePaused) speechSynthesis.resume()
+      cancelVoice()
+      if (job.nativePaused) resumeAfterCancel()
       job.resolve()
     } else if (action === 'pause' && !job.paused) {
       job.paused = true
@@ -307,7 +323,7 @@
           }
         } catch {
           job.utterance = null
-          speechSynthesis.cancel()
+          cancelVoice()
         }
       }
       speakPart(job)
@@ -327,10 +343,13 @@
       speakPart(narration)
     })
   }
+  let wantsLandscape = false
   async function landscape(enabled) {
+    wantsLandscape = enabled
     const orientation = window.screen?.orientation
     if (enabled) await orientation?.lock?.("landscape")
-    else orientation?.unlock?.()
+    // The lock can resolve after the user has closed the reader.
+    if (!wantsLandscape) orientation?.unlock?.()
   }
   window.readconDevice = {landscape, narrate, controlVoice, recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, requestNotifications, reminder, tick}
 

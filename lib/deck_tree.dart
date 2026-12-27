@@ -9,7 +9,7 @@ extension DeckTree on FlashcardDeck {
       return _appStrings(context).uiInbox;
     }
     if (!folder && parentId == null && name == 'Default') {
-      return _appStrings(context).systemFont;
+      return _appStrings(context).defaultDeck;
     }
     return name;
   }
@@ -80,8 +80,9 @@ String _displayCardTag(String tag) =>
 String _trail(
   BuildContext context,
   FlashcardDeck d,
-  List<FlashcardDeck> decks,
-) => [...d.ancestors(decks), d].map((e) => e._displayName(context)).join(' › ');
+  List<FlashcardDeck> decks, [
+  _DeckIndex? index,
+]) => [...(index ?? _DeckIndex(decks)).ancestorsOf(d), d].map((e) => e._displayName(context)).join(' › ');
 
 Future<String?> _chooseDestination(
   BuildContext context,
@@ -93,11 +94,12 @@ Future<String?> _chooseDestination(
 }) {
   final s = AppLocalizations.of(context)!;
   final count = movingCount ?? moving.length;
+  final initial = _DeckIndex(decks);
   final expanded = <String>{
     for (final item in moving)
-      ...item.ancestors(decks).map((ancestor) => ancestor.id),
+      ...initial.ancestorsOf(item).map((ancestor) => ancestor.id),
     if (source != null)
-      ...source.ancestors(decks).map((ancestor) => ancestor.id),
+      ...initial.ancestorsOf(source).map((ancestor) => ancestor.id),
   };
   String? destination;
   var query = '';
@@ -108,13 +110,16 @@ Future<String?> _chooseDestination(
     isScrollControlled: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) {
+        final index = _DeckIndex(decks);
+        final parents = {for (final deck in decks) deck.parentId};
+        final movingSet = moving.toSet();
         final path = destination == null
             ? ''
             : destination == ''
             ? s.rootFolder
             : decks
                       .where((d) => d.id == destination)
-                      .map((d) => _trail(context, d, decks))
+                      .map((d) => _trail(context, d, decks, index))
                       .firstOrNull ??
                   '';
         final candidates = orderedDecks(decks).where(
@@ -122,7 +127,9 @@ Future<String?> _chooseDestination(
               !d.archived &&
               (source != null
                   ? d.folder || d != source
-                  : d.folder && moving.every((item) => d.accepts(item, decks))),
+                  : d.folder &&
+                      !movingSet.contains(d) &&
+                      !index.ancestorsOf(d).any(movingSet.contains)),
         );
         final recent = candidates
             .where(
@@ -138,7 +145,7 @@ Future<String?> _chooseDestination(
               : source == d;
           final open = expanded.contains(d?.id);
           final hasChildren =
-              d != null && decks.any((candidate) => candidate.parentId == d.id);
+              d != null && parents.contains(d.id);
           final id = d?.id ?? '';
           void toggle() => update(() {
             if (!expanded.add(id)) expanded.remove(id);
@@ -147,7 +154,7 @@ Future<String?> _chooseDestination(
             selected: destination == id || destination == null && current,
             selectedTileColor: Theme.of(ctx).colorScheme.secondaryContainer,
             contentPadding: EdgeInsets.only(
-              left: 12 + math.min(10, d?.ancestors(decks).length ?? 0) * 14.0,
+              left: 12 + math.min(10, d == null ? 0 : index.ancestorsOf(d).length) * 14.0,
               right: 8,
             ),
             leading: folder && d != null && hasChildren && query.isEmpty
@@ -162,7 +169,7 @@ Future<String?> _chooseDestination(
                   ? s.rootFolder
                   : query.isEmpty
                   ? d._displayName(context)
-                  : _trail(context, d, decks),
+                  : _trail(context, d, decks, index),
             ),
             subtitle: current
                 ? Row(
@@ -240,7 +247,7 @@ Future<String?> _chooseDestination(
                                 children: [
                                   for (final item in recent)
                                     ActionChip(
-                                      label: Text(_trail(context, item, decks)),
+                                      label: Text(_trail(context, item, decks, index)),
                                       onPressed: () => update(() => destination = item.id),
                                     ),
                                 ],
@@ -255,9 +262,10 @@ Future<String?> _chooseDestination(
                                 context,
                                 d,
                                 decks,
+                                index,
                               ).toLowerCase().contains(query)
-                            : d
-                                  .ancestors(decks)
+                            : index
+                                  .ancestorsOf(d)
                                   .every((p) => expanded.contains(p.id)))
                           row(d),
                     ],

@@ -57,10 +57,12 @@ window.readconPhoto = async function () {
     video.style.cssText = 'display:block;max-width:75vw;max-height:65vh'
     video.srcObject = stream
     dialog.append(video)
-    const english = window.readconDevice?.read('language') === 'en'
+    const t = globalThis.readconText
+    dialog.setAttribute('aria-label', t('editorCamera'))
+    video.setAttribute('aria-label', t('bridgeCameraPreview'))
     for (const [action, name] of [
-      ['cancel', english ? 'Cancel' : 'Cancelar'],
-      ['capture', english ? 'Take photo' : 'Fotografar']
+      ['cancel', t('cancel')],
+      ['capture', t('editorCamera')]
     ]) {
       const button = document.createElement('button')
       button.textContent = name

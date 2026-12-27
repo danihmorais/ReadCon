@@ -13,14 +13,28 @@ List<String> _studyDays(BuildContext context) => [
   _appStrings(context).uiSun,
 ];
 
-Map<String, dynamic>? _studyPlan() {
+Map<String, dynamic>? _studyPlan() => decodeStudyPlan(deviceValue('studyPlan'));
+
+Map<String, dynamic>? decodeStudyPlan(String raw) {
+  if (raw.isEmpty) return null;
   try {
-    final raw = deviceValue('studyPlan');
-    if (raw.isNotEmpty) return jsonDecode(raw) as Map<String, dynamic>;
-  } catch (_) {
+    final plan = jsonDecode(raw);
+    if (plan is! Map<String, dynamic>) return null;
+    final start = plan['start'];
+    final end = plan['end'];
+    final interval = plan['interval'];
+    final days = plan['days'];
+    final pause = plan['pause'] ?? 0;
+    if (start is! int || start < 0 || start >= 1440 ||
+        end is! int || end < 0 || end >= 1440 ||
+        interval is! int ||
+        (interval != 0 && (interval < 15 || interval > 720 || start + interval > end)) ||
+        days is! String || !RegExp(r'^[1-7]{1,7}$').hasMatch(days) ||
+        pause is! int || pause < 0 || pause > 8640000000000) return null;
+    return {...plan, 'pause': pause};
+  } on FormatException {
     return null;
   }
-  return null;
 }
 
 String _studySummary(BuildContext context, Map<String, dynamic> plan) {
@@ -75,13 +89,11 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
   void initState() {
     super.initState();
     final plan = widget.plan;
-    final local = deviceValue('reminder').split(':');
-    final oldDays = deviceValue('reminderDays');
-    start =
-        plan?['start'] as int? ??
-        (local.length == 2
-            ? int.parse(local.first) * 60 + int.parse(local.last)
-            : 540);
+    final local = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$')
+        .firstMatch(deviceValue('reminder'));
+    final oldDays = deviceValue('reminderDays').replaceAll(RegExp('[^1-7]'), '');
+    start = plan?['start'] as int? ??
+        (local == null ? 540 : int.parse(local[1]!) * 60 + int.parse(local[2]!));
     end = plan?['end'] as int? ?? math.max(start, 1260);
     interval = plan?['interval'] as int? ?? 0;
     days = (plan?['days'] as String? ?? (oldDays.isEmpty ? '1234567' : oldDays))
@@ -148,8 +160,8 @@ class _StudyScheduleDialogState extends State<_StudyScheduleDialog> {
                       value == 0
                           ? _appStrings(context).uiOnceADay
                           : value == 30
-                          ? '30 min'
-                          : '${value ~/ 60} h',
+                          ? _appStrings(context).shortMinutes(value)
+                          : _appStrings(context).shortHours(value ~/ 60),
                     ),
                     selected: !custom && interval == value,
                     onSelected: (_) => setState(() {

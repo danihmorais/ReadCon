@@ -39,6 +39,7 @@ Future<StudyCourse?> _createCourse(
   BuildContext context,
   List<FlashcardDeck> decks,
 ) {
+  final hierarchy = _DeckIndex(decks);
   final available = decks.where((d) => !d.folder && !d.archived).toList();
   final form = GlobalKey<FormState>();
   var name = '';
@@ -100,7 +101,7 @@ Future<StudyCourse?> _createCourse(
                             DropdownMenuItem(
                               value: d.id,
                               child: Text(
-                                _trail(context, d, decks),
+                                _trail(context, d, decks, hierarchy),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),

@@ -25,6 +25,7 @@
     #loading[hidden] { display: none; }
   </style>
   <script defer src="feature_assets.js"></script>
+  <script defer src="messages.js"></script>
   <script defer src="pdf_vectors.js"></script>
   <script defer src="card_render.js"></script>
   <script defer src="card_editor.js"></script>
@@ -46,7 +47,11 @@
   </div>
   <script>
     try {
-      if (localStorage.getItem('readcon.device.language') === 'en') document.documentElement.lang = 'en';
+      if (localStorage.getItem('readcon.device.language') === 'en') {
+        document.documentElement.lang = 'en';
+        const manifest = document.querySelector('link[rel="manifest"]');
+        manifest.href = manifest.href.replace(/manifest\.json$/, 'manifest.en.json');
+      }
     } catch {}
     window.addEventListener('flutter-first-frame', () => {
       document.getElementById('loading').hidden = true;

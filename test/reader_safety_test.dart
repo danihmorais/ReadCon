@@ -8,6 +8,18 @@ import 'package:readcon/main.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('audio sequence survives renaming, export and language changes', () {
+    final note = BookAudioNote(
+      id: 'a', page: 1, data: '', durationMs: 100, sequence: 8,
+      name: 'Chapter 100',
+    );
+    final restored = BookAudioNote.fromJson(note.toJson());
+    expect(nextAudioNumber([restored]), 9);
+    final legacy = BookAudioNote.fromJson(note.toJson()..remove('sequence'));
+    expect(nextAudioNumber([legacy]), 1);
+    legacy.name = 'Nota de áudio 12';
+    expect(nextAudioNumber([legacy, restored]), 13);
+  });
   test('reader links require a valid web address', () {
     expect(normalizeReaderLink(' exemplo.com/a '), 'https://exemplo.com/a');
     expect(normalizeReaderLink('http://example.org'), 'http://example.org');

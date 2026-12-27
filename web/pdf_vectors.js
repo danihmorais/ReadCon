@@ -9,7 +9,7 @@ globalThis.readconPdfVectors = async (source, payload) => {
     const page = pdf.getPage(number - 1)
     const box = page.getCropBox()
     if (page.getRotation().angle || box.x || box.y || box.width !== page.getWidth() || box.height !== page.getHeight()) {
-      throw new Error('PDF crop or rotation requires the original renderer')
+      throw new Error(globalThis.readconText('bridgePdfRenderer'))
     }
     return page
   }

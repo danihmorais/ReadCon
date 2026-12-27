@@ -29,6 +29,11 @@ int nextAudioNumber(Iterable<BookAudioNote> notes) {
   );
   var largest = 0;
   for (final note in notes) {
+    // Older backups stored only the translated title.
+    if (note.sequence != null) {
+      largest = math.max(largest, note.sequence!);
+      continue;
+    }
     final match = pattern.firstMatch(note.name.trim());
     if (match != null) {
       largest = math.max(largest, int.tryParse(match[1]!) ?? 0);
@@ -443,12 +448,14 @@ extension _ReaderAudioTools on _ReaderPageState {
       } finally {
         unawaited(probe.dispose());
       }
+      final sequence = nextAudioNumber(widget.book.audioNotes);
       final note = BookAudioNote(
+        sequence: sequence,
         id: DateTime.now().microsecondsSinceEpoch.toString(),
         page: page,
         data: base64Encode(audioBytes),
         durationMs: duration.inMilliseconds,
-        name: strings.audioNoteName(nextAudioNumber(widget.book.audioNotes)),
+        name: strings.audioNoteName(sequence),
         mimeType: recordedAudio.mimeType,
       );
       while (mounted) {

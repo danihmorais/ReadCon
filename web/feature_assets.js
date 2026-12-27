@@ -15,7 +15,7 @@
       element.onerror = () => {
         requests.delete(path);
         element.remove();
-        reject(new Error((window.readconDevice?.read('language') === 'en' ? 'Could not load ' : 'Falha ao carregar ') + path));
+        reject(new Error(globalThis.readconText('bridgeAssetFailure').replace('{path}', () => path)));
       };
       document.head.append(element);
     });

@@ -208,7 +208,7 @@ Future<({String text, String unit, bool all})?> _readerInput(
                   maxLength: 12,
                   decoration: InputDecoration(
                     labelText: strings.unitName,
-                    hintText: 'cm, m, mm',
+                    hintText: strings.unitExamples,
                   ),
                   onChanged: (v) => unit = v,
                   onFieldSubmitted: (_) => submit(),
@@ -317,6 +317,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     }
     String measurementLabel;
     if (isTransientMeasurementTool(tool)) {
+      final decimal = _decimal(context);
       var measurement = _markupMeasurement(tool, points, page, pageArea);
       final calibrated = widget.book.calibrationScales.containsKey(page);
       final strings = AppLocalizations.of(context)!;
@@ -327,7 +328,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         final depth = await _askMeasurementDepth(unit);
         if (depth == null || !mounted) return;
         measurement *= depth;
-        measurementLabel = '${measurement.toStringAsFixed(1)} $unit³';
+        measurementLabel = '${decimal.format(measurement)} $unit³';
       } else if (tool == ReaderTool.area || tool == ReaderTool.perimeter) {
         if (points.length < 3) return;
         final area = _markupMeasurement(
@@ -343,11 +344,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
           pageArea,
         );
         measurementLabel =
-            '${area.toStringAsFixed(1)} $unit² · ${perimeter.toStringAsFixed(1)} $unit';
+            '${decimal.format(area)} $unit² · ${decimal.format(perimeter)} $unit';
       } else if (tool == ReaderTool.rectangleArea) {
-        measurementLabel = '${measurement.toStringAsFixed(1)} $unit²';
+        measurementLabel = '${decimal.format(measurement)} $unit²';
       } else {
-        measurementLabel = '${measurement.toStringAsFixed(1)} $unit';
+        measurementLabel = '${decimal.format(measurement)} $unit';
       }
       ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(

@@ -167,46 +167,52 @@ class _LibraryPageState extends State<LibraryPage> {
   int _lastBackup = 0, _backedUpCount = 0;
   List<String>? _backupKeys;
   final _digests = AnnotationDigests();
-  List<String> get _annotationKeys => [
-    for (final b in books) ...[
-      ...?BookPages.of(b).digests,
-      for (final item in [
-        ...b.inkStrokes, ...b.highlights, ...b.markups, ...b.textAnnotations,
-        ...b.audioNotes,
-      ])
-        _digests.key(b.storageId, item),
-    ],
+  List<String> _bookKeys(Book b) => [
+    ...?BookPages.of(b).digests,
+    for (final item in [
+      ...b.inkStrokes, ...b.highlights, ...b.markups, ...b.textAnnotations,
+      ...b.audioNotes,
+    ])
+      _digests.key(b.storageId, item),
   ];
+  List<String> get _annotationKeys => books.expand(_bookKeys).toList();
   int _newAnnotations = 0;
-  int _countNewAnnotations() {
-    final saved = _backupKeys;
-    if (saved == null) return _annotationCount - _backedUpCount;
-    final counts = <String, int>{};
-    for (final key in saved) {
-      counts.update(key, (n) => n + 1, ifAbsent: () => 1);
-    }
-    var added = 0;
-    for (final key in _annotationKeys) {
-      final n = counts[key] ?? 0;
-      if (n == 0) {
-        added++;
+  final _keysByBook = Map<Book, List<String>>.identity();
+  // Current multiplicity minus the backup multiplicity, including duplicates.
+  final _balance = <String, int>{};
+  int _countNewAnnotations([Book? changed]) {
+    var added = _newAnnotations;
+    void adjust(String key, int delta) {
+      final before = _balance[key] ?? 0;
+      final after = before + delta;
+      added += math.max(0, after) - math.max(0, before);
+      if (after == 0) {
+        _balance.remove(key);
       } else {
-        counts[key] = n - 1;
+        _balance[key] = after;
+      }
+    }
+
+    if (changed == null || !_keysByBook.containsKey(changed)) {
+      changed = null;
+      _keysByBook.clear();
+      _balance.clear();
+      added = _backupKeys == null ? -_backedUpCount : 0;
+      for (final key in _backupKeys ?? const <String>[]) {
+        adjust(key, -1);
+      }
+    }
+    for (final book in changed == null ? books : [changed]) {
+      for (final key in _keysByBook[book] ?? const <String>[]) {
+        adjust(key, -1);
+      }
+      final keys = _keysByBook[book] = _bookKeys(book);
+      for (final key in keys) {
+        adjust(key, 1);
       }
     }
     return added;
   }
-  int get _annotationCount => books.fold(
-    0,
-    (n, b) =>
-        n +
-        (BookPages.of(b).digests?.length ?? 0) +
-        b.inkStrokes.length +
-        b.highlights.length +
-        b.markups.length +
-        b.textAnnotations.length +
-        b.audioNotes.length,
-  );
   int get _audioBytes => books
       .expand((b) => b.audioNotes)
       .fold(
@@ -560,11 +566,8 @@ class _LibraryPageState extends State<LibraryPage> {
           final book = Book.fromJson(Map<String, dynamic>.from(decoded));
           BookPages.of(book).attach(book, item, decoded['readconPages'] as Map<String,dynamic>?);
           final position = prefs.getString('readcon_position:${book.storageId}');
-          if (position != null) {
-            final pair = jsonDecode(position) as List;
-            book.currentPage = pair.first as int?;
-            book.progress = (pair.last as num).toDouble();
-            book.textOffset = pair.length > 2 ? pair[1] as int? : null;
+          if (position != null && !book.restorePosition(position)) {
+            debugPrint('Ignoring an invalid reading position.');
           }
           if (kIsWeb && decoded['readconPages'] == null &&
               BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true)) {
@@ -699,7 +702,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ..._nextRevision(prefs),
       });
       snapshot.commit();
-      _newAnnotations = _countNewAnnotations();
+      if (!positionOnly) _newAnnotations = _countNewAnnotations(book);
     }
     _refreshCloud();
     if (!_backupBlocked) {
@@ -718,7 +721,7 @@ class _LibraryPageState extends State<LibraryPage> {
         _savedDeckOrder != null &&
         listEquals(_savedDeckOrder, flashcardDecks);
     final order = flashcardDecks.toList();
-    if (partial && cardIndex == null) {
+    if (partial && (!kIsWeb || cardIndex == null)) {
       await prefs.writeDeck(index, encodeLocalDeck(order[index]), order[index].header(), {
         'schemaVersion': StudySchema.version,
         ..._nextRevision(prefs),
@@ -1182,7 +1185,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final strings = _appStrings(context);
       final pendingBackup = _newAnnotations >= 20;
       final audio = _audioBytes > 0
-          ? '${strings.fieldAudio} · ${(_audioBytes / 1048576).toStringAsFixed(2)} MiB'
+          ? strings.audioStorageSize(_decimal(context, 2).format(_audioBytes / 1048576))
           : null;
       final backupDetails = [
         if (pendingBackup) strings.uiBackUpYourNewAnnotations,

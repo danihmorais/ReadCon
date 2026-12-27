@@ -4618,4 +4618,421 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get notebookMore => "a mais";
+
+  @override
+  String get bridgeClose => "Fechar";
+
+  @override
+  String get defaultDeck => "Padrão";
+
+  @override
+  String get positionSaveFailed => "Não foi possível salvar a posição de leitura.";
+
+  @override
+  String get bridgeContinueWithOneDrive => "Continuar com OneDrive";
+
+  @override
+  String get bridgeContinueWithGoogleDrive => "Continuar com Google Drive";
+
+  @override
+  String get bridgeConnectToOneDrive => "Conectar ao OneDrive";
+
+  @override
+  String get bridgeConnectToGoogleDrive => "Conectar ao Google Drive";
+
+  @override
+  String get bridgeIfYouAreAlreadySignedIn => "Se você já entrou na sua conta no Chrome, pode usar essa sessão. Depois, volte ao ReadCon.";
+
+  @override
+  String get bridgeContinueInChrome => "Continuar no Chrome";
+
+  @override
+  String get bridgeFinishSigningInToChromeReturn => "Conclua o login no Chrome. Se o retorno não for automático, volte ao ReadCon. Se o Chrome não abrir, continue na janela atual.";
+
+  @override
+  String get bridgeContinueInThisWindow => "Continuar na janela atual";
+
+  @override
+  String get bridgeReturnToReadConYouCanClose => "Volte ao ReadCon. Você pode fechar esta janela.";
+
+  @override
+  String get bridgeCompletingAuthorization => "Concluindo autorização…";
+
+  @override
+  String get bridgeReturnToReadConToContinueIf => "Volte ao ReadCon para continuar. Se esta guia permanecer aberta, feche-a e toque no ícone do app.";
+
+  @override
+  String get bridgeAuthorizationFailedReturnToReadConAnd => "Falha na autorização. Volte ao ReadCon e tente novamente.";
+
+  @override
+  String get bridgeTheOCREngineHasNotLoaded => "O mecanismo OCR ainda não foi carregado.";
+
+  @override
+  String get bridgeNoOCRModelIsConfiguredFor => "O idioma selecionado não possui modelo OCR configurado.";
+
+  @override
+  String get bridgeCheckGoogleLoginConfigurationAndConnectivity => "Login Google indisponível. Confira a configuração e a conexão.";
+
+  @override
+  String get bridgePleaseGrantNotebookAccess => "Autorize o acesso ao Notebook.";
+
+  @override
+  String get bridgeAllowPopUpsAndRetry => "Permita pop-ups e tente novamente.";
+
+  @override
+  String get bridgeSignInCancelled => "Login cancelado.";
+
+  @override
+  String get bridgeAccountMismatchUseSwitchAccount => "Conta diferente da vinculada. Use Trocar conta.";
+
+  @override
+  String get bridgeCouldNotSaveAccountLink => "Não foi possível salvar o vínculo.";
+
+  @override
+  String get bridgeCheckSourceContentFormatAndLimits => "Confira o conteúdo, o formato e os limites da fonte.";
+
+  @override
+  String get bridgeSessionExpiredReconnect => "Sessão expirada. Conecte novamente.";
+
+  @override
+  String get bridgeCheckAPIEnablementPermissionsAndPersonal => "Acesso negado. Verifique a API, as permissões e se a conta é pessoal.";
+
+  @override
+  String get bridgeItemUnavailableSignInOnThe => "Item indisponível. No primeiro uso, entre no site do Gemini Notebook.";
+
+  @override
+  String get bridgeRateLimitReachedTryLater => "Limite atingido. Tente mais tarde.";
+
+  @override
+  String get bridgeLimitOf200MiBPerFile => "O limite é 200 MiB por arquivo ou 1 MB por texto.";
+
+  @override
+  String get bridgeReconnect => "Reconectar";
+
+  @override
+  String get bridgeUnableToFinishCheckYourConnection => "Não foi possível concluir. Verifique sua conexão e tente novamente.";
+
+  @override
+  String get bridgeOpenInGoogle => "Abrir no Google ↗";
+
+  @override
+  String get bridgeStudyThisSource => "Estudar esta fonte";
+
+  @override
+  String get bridgeStudyInReadCon => "Estudar no ReadCon";
+
+  @override
+  String get bridgeNotebookName => "Nome do notebook";
+
+  @override
+  String get bridgeFile => "Arquivo";
+
+  @override
+  String get bridgeSourceType => "Tipo de fonte";
+
+  @override
+  String get bridgeOptionalTitle => "Título opcional";
+
+  @override
+  String get bridgeSourceWillBeSentToGemini => "A fonte será enviada ao Gemini Notebook de ";
+
+  @override
+  String get bridgeConnectGoogleAccount => "Conectar conta Google";
+
+  @override
+  String get bridgeSwitchAccount => "Trocar conta";
+
+  @override
+  String get bridgeUnlink => "Desvincular";
+
+  @override
+  String get bridgePracticeQuestionsExploreMindMapsListen => "Resolva questões, explore mapas mentais, ouça áudios e leia quadrinhos com seus materiais.";
+
+  @override
+  String get bridgeUseAPersonalGoogleAccountIt => "Use uma conta Google pessoal. Ela pode ser diferente da conta que sincroniza o ReadCon.";
+
+  @override
+  String get bridgeReadConSyncsTheAccountIDAuthorize => "O ReadCon sincroniza o identificador da conta. Autorize o acesso em cada aparelho.";
+
+  @override
+  String get bridgeChatStudioSharingAndDeletionAre => "Chat, Estúdio, compartilhamento e exclusão ficam no Google.";
+
+  @override
+  String get bridgeBack => "← Voltar";
+
+  @override
+  String get bridgeAllNotebooks => "Todos os notebooks";
+
+  @override
+  String get bridgeMyNotebooks => "Meus notebooks";
+
+  @override
+  String get bridgeSharedWithMe => "Compartilhados comigo";
+
+  @override
+  String get bridgeOwnership => "Propriedade";
+
+  @override
+  String get bridgeRefresh => "Atualizar";
+
+  @override
+  String get bridgeAddSource => "Adicionar fonte";
+
+  @override
+  String get bridgeNewNotebook => "Novo notebook";
+
+  @override
+  String get bridgeSearchSources => "Buscar fontes";
+
+  @override
+  String get bridgeSearchNotebooks => "Buscar notebooks";
+
+  @override
+  String get bridgeReady => "Pronta";
+
+  @override
+  String get bridgeProcessing => "Processando";
+
+  @override
+  String get bridgeFailed => "Falhou";
+
+  @override
+  String get bridgeDeleting => "Excluindo";
+
+  @override
+  String get bridgeViewOriginal => "Ver original ↗";
+
+  @override
+  String get bridgeNoResults => "Nenhum resultado.";
+
+  @override
+  String get bridgeAddYourFirstSource => "Adicione a primeira fonte.";
+
+  @override
+  String get bridgeNoNotebooksHere => "Nenhum notebook aqui.";
+
+  @override
+  String get bridgeRefreshToCheckTheSource => "Use Atualizar para consultar a fonte.";
+
+  @override
+  String get bridgePasteTextOrOpenFile => "Colar texto ou abrir arquivo";
+
+  @override
+  String get bridgePasteYourStudyMaterialHere => "Cole aqui o conteúdo que quer estudar…";
+
+  @override
+  String get bridgeSelectMaterialOrPasteSomeStudy => "Escolha um material do ReadCon ou cole um trecho de estudo.";
+
+  @override
+  String get bridgeIncludeAFullSentenceToMake => "Inclua pelo menos uma frase completa para gerar uma questão.";
+
+  @override
+  String get bridgeCorrect => "Acertos";
+
+  @override
+  String get bridgeTryAgain => "Tentar de novo";
+
+  @override
+  String get bridgeCompleteTheSentence => "Complete o trecho";
+
+  @override
+  String get bridgeCorrectResponse => "Resposta correta!";
+
+  @override
+  String get bridgeCorrectAnswer => "Resposta correta: ";
+
+  @override
+  String get bridgeSeeScore => "Ver resultado";
+
+  @override
+  String get bridgeNext => "Próxima";
+
+  @override
+  String get bridgeYourAnswer => "Sua resposta";
+
+  @override
+  String get bridgeCheck => "Conferir";
+
+  @override
+  String get bridgeOther => "Outros";
+
+  @override
+  String get bridgeUnsupportedAudioFormat => "Formato de áudio incompatível.";
+
+  @override
+  String get bridgeVoiceUnavailableOpenAnAudioFile => "Voz indisponível. Abra um áudio do aparelho.";
+
+  @override
+  String get bridgeResume => "Continuar";
+
+  @override
+  String get bridgeUnableToPlayVoice => "Não foi possível reproduzir a voz.";
+
+  @override
+  String get bridgeStop => "Parar";
+
+  @override
+  String get bridgePrevious => "Anterior";
+
+  @override
+  String get bridgeReadMore => "Ler mais";
+
+  @override
+  String get bridgeUseUpTo1MBOf => "Use um texto de até 1 MB, áudio ou imagens. Para PDFs, escolha os realces do leitor.";
+
+  @override
+  String get bridgeCouldNotOpenFile => "Falha ao abrir o arquivo.";
+
+  @override
+  String get bridgeBackToNotebook => "Voltar ao Notebook";
+
+  @override
+  String get bridgeUseNotesAndHighlightsPasteText => "Use anotações e realces, cole um texto ou abra arquivos. As atividades são feitas neste aparelho.";
+
+  @override
+  String get bridgeMyMaterial => "Meu material";
+
+  @override
+  String get bridgeTextAudioOrComicImages => "Texto, áudio ou imagens dos quadrinhos";
+
+  @override
+  String get bridgePracticeQuestions => "Resolver questões";
+
+  @override
+  String get bridgeListen => "Ouvir áudio";
+
+  @override
+  String get bridgeComics => "Quadrinhos";
+
+  @override
+  String get bridgeLoadingReadCon => "Carregando ReadCon…";
+
+  @override
+  String get bridgeWaitingForLibraryAccessCloseReadCon => "Aguardando acesso à biblioteca. Se o ReadCon estiver aberto em outra aba, feche-a para continuar aqui.";
+
+  @override
+  String get bridgeCouldNotOpenTheLibrarySafely => "Não foi possível abrir a biblioteca com segurança. Recarregue a página.";
+
+  @override
+  String get bridgeReadConIsOpenInAnotherTab => "ReadCon já está aberto em outra aba. Para evitar conflitos, edite a biblioteca em apenas uma delas.";
+
+  @override
+  String get bridgeTimeToReviewYourCards => "Hora de revisar seus cartões.";
+
+  @override
+  String get bridgeCouldNotOpenTheFileTry => "Não foi possível abrir o arquivo. Tente importar pelo menu de cartões.";
+
+  @override
+  String get bridgeMicrosoftConfig => "MICROSOFT_OAUTH_WEB_CLIENT_ID não está configurado.";
+
+  @override
+  String get bridgeMicrosoftLoad => "Não foi possível carregar a biblioteca de autenticação da Microsoft.";
+
+  @override
+  String get bridgePdfRenderer => "O recorte ou a rotação do PDF exige o renderizador original.";
+
+  @override
+  String get bridgeMissingManifest => "O manifesto de cache do Flutter está indisponível.";
+
+  @override
+  String get bridgeMissingAsset => "Arquivo do ReadCon ausente: ";
+
+  @override
+  String get bridgeInstalled => "Instalação confirmada";
+
+  @override
+  String get bridgeOpenInstalled => "Abra o ReadCon pelo ícone na tela inicial ou na lista de aplicativos. Ele pode levar alguns segundos para aparecer.";
+
+  @override
+  String get bridgeCloseNow => "Fechar agora";
+
+  @override
+  String get bridgeCloseManually => "Você pode fechar esta guia manualmente. A biblioteca já está liberada para o app.";
+
+  @override
+  String get bridgeCountdown => "Vamos tentar fechar esta guia em %s s.";
+
+  @override
+  String get pwaName => "ReadCon — Estudos para concursos";
+
+  @override
+  String get pwaDescription => "Leia PDFs, faça anotações e revise com flashcards para concursos públicos.";
+
+  @override
+  String get cardPlaceholder => "texto";
+
+  @override
+  String get unitExamples => "Ex.: cm, m, mm";
+
+  @override
+  String get filePickerUnavailable => "O seletor de arquivos está indisponível.";
+
+  @override
+  String get invalidVersion => "Versão inválida. Use o formato X.Y.Z.";
+
+  @override
+  String get emptySearchQuery => "Selecione um texto para pesquisar.";
+
+  @override
+  String get unsupportedSearchTool => "Esta ferramenta não permite pesquisas externas.";
+
+  @override
+  String shortHours(int value) => "$value h";
+
+  @override
+  String shortDays(int value) => "$value d";
+
+  @override
+  String secondsPerAnswer(String value) => "$value s por resposta";
+
+  @override
+  String audioStorageSize(String value) => "Áudio · $value MiB";
+
+  @override
+  String bridgeAssetFailure(String path) => "Falha ao carregar $path.";
+
+  @override
+  String get bridgeCameraPreview => "Prévia da câmera";
+
+  @override
+  String get bridgePreviewTitle => "ReadCon Teste";
+
+  @override
+  String get bridgePreviewWarning => "Esta versão usa a mesma biblioteca do ReadCon. Alterações e exclusões valem nas duas versões.";
+
+  @override
+  String get bridgePreviewPassword => "Senha de teste";
+
+  @override
+  String get bridgePreviewEnter => "Entrar";
+
+  @override
+  String get bridgePreviewPasswordFormat => "Use de 12 a 128 caracteres ASCII visíveis, sem espaços.";
+
+  @override
+  String get bridgePreviewChecking => "Verificando…";
+
+  @override
+  String get bridgePreviewWrongPassword => "Senha incorreta. Tente novamente.";
+
+  @override
+  String get bridgePreviewMismatch => "Versões diferentes. Recarregue a página após a publicação.";
+
+  @override
+  String get bridgePreviewLoadError => "Falha ao carregar. Recarregue a página.";
+
+  @override
+  String get bridgePreviewOffline => "Não foi possível abrir a versão de teste. Confira a conexão e tente de novo.";
+
+  @override
+  String get studyAlertBoth => "Há flashcards para revisar e sua meta de leitura ainda está pendente.";
+
+  @override
+  String get studyAlertCards => "Você tem flashcards para revisar.";
+
+  @override
+  String get studyAlertGoal => "Que tal ler um pouco para completar sua meta de hoje?";
+
+  @override
+  String get studyAlertGeneral => "Hora de estudar. Retome seus estudos no ReadCon.";
 }

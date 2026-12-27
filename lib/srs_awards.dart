@@ -38,42 +38,53 @@ class _AwardsPage extends StatelessWidget {
   const _AwardsPage(this.decks);
   final List<FlashcardDeck> decks;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      actions: _infoActions(context),
-      title: Text(_appStrings(context).awardsTitle),
-    ),
-    body: ListView(
-      children: [
-        for (final deck in decks.where((d) => !d.folder))
-          Builder(
-            builder: (_) {
-              final earned = studyAwards(deck, DateTime.now());
-              return ExpansionTile(
-                title: Text(_trail(context, deck, decks)),
-                initiallyExpanded: decks.length == 1,
-                subtitle: Text(
-                  _appStrings(context)
-                      .awardsProgress(earned.length, _awardIds.length),
-                ),
-                children: [
-                  for (final entry in _awards(context).entries)
-                    ListTile(
-                      leading: Icon(
-                        earned.containsKey(entry.key)
-                            ? Icons.emoji_events
-                            : Icons.lock_outline,
+  Widget build(BuildContext context) {
+    final hierarchy = _DeckIndex(decks);
+    final strings = _appStrings(context);
+    final dates = DateFormat.yMd(strings.localeName);
+    String earnedDate(Object? value) {
+      if (value == null) return strings.uiPending;
+      final date = DateTime.tryParse(value.toString());
+      return date == null ? value.toString() : dates.format(date);
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        actions: _infoActions(context),
+        title: Text(_appStrings(context).awardsTitle),
+      ),
+      body: ListView(
+        children: [
+          for (final deck in decks.where((d) => !d.folder))
+            Builder(
+              builder: (_) {
+                final earned = studyAwards(deck, DateTime.now());
+                return ExpansionTile(
+                  title: Text(_trail(context, deck, decks, hierarchy)),
+                  initiallyExpanded: decks.length == 1,
+                  subtitle: Text(
+                    _appStrings(context)
+                        .awardsProgress(earned.length, _awardIds.length),
+                  ),
+                  children: [
+                    for (final entry in _awards(context).entries)
+                      ListTile(
+                        leading: Icon(
+                          earned.containsKey(entry.key)
+                              ? Icons.emoji_events
+                              : Icons.lock_outline,
+                        ),
+                        title: Text(entry.value),
+                        subtitle: Text(
+                          earnedDate(earned[entry.key]),
+                        ),
                       ),
-                      title: Text(entry.value),
-                      subtitle: Text(
-                        earned[entry.key] ?? _appStrings(context).uiPending,
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-      ],
-    ),
-  );
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
 }

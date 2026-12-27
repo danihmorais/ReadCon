@@ -36,40 +36,43 @@ class PreferencesStore {
   List<String>? getStringList(String key) => _preferences.getStringList(key);
 
   Future<void> setString(String key, String value) async {
-    await _preferences.setString(key, value);
+    if (!await _preferences.setString(key, value)) {
+      throw StateError(appMessages.failedWrite(key));
+    }
   }
 
   Future<void> setInt(String key, int value) async {
-    await _preferences.setInt(key, value);
+    if (!await _preferences.setInt(key, value)) {
+      throw StateError(appMessages.failedWrite(key));
+    }
   }
 
   Future<void> setBool(String key, bool value) async {
-    await _preferences.setBool(key, value);
+    if (!await _preferences.setBool(key, value)) {
+      throw StateError(appMessages.failedWrite(key));
+    }
   }
 
   Future<void> setStringList(String key, List<String> value) async {
-    await _preferences.setStringList(key, value);
+    if (!await _preferences.setStringList(key, value)) {
+      throw StateError(appMessages.failedWrite(key));
+    }
   }
 
   Future<void> remove(String key) async {
-    await _preferences.remove(key);
-  }
-
-  Future<void> writeNotebook(Map<String, String?> batch) async {
-    for (final e in batch.entries) {
-      if (e.value == null) {
-        await remove(e.key);
-      } else {
-        await setString(e.key, e.value!);
-      }
+    if (!await _preferences.remove(key)) {
+      throw StateError(appMessages.failedWrite(key));
     }
   }
+
+  Future<void> writeNotebook(Map<String, String?> batch) => writeBatch(batch);
 
   Future<void> writeBatch(Map<String, Object?> batch) async {
     final before = {for (final k in batch.keys) k: _preferences.get(k)};
     Future<void> put(String key, Object? value) async {
       final ok = await (switch (value) {
         null => _preferences.remove(key),
+        bool b => _preferences.setBool(key, b),
         int n => _preferences.setInt(key, n),
         String s => _preferences.setString(key, s),
         List<String> l => _preferences.setStringList(key, l),
@@ -77,13 +80,21 @@ class PreferencesStore {
       });
       if (!ok) throw StateError(appMessages.failedWrite(key));
     }
+    final attempted = <String>[];
     try {
       for (final e in batch.entries) {
+        attempted.add(e.key);
         await put(e.key, e.value);
       }
     } catch (_) {
-      for (final e in before.entries) {
-        await put(e.key, e.value);
+      // A failed setter can already have changed the in-memory preferences.
+      // Continue restoring earlier rows if one key still cannot be written.
+      for (final key in attempted.reversed) {
+        try {
+          await put(key, before[key]);
+        } catch (_) {
+          // Preserve the original failure for the caller.
+        }
       }
       rethrow;
     }

@@ -100,8 +100,8 @@ Duration prediction(
   return copy.dueAt!.difference(now);
 }
 
-String _delayLabel(Duration d) => d.inDays > 0
-    ? '${d.inDays} d'
+String _delayLabel(AppLocalizations strings, Duration d) => d.inDays > 0
+    ? strings.shortDays(d.inDays)
     : d.inHours > 0
-    ? '${d.inHours} h'
-    : '${d.inMinutes} min';
+    ? strings.shortHours(d.inHours)
+    : strings.shortMinutes(d.inMinutes);

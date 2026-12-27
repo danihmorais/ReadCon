@@ -93,7 +93,7 @@ class ReadingStatsPage extends StatelessWidget {
           Text(strings.minutesAndGoal(week.first, dailyGoal)),
           const SizedBox(height: 16),
           Text(
-            '${strings.weekly} · ${locale.formatDecimal(total)} min',
+            '${strings.weekly} · ${strings.shortMinutes(total)}',
             style: theme.textTheme.titleMedium,
           ),
           Card(
@@ -115,7 +115,7 @@ class ReadingStatsPage extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Text('${locale.formatDecimal(value)} min'),
+                          Text(strings.shortMinutes(value)),
                         ],
                       ),
                     ),

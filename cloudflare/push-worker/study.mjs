@@ -1,3 +1,5 @@
+import {studyMessages} from './study_messages.mjs'
+
 const formats = new Map()
 
 function local(time, zone) {
@@ -33,7 +35,8 @@ export function nextSlot(plan, after) {
   const base = Math.floor(Math.max(after,plan.pause-1)/60)*60
   const wall = local(base,plan.zone)
   const midnight = Math.floor(wall/86400)*86400
-  for (let day = midnight; day <= midnight+8*86400; day += 86400) {
+  // A weekly reminder can land in a skipped hour. Include its next occurrence.
+  for (let day = midnight; day <= midnight+14*86400; day += 86400) {
     if (!plan.days.includes(String(new Date(day*1000).getUTCDay() || 7))) continue
     const first = day + plan.start*60
     const step = (plan.interval || 1440)*60
@@ -55,11 +58,11 @@ export function studyMessage(plan, at) {
   const date = new Date(local(at,plan.zone)*1000).toISOString().slice(0,10)
   const goal = plan.goal && plan.completed !== date
   const cards = plan.cards && plan.review >= 0 && plan.review <= at
-  const t = (pt, en) => plan.language === 'en' ? en : pt
-  if (goal && cards) return t('Há flashcards para revisar e sua meta de leitura ainda está pendente.', 'You have flashcards to review and your reading goal is still pending.')
-  if (cards) return t('Você tem flashcards para revisar.', 'You have flashcards to review.')
-  if (goal) return t('Que tal ler um pouco para completar sua meta de hoje?', 'How about reading a little to reach your goal for today?')
-  return plan.goal || plan.cards ? '' : t('Hora de estudar. Retome seus estudos no ReadCon.', 'Time to study. Continue studying in ReadCon.')
+  const messages = studyMessages[plan.language === 'en' ? 'en' : 'pt']
+  if (goal && cards) return messages.studyAlertBoth
+  if (cards) return messages.studyAlertCards
+  if (goal) return messages.studyAlertGoal
+  return plan.goal || plan.cards ? '' : messages.studyAlertGeneral
 }
 
 export async function dispatchStudy(env, at, send) {

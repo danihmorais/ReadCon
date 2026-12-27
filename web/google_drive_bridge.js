@@ -66,7 +66,7 @@ function driveDeadline(promise, milliseconds, onTimeout) {
 }
 
 function createDriveBridge(microsoft) {
-  const t = (pt, en) => window.readconDevice?.read('language') === 'en' ? en : pt;
+  const t = key => globalThis.readconText(key);
   const scope = microsoft ? 'offline_access https://graph.microsoft.com/Files.ReadWrite.AppFolder' : 'https://www.googleapis.com/auth/drive.appdata';
   const key = microsoft ? 'readcon.microsoft.drive.session' : 'readcon.google.drive.session';
   const storageKey = id => microsoft ? 'microsoft:' + id : id;
@@ -82,8 +82,8 @@ function createDriveBridge(microsoft) {
       const dialog = document.createElement('dialog');
       const retry = document.createElement('button');
       const cancel = document.createElement('button');
-      retry.textContent = microsoft ? t('Continuar com OneDrive', 'Continue with OneDrive') : t('Continuar com Google Drive', 'Continue with Google Drive');
-      cancel.textContent = t('Cancelar', 'Cancel');
+      retry.textContent = microsoft ? t('bridgeContinueWithOneDrive') : t('bridgeContinueWithGoogleDrive');
+      cancel.textContent = t('cancel');
       dialog.append(retry, cancel);
       document.body.append(dialog);
       try {
@@ -259,22 +259,22 @@ function createDriveBridge(microsoft) {
     const chrome = document.createElement('a');
     const here = document.createElement('button');
     const close = document.createElement('button');
-    title.textContent = microsoft ? t('Conectar ao OneDrive', 'Connect to OneDrive') : t('Conectar ao Google Drive', 'Connect to Google Drive');
+    title.textContent = microsoft ? t('bridgeConnectToOneDrive') : t('bridgeConnectToGoogleDrive');
     dialog.setAttribute('aria-label', title.textContent);
     dialog.style.cssText = 'width:min(320px,80vw);padding:20px;border:none;border-radius:18px;font:16px/1.4 system-ui;box-shadow:0 8px 36px #0004';
     title.style.cssText = 'font-size:20px;margin:0';
     message.setAttribute('role', 'status');
-    message.textContent = t('Se você já entrou na sua conta no Chrome, pode usar essa sessão. Depois, volte ao ReadCon.', 'If you are already signed in to Chrome, you can use that session. Then return to ReadCon.');
-    chrome.textContent = t('Continuar no Chrome', 'Continue in Chrome');
+    message.textContent = t('bridgeIfYouAreAlreadySignedIn');
+    chrome.textContent = t('bridgeContinueInChrome');
     chrome.href = target.replace(/^https:/, 'googlechromes:');
     chrome.referrerPolicy = 'no-referrer';
     chrome.onclick = () => {
       start();
-      message.textContent = t('Conclua o login no Chrome. Se o retorno não for automático, volte ao ReadCon. Se o Chrome não abrir, continue na janela atual.', 'Finish signing in to Chrome. Return to ReadCon if it does not reopen automatically. If Chrome does not open, continue in this window.');
+      message.textContent = t('bridgeFinishSigningInToChromeReturn');
     };
-    here.textContent = t('Continuar na janela atual', 'Continue in this window');
+    here.textContent = t('bridgeContinueInThisWindow');
     here.onclick = fallback;
-    close.textContent = t('Cancelar', 'Cancel');
+    close.textContent = t('cancel');
     dialog.oncancel = close.onclick = cancel;
     for (const item of [chrome, here, close]) {
       item.style.cssText = 'display:block;box-sizing:border-box;width:100%;padding:12px 4px;margin-top:8px;border:none;border-radius:10px;font:600 16px system-ui;text-align:center;text-decoration:none;cursor:pointer';

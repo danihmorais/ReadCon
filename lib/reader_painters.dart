@@ -560,27 +560,30 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
 }
 
 String _formattedMarkupMeasure(String kind, List<Offset> points) {
-  if (points.length < 2) return '0.0';
+  final decimal = NumberFormat.decimalPatternDigits(
+    locale: appMessages.localeName,
+    decimalDigits: 1,
+  );
+  if (points.length < 2) return decimal.format(0);
   final first = points.first;
   final last = points.last;
-  if (kind == 'area') return polygonArea(points).toStringAsFixed(1);
+  if (kind == 'area') return decimal.format(polygonArea(points));
   if (kind == 'rectangleArea' || kind == 'volume') {
-    return ((last.dx - first.dx).abs() * (last.dy - first.dy).abs())
-        .toStringAsFixed(1);
+    return decimal.format((last.dx - first.dx).abs() * (last.dy - first.dy).abs());
   }
   if (kind == 'perimeter') {
     final width = (last.dx - first.dx).abs();
     final height = (last.dy - first.dy).abs();
-    return (2 * (width + height)).toStringAsFixed(1);
+    return decimal.format(2 * (width + height));
   }
   if (kind == 'polyLength') {
     var length = 0.0;
     for (var index = 1; index < points.length; index++) {
       length += (points[index] - points[index - 1]).distance;
     }
-    return length.toStringAsFixed(1);
+    return decimal.format(length);
   }
-  return (last - first).distance.toStringAsFixed(1);
+  return decimal.format((last - first).distance);
 }
 
 class _VirtualPageMarkupPainter extends CustomPainter {

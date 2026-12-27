@@ -201,10 +201,11 @@ extension _NotebookActions on _NotebooksPageState {
   }
 
   Future<void> makeCard() async {
+    final hierarchy = _DeckIndex(widget.decks);
     final deck = await choose(
       _appStrings(context).uiChooseDeck,
       widget.decks.where((d) => !d.folder && !d.archived).toList(),
-      (d) => _trail(context, d, widget.decks),
+      (d) => _trail(context, d, widget.decks, hierarchy),
     );
     if (!mounted || deck == null) return;
     var front = page.name;
@@ -459,23 +460,19 @@ extension _NotebookActions on _NotebooksPageState {
               section.sheetSize = size;
               await save();
             case 'highlights':
+              final destination = page;
               final source = await choose(title, widget.books, (b) => b.name);
-              if (source == null || !mounted) return;
-              final child = page.newPage(source.name)..book = source.storageId;
-              void line(String text, _BlockKind kind) {
-                if (text.trim().isEmpty) return;
+              if (source == null || !mounted || page != destination) return;
+              final lines = await notebookBookHighlights(source);
+              if (!mounted || page != destination || !widget.books.contains(source)) return;
+              final child = destination.newPage(source.name)..book = source.storageId;
+              for (final (i, line) in lines.indexed) {
                 child.blocks.add(
-                  _NoteBlock(kind, Offset(24, 24 + child.blocks.length * 152.0))
-                    ..text = text,
+                  _NoteBlock(
+                    line.heading ? _BlockKind.heading : _BlockKind.text,
+                    Offset(24, 24 + i * 152.0),
+                  )..text = line.text,
                 );
-              }
-              line(source.note, _BlockKind.text);
-              for (final mark in source.highlights) {
-                line(mark.quote, _BlockKind.heading);
-                line(mark.note, _BlockKind.text);
-              }
-              for (final text in notebookPdfHighlights(source.markups)) {
-                line(text, _BlockKind.heading);
               }
               if (child.blocks.isEmpty) {
                 message(
@@ -549,7 +546,13 @@ extension _NotebookActions on _NotebooksPageState {
                 final text = v['rich'] != null
                     ? v['text'] as String? ?? ''
                     : (v['blocks'] as List).map((b) => b['text']).join(' ');
-                return "${DateTime.fromMillisecondsSinceEpoch(v['time']).toString().split('.').first} · ${v['name']}\n${text.characters.take(80)} · ${text.length} ${_appStrings(context).uiCharacters}";
+                final strings = _appStrings(context);
+                final time = DateTime.fromMillisecondsSinceEpoch(v['time']);
+                final stamp = DateFormat.yMd(strings.localeName).add_jms().format(time);
+                final count = MaterialLocalizations.of(context).formatDecimal(
+                  text.trim().characters.length,
+                );
+                return "$stamp · ${v['name']}\n${text.characters.take(80)} · $count ${strings.uiCharacters}";
               });
               if (selected == null || !mounted) return;
               final restore = await showDialog<bool>(
@@ -643,4 +646,24 @@ Iterable<String> notebookPdfHighlights(Iterable<BookMarkup> marks) sync* {
     final quote = entry.value.join(' ');
     if (quote.isNotEmpty && seen.add((entry.key.$1, quote))) yield quote;
   }
+}
+
+
+Future<List<({String text, bool heading})>> notebookBookHighlights(
+  Book source, {
+  Future<String?> Function(String)? readLayer,
+}) async {
+  final pages = BookPages.of(source);
+  if (pages.pending) {
+    await pages.load(source, readLayer ?? (await PreferencesStore.getInstance()).readLayer);
+  }
+  return [
+    if (source.note.trim().isNotEmpty) (text: source.note, heading: false),
+    for (final mark in source.highlights) ...[
+      if (mark.quote.trim().isNotEmpty) (text: mark.quote, heading: true),
+      if (mark.note.trim().isNotEmpty) (text: mark.note, heading: false),
+    ],
+    for (final quote in notebookPdfHighlights(source.markups))
+      (text: quote, heading: true),
+  ];
 }

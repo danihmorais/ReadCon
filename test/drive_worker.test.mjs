@@ -142,7 +142,7 @@ async function exercise(t, microsoft, mode, app = origin + '/ReadCon/app/') {
       return route.fulfill({contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(callback.href) + ')</script>'});
     }
     const name = url.pathname.split('/').pop();
-    if (name === 'drive-config.js' || name === 'drive-callback.js' || name === callbackName) {
+    if (name === 'messages.js' || name === 'drive-config.js' || name === 'drive-callback.js' || name === callbackName) {
       return route.fulfill({contentType: name.endsWith('.js') ? 'text/javascript' : 'text/html',
         body: file('web/' + name)});
     }
@@ -158,7 +158,7 @@ async function exercise(t, microsoft, mode, app = origin + '/ReadCon/app/') {
       const now = Date.now() + hours * 3600000;
       Date.now = () => now;
     }, [endpoint, hours]);
-    await page.addScriptTag({content: file('web/google_drive_bridge.js')});
+    await page.addScriptTag({content: file('web/messages.js') + file('web/google_drive_bridge.js')});
     await page.addScriptTag({content: file('web/onedrive_bridge.js')});
   }
   const token = interactive => page.evaluate(([ms, i]) =>
@@ -303,7 +303,7 @@ test('OneDrive without Microsoft secrets uses MSAL with app-folder access only',
       async clearCache() { window.cleared = true; }
     }};
   }, endpoint);
-  await page.addScriptTag({content: file('web/google_drive_bridge.js')});
+  await page.addScriptTag({content: file('web/messages.js') + file('web/google_drive_bridge.js')});
   await page.addScriptTag({content: file('web/onedrive_bridge.js')});
   await assert.rejects(page.evaluate(() => readConOneDriveAcquireToken('id', false)),
     /READCON_ONEDRIVE_LOGIN_REQUIRED/);
@@ -337,7 +337,7 @@ for (const microsoft of [true, false]) {
         hasGrantedAllScopes: () => true,
       }}};
     });
-    await page.addScriptTag({content: file('web/google_drive_bridge.js')});
+    await page.addScriptTag({content: file('web/messages.js') + file('web/google_drive_bridge.js')});
     await page.addScriptTag({content: 'const sdk = createDriveBridge(' + microsoft + '); window.readConDriveWorker="https://worker.test"; window.fetch=async()=>({ok:true,json:async()=>({access_token:"ok",expires_in:3600,session:"popup"})}); window.result = sdk.acquire("client", true)'});
     await page.getByText(/Continuar com/).click({timeout: 4000});
     assert.equal(await page.evaluate(() => window.result), 'ok');

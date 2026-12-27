@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {runInNewContext} from 'node:vm'
-const source=await readFile(new URL('../web/platform.js',import.meta.url),'utf8')
+const source=(await readFile(new URL('../web/messages.js',import.meta.url),'utf8')) + await readFile(new URL('../web/platform.js',import.meta.url),'utf8')
 function browser(extra={}){
   const storage=new Map(), messages=[], notices=[]
   let now=new Date(2026,1,10,9,59)
@@ -385,4 +385,62 @@ test('the reader requests landscape and releases the lock on exit', async () => 
   await api.landscape(false)
   assert.deepEqual(calls, ['landscape', 'unlock'])
   await browser().api.landscape(true)
+})
+
+test('changing language keeps the manifest in the same installation scope', () => {
+  const {api, window} = browser()
+  const base = 'https://example.org/ReadCon/app-teste/'
+  const link = {href: base + 'manifest.json'}
+  window.document.documentElement = {}
+  window.document.querySelector = () => link
+  api.write('language', 'en')
+  assert.equal(link.href, base + 'manifest.en.json')
+  api.write('language', 'pt')
+  assert.equal(link.href, base + 'manifest.json')
+})
+
+test('successive Android words each recover from a transient interruption', async () => {
+  const spoken = []
+  const {api} = browser({
+    SpeechSynthesisUtterance: class { constructor(text) {this.text = text} },
+    speechSynthesis: {speak: v => spoken.push(v), cancel() {}},
+    setTimeout, clearTimeout,
+  })
+  const task = api.narrate('primeira segunda', 'pt-BR')
+  const result = task.catch(error => error.message)
+  spoken[0].onerror({error:'interrupted'})
+  spoken[1].onend()
+  spoken[2].onerror({error:'synthesis-failed'})
+  spoken[3]?.onend()
+  assert.equal(await result, undefined)
+  assert.deepEqual(spoken.map(u => u.text.trim()), ['primeira','primeira','segunda','segunda'])
+})
+
+test('a broken speech engine cannot leave stop or the next narration pending', async () => {
+  const spoken = []
+  const {api} = browser({
+    SpeechSynthesisUtterance: class { constructor(text) {this.text = text} },
+    speechSynthesis: {speak: v => spoken.push(v), cancel() {throw Error('engine disconnected')}},
+    setTimeout, clearTimeout,
+  })
+  const pending = api.narrate('anterior', 'pt-BR')
+  api.controlVoice('stop')
+  await pending
+  const current = api.narrate('seguinte', 'pt-BR')
+  spoken[0].onend()
+  spoken[1].onend()
+  await current
+})
+
+test('reader releases a pending landscape lock after leaving the reader', async () => {
+  let locked = false, finish
+  const {api} = browser({screen:{orientation:{
+    lock: () => new Promise(resolve => { finish = () => { locked = true; resolve() } }),
+    unlock: () => { locked = false }
+  }}})
+  const opening = api.landscape(true)
+  await api.landscape(false)
+  finish()
+  await opening
+  assert.equal(locked, false)
 })

@@ -82,19 +82,25 @@ class StudyRun {
           rows.first[0] == first.deck.id && rows.first[1] == first.cardId;
       if (same && first.card!.reviewCount != m['version']) targets.removeAt(0);
       if (targets.isEmpty) return null;
+      final grades = List<int>.from(m['grades']);
+      if (grades.length != FlashcardRating.values.length ||
+          grades.any((n) => n < 0) || m['total'] is! int || m['total'] < 0) {
+        return null;
+      }
       final run = StudyRun(targets)
-        ..grades = List<int>.from(m['grades'])
+        ..grades = grades
         ..completedMs = m['total'];
       if (same && targets.first == first && m['content'] == _content(first.card)) {
         run
-          ..elapsedMs = m['elapsed']
+          ..elapsedMs = m['elapsed'] is int && m['elapsed'] >= 0 ? m['elapsed'] : 0
           ..paused = m['paused']
           ..revealed = m['shown']
           ..answers = m['answers'];
         if (clock != null && m['checkpointId'] is String) {
           final parts = clock.split('|');
           if (parts.length == 2 && parts.first == m['checkpointId']) {
-            run.elapsedMs = int.tryParse(parts.last) ?? run.elapsedMs;
+            final saved = int.tryParse(parts.last);
+            if (saved != null && saved > run.elapsedMs) run.elapsedMs = saved;
           }
         }
       }
@@ -140,6 +146,7 @@ Future<bool?> launchStudy(
     }
   }
   if (!context.mounted) return null;
+  if (previous == null && queue.isEmpty && decks.isEmpty) return null;
   if (previous == null &&
       queue.isNotEmpty &&
       prefs.getBool('study.help') != true) {
