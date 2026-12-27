@@ -450,8 +450,14 @@ class _LibraryPageState extends State<LibraryPage> {
         });
   }
 
-  Future<void> _recordLocalChange([Map<String, Object> fields = const {}]) async {
-    if (_libraryLoadFailed) return;
+  Future<void> _recordLocalChange([Map<String, Object?> fields = const {}]) async {
+    if (_libraryLoadFailed) {
+      // Preserve independent notebook edits even if the library failed to load.
+      if (fields.containsKey(_NotebooksPageState.storageKey)) {
+        await (await PreferencesStore.getInstance()).writeBatch(fields);
+      }
+      return;
+    }
     final prefs = await PreferencesStore.getInstance();
     await prefs.writeBatch({...fields, ..._nextRevision(prefs)});
     _refreshCloud();
@@ -1578,11 +1584,7 @@ class _LibraryPageState extends State<LibraryPage> {
         decks: flashcardDecks,
         onBook: _open,
         onCard: _addFlashcard,
-        persist: (value) => _localWrites.run(() async {
-          final prefs = await PreferencesStore.getInstance();
-          await prefs.writeNotebook(value);
-          await _recordLocalChange();
-        }),
+        persist: (value) => _localWrites.run(() => _recordLocalChange(value)),
       );
     }
     return _homeFrame(context, tab, _selectedTab(context, tab), null);
@@ -2841,29 +2843,31 @@ class _LibraryPageState extends State<LibraryPage> {
       return;
     }
     final count = _annotationKeys;
-    late final Uint8List payload;
     try {
-      payload = await portableBytes(await _backupPayload());
+      final payload = await portableBytes(await _backupPayload());
+      if (!mounted) return;
+      final saved = await FilePicker.saveFile(
+        fileName: 'readcon-backup.json',
+        mimeType: 'application/json',
+        bytes: payload,
+      );
+      if (kIsWeb || saved != null) await _recordBackup(count);
     } catch (error) {
-      if (mounted) _messages.showTimedNotice(SnackBar(content: Text(_appStrings(context).exportFailureDetails(errorText(error)))));
-      return;
+      if (mounted) {
+        _messages.showTimedNotice(SnackBar(
+          content: Text(_appStrings(context).exportFailureDetails(errorText(error))),
+        ));
+      }
     }
-    final saved = await FilePicker.saveFile(
-      fileName: 'readcon-backup.json',
-      mimeType: 'application/json',
-      bytes: payload,
-    );
-    if (kIsWeb || saved != null) await _recordBackup(count);
   }
 
   Future<void> _restore() async {
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['json'],
-    );
-    if (files.isEmpty) return;
-
     try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      if (files.isEmpty || !mounted) return;
       final data = StudySchema.migrate(
         jsonDecode(utf8.decode(await files.first.readAsBytes()))
             as Map<String, dynamic>,
@@ -2900,7 +2904,9 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       if (!mounted || yes != true) return;
 
+      _notebookKey.currentState?.flush();
       await _notebookWrites.checkpoint();
+      _checkNotebookExport();
       final checkpoint = await _localWrites.checkpoint();
       await _applyCloudBackup(data, checkpoint, local: true);
     } catch (error) {
@@ -4278,6 +4284,10 @@ class _LibraryPageState extends State<LibraryPage> {
         }
       }
       if (!canApply()) throw StateError(message);
+      // Edits made during a long restore may still be inside the editor's
+      // snapshot timer or the Dart debounce, outside the local write queue.
+      _notebookKey.currentState?.flush();
+      _checkNotebookExport();
       await _localWrites.run(() async {
         final layers = <String,Object?>{
           for (final old in books) for (final key in BookPages.of(old).keys(old)) key: null,

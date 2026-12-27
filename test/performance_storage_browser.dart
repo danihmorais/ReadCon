@@ -9,6 +9,36 @@ import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
 
 void main() {
+  test('a stale tab cannot overwrite newer library data or orphan a page', () async {
+    final name = 'stale-library-${DateTime.now().microsecondsSinceEpoch}';
+    final db = await databaseFactoryWeb.openDatabase(name);
+    addTearDown(() async {
+      await db.close();
+      await databaseFactoryWeb.deleteDatabase(name);
+    });
+    const revision = 'readcon_local_revision';
+    const root = 'readcon_notebooks_v1';
+    const page = 'readcon_notebook_page_a';
+    final first = await PreferencesStore.fromDatabase(db);
+    await first.writeBatch({revision: 1, root: 'original', page: 'body'});
+    final stale = await PreferencesStore.fromDatabase(db);
+    await first.writeBatch({revision: 2, 'books': ['new']});
+    await expectLater(stale.writeBatch({
+      revision: 2, 'books': ['old'], root: 'stale', page: null,
+    }), throwsStateError);
+    expect(stale.getInt(revision), 1);
+    final reopened = await PreferencesStore.fromDatabase(db);
+    await reopened.loadPages([page]);
+    expect(reopened.getStringList('books'), ['new']);
+    expect(reopened.getString(root), 'original');
+    expect(reopened.getString(page), 'body');
+    await reopened.writeBatch({revision: 3, root: 'edited', page: 'updated'});
+    final saved = await PreferencesStore.fromDatabase(db);
+    await saved.loadPages([page]);
+    expect(saved.getInt(revision), 3);
+    expect(saved.getString(page), 'updated');
+  });
+
   test('web range reads reuse IndexedDB chunks and one entry metadata lookup', () async {
     final id = DocumentStorage.createId();
     addTearDown(() async {
