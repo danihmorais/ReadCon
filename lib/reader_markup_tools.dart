@@ -712,6 +712,15 @@ extension _ReaderMarkupTools on _ReaderPageState {
         ? [points[points.length - 2], points.last]
         : points;
     _collectHits(page, normalized, pageArea, _eraserRadius, _eraserHits);
+    if (_shortcutInk.isNotEmpty) {
+      _eraserHits.removeAll(_shortcutInk);
+      final tip = normalized.last;
+      if (!_shortcutInk.any((stroke) => inkTouches(stroke, pageArea, [
+        Offset(tip.dx * pageArea.width, (tip.dy + page - stroke.page) * pageArea.height),
+      ], _eraserRadius))) {
+        _shortcutInk.clear();
+      }
+    }
   }
 
   void _collectHits(int origin, List<Offset> points, Size area,

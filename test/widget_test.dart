@@ -1560,6 +1560,76 @@ void main() {
     expect(book.inkStrokes, hasLength(1));
   });
 
+  testWidgets('vertical eraser crosses a virtual page and undo restores both sides',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Uma linha de texto.\n' * 150)),
+      inkStrokes: [
+        InkStroke(page: 0, points: const [Offset(.3, .88), Offset(.7, .88)]),
+        InkStroke(page: 1, points: const [Offset(.3, .12), Offset(.7, .12)]),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('pt'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+    ));
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.annotationTools));
+    await tester.pumpAndSettle();
+    await chooseEraser(tester, strings);
+    final view = find.byType(ListView).first;
+    final rect = tester.getRect(view);
+    tester.widget<ListView>(view).controller!.jumpTo(rect.height / 2);
+    await tester.pumpAndSettle();
+    final delta = Offset(0, rect.height * .23);
+    await tester.dragFrom(rect.center - delta, delta * 2);
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, isEmpty);
+    await tester.tap(find.text(strings.undo));
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes.map((s) => s.page), [0, 1]);
+  });
+
+  testWidgets('switching to eraser at the pen tip preserves the stroke', (tester) async {
+    SharedPreferences.setMockInitialValues({'readcon_stylus_highlighter': true});
+    final book = Book(
+      name: 'Leitura.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Traço')),
+      markups: [
+        BookMarkup(page: 0, kind: 'line',
+            points: const [Offset(.7, .2), Offset(.7, .8)]),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('pt'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+    ));
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    final area = tester.getRect(find.byType(ListView).first);
+    Offset point(double x) => Offset(area.left + x * area.width, area.center.dy);
+    final pen = TestPointer(41, PointerDeviceKind.stylus);
+    const button = kPrimaryButton | kSecondaryStylusButton;
+    tester.binding.handlePointerEvent(pen.down(point(.2), buttons: kPrimaryButton));
+    tester.binding.handlePointerEvent(pen.move(point(.4), buttons: kPrimaryButton));
+    tester.binding.handlePointerEvent(pen.move(point(.402), buttons: button));
+    tester.binding.handlePointerEvent(pen.move(point(.8), buttons: button));
+    tester.binding.handlePointerEvent(pen.up());
+    await tester.pumpAndSettle();
+    expect(book.inkStrokes, hasLength(1));
+    expect(book.markups, isEmpty);
+  });
+
   testWidgets('S Pen primary button activates the configured eraser', (
     tester,
   ) async {

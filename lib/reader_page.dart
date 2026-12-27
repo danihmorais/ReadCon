@@ -258,6 +258,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _selectionPointers = <int>{};
   VoidCallback? _pendingTextMarkup;
   final _eraserHits = Set<Object>.identity();
+  // A shortcut that starts on the last ink sample must not immediately
+  // erase the stroke it just committed. Allow a deliberate return pass.
+  final _shortcutInk = <InkStroke>{};
   final _pdfLayers = PdfLayerIndex();
   final _pictures = InkPagePictures();
   final _pdfPage = ValueNotifier<int>(0);
@@ -1317,6 +1320,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     penHover.reset();
     setState(() {
       activeTool = stylusMode ? null : _initialPenTool;
+      _shortcutInk.clear();
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       _eraserHits.clear();
@@ -1393,9 +1397,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     final tool = readerToolFromName(_preferences.stylusButtonTool);
     if (tool == null || !_usesMarkupGestures(tool)) return false;
+    _shortcutInk.clear();
     if (inkPointerId != null) {
       if (inkPointerId != event.pointer || activeInkPoints == null) return false;
-      _commitInk();
+      final pieces = _commitInk();
+      if (tool == ReaderTool.eraserSelect) _shortcutInk.addAll(pieces);
       if (_verticalMarkupFlow) pageNumber = null;
     }
     penHover.hold();
@@ -1462,7 +1468,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
-  void _commitInk() {
+  List<InkStroke> _commitInk() {
     final modeler = InkStrokeModeler();
     for (final point in activeInkPoints!) {
       modeler.addPoint(point);
@@ -1504,6 +1510,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       }
     }();
+    return pieces;
   }
 
   void _pointerDown(PointerDownEvent event, Size area, {int? pageNumber}) {
@@ -1515,6 +1522,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       fingerPointerId = null;
       fingerDownPosition = null;
     }
+    _shortcutInk.clear();
     if (_beginStylusButtonMarkup(event, area, pageNumber: pageNumber)) return;
     if (activeTool != null &&
         !(stylusMode && activeTool == ReaderTool.ink) &&
@@ -1629,6 +1637,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         activeMarkupPoints!.add(finalPoint);
         _previewEraser(area);
       }
+      _shortcutInk.clear();
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       activeMarkupPoints = null;
@@ -1673,6 +1682,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _pointerCancel(PointerCancelEvent event) {
     if (event.pointer == _activeMarkupPointerId) {
+      _shortcutInk.clear();
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       _eraserHits.clear();
@@ -1747,7 +1757,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }.contains(tool)
         ? '²'
         : '';
-    final value = _markupMeasurement(tool, activeMarkupPoints!, page, area);
+    final path = switch (tool) {
+      ReaderTool.polyLength || ReaderTool.area || ReaderTool.perimeter =>
+        simplifyMarkupPoints(activeMarkupPoints!, area),
+      _ => activeMarkupPoints!,
+    };
+    final value = _markupMeasurement(tool, path, page, area);
     return '${_decimal(context).format(value)} $unit$power';
   }
 
@@ -1917,10 +1932,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _pdfSelectionRequestId++;
     }
     if (_selectedIndex != null) {
-      setState(() {
-        _selectedIndex = null;
-        _selectedType = null;
-      });
+      setState(_clearObjectSelection);
     }
     if (tool == ReaderTool.textSelect) {
       setState(() {
@@ -2062,6 +2074,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       activeTool = tool;
       activeInkPoints = null;
       inkPointerId = null;
+      _shortcutInk.clear();
       _activeMarkupPointerId = null;
       _activeMarkupPointerTool = null;
       activeMarkupPage = null;
