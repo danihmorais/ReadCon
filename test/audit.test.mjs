@@ -53,6 +53,8 @@ test('pen cancellation restores opacity and blur resets contact',()=>{
   const pen=(type,pressure=0)=>events[type]({type,pointerType:'pen',button:-1,
     buttons:1,pressure,clientX:5,clientY:5,stopImmediatePropagation(){}})
   pen('pointermove')
+  assert.equal(model.style.opacity,'0.45')
+  pen('pointerdown',.5)
   assert.equal(model.style.opacity,'0.25')
   pen('pointercancel')
   assert.equal(model.style.opacity,'0.45')
@@ -76,7 +78,7 @@ test('rapid microphone requests start only one recorder',async()=>{
   assert.equal(opened,1)
 })
 
-test('a stationary pen and focus loss never commit an erasure',()=>{
+test('hover alone and focus loss never commit an erasure',()=>{
   const events={}, timers=[]
   let deleted=0
   const brush={style:{opacity:'1'},dataset:{mark:'line'}}
@@ -86,8 +88,8 @@ test('a stationary pen and focus loss never commit an erasure',()=>{
     window:{addEventListener(k,v){events[k]=v}},document:{querySelector:()=>({style:{}})},
     paper,clearTimeout(){},setTimeout(fn){timers.push(fn)},
   })
-  const pen=type=>events[type]({type,pointerType:'pen',button:-1,buttons:1,
-    pressure:0,clientX:1,clientY:1,stopImmediatePropagation(){}})
+  const pen=(type,pressure=0)=>events[type]({type,pointerType:'pen',button:-1,buttons:1,
+    pressure,clientX:1,clientY:1,stopImmediatePropagation(){}})
   pen('pointermove')
   timers.forEach(fn=>fn())
   assert.equal(deleted,0)
@@ -95,6 +97,10 @@ test('a stationary pen and focus loss never commit an erasure',()=>{
   assert.equal(brush.style.opacity,'1')
   assert.equal(deleted,0)
   pen('pointermove')
+  pen('pointerup')
+  assert.equal(deleted,0)
+  pen('pointermove')
+  pen('pointerdown',.5)
   pen('pointerup')
   assert.equal(deleted,1)
 })

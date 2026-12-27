@@ -1874,6 +1874,14 @@ abstract class AppLocalizations {
 
   String get uiCardEditor;
 
+  String get uiCharacter;
+
+  String get uiPaperA4;
+
+  String get uiPaperA5;
+
+  String get uiPaperLetter;
+
   String get uiCharacters;
 
   String get uiChooseAPage;

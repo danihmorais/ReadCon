@@ -445,11 +445,12 @@ extension _NotebookActions on _NotebooksPageState {
               await remove();
             case 'size':
               final section = page;
+              final strings = _appStrings(context);
               final sizes = {
-                'auto': _appStrings(context).readerPageFlowAutomatic,
-                'a4': 'A4 · 210 × 297 mm',
-                'a5': 'A5 · 148 × 210 mm',
-                'letter': '${_appStrings(context).uiLetter} · 216 × 279 mm',
+                'auto': strings.readerPageFlowAutomatic,
+                'a4': strings.uiPaperA4,
+                'a5': strings.uiPaperA5,
+                'letter': strings.uiPaperLetter,
               };
               final size = await choose(
                 title,
@@ -549,10 +550,10 @@ extension _NotebookActions on _NotebooksPageState {
                 final strings = _appStrings(context);
                 final time = DateTime.fromMillisecondsSinceEpoch(v['time']);
                 final stamp = DateFormat.yMd(strings.localeName).add_jms().format(time);
-                final count = MaterialLocalizations.of(context).formatDecimal(
-                  text.trim().characters.length,
-                );
-                return "$stamp · ${v['name']}\n${text.characters.take(80)} · $count ${strings.uiCharacters}";
+                final length = text.trim().characters.length;
+                final count = MaterialLocalizations.of(context).formatDecimal(length);
+                final unit = length == 1 ? strings.uiCharacter : strings.uiCharacters;
+                return "$stamp · ${v['name']}\n${text.characters.take(80)} · $count $unit";
               });
               if (selected == null || !mounted) return;
               final restore = await showDialog<bool>(
@@ -593,9 +594,14 @@ extension _NotebookActions on _NotebooksPageState {
                 navigate([...target, current]);
               }
             case 'copy':
+              final names = path[2].children.map((child) => child.name).toSet();
+              var suffix = 2;
+              while (names.contains('${page.name} ($suffix)')) {
+                suffix++;
+              }
               final copy = _NoteNode.read(jsonDecode(jsonEncode(page)))
                 ..id = DocumentStorage.createId()
-                ..name = '${page.name} (2)';
+                ..name = '${page.name} ($suffix)';
               path[2].children.add(copy);
               navigate([...path.take(3), copy]);
           }

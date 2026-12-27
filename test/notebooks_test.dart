@@ -73,6 +73,7 @@ void main() {
     }
     await tap(find.byType(PopupMenuButton<String>));
     await tap(find.text('New page size'));
+    expect(find.text('Letter · 8.5 × 11 in'), findsOneWidget);
     await tap(find.text('A4 · 210 × 297 mm'));
     await tap(find.text('New page'));
     await tap(find.text('Save'));
@@ -83,6 +84,18 @@ void main() {
     expect(section['sheetSize'], 'a4');
     final id = section['children'].single['pageRef'];
     expect(jsonDecode(saved['readcon_notebook_page_$id']!)['sheetSize'], 'a4');
+    final name = section['children'].single['summary']['name'];
+    for (final suffix in [2, 3]) {
+      await tap(find.byType(PopupMenuButton<String>));
+      await tester.ensureVisible(find.text('Duplicate page'));
+      await tap(find.text('Duplicate page'));
+      final current = jsonDecode(saved['readcon_notebooks_v1']!);
+      final pages = current['children'].single['children'].single['children'];
+      expect(pages.last['summary']['name'], '$name ($suffix)');
+      expect(pages.last['pageRef'], isNot(id));
+      await tap(find.byType(BackButton));
+      await tap(find.text(name));
+    }
   });
 
   testWidgets(

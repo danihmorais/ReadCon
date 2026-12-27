@@ -3045,6 +3045,18 @@ class AppLocalizationsPt extends AppLocalizations {
   String get uiCardEditor => 'Editor de cartões';
 
   @override
+  String get uiCharacter => 'caractere';
+
+  @override
+  String get uiPaperA4 => 'A4 · 210 × 297 mm';
+
+  @override
+  String get uiPaperA5 => 'A5 · 148 × 210 mm';
+
+  @override
+  String get uiPaperLetter => 'Carta · 216 × 279 mm';
+
+  @override
   String get uiCharacters => 'caracteres';
 
   @override

@@ -3032,6 +3032,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uiCardEditor => 'Card editor';
 
   @override
+  String get uiCharacter => 'character';
+
+  @override
+  String get uiPaperA4 => 'A4 · 210 × 297 mm';
+
+  @override
+  String get uiPaperA5 => 'A5 · 148 × 210 mm';
+
+  @override
+  String get uiPaperLetter => 'Letter · 8.5 × 11 in';
+
+  @override
   String get uiCharacters => 'characters';
 
   @override
