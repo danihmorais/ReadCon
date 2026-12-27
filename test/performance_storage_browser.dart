@@ -1,16 +1,143 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:readcon/document_backup.dart';
 import 'package:readcon/document_storage.dart';
 import 'package:readcon/main.dart'
     show Book, BookPages, AnnotationDigests, InkStroke, AnnotationCounter,
-         BookFlashcard, FlashcardDeck, nextStudyReview;
+         BookFlashcard, FlashcardDeck, nextStudyReview, ReadingSnapshot,
+         AppLocalizations, libraryBookCard, libraryList;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
 
 void main() {
+  testWidgets('library builds visible cards and routes taps after reordering', (tester) async {
+    final books = List.generate(2000, (i) => Book(
+      name: 'Book $i', storageId: 'id$i', ext: 'txt',
+    ));
+    final version = ValueNotifier<int>(0);
+    addTearDown(version.dispose);
+    var lazy = true, built = 0, size = 200;
+    String? opened;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: ValueListenableBuilder<int>(
+        valueListenable: version,
+        builder: (context, _, _) {
+          Widget card(BuildContext ctx, int i) {
+            built++;
+            final book = books[i];
+            return libraryBookCard(ctx, book, '', toggle: () {}, menu: () {},
+                open: () => opened = book.storageId);
+          }
+          const header = [Text('Library')];
+          if (!lazy) {
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+              children: [
+                ...header, const Text('Folder'),
+                for (var i = 0; i < size; i++) card(context, i),
+              ],
+            );
+          }
+          return libraryList(
+            header: header, folderCount: 1, folderBuilder: (_, _) => const Text('Folder'),
+            bookCount: size, bookBuilder: card,
+          );
+        },
+      )),
+    ));
+    await tester.pumpAndSettle();
+    for (final n in [200, 2000]) {
+      size = n;
+      final samples = {false: <int>[], true: <int>[]};
+      for (var round = 0; round < 10; round++) {
+        for (final mode in round.isEven ? [false, true] : [true, false]) {
+          lazy = mode;
+          built = 0;
+          final clock = Stopwatch()..start();
+          version.value++;
+          await tester.pump();
+          final elapsed = clock.elapsedMicroseconds;
+          if (round > 0) samples[mode]!.add(elapsed);
+          if (mode) {
+            expect(built, inInclusiveRange(1, 40));
+          } else {
+            expect(built, n);
+          }
+        }
+      }
+      for (final entry in samples.entries) {
+        final times = entry.value..sort();
+        // ignore: avoid_print
+        print('RCBENCH shelf books=$n lazy=${entry.key} pump=${times[4] / 1000} ms');
+      }
+    }
+    lazy = true;
+    final first = books.removeAt(0);
+    books.insert(1, first);
+    version.value++;
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Book 1')).dy,
+        lessThan(tester.getTopLeft(find.text('Book 0')).dy));
+    await tester.tap(find.text('Book 1'));
+    expect(opened, 'id1');
+    await tester.drag(find.byType(ListView), const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    expect(find.text('Book 1'), findsNothing);
+    expect(find.byType(ListTile), findsWidgets);
+  });
+
+  test('measure the snapshot cost avoided by an unchanged sync', () {
+    for (final size in [200, 2000]) {
+      final books = List.generate(size, (i) => Book(
+        name: 'Book $i', storageId: 'id$i', ext: 'pdf', currentPage: i + 1,
+      ));
+      final times = <int>[];
+      for (var i = 0; i < 12; i++) {
+        final watch = Stopwatch()..start();
+        final snapshot = ReadingSnapshot(books, {});
+        final elapsed = watch.elapsedMicroseconds;
+        expect(snapshot.positions.length, size);
+        if (i >= 3) times.add(elapsed);
+      }
+      times.sort();
+      // ignore: avoid_print
+      print('RCBENCH skipped snapshot books=$size cost=${times[4] / 1000} ms');
+    }
+  });
+
+  test('incomplete indexes preserve reviews, media and settings after reopening', () async {
+    final name = 'missing-index-${DateTime.now().microsecondsSinceEpoch}';
+    final db = await databaseFactoryWeb.openDatabase(name);
+    addTearDown(() async {
+      await db.close();
+      await databaseFactoryWeb.deleteDatabase(name);
+    });
+    final store = await PreferencesStore.fromDatabase(db);
+    const base = '{"id":"d","settings":{"daily":4},"cards":[{"id":"c","media":["image"]}]}';
+    await store.writeBatch({'flashcard_decks': [base], 'readcon_headers': <String>[]});
+    await store.writeBatch({
+      'readcon_card:0:0': '{"deck":"d","card":{"id":"c","reviewCount":7}}',
+    });
+    final reopened = await PreferencesStore.fromDatabase(db);
+    expect(reopened.deckIndex(), isNull);
+    final saved = reopened.getStringList('flashcard_decks')!;
+    final deck = jsonDecode(saved.single);
+    expect(deck['cards'][0]['reviewCount'], 7);
+    expect(deck['cards'][0]['media'], ['image']);
+    expect(deck['settings']['daily'], 4);
+    await reopened.writeBatch({'readcon_header:0':'{"id":"d","settings":{"daily":9}}'});
+    expect(jsonDecode(reopened.getStringList('flashcard_decks')!.single)['settings']['daily'], 9);
+    await reopened.writeBatch({'readcon_header:0':'{"id":"other"}'});
+    expect(() => reopened.getStringList('flashcard_decks'), throwsStateError);
+    await reopened.setStringList('flashcard_decks', saved);
+    expect((await PreferencesStore.fromDatabase(db)).getStringList('flashcard_decks'), saved);
+  });
+
   test('measure incremental annotation saves and study reminders', () async {
     final name = 'measurement-${DateTime.now().microsecondsSinceEpoch}';
     final db = await databaseFactoryWeb.openDatabase(name);

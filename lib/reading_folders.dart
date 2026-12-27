@@ -202,11 +202,10 @@ extension _ReadingLibrary on _LibraryPageState {
     });
   }
 
-  List<Widget> _folderControls(BuildContext context, List<String> children) {
+  Widget _folderHeading(BuildContext context) {
     final s = _appStrings(context);
     final enabled = !_editingFolders && !_libraryLoadFailed;
-    return [
-      Row(children: [
+    return Row(children: [
         if (_readingPath.isNotEmpty)
           IconButton(
             tooltip: _appStrings(context).uiParentFolder,
@@ -226,54 +225,56 @@ extension _ReadingLibrary on _LibraryPageState {
           icon: const Icon(Icons.create_new_folder_outlined),
           label: Text(s.newFolder),
         ),
-      ]),
-      for (final path in children)
-        Card(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: ListTile(
-            contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
-            leading: const Icon(Icons.folder_outlined),
-            title: Text(path.split('/').last),
-            onTap: _editingFolders ? null : () => _refreshFolders(() => _readingPath = path),
-            trailing: PopupMenuButton<String>(
-              enabled: enabled,
-              onSelected: (action) => _editReadingFolder(path, action),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'rename',
-                  child: Row(
-                    children: [
-                      const Icon(Icons.drive_file_rename_outline),
-                      const SizedBox(width: 12),
-                      Text(s.renameFolder),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'move',
-                  child: Row(
-                    children: [
-                      const Icon(Icons.drive_file_move_outline),
-                      const SizedBox(width: 12),
-                      Text(s.moveTo),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'delete',
-                  child: Row(
-                    children: [
-                      const Icon(Icons.delete_outline),
-                      const SizedBox(width: 12),
-                      Text(s.deleteFolder),
-                    ],
-                  ),
-                ),
-              ],
+      ]);
+  }
+
+  Widget _folderTile(BuildContext context, String path) {
+    final s = _appStrings(context);
+    final enabled = !_editingFolders && !_libraryLoadFailed;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+        leading: const Icon(Icons.folder_outlined),
+        title: Text(path.split('/').last),
+        onTap: _editingFolders ? null : () => _refreshFolders(() => _readingPath = path),
+        trailing: PopupMenuButton<String>(
+          enabled: enabled,
+          onSelected: (action) => _editReadingFolder(path, action),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'rename',
+              child: Row(
+                children: [
+                  const Icon(Icons.drive_file_rename_outline),
+                  const SizedBox(width: 12),
+                  Text(s.renameFolder),
+                ],
+              ),
             ),
-          ),
+            PopupMenuItem(
+              value: 'move',
+              child: Row(
+                children: [
+                  const Icon(Icons.drive_file_move_outline),
+                  const SizedBox(width: 12),
+                  Text(s.moveTo),
+                ],
+              ),
+            ),
+            PopupMenuItem(
+              value: 'delete',
+              child: Row(
+                children: [
+                  const Icon(Icons.delete_outline),
+                  const SizedBox(width: 12),
+                  Text(s.deleteFolder),
+                ],
+              ),
+            ),
+          ],
         ),
-      if (children.isEmpty) const SizedBox(height: 8),
-    ];
+      ),
+    );
   }
 }

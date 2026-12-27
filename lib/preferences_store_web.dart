@@ -122,19 +122,29 @@ class PreferencesStore {
 
   final _reviews = <int, ({String base, String header, Map<int, String> patches, String merged})>{};
 
-  List<(String, String Function())>? deckIndex() {
-    final rows = _values['flashcard_decks'];
-    final headers = _values['readcon_headers'];
-    if (rows is! List || headers is! List || rows.length != headers.length || rows.isEmpty) return null;
+  Map<int, Map<int, String>> _cardChanges(int length) {
     final changes = <int, Map<int,String>>{};
     for (final key in _values.keys) {
       if (!key.startsWith('readcon_card:')) continue;
       final parts = key.split(':');
-      (changes[int.parse(parts[1])] ??= {})[int.parse(parts[2])] = getString(key)!;
+      final deck = int.parse(parts[1]);
+      if (deck < 0 || deck >= length) {
+        throw StateError(appMessages.savedReviewDeckMismatch);
+      }
+      (changes[deck] ??= {})[int.parse(parts[2])] = getString(key)!;
     }
+    return changes;
+  }
+
+  List<(String, String Function())>? deckIndex() {
+    final rows = _values['flashcard_decks'];
+    final headers = _values['readcon_headers'];
+    if (rows is! List || headers is! List || rows.length != headers.length || rows.isEmpty) return null;
+    final changes = _cardChanges(rows.length);
     return [
       for (var i=0; i<rows.length; i++)
-        _indexedRow(i, rows[i] as String, getString('readcon_header:$i') ?? headers[i] as String, changes[i]),
+        _indexedRow(i, _withReview(rows[i] as String, i),
+            getString('readcon_header:$i') ?? headers[i] as String, changes[i]),
     ];
   }
 
@@ -149,7 +159,11 @@ class PreferencesStore {
       }
       final data = jsonDecode(row) as Map;
       final cards = data['cards'] as List;
-      data['settings'] = jsonDecode(header)['settings'];
+      final metadata = jsonDecode(header) as Map;
+      if (metadata['id'] != null && metadata['id'] != data['id']) {
+        throw StateError(appMessages.savedReviewDeckMismatch);
+      }
+      if (metadata.containsKey('settings')) data['settings'] = metadata['settings'];
       for (final entry in changes.entries) {
         final patch = jsonDecode(entry.value);
         final original = cards[entry.key];
@@ -177,7 +191,14 @@ class PreferencesStore {
     if (key == 'flashcard_decks' && value is List) {
       final indexed = deckIndex();
       if (indexed != null) return [for (final row in indexed) row.$2()];
-      return [for (var i = 0; i < value.length; i++) _withReview(value[i].toString(), i)];
+      // Headers are an optional index. Missing or incomplete headers must
+      // not discard individual reviews on the next full save or export.
+      final changes = _cardChanges(value.length);
+      return [
+        for (var i = 0; i < value.length; i++)
+          _indexedRow(i, _withReview(value[i].toString(), i),
+              getString('readcon_header:$i') ?? '{}', changes[i]).$2(),
+      ];
     }
     return value is List ? value.map((item) => item.toString()).toList() : null;
   }
