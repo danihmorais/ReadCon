@@ -566,11 +566,8 @@ class _LibraryPageState extends State<LibraryPage> {
           final book = Book.fromJson(Map<String, dynamic>.from(decoded));
           BookPages.of(book).attach(book, item, decoded['readconPages'] as Map<String,dynamic>?);
           final position = prefs.getString('readcon_position:${book.storageId}');
-          if (position != null) {
-            final pair = jsonDecode(position) as List;
-            book.currentPage = pair.first as int?;
-            book.progress = (pair.last as num).toDouble();
-            book.textOffset = pair.length > 2 ? pair[1] as int? : null;
+          if (position != null && !book.restorePosition(position)) {
+            debugPrint('Ignoring an invalid reading position.');
           }
           if (kIsWeb && decoded['readconPages'] == null &&
               BookPages.fields.any((field) => decoded[field] is List && decoded[field].isNotEmpty == true)) {

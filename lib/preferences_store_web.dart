@@ -13,7 +13,12 @@ class PreferencesStore {
 
   static Future<PreferencesStore>? _instance;
 
-  static Future<PreferencesStore> getInstance() => _instance ??= _open();
+  static Future<PreferencesStore> getInstance() => _instance ??= _open().onError(
+    (Object error, StackTrace stack) {
+      _instance = null;
+      Error.throwWithStackTrace(error, stack);
+    },
+  );
 
   static Future<PreferencesStore> _open() async {
     final database = await databaseFactoryWeb.openDatabase(
@@ -160,7 +165,11 @@ class PreferencesStore {
     });
   }
 
-  String? getString(String key) => _values[key] as String?;
+  String? getString(String key) {
+    final value = _values[key];
+    if (key.startsWith('readcon_position:') && value is! String) return null;
+    return value as String?;
+  }
   int? getInt(String key) => (_values[key] as num?)?.toInt();
   bool? getBool(String key) => _values[key] as bool?;
   List<String>? getStringList(String key) {

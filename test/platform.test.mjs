@@ -398,3 +398,49 @@ test('changing language keeps the manifest in the same installation scope', () =
   api.write('language', 'pt')
   assert.equal(link.href, base + 'manifest.json')
 })
+
+test('successive Android words each recover from a transient interruption', async () => {
+  const spoken = []
+  const {api} = browser({
+    SpeechSynthesisUtterance: class { constructor(text) {this.text = text} },
+    speechSynthesis: {speak: v => spoken.push(v), cancel() {}},
+    setTimeout, clearTimeout,
+  })
+  const task = api.narrate('primeira segunda', 'pt-BR')
+  const result = task.catch(error => error.message)
+  spoken[0].onerror({error:'interrupted'})
+  spoken[1].onend()
+  spoken[2].onerror({error:'synthesis-failed'})
+  spoken[3]?.onend()
+  assert.equal(await result, undefined)
+  assert.deepEqual(spoken.map(u => u.text.trim()), ['primeira','primeira','segunda','segunda'])
+})
+
+test('a broken speech engine cannot leave stop or the next narration pending', async () => {
+  const spoken = []
+  const {api} = browser({
+    SpeechSynthesisUtterance: class { constructor(text) {this.text = text} },
+    speechSynthesis: {speak: v => spoken.push(v), cancel() {throw Error('engine disconnected')}},
+    setTimeout, clearTimeout,
+  })
+  const pending = api.narrate('anterior', 'pt-BR')
+  api.controlVoice('stop')
+  await pending
+  const current = api.narrate('seguinte', 'pt-BR')
+  spoken[0].onend()
+  spoken[1].onend()
+  await current
+})
+
+test('reader releases a pending landscape lock after leaving the reader', async () => {
+  let locked = false, finish
+  const {api} = browser({screen:{orientation:{
+    lock: () => new Promise(resolve => { finish = () => { locked = true; resolve() } }),
+    unlock: () => { locked = false }
+  }}})
+  const opening = api.landscape(true)
+  await api.landscape(false)
+  finish()
+  await opening
+  assert.equal(locked, false)
+})

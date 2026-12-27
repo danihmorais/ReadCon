@@ -969,6 +969,29 @@ class Book {
   int pdfEditGeneration = 0;
   double progress;
   int? currentPage, textOffset;
+
+  // An invalid incremental position must never hide the underlying book.
+  bool restorePosition(String raw) {
+    try {
+      final data = jsonDecode(raw);
+      if (data is! List || (data.length != 2 && data.length != 3)) return false;
+      final page = data.first;
+      final offset = data.length == 3 ? data[1] : null;
+      final fraction = data.last;
+      if (page != null && (page is! int || page < 1)) return false;
+      if (offset != null && (offset is! int || offset < 0)) return false;
+      if (fraction is! num || !fraction.isFinite || fraction < 0 || fraction > 1) {
+        return false;
+      }
+      currentPage = page as int?;
+      textOffset = offset as int?;
+      progress = fraction.toDouble();
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
   final List<BookHighlight> highlights;
   final List<BookFlashcard> flashcards;
   final List<InkStroke> inkStrokes;

@@ -6,6 +6,15 @@ class FieldDraft {
   double? x, y;
   String caption = '';
   bool optional = false;
+
+  void restoreMarker(String? rawX, String? rawY) {
+    final dx = double.tryParse(rawX ?? '');
+    final dy = double.tryParse(rawY ?? '');
+    if (dx != null && dy != null && dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1) {
+      x = dx;
+      y = dy;
+    }
+  }
 }
 
 class CardNote {
@@ -37,8 +46,7 @@ class CardNote {
                     data[k] == 'text' &&
                     data['@back'] == '{{Significado}}<br>{{Exemplo}}' &&
                     !data.containsKey('@optional:Exemplo'))
-            ..x = double.tryParse(data['@x:${k.substring(6)}'] ?? '')
-            ..y = double.tryParse(data['@y:${k.substring(6)}'] ?? '')
+            ..restoreMarker(data['@x:${k.substring(6)}'], data['@y:${k.substring(6)}'])
             ..caption = data['@caption:${k.substring(6)}'] ?? '',
       ],
       data['@front'] ?? '',
@@ -389,6 +397,9 @@ Future<void> editNote(
                                       file.extension?.toLowerCase() ??
                                       (f.kind == 'audio' ? 'mp3' : 'jpg');
                                   update(() {
+                                    f.x = null;
+                                    f.y = null;
+                                    f.caption = '';
                                     f.value = '${_newFlashcardId()}.$ext';
                                     media.add(
                                       FlashcardMedia(
@@ -435,7 +446,7 @@ Future<void> editNote(
                               for (final m in media.where(
                                 (m) => m.name == f.value,
                               ))
-                                _MarkedImage(m, f, change: () => update(() {})),
+                                _MarkedImage(m, f, key: ValueKey(m.name), change: () => update(() {})),
                           ],
                         ),
                       ),

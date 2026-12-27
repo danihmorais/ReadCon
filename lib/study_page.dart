@@ -178,9 +178,12 @@ class _StudyPageState extends State<StudyPage> {
   String? _checkpointId;
 
   void _persist({bool tick = false}) {
-    if (!tick) _editTimer?.cancel();
     final save = widget.checkpoint;
     if (_replaced || save == null || _saving) return;
+    if (!tick) {
+      _editTimer?.cancel();
+      _editTimer = null;
+    }
     final offset = run.elapsedMs;
     run.elapsedMs = elapsed.inMilliseconds;
     final clock = widget.saveClock;
@@ -515,6 +518,7 @@ class _StudyPageState extends State<StudyPage> {
     keys.HardwareKeyboard.instance.removeHandler(_shortcut);
     listener.dispose();
     _persist();
+    _editTimer?.cancel();
     _ticker?.cancel();
     _drag.dispose();
     _seconds.dispose();
@@ -614,7 +618,10 @@ class _StudyPageState extends State<StudyPage> {
                               context, card, _deck, widget.onSave, widget.onReview,
                             );
                           } finally {
-                            if (mounted) setState(() => _saving = false);
+                            if (mounted) {
+                              setState(() => _saving = false);
+                              if (_editTimer?.isActive == false) _persist();
+                            }
                           }
                         },
                       ),

@@ -25,10 +25,17 @@ class _Exercise extends StatefulWidget {
 }
 
 class _ExerciseState extends State<_Exercise> {
-  dynamic get draft => widget.drafts?[widget.field.name];
+  late final List<dynamic>? draft = _readDraft();
+  List<dynamic>? _readDraft() {
+    final value = widget.drafts?[widget.field.name];
+    if (value is! List || value.length != 3 || value[0] is! String ||
+        value[1] is! bool || value[2] is! List ||
+        (value[2] as List).any((item) => item is! String)) return null;
+    return value;
+  }
   late final options = draft == null
       ? (widget.field.choices..shuffle())
-      : List<String>.from(draft[2]);
+      : List<String>.from(draft![2]);
   late String answer = draft?[0] ?? '';
   late bool checked = draft?[1] ?? false;
   void edit(VoidCallback update) {
@@ -67,6 +74,7 @@ class _ExerciseState extends State<_Exercise> {
             decoration: InputDecoration(
               labelText: field.name,
               suffixIcon: IconButton(
+                tooltip: _appStrings(context).bridgeCheck,
                 icon: const Icon(Icons.check),
                 onPressed: () => edit(() => checked = true),
               ),
@@ -93,6 +101,7 @@ class _MarkedImage extends StatelessWidget {
   const _MarkedImage(
     this.item,
     this.field, {
+    super.key,
     this.change,
     this.revealed = false,
   });
@@ -104,7 +113,7 @@ class _MarkedImage extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       GestureDetector(
-        onTapDown: change == null
+        onTapUp: change == null
             ? null
             : (details) {
                 field.x = details.localPosition.dx / 200;

@@ -211,7 +211,7 @@
         if (!current() || job.paused) return
         if (job.retried) {
           finish('speech-timeout')
-          speechSynthesis.cancel()
+          cancelVoice()
           return
         }
         job.retried = true
@@ -223,7 +223,10 @@
       if (!current() || job.paused || !Number.isInteger(event.charIndex)) return
       if (event.charIndex >= 0 && event.charIndex < part.length) {
         if (event.charIndex > 0) job.boundaries = true
-        job.offset = Math.max(job.offset, start + event.charIndex)
+        if (start + event.charIndex > job.offset) {
+          job.offset = start + event.charIndex
+          job.retried = false
+        }
       }
       watch()
     }
@@ -236,6 +239,7 @@
         return
       }
       if (start + part.length < job.text.length) {
+        job.retried = false
         job.offset = start + part.length
         job.utterance = null
         clearTimeout(job.timer)
@@ -260,11 +264,18 @@
       if (current()) watch()
     } catch (error) { finish(error.message) }
   }
+  // Some mobile engines throw when the OS has already stopped the utterance.
+  function cancelVoice() {
+    try { speechSynthesis.cancel() } catch {}
+  }
+  function resumeAfterCancel() {
+    try { speechSynthesis.resume() } catch {}
+  }
   function restartVoice(job) {
     job.utterance = null
     clearTimeout(job.timer)
-    speechSynthesis.cancel()
-    if (job.nativePaused) speechSynthesis.resume()
+    cancelVoice()
+    if (job.nativePaused) resumeAfterCancel()
     job.nativePaused = false
     if (!job.paused) speakPart(job)
   }
@@ -275,8 +286,8 @@
     if (action === 'stop') {
       narration = null
       clearTimeout(job.timer)
-      speechSynthesis.cancel()
-      if (job.nativePaused) speechSynthesis.resume()
+      cancelVoice()
+      if (job.nativePaused) resumeAfterCancel()
       job.resolve()
     } else if (action === 'pause' && !job.paused) {
       job.paused = true
@@ -312,7 +323,7 @@
           }
         } catch {
           job.utterance = null
-          speechSynthesis.cancel()
+          cancelVoice()
         }
       }
       speakPart(job)
@@ -332,10 +343,13 @@
       speakPart(narration)
     })
   }
+  let wantsLandscape = false
   async function landscape(enabled) {
+    wantsLandscape = enabled
     const orientation = window.screen?.orientation
     if (enabled) await orientation?.lock?.("landscape")
-    else orientation?.unlock?.()
+    // The lock can resolve after the user has closed the reader.
+    if (!wantsLandscape) orientation?.unlock?.()
   }
   window.readconDevice = {landscape, narrate, controlVoice, recordReview, pickAnkiBytes, consume, share, vibrate, read, write, permission, requestNotifications, reminder, tick}
 
