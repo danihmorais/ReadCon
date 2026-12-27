@@ -662,7 +662,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (m.kind == 'pin') return _pathsAreNear(path, points, radius + 9 * scale);
     if (const {'ellipse', 'rectangle', 'rectangleArea', 'volume'}.contains(m.kind)) {
       final rect = Rect.fromPoints(first, points.last);
-      final tolerance = radius + (m.width * inkScale(size.width)).clamp(1.0, 40.0) / 2;
+      final tolerance = radius + (m.width * inkScale(595)).clamp(1.0, 40.0) * scale / 2;
       if (m.kind != 'ellipse') {
         return _pathsAreNear(path, [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft, rect.topLeft], tolerance);
       }
@@ -724,7 +724,10 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final last = _verticalMarkupFlow
         ? origin + (points.map((p) => p.dy).reduce(math.max) + margin).floor()
         : origin;
-    for (var page = first; page <= last; page++) {
+    final routes = <int, List<Offset>>{};
+    final regions = <int, Rect>{};
+    for (var page = first - (_verticalMarkupFlow && first > 0 ? 1 : 0);
+        page <= last; page++) {
       final path = [
         for (final p in points)
           Offset(p.dx * area.width, (p.dy + origin - page) * area.height),
@@ -734,26 +737,24 @@ extension _ReaderMarkupTools on _ReaderPageState {
         region.topLeft, region.topRight, region.bottomRight,
         region.bottomLeft, region.topLeft,
       ];
-      _pageHits(page, edges, area, radius, hits, selecting, region);
+      routes[page] = edges;
+      if (region != null) regions[page] = region;
+      if (page >= first) {
+        _pageHits(page, edges, area, radius, hits, selecting, region);
+      }
     }
     // Include shapes anchored on the previous page, without splitting outlines.
     for (final m in widget.book.markups.reversed) {
-      if (m.hidden || (!selecting && m.protected) ||
-          m.page < first - (_verticalMarkupFlow ? 1 : 0) || m.page > last) continue;
-      final path = [
-        for (final p in points)
-          Offset(p.dx * area.width, (p.dy + origin - m.page) * area.height),
-      ];
-      if (box) {
-        final rect = Rect.fromPoints(path.first, path.last);
-        bool inside(Offset p) => rect.contains(Offset(p.dx * area.width, p.dy * area.height));
+      final path = routes[m.page];
+      if (path == null || m.hidden || (!selecting && m.protected)) continue;
+      final rect = regions[m.page];
+      if (rect != null) {
+        bool inside(Offset p) =>
+            rect.contains(Offset(p.dx * area.width, p.dy * area.height));
         if (m.points.any(inside) || m.quads.any((q) => q.points.any(inside))) {
           hits.add(m);
           continue;
         }
-        path
-          ..clear()
-          ..addAll([rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft, rect.topLeft]);
       }
       if (_hitMarkup(m, path, area, radius)) hits.add(m);
     }
@@ -817,69 +818,68 @@ extension _ReaderMarkupTools on _ReaderPageState {
       }
     }
     if (!selecting) {
-    if (pageSize.width > 0 && pageSize.height > 0) {
-      for (var index = widget.book.images.length - 1; index >= 0; index--) {
-        final image = widget.book.images[index];
-        if (image.page != page) continue;
-        final center = Offset(
-          image.x + image.width / 2,
-          pageSize.height - image.y - image.height / 2,
+      if (pageSize.width > 0 && pageSize.height > 0) {
+        for (var index = widget.book.images.length - 1; index >= 0; index--) {
+          final image = widget.book.images[index];
+          if (image.page != page) continue;
+          final center = Offset(
+            image.x + image.width / 2,
+            pageSize.height - image.y - image.height / 2,
+          );
+          final imageRect = rotatedRect(
+            Rect.fromCenter(
+              center: center,
+              width: image.width,
+              height: image.height,
+            ),
+            image.rotation,
+          );
+          final imageBounds = Rect.fromLTRB(
+            imageRect.left / pageSize.width,
+            imageRect.top / pageSize.height,
+            imageRect.right / pageSize.width,
+            imageRect.bottom / pageSize.height,
+          );
+          if (touchesRect(imageBounds)) hits.add(image);
+        }
+      }
+
+      for (
+        var index = widget.book.textAnnotations.length - 1;
+        index >= 0;
+        index--
+      ) {
+        final annotation = widget.book.textAnnotations[index];
+        if (annotation.page != page ||
+            annotation.pageWidth <= 0 ||
+            annotation.pageHeight <= 0 ||
+            annotation.width <= 0) {
+          continue;
+        }
+        final textPainter = _measureText(
+          annotation.text,
+          annotation.fontSize,
+          annotation.width,
         );
-        final imageRect = rotatedRect(
-          Rect.fromCenter(
-            center: center,
-            width: image.width,
-            height: image.height,
+        final bounds = rotatedRect(
+          Rect.fromLTWH(
+            annotation.x,
+            annotation.y,
+            textPainter.width + 12,
+            textPainter.height + 8,
           ),
-          image.rotation,
+          annotation.rotation,
         );
-        final imageBounds = Rect.fromLTRB(
-          imageRect.left / pageSize.width,
-          imageRect.top / pageSize.height,
-          imageRect.right / pageSize.width,
-          imageRect.bottom / pageSize.height,
+        final normalizedBounds = Rect.fromLTRB(
+          bounds.left / annotation.pageWidth,
+          bounds.top / annotation.pageHeight,
+          bounds.right / annotation.pageWidth,
+          bounds.bottom / annotation.pageHeight,
         );
-        if (touchesRect(imageBounds)) hits.add(image);
+        if (touchesRect(normalizedBounds)) {
+          hits.add(annotation);
+        }
       }
-    }
-
-    for (
-      var index = widget.book.textAnnotations.length - 1;
-      index >= 0;
-      index--
-    ) {
-      final annotation = widget.book.textAnnotations[index];
-      if (annotation.page != page ||
-          annotation.pageWidth <= 0 ||
-          annotation.pageHeight <= 0 ||
-          annotation.width <= 0) {
-        continue;
-      }
-      final textPainter = _measureText(
-        annotation.text,
-        annotation.fontSize,
-        annotation.width,
-      );
-      final bounds = rotatedRect(
-        Rect.fromLTWH(
-          annotation.x,
-          annotation.y,
-          textPainter.width + 12,
-          textPainter.height + 8,
-        ),
-        annotation.rotation,
-      );
-      final normalizedBounds = Rect.fromLTRB(
-        bounds.left / annotation.pageWidth,
-        bounds.top / annotation.pageHeight,
-        bounds.right / annotation.pageWidth,
-        bounds.bottom / annotation.pageHeight,
-      );
-      if (touchesRect(normalizedBounds)) {
-        hits.add(annotation);
-      }
-    }
-
     }
 
     // Reflowable books store character offsets instead of PDF rectangles.
@@ -1330,21 +1330,26 @@ extension _ReaderMarkupTools on _ReaderPageState {
   ) async {
     final pageNumber = page.clamp(1, pdfController.pages.length).toInt();
     final pageSize = pdfController.pages[pageNumber - 1];
-    final region = pdfRectFromNormalizedBounds(
-      normalizedBounds,
-      pageWidth: pageSize.width,
-      pageHeight: pageSize.height,
-    );
     try {
       final book = widget.book;
       if (book.pdfOutputDirty) _schedulePdfOutput();
       await _pdfQueues[book]?.finish();
       if (!mounted) return;
       if (book.pdfOutputDirty) throw StateError(appMessages.pendingPdf);
+      final source = await DocumentStorage.readAll(
+        book.pdfOutputStorageId ?? book.storageId,
+      );
+      final geometry = kIsWeb ? await pdfPageGeometry(source, pageNumber - 1) : null;
+      final region = pdfRectFromNormalizedBounds(
+        normalizedBounds,
+        pageWidth: geometry?[2] ?? pageSize.width,
+        pageHeight: geometry?[3] ?? pageSize.height,
+        cropX: geometry?[0] ?? 0,
+        cropY: geometry?[1] ?? 0,
+        rotation: geometry?[4] ?? 0,
+      );
       final result = await const PdfSecureRedactor().apply(
-        source: await DocumentStorage.readAll(
-          widget.book.pdfOutputStorageId ?? widget.book.storageId,
-        ),
+        source: source,
         page: pageNumber - 1,
         regions: [region],
       );

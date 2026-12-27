@@ -46,3 +46,20 @@ globalThis.readconPdfVectors = async (source, payload) => {
   }
   return pdf.save({ useObjectStreams: false, updateFieldAppearances: false })
 }
+
+// Read the page that will actually be redacted, after pending edits finish.
+globalThis.readconPdfGeometry = async (source, index) => {
+  if (!globalThis.PDFLib) await globalThis.readConAssets.pdf()
+  const pdf = await globalThis.PDFLib.PDFDocument.load(source, { updateMetadata: false })
+  const page = pdf.getPage(index)
+  const crop = page.getCropBox()
+  const media = page.getMediaBox()
+  const x = Math.max(crop.x, media.x)
+  const y = Math.max(crop.y, media.y)
+  return new Float64Array([
+    x, y,
+    Math.min(crop.x + crop.width, media.x + media.width) - x,
+    Math.min(crop.y + crop.height, media.y + media.height) - y,
+    page.getRotation().angle,
+  ])
+}

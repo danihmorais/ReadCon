@@ -61,8 +61,12 @@ pdfm.PdfRect pdfRectFromNormalizedBounds(
   Rect bounds, {
   required double pageWidth,
   required double pageHeight,
+  double cropX = 0,
+  double cropY = 0,
+  double rotation = 0,
 }) {
-  if (!pageWidth.isFinite ||
+  if (!cropX.isFinite || !cropY.isFinite || rotation % 90 != 0 ||
+      !pageWidth.isFinite ||
       !pageHeight.isFinite ||
       pageWidth <= 0 ||
       pageHeight <= 0 ||
@@ -81,11 +85,24 @@ pdfm.PdfRect pdfRectFromNormalizedBounds(
       'must be a non-empty normalized page rectangle',
     );
   }
+  // Undo clockwise display rotation before applying the CropBox origin.
+  Offset toPdf(Offset point) {
+    final x = point.dx, y = point.dy;
+    final unit = switch (rotation % 360) {
+      90 => Offset(y, x),
+      180 => Offset(1 - x, y),
+      270 => Offset(1 - y, 1 - x),
+      _ => Offset(x, 1 - y),
+    };
+    return Offset(cropX + unit.dx * pageWidth, cropY + unit.dy * pageHeight);
+  }
+  final a = toPdf(bounds.topLeft);
+  final b = toPdf(bounds.bottomRight);
   return pdfm.PdfRect.fromEdges(
-    left: bounds.left * pageWidth,
-    bottom: (1 - bounds.bottom) * pageHeight,
-    right: bounds.right * pageWidth,
-    top: (1 - bounds.top) * pageHeight,
+    left: math.min(a.dx, b.dx),
+    bottom: math.min(a.dy, b.dy),
+    right: math.max(a.dx, b.dx),
+    top: math.max(a.dy, b.dy),
   );
 }
 
