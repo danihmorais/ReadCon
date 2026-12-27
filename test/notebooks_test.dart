@@ -186,6 +186,37 @@ void main() {
       );
     },
   );
+  testWidgets('continuous notebook typing persists before the idle delay', (tester) async {
+    final writes = <Map<String, String?>>[];
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: NotebooksPage(persist: (batch) async { writes.add(batch); })),
+    ));
+    await tester.pumpAndSettle();
+    for (final label in ['New notebook', 'New section', 'New page']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), label);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+    }
+    writes.clear();
+    for (var i = 0; i < 20; i++) {
+      await tester.enterText(find.byType(TextFormField), 'Continuous $i');
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tester.pump();
+    expect(writes, isNotEmpty);
+    expect(writes.last.values.whereType<String>().join(), contains('Continuous 19'));
+    await tester.enterText(find.byType(TextFormField), 'Final text');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(writes.last.values.whereType<String>().join(), contains('Final text'));
+  });
+
   testWidgets('Notebook hierarchy, text and tasks survive reopening on paper', (
     tester,
   ) async {

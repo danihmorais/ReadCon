@@ -9,6 +9,51 @@ import 'package:readcon/preferences_store_web.dart';
 import 'package:sembast_web/sembast_web.dart';
 
 void main() {
+  test('web range reads reuse IndexedDB chunks and one entry metadata lookup', () async {
+    final id = DocumentStorage.createId();
+    addTearDown(() async {
+      DocumentStorage.readTransactionForTesting = null;
+      await DocumentStorage.delete(id);
+    });
+    final bytes = Uint8List(DocumentStorage.chunkSize + 31)..[0] = 45;
+    await DocumentStorage.writeBytes(id, bytes);
+    final transactions = <String>[];
+    DocumentStorage.readTransactionForTesting = transactions.add;
+    final range = await DocumentStorage.rangeReader(id);
+    final header = Uint8List(30);
+    final entry = Uint8List(100);
+    expect(await range.read(header, 0, header.length), header.length);
+    expect(await range.read(entry, 0, entry.length), entry.length);
+    expect(entry.first, 45);
+    expect(transactions, ['documents', 'document_chunks']);
+    transactions.clear();
+    await DocumentStorage.readRange(id, header, 0, header.length);
+    expect(transactions, ['documents']);
+    bytes[0] = 87;
+    await DocumentStorage.writeBytes(id, bytes);
+    await DocumentStorage.readRange(id, header, 0, header.length);
+    expect(header.first, 87);
+    transactions.clear();
+    expect(await DocumentStorage.readAll(id), bytes);
+    expect(transactions.where((store) => store == 'documents'), hasLength(2));
+  });
+
+  test('web cover cache is derived from the current document revision', () async {
+    final id = DocumentStorage.createId();
+    addTearDown(() => DocumentStorage.delete(id));
+    await DocumentStorage.writeBytes(id, Uint8List.fromList([1, 2]));
+    final before = await DocumentStorage.coverInfo(id);
+    expect(before.bytes, isNull);
+    final png = Uint8List.fromList([137, 80, 78, 71]);
+    await DocumentStorage.writeCover(id, before.revision, png);
+    expect((await DocumentStorage.coverInfo(id)).bytes, png);
+    await DocumentStorage.writeBytes(id, Uint8List.fromList([3, 4]));
+    await DocumentStorage.writeCover(id, before.revision, png);
+    expect((await DocumentStorage.coverInfo(id)).bytes, isNull);
+    await DocumentStorage.delete(id);
+    await expectLater(DocumentStorage.coverInfo(id), throwsStateError);
+  });
+
   test('editing a deck preserves another deck review and lazy book layers', () async {
     final name = 'deck-edit-${DateTime.now().microsecondsSinceEpoch}';
     final db = await databaseFactoryWeb.openDatabase(name);

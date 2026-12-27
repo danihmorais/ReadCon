@@ -44,6 +44,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   final _stats = Expando<DeckSummary>();
   final _searchText = Expando<({String front, String back, List<String> text})>();
   Timer? _searchTimer;
+  int _searchRequest = 0;
 
   void _invalidateStats() {
     if (!mounted) return;
@@ -55,7 +56,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
   @override
   void didUpdateWidget(FlashcardsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _invalidateStats();
+    if (!identical(oldWidget.decks, widget.decks)) _invalidateStats();
   }
 
   Future<void> _persistReview(FlashcardDeck deck, int cardIndex) async {
@@ -85,13 +86,30 @@ class _FlashcardsPageState extends State<FlashcardsPage> {
 
   void _search(String value) {
     _searchTimer?.cancel();
-    void apply() => setState(() {
-      query = value;
-    });
+    final request = ++_searchRequest;
+    Future<void> apply() async {
+      final needle = value.trim().toLowerCase();
+      if (needle.isNotEmpty) {
+        for (final deck in widget.decks.toList()) {
+          if (!mounted || request != _searchRequest) return;
+          if (deck.loaded || deck.archived != showArchived ||
+              deck._displayName(context).toLowerCase().contains(needle) ||
+              deck.name.toLowerCase().contains(needle) ||
+              deck.description.toLowerCase().contains(needle)) continue;
+          // Move deferred decoding out of build and yield between decks.
+          if (deck.cards.isNotEmpty) await Future<void>.delayed(Duration.zero);
+        }
+      }
+      if (mounted && request == _searchRequest) setState(() => query = value);
+    }
     if (value.trim().isEmpty) {
-      apply();
+      unawaited(apply());
     } else {
-      _searchTimer = Timer(const Duration(milliseconds: 120), apply);
+      _searchTimer = Timer(const Duration(milliseconds: 120), () {
+        unawaited(apply().catchError((Object error) {
+          if (mounted && request == _searchRequest) _showError(error);
+        }));
+      });
     }
   }
 
@@ -3060,14 +3078,33 @@ String exportAnkiText(FlashcardDeck deck, {bool csv = false}) {
 /// including when the system clock moves backwards.
 class DeckSummary {
   DeckSummary(FlashcardDeck deck, this.at)
-      : length = deck.cardCount, archived = deck.archived {
+      : length = deck.cardCount, archived = deck.archived,
+        revision = deck._statsRevision {
     final saved = deck._summary;
-    if (saved != null && saved['at'] <= at.millisecondsSinceEpoch &&
-        (saved['next'] == null || saved['next'] > at.millisecondsSinceEpoch)) {
+    final millis = at.millisecondsSinceEpoch;
+    final schedule = saved?['futureDue'];
+    if (saved != null && saved['at'] <= millis &&
+        deck._savedMetadata == jsonEncode(deck._metadata()) &&
+        (schedule is List || saved['next'] == null || saved['next'] > millis)) {
       last = saved['last'];
       fresh = saved['fresh'];
       due = saved['due'];
       next = _dateFromJson(saved['next']);
+      if (schedule is List) {
+        // Sorted exact milliseconds: no rounding of short learning steps.
+        var lo = 0, hi = schedule.length;
+        while (lo < hi) {
+          final mid = (lo + hi) ~/ 2;
+          if ((schedule[mid] as int) <= millis) {
+            lo = mid + 1;
+          } else {
+            hi = mid;
+          }
+        }
+        due += lo;
+        futureDue.addAll(schedule.skip(lo).cast<int>());
+        next = futureDue.isEmpty ? null : DateTime.fromMillisecondsSinceEpoch(futureDue.first);
+      }
       ratings.setAll(0, List<int>.from(saved['ratings']));
       if (saved['favoriteRatings'] is List) {
         favoriteRatings.setAll(0, List<int>.from(saved['favoriteRatings']));
@@ -3085,13 +3122,17 @@ class DeckSummary {
         due++;
       } else {
         final date = card.dueAt!;
+        futureDue.add(date.millisecondsSinceEpoch);
         if (next == null || date.isBefore(next!)) next = date;
       }
     }
+    futureDue.sort();
   }
 
   final DateTime at;
   final int length;
+  final int revision;
+  final futureDue = <int>[];
   final bool archived;
   DateTime? next;
   int last = 0, fresh = 0, due = 0;
@@ -3099,6 +3140,7 @@ class DeckSummary {
   final favoriteRatings = List.filled(6, 0);
 
   bool valid(FlashcardDeck deck, DateTime now) =>
+      deck._statsRevision == revision &&
       deck.archived == archived && deck.cardCount == length &&
       !now.isBefore(at) && (next == null || now.isBefore(next!));
 }

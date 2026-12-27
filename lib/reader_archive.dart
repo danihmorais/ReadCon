@@ -103,32 +103,36 @@ class ReaderArchive {
   final _headers = <String, ZipFileHeader>{};
   Archive? _full;
   late int _length;
+  String? _revision;
   late int _directory;
   Iterable<String> get names =>
       _full?.files.where((f) => f.isFile).map((f) => f.name) ?? _headers.keys;
 
-  Future<Uint8List> _range(int start, int size) async {
+  Future<Uint8List> _range(int start, int size,
+      Future<int> Function(Uint8List, int, int) read) async {
     if (start < 0 || size < 0 || start > _length - size) {
       throw const FormatException('ZIP: invalid range');
     }
     final bytes = Uint8List(size);
-    if (await DocumentStorage.readRange(id, bytes, start, size) != size) {
+    if (await read(bytes, start, size) != size) {
       throw const FormatException('ZIP: incomplete');
     }
     return bytes;
   }
 
   Future<void> open() async {
-    _length = await DocumentStorage.length(id);
-    if (!await _index()) {
+    final range = await DocumentStorage.rangeReader(id);
+    _length = range.length;
+    _revision = range.revision;
+    if (!await _index(range.read)) {
       _headers.clear();
       _full = ZipDecoder().decodeBytes(await DocumentStorage.readAll(id));
     }
   }
 
-  Future<bool> _index() async {
+  Future<bool> _index(Future<int> Function(Uint8List, int, int) read) async {
     final start = math.max(0, _length - 65557);
-    final tail = ByteData.sublistView(await _range(start, _length - start));
+    final tail = ByteData.sublistView(await _range(start, _length - start, read));
     for (var i = tail.lengthInBytes - 22; i >= 0; i--) {
       if (tail.getUint32(i, Endian.little) != ZipDirectory.eocdSignature ||
           i + 22 + tail.getUint16(i + 20, Endian.little) != tail.lengthInBytes) {
@@ -138,7 +142,7 @@ class ReaderArchive {
       final size = tail.getUint32(i + 12, Endian.little);
       _directory = tail.getUint32(i + 16, Endian.little);
       if (_directory + size != start + i || count == 65535) return false;
-      final stream = InputMemoryStream(await _range(_directory, size));
+      final stream = InputMemoryStream(await _range(_directory, size, read));
       for (var n = 0; n < count; n++) {
         if (stream.length < 46 ||
             stream.readUint32() != ZipFileHeader.signature) {
@@ -156,15 +160,19 @@ class ReaderArchive {
     if (_full != null) return _full!.findFile(name)!.content;
     final header = _headers[name];
     if (header == null) throw FormatException('ZIP: $name');
+    final range = await DocumentStorage.rangeReader(id);
+    if (range.length != _length || range.revision != _revision) {
+      throw const FormatException('ZIP: incomplete');
+    }
     final offset = header.localHeaderOffset;
-    final local = ByteData.sublistView(await _range(offset, 30));
+    final local = ByteData.sublistView(await _range(offset, 30, range.read));
     final length =
         30 +
         local.getUint16(26, Endian.little) +
         local.getUint16(28, Endian.little) +
         header.compressedSize;
     if (offset + length > _directory) throw FormatException('ZIP: $name');
-    final data = await _range(offset, length);
+    final data = await _range(offset, length, range.read);
     final file = ZipFile(header)..read(InputMemoryStream(data), verify: true);
     return file.getStream().toUint8List();
   }

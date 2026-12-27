@@ -550,6 +550,7 @@ class FlashcardDeck {
   }
   bool get loaded => _loadCards == null;
   Map<String,dynamic>? _summary;
+  int _statsRevision = 0;
   int get cardCount => _summary?['length'] as int? ?? cards.length;
   int? get deferredDue => _summary?['nextDue'] as int?;
   List<BookFlashcard> get cards {
@@ -590,6 +591,7 @@ class FlashcardDeck {
       'ratings': summary.ratings,
       'favoriteRatings': summary.favoriteRatings,
       'next': summary.next?.millisecondsSinceEpoch,
+      'futureDue': summary.futureDue,
       'nextDue': summary.due > 0 ? 0 : summary.next?.millisecondsSinceEpoch,
     });
   }
