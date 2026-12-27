@@ -646,6 +646,46 @@ void main() {
     expect(y('A.txt'), lessThan(y('B.txt')));
   });
 
+  for (final language in ['pt', 'en']) {
+    testWidgets('last backup shows the saved local date and time ($language)', (
+      tester,
+    ) async {
+      final backup = DateTime(2026, 12, 27, 15, 42);
+      final strings = lookupAppLocalizations(Locale(language));
+      SharedPreferences.setMockInitialValues({
+        'lastBackup': backup.millisecondsSinceEpoch,
+        'readcon_appearance_preferences': jsonEncode({
+          'languageCode': language,
+        }),
+      });
+      await tester.pumpWidget(const ReadConApp());
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(LibraryPage));
+      final date = MaterialLocalizations.of(context).formatMediumDate(backup);
+      final time = TimeOfDay.fromDateTime(backup).format(context);
+      await tester.tap(find.byTooltip(strings.backupSyncUpdates));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('${strings.uiLastBackup} · $date · $time'),
+        findsOneWidget,
+      );
+      expect(find.text(strings.uiNoBackupRecorded), findsNothing);
+    });
+  }
+
+  testWidgets('backup menu preserves the no-backup message', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const ReadConApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(strings.backupSyncUpdates));
+    await tester.pumpAndSettle();
+    expect(find.text(strings.uiNoBackupRecorded), findsOneWidget);
+    expect(find.textContaining(strings.uiLastBackup), findsNothing);
+  });
+
   testWidgets('ReadCon opens the library', (tester) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
     SharedPreferences.setMockInitialValues({});

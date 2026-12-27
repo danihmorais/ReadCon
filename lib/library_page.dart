@@ -1184,6 +1184,10 @@ class _LibraryPageState extends State<LibraryPage> {
     itemBuilder: (_) {
       final strings = _appStrings(context);
       final pendingBackup = _newAnnotations >= 20;
+      final lastBackup = DateTime.fromMillisecondsSinceEpoch(_lastBackup);
+      final backupDate = MaterialLocalizations.of(context)
+          .formatMediumDate(lastBackup);
+      final backupTime = TimeOfDay.fromDateTime(lastBackup).format(context);
       final audio = _audioBytes > 0
           ? strings.audioStorageSize(_decimal(context, 2).format(_audioBytes / 1048576))
           : null;
@@ -1210,7 +1214,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     Text(
                       _lastBackup == 0
                           ? strings.uiNoBackupRecorded
-                          : '${strings.uiLastBackup} · ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(_lastBackup))}',
+                          : '${strings.uiLastBackup} · $backupDate · $backupTime',
                     ),
                     if (backupDetails.isNotEmpty)
                       Text(
