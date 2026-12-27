@@ -204,6 +204,8 @@ class PreferencesStore {
   Future<void> writeBatch(Map<String, Object?> batch) async {
     const root = 'readcon_notebooks_v1';
     final expected = _values[root];
+    const revision = 'readcon_local_revision';
+    final expectedRevision = _values[revision];
     final changes = Map<String, Object?>.of(batch);
     if (batch.containsKey('flashcard_decks')) {
       if (!batch.containsKey('readcon_headers')) changes['readcon_headers'] = null;
@@ -235,8 +237,9 @@ class PreferencesStore {
       }
     }
     await _database.transaction((txn) async {
-      if (batch.containsKey('readcon_book_pages_version') &&
-          await _store.record('readcon_local_revision').get(txn) != _values['readcon_local_revision']) {
+      if ((batch.containsKey('readcon_book_pages_version') ||
+              batch.containsKey(revision)) &&
+          await _store.record(revision).get(txn) != expectedRevision) {
         throw StateError(appMessages.reopenToEdit);
       }
       if (batch.containsKey(root) &&

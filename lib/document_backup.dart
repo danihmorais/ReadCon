@@ -253,6 +253,8 @@ class CloudJsonCache {
   final _cache = <String, ({String source, List<String> hashes, int length})>{};
   final _slice = Stopwatch()..start();
 
+  void retainKeys(Set<String> keys) => _cache.removeWhere((key, _) => !keys.contains(key));
+
   Future<Map<String, dynamic>> put(String key, String source, CloudWriter save) async {
     const size = 3 * DocumentStorage.chunkSize;
     final previous = _cache[key];
@@ -274,7 +276,6 @@ class CloudJsonCache {
       await save(hash, () async => chunk(start, end));
       hashes.add(hash);
     }
-    if (_cache.length >= 512) _cache.remove(_cache.keys.first);
     _cache[key] = (source: source, hashes: hashes, length: length);
     return {'blocks': hashes, 'length': length};
   }

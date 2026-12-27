@@ -164,7 +164,7 @@ window.readconStart = async (config, notify) => {
   window.addEventListener('pagehide', flush);
   window.addEventListener('blur', flush);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
-  doc.spaceDoc.on('update', () => { timer ??= setTimeout(save, 120); });
+  doc.spaceDoc.on('update', () => { timer ??= setTimeout(save, 600); });
   const toolbar = $('#actions');
   function action(label, fn, active) {
     const control = document.createElement('button');

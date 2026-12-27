@@ -336,6 +336,7 @@ class _NotebooksPageState extends State<NotebooksPage>
   String? original;
   int invalid = 0;
   Timer? pending;
+  Timer? _saveDeadline;
   final dirty = <_NoteNode>{};
   final known = <_NoteNode>{};
   void scheduleSave() {
@@ -343,6 +344,7 @@ class _NotebooksPageState extends State<NotebooksPage>
     if (!_disposing && !saving) setState(() => saving = true);
     pending?.cancel();
     pending = Timer(const Duration(milliseconds: 800), flush);
+    _saveDeadline ??= Timer(const Duration(seconds: 4), flush);
   }
 
   bool _disposing = false;
@@ -533,6 +535,8 @@ class _NotebooksPageState extends State<NotebooksPage>
   Future<void> save({bool rebuild = true, bool mark = true}) {
     pending?.cancel();
     pending = null;
+    _saveDeadline?.cancel();
+    _saveDeadline = null;
     final version = ++revision;
     final persist = widget.persist;
     if (mark) dirty.add(page);

@@ -213,9 +213,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<Uint8List> _comicBytes(String name) {
     final bytes = _comicImages.remove(name) ?? _archive!.bytes(name);
     _comicImages[name] = bytes;
-    if (_comicImages.length > 3) _comicImages.remove(_comicImages.keys.first);
+    if (_comicImages.length > (_spread ? 6 : 3)) {
+      _comicImages.remove(_comicImages.keys.first);
+    }
     return bytes;
   }
+  void _prefetchComic(int index) {
+    final first = _firstPage(index) + _stride;
+    for (var i = first; i < math.min(first + _stride, comicPages.length); i++) {
+      final name = comicPages[i];
+      final future = _comicBytes(name);
+      unawaited(future.then<void>((_) {}, onError: (Object error, StackTrace trace) {
+        if (identical(_comicImages[name], future)) _comicImages.remove(name);
+      }));
+    }
+  }
+
   bool _documentLoading = true;
   Object? _documentLoadError;
   int _pdfFileSize = 0;
@@ -465,6 +478,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         text = loadedText;
+        _measuredPages.clear();
         comicPages = loadedComicPages;
         comicPageIndex = loadedComicPageIndex;
         _pdfFileSize = loadedPdfFileSize;
@@ -473,6 +487,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
 
       _trackReading(WidgetsBinding.instance.lifecycleState);
+      if (loadedComicPages.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _prefetchComic(loadedComicPageIndex);
+        });
+      }
       if (loadedComicPageIndex > 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && comicController.hasClients) {
@@ -1152,22 +1171,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     },
   );
 
-  (Size, double, double, String?, double)? _measuredLayout;
-  List<TextRange> _measuredPages = const [];
+  final _measuredPages = <(Size, double, double, String?, double, TextStyle?), List<TextRange>>{};
 
   // Measure actual lines in narrow columns. Lay out a bounded chunk at a
   // time and keep its last partial page for the next chunk.
   List<TextRange> _bookPages(Size area) {
     final scale = (_layout?['scale'] as num?)?.toDouble() ??
         MediaQuery.textScalerOf(context).scale(16) / 16;
-    final key = (area, _readerFontSize, _lineSpacing, _readerFontFamily, scale);
-    if (_measuredLayout == key) return _measuredPages;
-    final pages = <TextRange>[];
     final style = Theme.of(context).textTheme.bodyLarge?.copyWith(
       fontSize: _readerFontSize,
       height: _lineSpacing,
       fontFamily: _readerFontFamily,
     );
+    final key = (area, _readerFontSize, _lineSpacing, _readerFontFamily, scale, style);
+    final cached = _measuredPages.remove(key);
+    if (cached != null) {
+      _measuredPages[key] = cached;
+      return cached;
+    }
+    final pages = <TextRange>[];
     final painter = TextPainter(
       textDirection: TextDirection.ltr,
       textScaler: TextScaler.linear(scale),
@@ -1202,8 +1224,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } finally {
       painter.dispose();
     }
-    _measuredLayout = key;
-    return _measuredPages = pages;
+    _measuredPages[key] = pages;
+    if (_measuredPages.length > 3) {
+      _measuredPages.remove(_measuredPages.keys.first);
+    }
+    return pages;
   }
 
   List<TextRange> _paginateText(Size area) {
@@ -3170,7 +3195,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       if (!snapshot.hasData) {
                                         return const CircularProgressIndicator();
                                       }
-                                      return Image.memory(snapshot.requireData, fit: BoxFit.contain);
+                                      return Image.memory(
+                                        snapshot.requireData,
+                                        fit: BoxFit.contain,
+                                        // Keep sufficient pixels for InteractiveViewer's
+                                        // full supported zoom (2.5x). OCR uses the original bytes.
+                                        cacheWidth: area.width.isFinite
+                                            ? math.max(1, (area.width * MediaQuery.devicePixelRatioOf(pageContext) * 2.5).ceil())
+                                            : null,
+                                      );
                                     },
                                   ),
                                 ),
@@ -3335,6 +3368,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               selectedTextIsOcr = false;
                             });
                             if (comicPages.isNotEmpty) {
+                              _prefetchComic(index);
                               widget.book.currentPage = index + 1;
                               widget.book.progress =
                                   _lastVisible(index, comicPages.length) / comicPages.length;

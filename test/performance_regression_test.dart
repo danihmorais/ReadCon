@@ -205,6 +205,32 @@ void main() {
     expect(lazy.toJson()['inkStrokes'], book.toJson()['inkStrokes']);
   });
 
+  test('deferred header advances exact due counts without loading the deck', () {
+    final now = DateTime.fromMillisecondsSinceEpoch(DateTime.now().millisecondsSinceEpoch + 60000);
+    final one = now.add(const Duration(seconds: 1));
+    final two = now.add(const Duration(seconds: 2));
+    final deck = FlashcardDeck(name: 'Schedule', cards: [
+      BookFlashcard(front: 'one', back: '', dueAt: one),
+      BookFlashcard(front: 'two', back: '', dueAt: two),
+      BookFlashcard(front: 'new', back: ''),
+      BookFlashcard(front: 'suspended', back: '', dueAt: one, suspended: true),
+    ]);
+    final row = encodeLocalDeck(deck);
+    var loads = 0;
+    final lazy = FlashcardDeck.deferred(jsonDecode(deck.header()), () {
+      loads++;
+      return row;
+    });
+    expect(DeckSummary(lazy, now).due, 0);
+    final first = DeckSummary(lazy, one);
+    expect(first.due, 1);
+    expect(first.next, two);
+    expect(first.fresh, 1);
+    expect(DeckSummary(lazy, two).due, 2);
+    expect(lazy.loaded, isFalse);
+    expect(loads, 0);
+  });
+
   test('deferred deck retains raw data without loading cards', () {
     final deck = FlashcardDeck(name: 'A', cards: [BookFlashcard(front: 'B', back: 'C')]);
     final row = encodeLocalDeck(deck);

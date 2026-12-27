@@ -450,8 +450,14 @@ class _LibraryPageState extends State<LibraryPage> {
         });
   }
 
-  Future<void> _recordLocalChange([Map<String, Object> fields = const {}]) async {
-    if (_libraryLoadFailed) return;
+  Future<void> _recordLocalChange([Map<String, Object?> fields = const {}]) async {
+    if (_libraryLoadFailed) {
+      // Preserve independent notebook edits even if the library failed to load.
+      if (fields.containsKey(_NotebooksPageState.storageKey)) {
+        await (await PreferencesStore.getInstance()).writeBatch(fields);
+      }
+      return;
+    }
     final prefs = await PreferencesStore.getInstance();
     await prefs.writeBatch({...fields, ..._nextRevision(prefs)});
     _refreshCloud();
@@ -711,49 +717,56 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   });
 
-  Future<void> _saveDecks([FlashcardDeck? changed, int? cardIndex]) => _localWrites.run(() async {
-    if (_libraryLoadFailed) throw StateError(appMessages.unavailableLibrary);
-    final prefs = await PreferencesStore.getInstance();
-    final index = changed == null ? -1 : flashcardDecks.indexOf(changed);
+  Future<void> _saveDecks([FlashcardDeck? changed, int? cardIndex]) {
+    // Notify a mounted FlashcardsPage about edits made from the reader or
+    // another pane without invalidating all counters on unrelated rebuilds.
+    for (final deck in changed == null ? flashcardDecks : [changed]) {
+      deck._statsRevision++;
+    }
+    return _localWrites.run(() async {
+      if (_libraryLoadFailed) throw StateError(appMessages.unavailableLibrary);
+      final prefs = await PreferencesStore.getInstance();
+      final index = changed == null ? -1 : flashcardDecks.indexOf(changed);
 
-    // The inbox can be inserted on load, changing the original row order.
-    final partial = index >= 0 && _unreadableDeckEntries.isEmpty &&
-        _savedDeckOrder != null &&
-        listEquals(_savedDeckOrder, flashcardDecks);
-    final order = flashcardDecks.toList();
-    if (partial && (!kIsWeb || cardIndex == null)) {
-      await prefs.writeDeck(index, encodeLocalDeck(order[index]), order[index].header(), {
-        'schemaVersion': StudySchema.version,
-        ..._nextRevision(prefs),
-      });
-    } else {
-      await prefs.writeBatch({
-        if (kIsWeb && partial && cardIndex != null) ...{
-          'readcon_card:$index:$cardIndex': jsonEncode({
-            'deck': order[index].id,
-            'card': order[index].cards[cardIndex].toJson()..remove('media'),
-          }),
-          'readcon_header:$index': order[index].header(),
-        } else ...{
-          if (kIsWeb) 'readcon_headers': order.map((d) => d.header()).toList(),
-          'flashcard_decks': [
-            for (var i = 0; i < order.length; i++)
-              encodeLocalDeck(order[i]),
-            ..._unreadableDeckEntries,
-          ],
-        },
-        'schemaVersion': StudySchema.version,
-        ..._nextRevision(prefs),
-      });
-    }
-    _savedDeckOrder = order;
-    _refreshCloud();
-    _refreshStudyProgress();
-    if (!_backupBlocked) {
-      _scheduleGoogleDriveSync(prefs);
-      _scheduleOneDriveSync(prefs);
-    }
-  });
+      // The inbox can be inserted on load, changing the original row order.
+      final partial = index >= 0 && _unreadableDeckEntries.isEmpty &&
+          _savedDeckOrder != null &&
+          listEquals(_savedDeckOrder, flashcardDecks);
+      final order = flashcardDecks.toList();
+      if (partial && (!kIsWeb || cardIndex == null)) {
+        await prefs.writeDeck(index, encodeLocalDeck(order[index]), order[index].header(), {
+          'schemaVersion': StudySchema.version,
+          ..._nextRevision(prefs),
+        });
+      } else {
+        await prefs.writeBatch({
+          if (kIsWeb && partial && cardIndex != null) ...{
+            'readcon_card:$index:$cardIndex': jsonEncode({
+              'deck': order[index].id,
+              'card': order[index].cards[cardIndex].toJson()..remove('media'),
+            }),
+            'readcon_header:$index': order[index].header(),
+          } else ...{
+            if (kIsWeb) 'readcon_headers': order.map((d) => d.header()).toList(),
+            'flashcard_decks': [
+              for (var i = 0; i < order.length; i++)
+                encodeLocalDeck(order[i]),
+              ..._unreadableDeckEntries,
+            ],
+          },
+          'schemaVersion': StudySchema.version,
+          ..._nextRevision(prefs),
+        });
+      }
+      _savedDeckOrder = order;
+      _refreshCloud();
+      _refreshStudyProgress();
+      if (!_backupBlocked) {
+        _scheduleGoogleDriveSync(prefs);
+        _scheduleOneDriveSync(prefs);
+      }
+    });
+  }
 
   Future<void> _save() => _localWrites.run(() => _saveNow(scheduleSync: true));
 
@@ -1575,11 +1588,7 @@ class _LibraryPageState extends State<LibraryPage> {
         decks: flashcardDecks,
         onBook: _open,
         onCard: _addFlashcard,
-        persist: (value) => _localWrites.run(() async {
-          final prefs = await PreferencesStore.getInstance();
-          await prefs.writeNotebook(value);
-          await _recordLocalChange();
-        }),
+        persist: (value) => _localWrites.run(() => _recordLocalChange(value)),
       );
     }
     return _homeFrame(context, tab, _selectedTab(context, tab), null);
@@ -2637,8 +2646,13 @@ class _LibraryPageState extends State<LibraryPage> {
     _checkNotebookExport();
     final notebookRevision = prefs.getString(_NotebooksPageState.storageKey);
     if (saveBlock == null) await _loadAllLayers();
+    final jsonKeys = <String>{};
+    Future<Map<String, dynamic>> saveJson(String key, String value) {
+      jsonKeys.add(key);
+      return _cloudJson.put(key, value, saveBlock!);
+    }
     final notes = await _NotebooksPageState.expanded(prefs,
-      savePage: saveBlock == null ? null : (key, value) => _cloudJson.put(key, value, saveBlock),
+      savePage: saveBlock == null ? null : saveJson,
     );
     final decks = <Map<String, dynamic>>[];
     if (saveBlock != null) {
@@ -2647,7 +2661,7 @@ class _LibraryPageState extends State<LibraryPage> {
       for (final (i, deck) in flashcardDecks.toList().indexed) {
         final row = saved != null && saved.length == flashcardDecks.length
             ? saved[i] : encodeLocalDeck(deck);
-        decks.add(await _cloudJson.put('deck:${deck.id}', row, saveBlock));
+        decks.add(await saveJson('deck:${deck.id}', row));
       }
     }
     final bookPayloads = <Map<String, dynamic>>[];
@@ -2681,6 +2695,9 @@ class _LibraryPageState extends State<LibraryPage> {
     if (prefs.getString(_NotebooksPageState.storageKey) != notebookRevision) {
       throw StateError(appMessages.notebookRetry);
     }
+    final notebookBlock = saveBlock != null && notes != null
+        ? await saveJson('notebooks', jsonEncode(notes)) : null;
+    if (saveBlock != null) _cloudJson.retainKeys(jsonKeys);
     return {
       'schema': saveBlock == null ? 2 : 5,
       'schemaVersion': StudySchema.version,
@@ -2689,7 +2706,7 @@ class _LibraryPageState extends State<LibraryPage> {
         'notebooks': ?notes,
         'flashcardDecks': _study.exportDecks(),
       } else ...{
-        if (notes != null) 'notebookBlock': await _cloudJson.put('notebooks', jsonEncode(notes), saveBlock),
+        if (notebookBlock != null) 'notebookBlock': notebookBlock,
         'deckBlocks': decks,
       },
       'preferences': widget.preferences.toJson(),
@@ -2830,29 +2847,31 @@ class _LibraryPageState extends State<LibraryPage> {
       return;
     }
     final count = _annotationKeys;
-    late final Uint8List payload;
     try {
-      payload = await portableBytes(await _backupPayload());
+      final payload = await portableBytes(await _backupPayload());
+      if (!mounted) return;
+      final saved = await FilePicker.saveFile(
+        fileName: 'readcon-backup.json',
+        mimeType: 'application/json',
+        bytes: payload,
+      );
+      if (kIsWeb || saved != null) await _recordBackup(count);
     } catch (error) {
-      if (mounted) _messages.showTimedNotice(SnackBar(content: Text(_appStrings(context).exportFailureDetails(errorText(error)))));
-      return;
+      if (mounted) {
+        _messages.showTimedNotice(SnackBar(
+          content: Text(_appStrings(context).exportFailureDetails(errorText(error))),
+        ));
+      }
     }
-    final saved = await FilePicker.saveFile(
-      fileName: 'readcon-backup.json',
-      mimeType: 'application/json',
-      bytes: payload,
-    );
-    if (kIsWeb || saved != null) await _recordBackup(count);
   }
 
   Future<void> _restore() async {
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['json'],
-    );
-    if (files.isEmpty) return;
-
     try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      if (files.isEmpty || !mounted) return;
       final data = StudySchema.migrate(
         jsonDecode(utf8.decode(await files.first.readAsBytes()))
             as Map<String, dynamic>,
@@ -2889,7 +2908,9 @@ class _LibraryPageState extends State<LibraryPage> {
       );
       if (!mounted || yes != true) return;
 
+      _notebookKey.currentState?.flush();
       await _notebookWrites.checkpoint();
+      _checkNotebookExport();
       final checkpoint = await _localWrites.checkpoint();
       await _applyCloudBackup(data, checkpoint, local: true);
     } catch (error) {
@@ -4267,6 +4288,10 @@ class _LibraryPageState extends State<LibraryPage> {
         }
       }
       if (!canApply()) throw StateError(message);
+      // Edits made during a long restore may still be inside the editor's
+      // snapshot timer or the Dart debounce, outside the local write queue.
+      _notebookKey.currentState?.flush();
+      _checkNotebookExport();
       await _localWrites.run(() async {
         final layers = <String,Object?>{
           for (final old in books) for (final key in BookPages.of(old).keys(old)) key: null,
@@ -5226,59 +5251,86 @@ class _PdfBookCoverState extends State<_PdfBookCover> {
   }
 
   static Future<Uint8List?> _load(String storageId) {
-    return _cache.putIfAbsent(storageId, () {
-      final future = _serialize(() async {
-        PdfDocument? document;
-        ui.Image? image;
+    final cached = _cache.remove(storageId);
+    if (cached != null) {
+      _cache[storageId] = cached;
+      return cached;
+    }
+    late final Future<Uint8List?> future;
+    future = _serialize<Uint8List?>(() async {
+      PdfDocument? document;
+      ui.Image? image;
+      try {
+        ({String? revision, Uint8List? bytes})? cover;
         try {
-          await pdfStartup.ready();
-          final fileSize = await DocumentStorage.length(storageId);
-          document = kIsWeb
-              ? await PdfDocument.openData(
-                  await DocumentStorage.readAll(storageId),
-                  sourceName: storageId,
-                  maxSizeToCacheOnMemory: 2 * 1024 * 1024,
-                )
-              : await PdfDocument.openCustom(
-                  fileSize: fileSize,
-                  sourceName: storageId,
-                  read: (buffer, position, size) => DocumentStorage.readRange(
-                    storageId,
-                    buffer,
-                    position,
-                    size,
-                  ),
-                  maxSizeToCacheOnMemory: 2 * 1024 * 1024,
-                );
-          if (document.pages.isEmpty) return null;
-          final page = await document.pages.first.ensureLoaded();
-          const width = 180.0;
-          final height = (width * page.height / page.width).clamp(1.0, 320.0);
-          image = await page.renderForDisplay(
-            fullWidth: width,
-            fullHeight: height,
-            pixelSizeThreshold: 60000,
-          );
-          if (image == null) return null;
-          final png = await image.toByteData(format: ui.ImageByteFormat.png);
-          if (png == null) return null;
-          return png.buffer.asUint8List(
-            png.offsetInBytes,
-            png.lengthInBytes,
-          );
-        } catch (error) {
-          debugPrint('Could not render PDF cover for $storageId: $error');
-          return null;
-        } finally {
-          image?.dispose();
-          await document?.dispose();
+          cover = await DocumentStorage.coverInfo(storageId);
+          if (cover.bytes != null) return cover.bytes;
+        } catch (_) {
+          // A derived cache is optional; failure must not hide the book.
         }
-      });
-      if (_cache.length > 48) {
-        _cache.remove(_cache.keys.first);
+        await pdfStartup.ready();
+        final fileSize = await DocumentStorage.length(storageId);
+        document = kIsWeb
+            ? await PdfDocument.openData(
+                await DocumentStorage.readAll(storageId),
+                sourceName: storageId,
+                maxSizeToCacheOnMemory: 2 * 1024 * 1024,
+              )
+            : await PdfDocument.openCustom(
+                fileSize: fileSize,
+                sourceName: storageId,
+                read: (buffer, position, size) => DocumentStorage.readRange(
+                  storageId,
+                  buffer,
+                  position,
+                  size,
+                ),
+                maxSizeToCacheOnMemory: 2 * 1024 * 1024,
+              );
+        if (document.pages.isEmpty) return null;
+        final page = await document.pages.first.ensureLoaded();
+        const width = 180.0;
+        final height = (width * page.height / page.width).clamp(1.0, 320.0);
+        image = await page.renderForDisplay(
+          fullWidth: width,
+          fullHeight: height,
+          pixelSizeThreshold: 60000,
+        );
+        if (image == null) return null;
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (png == null) return null;
+        final bytes = png.buffer.asUint8List(
+          png.offsetInBytes,
+          png.lengthInBytes,
+        );
+        if (cover != null) {
+          try {
+            await DocumentStorage.writeCover(storageId, cover.revision, bytes);
+          } catch (_) {
+            // Quota or a concurrent delete must not prevent displaying it.
+          }
+        }
+        return bytes;
+      } catch (error) {
+        debugPrint('Could not render PDF cover for $storageId: $error');
+        return null;
+      } finally {
+        image?.dispose();
+        await document?.dispose();
       }
-      return future;
+    }).then((bytes) {
+      if (identical(_cache[storageId], future)) {
+        _cache.remove(storageId);
+      }
+      return bytes;
+    }, onError: (Object error, StackTrace trace) {
+      if (identical(_cache[storageId], future)) _cache.remove(storageId);
+      debugPrint('Could not load PDF cover for $storageId: $error');
+      return null;
     });
+    _cache[storageId] = future;
+    if (_cache.length > 48) _cache.remove(_cache.keys.first);
+    return future;
   }
 
   @override
