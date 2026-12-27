@@ -192,10 +192,10 @@ class _InkPainter extends CustomPainter {
 
 class _MarkupPainter extends CustomPainter {
   _MarkupPainter({
-    required List<BookMarkup> markups,
+    required this.markups,
     required this.page,
     this.active,
-  }) : markups = List.of(markups);
+  });
 
   final List<BookMarkup> markups;
   final int page;
@@ -588,12 +588,12 @@ String _formattedMarkupMeasure(String kind, List<Offset> points) {
 
 class _VirtualPageMarkupPainter extends CustomPainter {
   _VirtualPageMarkupPainter({
-    required List<BookMarkup> markups,
+    required this.markups,
     required this.firstPage,
     required this.pageHeight,
     required this.pageOffset,
     this.active,
-  }) : markups = List.of(markups);
+  });
 
   final List<BookMarkup> markups;
   final BookMarkup? active;

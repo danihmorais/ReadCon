@@ -1,4 +1,4 @@
-export function paperTools(doc, style, t, expandPage, onToolChange) {
+export function paperTools(doc, style, t, expandPage, onToolChange, onSelection) {
   const marks = doc.spaceDoc.getMap('paper-marks');
   const sizes = doc.spaceDoc.getMap('paper-sizes');
   doc.history.addToScope([marks, sizes]);
@@ -69,12 +69,12 @@ export function paperTools(doc, style, t, expandPage, onToolChange) {
     }
     return [outline(kind,points)];
   }
-  function intersects(mark, route, closed = false) {
+  function intersects(mark, route, closed = false, radius = 0) {
     const side = ([x,y],[a,b],[u,v]) => (a-x)*(v-y)-(b-y)*(u-x);
     function near([x,y],[a,b],[c,d]) {
       const dx=c-a, dy=d-b;
       const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy || 1)));
-      return Math.hypot(x-a-t*dx,y-b-t*dy) <= (mark.width || 1)/2;
+      return Math.hypot(x-a-t*dx,y-b-t*dy) <= radius + (mark.width || 1)/2;
     }
     const inside = ([x,y],polygon) => {
       let hit = false;
@@ -218,6 +218,7 @@ export function paperTools(doc, style, t, expandPage, onToolChange) {
   marks.observe(() => {
     active = null;
     selected = selected.filter(id => marks.has(id));
+    onSelection?.(selected.length > 0);
     draw();
   });
   function fit(block) {
@@ -339,6 +340,7 @@ export function paperTools(doc, style, t, expandPage, onToolChange) {
     }
     pan = null;
     if (key !== 'default') selected = [];
+    onSelection?.(selected.length > 0);
     for (const g of layer?.children || []) g.style.opacity = selected.includes(g.dataset.mark) ? '.6' : '';
     tool = key;
     onToolChange?.(key);
@@ -459,7 +461,7 @@ export function paperTools(doc, style, t, expandPage, onToolChange) {
       for (const el of layer.children) {
         const id = el.dataset.mark;
         const mark = marks.get(id);
-        if (mark && !el.style.display && intersects(mark,route)) {
+        if (mark && !el.style.display && intersects(mark,route,false,11)) {
           (active.erased ??= []).push(id);
           el.style.display = 'none';
         }
@@ -522,6 +524,8 @@ export function paperTools(doc, style, t, expandPage, onToolChange) {
       clearPreview();
       const [a, b] = point(e),
         [x, y] = mark.points[0];
+      if (['rect','diamond','triangle','connector','ellipse'].includes(tool) &&
+          Math.hypot(a-x,b-y) < 4) return;
       if (tool === 'ellipse' && (x === a || y === b)) return;
       mark.points.push([a, b]);
       if (mark.points.length === 2 && x === a && y === b) mark.points[1] = [x + 0.1, y];
@@ -566,7 +570,15 @@ export function paperTools(doc, style, t, expandPage, onToolChange) {
       }
     };
   }
+  function deleteSelection() {
+    if (active || !selected.length || tool !== 'default') return false;
+    commit(() => {
+      for (const id of selected) marks.delete(id);
+    });
+    return true;
+  }
   return {
+    deleteSelection,
     mount,
     select,
     cancelGesture(pointerId) {

@@ -161,7 +161,7 @@ class BookPages {
   }
 
   ({String row, void Function() commit}) prepare(Book b, Map<String,Object?> changes,
-      AnnotationDigests hashes, {bool dirty = false, bool paged = kIsWeb}) {
+      AnnotationDigests hashes, {bool dirty = false, bool paged = true}) {
     final signature = metadata(b);
     final position = b.encodedPosition;
     if (!dirty && row != null && signature == _metadata) {
@@ -228,7 +228,8 @@ class BookPages {
       };
     }
     final value = jsonEncode({
-      ...b.toJson(includeLayers: !paged),
+      // Preserve the native row format for books without annotations.
+      ...b.toJson(includeLayers: !paged || (!kIsWeb && next == null)),
       'readconPages': ?next,
     });
     return (row: value, commit: () {

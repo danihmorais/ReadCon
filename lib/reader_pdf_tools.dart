@@ -21,6 +21,36 @@ Future<ui.Image> _renderLayer(ui.Picture picture, int w, int h) async {
 
 typedef _PdfRaster = ({Uint8List bytes, pdfm.PdfRect bounds});
 
+// Keep compressed stamps only. A global byte budget bounds memory even
+// when several books are opened. The source annotations remain authoritative.
+final _stamps = <String, _PdfRaster>{};
+int _stampBytes = 0;
+
+Future<_PdfRaster> _cachedStamp(
+  String kind, double width, double height, Object content,
+  Future<_PdfRaster> Function() render,
+) async {
+  if (kIsWeb) return render();
+  final key = sha256.convert(utf8.encode(jsonEncode([kind, width, height, content]))).toString();
+  final hit = _stamps.remove(key);
+  if (hit != null) {
+    _stamps[key] = hit;
+    return hit;
+  }
+  final raster = await render();
+  const budget = 16 * 1024 * 1024;
+  final size = raster.bytes.lengthInBytes;
+  if (size <= budget && !_stamps.containsKey(key)) {
+    while (_stampBytes + size > budget || _stamps.length >= 256) {
+      _stampBytes -= _stamps.remove(_stamps.keys.first)!.bytes.lengthInBytes;
+    }
+    _stamps[key] = raster;
+    _stampBytes += size;
+  }
+  return raster;
+}
+
+
 Future<_PdfRaster> _cropLayer(
   ui.Image image,
   double scale,
@@ -632,12 +662,15 @@ extension _ReaderPdfTools on _ReaderPageState {
           final boxes = entry.value;
           if (boxes.isEmpty) continue;
           final first = boxes.first;
-          final png = await _highlightPng(
-            strings,
-            boxes,
-            colors[entry.key]!,
-            first.pageWidth,
-            first.pageHeight,
+          final png = await _cachedStamp(
+            'highlight', first.pageWidth, first.pageHeight, [colors[entry.key], boxes],
+            () => _highlightPng(
+              strings,
+              boxes,
+              colors[entry.key]!,
+              first.pageWidth,
+              first.pageHeight,
+            ),
           );
           await editor.addImageStamp(
             pdfm.MemorySource(png.bytes),
@@ -654,11 +687,14 @@ extension _ReaderPdfTools on _ReaderPageState {
           }
         for (final entry in inkByPage.entries) {
           final page = pages[entry.key - 1];
-          final png = await _inkPng(
-            strings,
-            entry.value,
-            page.width,
-            page.height,
+          final png = await _cachedStamp(
+            'ink', page.width, page.height, entry.value,
+            () => _inkPng(
+              strings,
+              entry.value,
+              page.width,
+              page.height,
+            ),
           );
           await editor.addImageStamp(
             pdfm.MemorySource(png.bytes),
@@ -674,12 +710,15 @@ extension _ReaderPdfTools on _ReaderPageState {
         }
         for (final entry in markupsByPage.entries) {
           final page = pages[entry.key - 1];
-          final png = await _markupPng(
-            strings,
-            entry.value,
-            entry.key,
-            page.width,
-            page.height,
+          final png = await _cachedStamp(
+            'markup', page.width, page.height, entry.value,
+            () => _markupPng(
+              strings,
+              entry.value,
+              entry.key,
+              page.width,
+              page.height,
+            ),
           );
           await editor.addImageStamp(
             pdfm.MemorySource(png.bytes),
@@ -701,11 +740,14 @@ extension _ReaderPdfTools on _ReaderPageState {
             );
           } else {
             final page = pages[image.page - 1];
-            final png = await _imageOnPagePng(
-              strings,
-              image,
-              page.width,
-              page.height,
+            final png = await _cachedStamp(
+              'imageOnPage', page.width, page.height, image,
+              () => _imageOnPagePng(
+                strings,
+                image,
+                page.width,
+                page.height,
+              ),
             );
             await editor.addImageStamp(
               pdfm.MemorySource(png.bytes),
@@ -722,11 +764,14 @@ extension _ReaderPdfTools on _ReaderPageState {
         }
         for (final entry in textByPage.entries) {
           final page = pages[entry.key - 1];
-          final png = await _textAnnotationsPng(
-            strings,
-            entry.value,
-            page.width,
-            page.height,
+          final png = await _cachedStamp(
+            'textAnnotations', page.width, page.height, entry.value,
+            () => _textAnnotationsPng(
+              strings,
+              entry.value,
+              page.width,
+              page.height,
+            ),
           );
           await editor.addImageStamp(
             pdfm.MemorySource(png.bytes),

@@ -167,7 +167,9 @@ class PdfMarkupAppearance {
 }
 
 class BookMarkup {
+  // Only a transient preview may borrow the active gesture's mutable list.
   BookMarkup({
+    bool preview = false,
     String? id,
     required this.page,
     required this.kind,
@@ -186,7 +188,7 @@ class BookMarkup {
     List<PdfMarkupReply>? replies,
     List<PdfMarkupQuad>? quads,
   }) : id = id ?? _newMarkupId(),
-       points = List.of(points),
+       points = preview ? points : List.of(points),
        replies = List.of(replies ?? const []),
        quads = List.of(quads ?? const []) {
     if (page < 0) throw ArgumentError.value(page, 'page', 'must be >= 0');
