@@ -142,7 +142,7 @@ class _PenSurfaceState extends State<_PenSurface> {
           onPointerMove: (event) {
             if (reader._isStylusButtonPressed(event) ||
                 reader._activeMarkupPointerId == event.pointer) {
-              reader._pointerMove(event, widget.area);
+              reader._pointerMove(event, widget.area, pageNumber: widget.page);
             }
           },
           onPointerUp: (event) {
@@ -185,7 +185,7 @@ class _PenSurfaceState extends State<_PenSurface> {
             if (!reader.penHover.tracking) _cursor(null);
             reader._pointerDown(event, widget.area, pageNumber: widget.page);
           },
-          onPointerMove: (event) => reader._pointerMove(event, widget.area),
+          onPointerMove: (event) => reader._pointerMove(event, widget.area, pageNumber: widget.page),
           onPointerUp: (event) =>
               reader._pointerUp(event, widget.area, pageNumber: widget.page),
           onPointerCancel: reader._pointerCancel,

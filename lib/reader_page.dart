@@ -687,7 +687,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     if (!mounted || pageNumber == null || _restoringPdfPage ||
         pageNumber == _pdfPage.value) return;
     final selected = _selectedIndex != null;
-    if (widget.book.currentPage != pageNumber) _clearObjectSelection();
+    if (_firstPage((widget.book.currentPage ?? 1) - 1) != _firstPage(pageNumber - 1)) {
+      _clearObjectSelection();
+    }
     widget.book.currentPage = pageNumber;
     if (pdfController.pageCount > 0) {
       widget.book.progress = (_lastVisible(pageNumber - 1, pdfController.pageCount) / pdfController.pageCount).clamp(
@@ -1578,13 +1580,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     }
   }
 
-  void _pointerMove(PointerMoveEvent event, Size area) {
+  PointerEvent? _lastPenMove;
+
+  void _pointerMove(PointerMoveEvent event, Size area, {int? pageNumber}) {
+    // The translucent page overlay and its parent can both receive the
+    // same physical move, with different local transforms.
+    final source = event.original ?? event;
+    if (identical(source, _lastPenMove)) return;
+    _lastPenMove = source;
     if (_activeMarkupPointerId == null &&
         (inkPointerId == null || inkPointerId == event.pointer) &&
         _beginStylusButtonMarkup(
           event,
           area,
-          pageNumber: inkPointerId == null ? null : inkPage,
+          pageNumber: inkPointerId == null ? pageNumber : inkPage,
         )) {
       return;
     }
@@ -2917,7 +2926,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                               if (!acceptsPointerInput &&
                                   (event.pointer == _activeMarkupPointerId ||
                                       _isStylusButtonPressed(event))) {
-                                _pointerMove(event, area);
+                                _pointerMove(event, area, pageNumber: page.pageNumber);
                               }
                             },
                             onPointerUp: (event) {
@@ -3242,7 +3251,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                       (event.pointer ==
                                               _activeMarkupPointerId ||
                                           _isStylusButtonPressed(event))) {
-                                    _pointerMove(event, area);
+                                    _pointerMove(event, area, pageNumber: index);
                                   }
                                 },
                                 onPointerUp: (event) {
@@ -4726,8 +4735,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         ? null
         : b.images.elementAtOrNull(i);
     final item = m ?? a ?? image;
-    if (item == null ||
-        (!_verticalMarkupFlow && (m?.page ?? a?.page ?? image?.page) != _currentInkPage)) {
+    final objectPage = m?.page ?? a?.page ?? image?.page;
+    final base = b.ext == 'pdf' ? 1 : 0;
+    if (item == null || objectPage == null ||
+        (!_verticalMarkupFlow &&
+            _firstPage(objectPage - base) != _firstPage(_currentInkPage - base))) {
       return const SizedBox.shrink();
     }
     final strings = _appStrings(context);
