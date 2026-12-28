@@ -605,22 +605,33 @@ extension _ReaderPdfTools on _ReaderPageState {
     final ink = List.of(reader.book.inkStrokes),
         marks = reader.book.markups.where((m) => !m.hidden).toList(),
         texts = List.of(reader.book.textAnnotations);
-    final shapes = marks
-        .where(
-          (m) =>
-              {'line', 'rectangle', 'polyLine', 'ink'}.contains(m.kind) &&
-              m.points.isNotEmpty &&
-              m.rotation == 0 &&
-              m.quads.isEmpty,
-        )
-        .toSet();
-    final typed = reader.book.images.isNotEmpty
-        ? <BookTextAnnotation>{}
-        : texts
-              .where(
-                (a) => a.rotation == 0 && a.text.runes.every((c) => c <= 255),
-              )
-              .toSet();
+    // Vectors are written before raster stamps. Once a page needs a stamp,
+    // keep all later marks on that page in the same ordered raster pass.
+    final rasterPages = {
+      for (final h in reader.book.highlights)
+        for (final box in h.pdfBoxes) box.page,
+    };
+    final vectorInk = ink.where((s) => !rasterPages.contains(s.page)).toList();
+    final shapes = <BookMarkup>{};
+    for (final m in marks) {
+      if (!rasterPages.contains(m.page) &&
+          const {'line', 'rectangle', 'polyLine', 'ink'}.contains(m.kind) &&
+          m.points.isNotEmpty && m.rotation == 0 && m.quads.isEmpty) {
+        shapes.add(m);
+      } else {
+        rasterPages.add(m.page);
+      }
+    }
+    rasterPages.addAll(reader.book.images.map((i) => i.page));
+    final typed = <BookTextAnnotation>{};
+    for (final a in texts) {
+      if (!rasterPages.contains(a.page) && a.rotation == 0 &&
+          a.text.runes.every((c) => c <= 255)) {
+        typed.add(a);
+      } else {
+        rasterPages.add(a.page);
+      }
+    }
     final images = List.of(reader.book.images);
 
     final groups = <String, List<PdfHighlightBox>>{};
@@ -635,12 +646,12 @@ extension _ReaderPdfTools on _ReaderPageState {
     final source = await reader.book.readPdfSource();
     var input = source;
     var vector = false;
-    if (kIsWeb && (ink.isNotEmpty || shapes.isNotEmpty || typed.isNotEmpty)) {
+    if (kIsWeb && (vectorInk.isNotEmpty || shapes.isNotEmpty || typed.isNotEmpty)) {
       try {
         input = await addPdfVectors(
           source,
           jsonEncode({
-            'ink': ink,
+            'ink': vectorInk,
             'shapes': shapes.toList(),
             'texts': typed.toList(),
           }),
@@ -684,12 +695,12 @@ extension _ReaderPdfTools on _ReaderPageState {
           await stamp(first.page - 1, png.bytes, png.bounds);
         }
         final inkByPage = <int, List<InkStroke>>{};
-        if (!vector)
-          for (final stroke in ink) {
-            if (stroke.page >= 1 && stroke.page <= pages.length) {
-              inkByPage.putIfAbsent(stroke.page, () => []).add(stroke);
-            }
+        final embedded = vector ? vectorInk.toSet() : const <InkStroke>{};
+        for (final stroke in ink) {
+          if (!embedded.contains(stroke) && stroke.page >= 1 && stroke.page <= pages.length) {
+            inkByPage.putIfAbsent(stroke.page, () => []).add(stroke);
           }
+        }
         for (final entry in inkByPage.entries) {
           final page = pages[entry.key - 1];
           final png = await _cachedStamp(

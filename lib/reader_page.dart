@@ -132,7 +132,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   double get _eraserRadius => _preferences.readerEraserRadius;
   int? _highlightColor;
   double get _markerWidth => _preferences.readerMarkerWidth;
-  final _textMetrics = <(String, double, double, TextDirection), Size>{};
+  final _textMetrics = <(String, String, double), Size>{};
   final _hoverReady = ValueNotifier<bool>(false);
   late final PenHoverButton penHover;
   late final void Function() _stopPenHover;
@@ -294,6 +294,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         if (!_eraserHits.contains(item))
           if (preview != null && item is BookMarkup && item.id == preview.id)
             preview as T
+          else if (preview != null && item is BookMarkup && preview.sharesSelectionWith(item))
+            item.copyWith(color: preview.color, opacity: preview.opacity) as T
           else
             item,
     ];
@@ -4609,7 +4611,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     final rotationDelta = details.rotation - _calloutTransformLastRotation;
     _calloutTransformLastScale = details.scale;
     _calloutTransformLastRotation = details.rotation;
-    final anchor = current.points.first;
+    final anchor = current.hasTextBox
+        ? readerCalloutLayout(current, area, _calloutSize(current)).anchor.scale(1 / area.width, 1 / area.height)
+        : current.points.first;
     final delta = calloutPageDelta(box, _lastCalloutFocus, details.focalPoint);
     _lastCalloutFocus = details.focalPoint;
     final nextRotation = current.rotation + rotationDelta;
@@ -4713,12 +4717,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   Widget _objectActions() {
     if (_selectedType == 'marks') {
       final targets = _selectedMarks;
+      final lockedCount = targets.whereType<BookMarkup>().where((m) => m.protected).length;
+      final editable = targets.length - lockedCount;
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        Text('  ${targets.length}'),
+        const Icon(Icons.edit_outlined, size: 16),
+        Text(' $editable '),
+        if (lockedCount > 0) ...[
+          const Icon(Icons.lock_outline, size: 16),
+          Text(' $lockedCount '),
+        ],
         IconButton(
           tooltip: _appStrings(context).deleteButton,
           icon: const Icon(Icons.delete_outline),
-          onPressed: () => _eraseItems(targets, onlyPage: _selectedIndex),
+          onPressed: editable == 0 ? null : () => _eraseItems(targets, onlyPage: _selectedIndex),
         ),
         CloseButton(onPressed: () => setState(_clearObjectSelection)),
       ]);
@@ -4883,22 +4894,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         _capturesMarkupPointers ||
         markup.hidden)
       return const SizedBox.shrink();
-    final anchor = Offset(
-      markup.points.first.dx * area.width,
-      markup.points.first.dy * area.height,
-    );
-    final scale = markupScale(area.width);
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: markup.text.isEmpty ? markup.kind : markup.text,
-        style: TextStyle(fontSize: markup.fontSize),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: ((area.width - anchor.dx) / scale).clamp(30.0, 320.0));
     final pin = markup.kind == 'pin';
-    final width = (pin ? 28.0 : textPainter.width + 12) * scale;
-    final height = (pin ? 28.0 : textPainter.height + 8) * scale;
-    textPainter.dispose();
+    final layout = pin ? null : readerCalloutLayout(markup, area, _calloutSize(markup));
+    final anchor = layout?.anchor ?? markup.points.first.scale(area.width, area.height);
+    final scale = layout?.factor ?? markupScale(area.width);
+    final width = (layout?.box.width ?? 28.0) * scale;
+    final height = (layout?.box.height ?? 28.0) * scale;
     final selected = selectedMarkupIndex == index;
     return Positioned(
       left: anchor.dx - (pin ? 14 * scale : 0),
@@ -6020,6 +6021,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   Future<void> _eraseItems(Set<Object> removal, {int? onlyPage}) async {
     final b = widget.book;
     final strings = _appStrings(context);
+    final locked = removal.whereType<BookMarkup>().where((m) => m.protected).length;
     removal = removal
         .where((item) => item is! BookMarkup || !item.protected)
         .toSet();
@@ -6150,7 +6152,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       final notice = ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
-            _appStrings(context).uiItemsDeleted(count),
+            locked == 0 ? strings.uiItemsDeleted(count)
+                : '${strings.uiItemsDeleted(count)} · ${strings.itemsKeptLocked(locked)}',
           ),
           action: SnackBarAction(
             label: strings.undo,

@@ -385,26 +385,43 @@ class _NotebooksPageState extends State<NotebooksPage>
   }
 
   bool editorFailed = false;
-  bool audioBusy = false;
+  bool _recording = false;
+  bool _importing = false;
+  bool get editorBusy => _recording || _importing;
+  int _importSession = 0;
+
+  Future<void> setImportBusy(bool busy) async {
+    final session = ++_importSession;
+    if (busy) {
+      setState(() => _importing = true);
+      return;
+    }
+    flush();
+    await writes.checkpoint();
+    if (mounted && session == _importSession) {
+      setState(() => _importing = false);
+    }
+  }
+
   int _audioSession = 0;
 
   Future<void> setAudioBusy(bool busy) async {
     final session = ++_audioSession;
     if (busy) {
-      setState(() => audioBusy = true);
+      setState(() => _recording = true);
       return;
     }
     flush();
     await writes.checkpoint();
     if (mounted && session == _audioSession) {
-      setState(() => audioBusy = false);
+      setState(() => _recording = false);
     }
   }
 
   bool canLeaveEditor() {
-    if (!audioBusy) return true;
+    if (!editorBusy) return true;
     message(
-      _appStrings(context).saveAudioBeforeLeaving,
+      _importing ? _appStrings(context).uiSavingLocally : _appStrings(context).saveAudioBeforeLeaving,
     );
     return false;
   }
@@ -1081,7 +1098,7 @@ class _NotebooksPageState extends State<NotebooksPage>
     final frame = widget.frame;
     final body = content();
     if (frame == null) return body;
-    return frame(body, path.isEmpty || audioBusy ? null : tabMenu());
+    return frame(body, path.isEmpty || editorBusy ? null : tabMenu());
   }
 
   Widget content() {
@@ -1135,9 +1152,9 @@ class _NotebooksPageState extends State<NotebooksPage>
       ],
     );
     return PopScope(
-      canPop: !audioBusy,
+      canPop: !editorBusy,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && audioBusy) canLeaveEditor();
+        if (!popped && editorBusy) canLeaveEditor();
       },
       child: SafeArea(
         child: Column(
@@ -1156,12 +1173,12 @@ class _NotebooksPageState extends State<NotebooksPage>
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(children: [
                   Expanded(child: _pageHeading(context, labels.first)),
-                  AbsorbPointer(absorbing: audioBusy, child: tools),
+                  AbsorbPointer(absorbing: editorBusy, child: tools),
                 ]),
               )
             else
             AbsorbPointer(
-              absorbing: audioBusy,
+              absorbing: editorBusy,
               child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 leading: path.length > 1
@@ -1189,12 +1206,12 @@ class _NotebooksPageState extends State<NotebooksPage>
             ),
             if (compact)
               AbsorbPointer(
-                absorbing: audioBusy,
+                absorbing: editorBusy,
                 child: Align(alignment: Alignment.centerRight, child: tools),
               ),
             if (path.length == 4) const Divider(height: 1),
             if (path.length == 4)
-              AbsorbPointer(absorbing: audioBusy, child: references()),
+              AbsorbPointer(absorbing: editorBusy, child: references()),
             Expanded(
               child: path.length == 4
                   ? (richMode ? webEditor() : editor())

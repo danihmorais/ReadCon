@@ -79,6 +79,10 @@ extension _NotebookActions on _NotebooksPageState {
               return;
             }
             final data = jsonDecode(raw) as Map<String, dynamic>;
+            if (data['importBusy'] is bool) {
+              unawaited(setImportBusy(data['importBusy'] as bool));
+              return;
+            }
             if (data['audioBusy'] is bool) {
               unawaited(setAudioBusy(data['audioBusy'] as bool));
               return;

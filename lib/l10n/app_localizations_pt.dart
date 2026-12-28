@@ -3354,6 +3354,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get uiItemDeleted => 'Item excluído';
 
   @override
+  String itemsKeptLocked(Object count) => 'Itens bloqueados preservados: $count';
+
+  @override
   String uiItemsDeleted(Object count) {
     return 'Itens excluídos: $count';
   }
@@ -4266,6 +4269,9 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get notebookSelectTextFirst => "Selecione uma palavra ou trecho.";
+
+  @override
+  String get notebookEraserScope => 'A borracha apaga traços, formas e notas. O botão da caneta apaga só traços em contato com a tela.';
 
   @override
   String get notebookSavingAudio => "Salvando áudio…";

@@ -2526,7 +2526,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
   void _checkNotebookExport() {
     final state = _notebookKey.currentState;
     if (state != null && (state.failed || state.saving || state.pending != null ||
-        state.dirty.isNotEmpty || state.audioBusy || state.editorFailed)) {
+        state.dirty.isNotEmpty || state.editorBusy || state.editorFailed)) {
       throw StateError(appMessages.saveNotebooksFirst);
     }
   }

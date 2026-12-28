@@ -183,6 +183,30 @@ class PdfMarkupAppearance {
   final double rotation;
 }
 
+class SavedMeasurement {
+  const SavedMeasurement(this.value, this.unit, this.scale, this.depth, this.label);
+  final double value;
+  final String unit;
+  final double scale;
+  final double? depth;
+  final String label;
+
+  Map<String, dynamic> toJson() => {
+    'value': value, 'unit': unit, 'scale': scale,
+    if (depth != null) 'depth': depth, 'label': label,
+  };
+
+  static SavedMeasurement? decode(Object? data) {
+    if (data is! Map) return null;
+    if (data case {'value': num value, 'unit': String unit,
+        'scale': num scale, 'label': String label}) {
+      return SavedMeasurement(value.toDouble(), unit, scale.toDouble(),
+          data['depth'] is num ? (data['depth'] as num).toDouble() : null, label);
+    }
+    return null;
+  }
+}
+
 class BookMarkup {
   // Only a transient preview may borrow the active gesture's mutable list.
   BookMarkup({
@@ -201,6 +225,7 @@ class BookMarkup {
     this.author = '',
     this.flags = 0,
     this.selectionId,
+    this.measurement,
     this.layer = 'Default',
     List<PdfMarkupReply>? replies,
     List<PdfMarkupQuad>? quads,
@@ -238,6 +263,7 @@ class BookMarkup {
       0;
   bool get hasTextBox =>
       const {'note', 'callout', 'stamp', 'hyperlink'}.contains(kind);
+  final SavedMeasurement? measurement;
   final String? selectionId;
 
   bool sharesSelectionWith(BookMarkup other) =>
@@ -312,6 +338,7 @@ class BookMarkup {
     text: text ?? this.text,
     author: author ?? this.author,
     flags: flags ?? this.flags,
+    measurement: measurement,
     selectionId: newSelectionId ?? (id == null ? selectionId : null),
     layer: layer ?? this.layer,
     replies: replies ?? this.replies,
@@ -333,6 +360,7 @@ class BookMarkup {
     'text': text,
     'author': author,
     'flags': flags,
+    if (measurement != null) 'measurement': measurement!.toJson(),
     if (selectionId != null) 'selectionId': selectionId,
     'layer': layer,
     'replies': replies.map((reply) => reply.toJson()).toList(),
@@ -362,6 +390,7 @@ class BookMarkup {
     text: (json['text'] ?? '').toString(),
     author: (json['author'] ?? '').toString(),
     flags: (json['flags'] as num?)?.toInt() ?? 0,
+    measurement: SavedMeasurement.decode(json['measurement']),
     selectionId: json['selectionId'] as String?,
     layer: (json['layer'] ?? 'Default').toString(),
     replies: (json['replies'] as List? ?? const [])

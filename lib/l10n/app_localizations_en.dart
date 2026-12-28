@@ -3341,6 +3341,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uiItemDeleted => 'Item deleted';
 
   @override
+  String itemsKeptLocked(Object count) => 'Locked items kept: $count';
+
+  @override
   String uiItemsDeleted(Object count) {
     return 'Items deleted: $count';
   }
@@ -4236,6 +4239,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notebookSelectTextFirst => "Select text first.";
+
+  @override
+  String get notebookEraserScope => 'The eraser removes strokes, shapes and notes. The pen button only erases strokes while touching the screen.';
 
   @override
   String get notebookSavingAudio => "Saving audio…";
