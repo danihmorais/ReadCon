@@ -1283,11 +1283,23 @@ extension _ReaderMarkupTools on _ReaderPageState {
     );
     if (index < 0) return;
     if (accepted != true) {
-      if (deleting) await _removeMarkup(index);
+      if (deleting) {
+        await _eraseItems(widget.book.markups.where(markup.sharesSelectionWith).toSet());
+      }
       return;
     }
     final previous = markup;
     final annotations = widget.book.markups;
+    final recolored = <BookMarkup, BookMarkup>{};
+    if (strokeColor != markup.color && markup.selectionId != null) {
+      for (var i = 0; i < annotations.length; i++) {
+        final line = annotations[i];
+        if (i == index || !markup.sharesSelectionWith(line)) continue;
+        final next = line.copyWith(color: strokeColor);
+        recolored[next] = line;
+        annotations[i] = next;
+      }
+    }
     final operations = PdfMarkupOperations(annotations);
     widget.book.markups[index] = markup.copyWith(replies: replies);
     operations.setContents(markup.id, contents);
@@ -1312,6 +1324,10 @@ extension _ReaderMarkupTools on _ReaderPageState {
     } catch (error) {
       final current = annotations.indexWhere((item) => item.id == previous.id);
       if (current >= 0) annotations[current] = previous;
+      for (var i = 0; i < annotations.length && recolored.isNotEmpty; i++) {
+        final original = recolored[annotations[i]];
+        if (original != null) annotations[i] = original;
+      }
       if (mounted) {
         _setReaderState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(

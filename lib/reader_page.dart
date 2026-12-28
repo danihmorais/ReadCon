@@ -2,6 +2,10 @@
 
 part of 'main.dart';
 
+// Map both global points through the same frame, outside the callout rotation.
+Offset calloutPageDelta(RenderBox box, Offset previous, Offset current) =>
+    box.globalToLocal(current) - box.globalToLocal(previous);
+
 // Keep UTF-16 offsets. Looking up the selected string would restart at
 // the first occurrence of a repeated word on a PDF page.
 int? speechWordStart(String source, int index) {
@@ -341,6 +345,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   double _textTransformLastScale = 1;
   double _textTransformLastRotation = 0;
   BookMarkup? _calloutTransformStart;
+  Offset _lastCalloutFocus = Offset.zero;
   bool _calloutTransformChanged = false;
   double _calloutTransformLastScale = 1;
   double _calloutTransformLastRotation = 0;
@@ -4550,8 +4555,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  void _beginCalloutTransform(int index) {
+  void _beginCalloutTransform(int index, Offset focus) {
     if (index < 0 || index >= widget.book.markups.length) return;
+    _lastCalloutFocus = focus;
     _calloutTransformStart = widget.book.markups[index];
     _calloutTransformChanged = false;
     _calloutTransformLastScale = 1;
@@ -4563,6 +4569,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     int index,
     ScaleUpdateDetails details,
     Size area,
+    RenderBox box,
   ) {
     if (_calloutTransformStart == null ||
         index < 0 ||
@@ -4578,7 +4585,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _calloutTransformLastScale = details.scale;
     _calloutTransformLastRotation = details.rotation;
     final anchor = current.points.first;
-    final delta = details.focalPointDelta;
+    final delta = calloutPageDelta(box, _lastCalloutFocus, details.focalPoint);
+    _lastCalloutFocus = details.focalPoint;
     final nextRotation = current.rotation + rotationDelta;
     widget.book.markups[index] = current.copyWith(
       points: [
@@ -4639,20 +4647,41 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _toggleFlag(BookMarkup m, int flag) async {
+  Future<void> _changeSelection(
+    BookMarkup target,
+    BookMarkup Function(BookMarkup) update, {
+    bool deselect = false,
+  }) async {
     final list = widget.book.markups;
-    final i = list.indexOf(m);
-    if (i < 0 || m.flags & PdfMarkupOperations.flagReadOnly != 0) return;
-    final next = m.copyWith(flags: m.flags ^ flag);
+    if (!list.contains(target)) return;
+    final originals = <BookMarkup, BookMarkup>{};
     await _changeObjects(
       () {
-        list[i] = next;
-        if (next.hidden) selectedMarkupIndex = null;
+        for (var i = 0; i < list.length; i++) {
+          final item = list[i];
+          if (!target.sharesSelectionWith(item) ||
+              item.flags & PdfMarkupOperations.flagReadOnly != 0) continue;
+          final next = update(item);
+          originals[next] = item;
+          list[i] = next;
+        }
+        if (deselect) selectedMarkupIndex = null;
       },
       () {
-        final pos = list.indexOf(next);
-        if (pos >= 0) list[pos] = m;
+        for (var i = 0; i < list.length; i++) {
+          final original = originals[list[i]];
+          if (original != null) list[i] = original;
+        }
       },
+    );
+  }
+
+  Future<void> _toggleFlag(BookMarkup m, int flag) async {
+    if (m.flags & PdfMarkupOperations.flagReadOnly != 0) return;
+    await _changeSelection(
+      m,
+      (item) => item.copyWith(flags: item.flags ^ flag),
+      deselect: (m.flags ^ flag) & PdfMarkupOperations.flagHidden != 0,
     );
   }
 
@@ -4767,9 +4796,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               onSelected: (color) {
                 if (m != null) {
                   unawaited(
-                    _changeObjects(
-                      () => b.markups[i] = m.copyWith(color: color),
-                      () => b.markups[i] = m,
+                    _changeSelection(
+                      m,
+                      (line) => line.copyWith(color: color),
                     ),
                   );
                 } else if (a != null) {
@@ -4806,7 +4835,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             IconButton(
               tooltip: strings.deleteButton,
               icon: const Icon(Icons.delete_outline),
-              onPressed: () => _eraseItems({item}),
+              onPressed: () => _eraseItems({
+                item,
+                if (m != null) ...b.markups.where(m.sharesSelectionWith),
+              }),
             ),
           CloseButton(
             onPressed: () => setState(() {
@@ -4850,38 +4882,45 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return Positioned(
       left: anchor.dx - (pin ? 14 * scale : 0),
       top: anchor.dy + topOffset - (pin ? 14 * scale : 0),
-      child: Transform.rotate(
-        angle: pin ? 0 : markup.rotation,
-        alignment: Alignment.topLeft,
-        child: Listener(
-          onPointerDown: (_) => setState(() => selectedMarkupIndex = index),
-          child: GestureDetector(
-            key: ValueKey('callout-markup-${markup.id}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => selectedMarkupIndex = index),
-            onDoubleTap: markup.protected
-                ? null
-                : () => unawaited(_editMarkup(markup)),
-            onScaleStart: markup.protected
-                ? null
-                : (_) => _beginCalloutTransform(index),
-            onScaleUpdate: markup.protected
-                ? null
-                : (details) => _updateCalloutTransform(index, details, area),
-            onScaleEnd: markup.protected
-                ? null
-                : (_) => unawaited(_finishCalloutTransform()),
-            child: Container(
-              width: width,
-              height: height,
-              decoration: BoxDecoration(
-                border: selected
-                    ? Border.all(
-                        color: Theme.of(context).colorScheme.primary,
-                        width: 1.5,
-                      )
-                    : null,
-                borderRadius: BorderRadius.circular(4),
+      child: Builder(
+        builder: (boxContext) => Transform.rotate(
+          angle: pin ? 0 : markup.rotation,
+          alignment: Alignment.topLeft,
+          child: Listener(
+            onPointerDown: (_) => setState(() => selectedMarkupIndex = index),
+            child: GestureDetector(
+              key: ValueKey('callout-markup-${markup.id}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => selectedMarkupIndex = index),
+              onDoubleTap: markup.protected
+                  ? null
+                  : () => unawaited(_editMarkup(markup)),
+              onScaleStart: markup.protected
+                  ? null
+                  : (details) => _beginCalloutTransform(index, details.focalPoint),
+              onScaleUpdate: markup.protected
+                  ? null
+                  : (details) => _updateCalloutTransform(
+                      index,
+                      details,
+                      area,
+                      boxContext.findRenderObject()! as RenderBox,
+                    ),
+              onScaleEnd: markup.protected
+                  ? null
+                  : (_) => unawaited(_finishCalloutTransform()),
+              child: Container(
+                width: width,
+                height: height,
+                decoration: BoxDecoration(
+                  border: selected
+                      ? Border.all(
+                          color: Theme.of(context).colorScheme.primary,
+                          width: 1.5,
+                        )
+                      : null,
+                  borderRadius: BorderRadius.circular(4),
+                ),
               ),
             ),
           ),

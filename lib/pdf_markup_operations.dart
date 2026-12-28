@@ -239,6 +239,15 @@ class BookMarkup {
   bool get hasTextBox =>
       const {'note', 'callout', 'stamp', 'hyperlink'}.contains(kind);
   final String? selectionId;
+
+  bool sharesSelectionWith(BookMarkup other) =>
+      identical(this, other) ||
+      (selectionId != null &&
+          selectionId!.isNotEmpty &&
+          selectionId == other.selectionId &&
+          page == other.page &&
+          hidden == other.hidden &&
+          protected == other.protected);
   final String layer;
   final List<PdfMarkupReply> replies;
   final List<PdfMarkupQuad> quads;
