@@ -144,4 +144,25 @@ void main() {
     expect(cursor.match(0, 2), 1);
     expect(TextOccurrenceCursor([], 0, -1).seekPage(0), 0);
   });
+
+  test('empty selection IDs stay independent even alongside grouped lines', () {
+    BookMarkup mark(String id, String group) => BookMarkup(
+      id: id, selectionId: group, page: 1, kind: 'textUnderline', points: const [],
+    );
+    final groups = readerMarkupGroups([
+      mark('one', ''), mark('two', ''), mark('three', 'one'), mark('four', 'one'),
+    ]);
+    expect(groups.map((g) => g.length), [1, 1, 2]);
+  });
+
+  test('filtered bulk actions cannot remove hidden results or locked items', () {
+    final visible = Object(), filtered = Object();
+    final locked = BookMarkup(page: 1, kind: 'line', points: const [],
+        flags: PdfMarkupOperations.flagLocked);
+    final selected = {visible, filtered, locked};
+    retainVisibleAnnotations(selected, [visible, locked]);
+    expect(selected, {visible});
+    retainVisibleAnnotations(selected, []);
+    expect(selected, isEmpty);
+  });
 }

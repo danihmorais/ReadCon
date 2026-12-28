@@ -1,5 +1,23 @@
 part of 'main.dart';
 
+Iterable<List<BookMarkup>> readerMarkupGroups(Iterable<BookMarkup> marks) {
+  final groups = <(int, String, bool, bool, bool), List<BookMarkup>>{};
+  for (final mark in marks) {
+    final selection = mark.selectionId;
+    final grouped = selection != null && selection.isNotEmpty;
+    final key = (mark.page, grouped ? selection : mark.id, grouped, mark.hidden, mark.protected);
+    (groups[key] ??= []).add(mark);
+  }
+  return groups.values;
+}
+
+void retainVisibleAnnotations(Set<Object> selected, Iterable<Object> visible) {
+  if (selected.isEmpty) return;
+  final current = visible.toSet();
+  selected.removeWhere((item) =>
+      !current.contains(item) || (item is BookMarkup && item.protected));
+}
+
 bool isStylusButtonPressed(PointerDeviceKind kind, int buttons) =>
     (kind == PointerDeviceKind.stylus ||
         kind == PointerDeviceKind.invertedStylus) &&

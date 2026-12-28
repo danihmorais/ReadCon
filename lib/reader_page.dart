@@ -5663,11 +5663,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           h.color,
         );
       }
-      final groups = <(int, String, bool, bool), List<BookMarkup>>{};
-      for (final m in b.markups) {
-        (groups[(m.page, m.selectionId ?? m.id, m.hidden, m.protected)] ??= []).add(m);
-      }
-      for (final group in groups.values) {
+      for (final group in readerMarkupGroups(b.markups)) {
         final m = group.first;
         final tool = readerToolFromName(m.kind);
         add(
@@ -5723,6 +5719,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           a.color,
         );
       }
+      if (!rows.any((row) => row.type == filter)) filter = null;
+      if (!rows.any((row) => row.color == color)) color = null;
       rows.sort((a, b) => a.page.compareTo(b.page));
     }
 
@@ -5751,6 +5749,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                           ).contains(query),
                     )
                     .toList();
+                // Bulk delete and Markdown export must use the same visible set.
+                retainVisibleAnnotations(selected, visible.map((row) => row.item));
                 void toggle(Object item) => refresh(() {
                   if (item is BookMarkup && item.protected) return;
                   if (!selected.remove(item)) selected.add(item);
@@ -5897,7 +5897,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                         )
                                       : Checkbox(
                                           value: selected.contains(item),
-                                          onChanged: (_) => toggle(item),
+                                          onChanged: item is BookMarkup && item.protected
+                                              ? null
+                                              : (_) => toggle(item),
                                         ),
                                   onLongPress: () => toggle(item),
                                   title: Text(
@@ -5945,7 +5947,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                           tooltip: item.hidden
                                               ? _appStrings(context).uiShow
                                               : _appStrings(context).uiUnlock,
-                                          onPressed: () async {
+                                          onPressed: item.flags & PdfMarkupOperations.flagReadOnly != 0
+                                              ? null
+                                              : () async {
                                             await _toggleFlag(
                                               item,
                                               item.hidden

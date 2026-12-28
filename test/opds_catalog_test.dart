@@ -233,4 +233,59 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('catalog addresses require a web scheme and a usable host', () {
+    for (final value in ['file:///feed', 'http://', 'https:///feed', 'feed.json',
+        'https://bad host/feed', 'https://bad..host/feed', 'https://example.org:70000']) {
+      expect(() => OpdsCatalogParser.catalogUri(value), throwsFormatException, reason: value);
+    }
+    expect(OpdsCatalogParser.catalogUri(' https://example.org/feed ').host, 'example.org');
+    expect(OpdsCatalogParser.catalogUri('http://localhost:8080/feed').port, 8080);
+  });
+
+  test('rejects an HTML page or unrelated XML while allowing an empty Atom feed', () {
+    List<OpdsCatalogEntry> parse(String xml) => OpdsCatalogParser.parse(
+      baseUri: Uri.parse('https://example.org/'), bodyBytes: _bytes(xml),
+      contentType: 'application/xml',
+    );
+    expect(() => parse('<html><body>Login</body></html>'), throwsFormatException);
+    expect(() => parse('<rss/>'), throwsFormatException);
+    expect(parse('<feed xmlns="http://www.w3.org/2005/Atom"/>'), isEmpty);
+  });
+
+  test('prefixed Atom selects a direct download over the checkout link', () {
+    final entries = OpdsCatalogParser.parse(
+      baseUri: Uri.parse('https://example.org/books/'), contentType: 'application/atom+xml',
+      bodyBytes: _bytes('''
+        <a:feed xmlns:a="http://www.w3.org/2005/Atom">
+          <a:entry><a:title> A </a:title>
+            <a:link rel="acquisition" type="text/html" href="checkout"/>
+            <a:link rel="acquisition" type="application/pdf" href="book.pdf"/>
+          </a:entry>
+          <a:link rel="next" href="page2"/>
+        </a:feed>'''),
+    );
+    expect(entries.first.uri.path, '/books/book.pdf');
+    expect(entries.first.title, 'A');
+    expect(entries.last.isCatalog, isTrue);
+  });
+
+  test('ignores templated pagination and accepts HTTPS acquisition relations', () {
+    final entries = OpdsCatalogParser.parse(
+      baseUri: Uri.parse('https://example.org/'), contentType: 'application/opds+json',
+      bodyBytes: _bytes('''{"publications":[{"links":[
+        {"rel":"https://opds-spec.org/acquisition/open-access","href":"book.epub"}
+      ]}],"links":[{"rel":"next","href":"{page}","templated":true}]}'''),
+    );
+    expect(entries.single.uri.path, '/book.epub');
+  });
+
+  test('empty downloads and HTML login pages cannot become PDF files', () async {
+    Future<List<int>> read(List<int> bytes, String mime) => OpdsCatalogParser.bookStream(
+      Stream<List<int>>.fromIterable([[], bytes]), 'pdf', mime,
+    ).expand((chunk) => chunk).toList();
+    await expectLater(read([], 'application/pdf'), throwsFormatException);
+    await expectLater(read([1], 'text/html; charset=utf-8'), throwsFormatException);
+    expect(await read([1, 2], 'application/octet-stream'), [1, 2]);
+  });
 }
