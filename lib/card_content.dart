@@ -668,16 +668,31 @@ class CardContent extends StatelessWidget {
 
   Widget? _imageFor(dom.Element node) {
     final source = node.attributes['src'];
+    String? decoded;
+    if (source != null && source.contains('%')) {
+      try {
+        decoded = Uri.decodeComponent(source);
+      } on FormatException {
+        // A literal percent sign is valid in a media name.
+      } on ArgumentError {
+        // A truncated percent escape is also a possible file name.
+      }
+    }
     final item = media
         .where(
           (entry) =>
               entry.name == source && entry.mimeType.startsWith('image/'),
         )
         .firstOrNull;
-    if (item == null) return null;
+    final resolved = item ?? (decoded == null ? null : media.where((entry) =>
+        entry.name == decoded && entry.mimeType.startsWith('image/')).firstOrNull);
+    if (resolved == null) {
+      final alt = node.attributes['alt']?.trim();
+      return alt == null || alt.isEmpty ? null : Text(alt);
+    }
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 320, maxHeight: 220),
-      child: _cardImage(item),
+      child: _cardImage(resolved),
     );
   }
 
@@ -694,7 +709,7 @@ class CardContent extends StatelessWidget {
       css[declaration.substring(0, colon).trim().toLowerCase()] =
           declaration.substring(colon + 1).trim();
     }
-    final rawColor = node.attributes['color'] ?? css['color'];
+    final rawColor = css['color'] ?? node.attributes['color'];
     final color = _cssColor(rawColor);
     final background = _cssColor(css['background-color']);
     final headingScale = switch (tag) {
@@ -721,13 +736,13 @@ class CardContent extends StatelessWidget {
             css['font-style']?.toLowerCase() == 'italic'
         ? FontStyle.italic
         : null;
-    final decoration = tag == 'u' ||
-            (css['text-decoration']?.contains('underline') ?? false)
-        ? TextDecoration.underline
-        : ['s', 'strike', 'del'].contains(tag) ||
-                (css['text-decoration']?.contains('line-through') ?? false)
-            ? TextDecoration.lineThrough
-            : null;
+    final lines = (css['text-decoration-line'] ?? css['text-decoration'] ?? '').toLowerCase();
+    final decorations = [
+      if (tag == 'u' || lines.contains('underline')) TextDecoration.underline,
+      if (['s', 'strike', 'del'].contains(tag) || lines.contains('line-through'))
+        TextDecoration.lineThrough,
+    ];
+    final decoration = decorations.isEmpty ? null : TextDecoration.combine(decorations);
     final fontFamily = tag == 'code' || tag == 'kbd'
         ? 'monospace'
         : css['font-family']?.replaceAll('"', '').replaceAll("'", '').split(',').first.trim();
@@ -782,14 +797,28 @@ class CardContent extends StatelessWidget {
       'transparent': Colors.transparent,
     };
     if (named.containsKey(value)) return named[value];
-    final match = RegExp(r'#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})')
-        .firstMatch(value);
-    if (match == null) return null;
-    var hex = match.group(1)!;
-    if (hex.length == 3) {
-      hex = hex.split('').map((part) => '$part$part').join();
+    final rgb = RegExp(r'^rgba?\(([^)]+)\)$').firstMatch(value);
+    if (rgb != null) {
+      final parts = rgb[1]!.split(',').map((v) => v.trim()).toList();
+      if (parts.length != 3 && parts.length != 4) return null;
+      final channels = <int>[];
+      for (final part in parts) {
+        final percent = part.endsWith('%');
+        final n = double.tryParse(percent ? part.substring(0, part.length - 1) : part);
+        if (n == null || !n.isFinite) return null;
+        final max = percent ? 100.0 : channels.length == 3 ? 1.0 : 255.0;
+        channels.add((n.clamp(0.0, max) / max * 255).round());
+      }
+      return Color.fromARGB(channels.length == 4 ? channels.last : 255,
+          channels[0], channels[1], channels[2]);
     }
-    if (hex.length == 6) hex = 'ff$hex';
+    if (!RegExp(r'^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$').hasMatch(value)) {
+      return null;
+    }
+    var hex = value.substring(1);
+    if (hex.length <= 4) hex = hex.split('').map((part) => '$part$part').join();
+    // CSS stores alpha last, Flutter stores it first.
+    hex = hex.length == 6 ? 'ff$hex' : hex.substring(6) + hex.substring(0, 6);
     return Color(int.parse(hex, radix: 16));
   }
 

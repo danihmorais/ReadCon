@@ -48,6 +48,25 @@ bool _pathsAreNear(List<Offset> first, List<Offset> second, double tolerance) {
       second.any((point) => pointNearPath(point, first));
 }
 
+// Transform the gesture into the object's axes. An axis-aligned bounding
+// box also includes four empty corners when the object is rotated.
+bool readerBoxHit(Rect box, double angle, List<Offset> path, double radius,
+    {Rect? selection}) {
+  if (path.isEmpty || box.isEmpty) return false;
+  final c = math.cos(angle), s = math.sin(angle);
+  Offset rotate(Offset p, double sine) {
+    final d = p - box.center;
+    return box.center + Offset(c * d.dx - sine * d.dy, sine * d.dx + c * d.dy);
+  }
+  final corners = [box.topLeft, box.topRight, box.bottomRight, box.bottomLeft];
+  if (selection != null && corners.any((p) => selection.contains(rotate(p, s)))) {
+    return true;
+  }
+  final local = angle == 0 ? path : path.map((p) => rotate(p, -s)).toList();
+  return local.any(box.contains) ||
+      _pathsAreNear(local, [...corners, corners.first], radius);
+}
+
 List<Offset> simplifyMarkupPoints(List<Offset> points, Size size) {
   if (points.length < 3 || size.width <= 0 || size.height <= 0) return points;
   final pixelPoints = points
@@ -789,34 +808,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
           _pathsAreNear(selectionPoints, perimeter, tolerance);
     }
 
-    Rect rotatedRect(Rect rect, double rotation) {
-      if (rotation == 0) return rect;
-      final center = rect.center;
-      final cosine = math.cos(rotation);
-      final sine = math.sin(rotation);
-      final corners =
-          [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft].map((
-            corner,
-          ) {
-            final delta = corner - center;
-            return center +
-                Offset(
-                  delta.dx * cosine - delta.dy * sine,
-                  delta.dx * sine + delta.dy * cosine,
-                );
-          }).toList();
-      double minimum(Iterable<double> values) =>
-          values.reduce((first, second) => first < second ? first : second);
-      double maximum(Iterable<double> values) =>
-          values.reduce((first, second) => first > second ? first : second);
-      return Rect.fromLTRB(
-        minimum(corners.map((corner) => corner.dx)),
-        minimum(corners.map((corner) => corner.dy)),
-        maximum(corners.map((corner) => corner.dx)),
-        maximum(corners.map((corner) => corner.dy)),
-      );
-    }
-
     for (final stroke in _inkIndex.candidates(
       widget.book.inkStrokes, page, pageArea, selectionPoints, tolerance,
     )) {
@@ -826,68 +817,27 @@ extension _ReaderMarkupTools on _ReaderPageState {
         hits.add(stroke);
       }
     }
-    if (!selecting) {
-      if (pageSize.width > 0 && pageSize.height > 0) {
-        for (var index = widget.book.images.length - 1; index >= 0; index--) {
-          final image = widget.book.images[index];
-          if (image.page != page) continue;
-          final center = Offset(
-            image.x + image.width / 2,
-            pageSize.height - image.y - image.height / 2,
-          );
-          final imageRect = rotatedRect(
-            Rect.fromCenter(
-              center: center,
-              width: image.width,
-              height: image.height,
-            ),
-            image.rotation,
-          );
-          final imageBounds = Rect.fromLTRB(
-            imageRect.left / pageSize.width,
-            imageRect.top / pageSize.height,
-            imageRect.right / pageSize.width,
-            imageRect.bottom / pageSize.height,
-          );
-          if (touchesRect(imageBounds)) hits.add(image);
+    if (!selecting || region != null) {
+      if (!pageSize.isEmpty) {
+        final sx = pageArea.width / pageSize.width;
+        final sy = pageArea.height / pageSize.height;
+        for (final image in widget.book.images.reversed) {
+          if (image.page != page || hits.contains(image)) continue;
+          final box = Rect.fromLTWH(image.x * sx,
+              (pageSize.height - image.y - image.height) * sy,
+              image.width * sx, image.height * sy);
+          if (readerBoxHit(box, image.rotation, selectionPoints, tolerance,
+              selection: region)) hits.add(image);
         }
       }
-
-      for (
-        var index = widget.book.textAnnotations.length - 1;
-        index >= 0;
-        index--
-      ) {
-        final annotation = widget.book.textAnnotations[index];
-        if (annotation.page != page ||
-            annotation.pageWidth <= 0 ||
-            annotation.pageHeight <= 0 ||
-            annotation.width <= 0) {
-          continue;
-        }
-        final textPainter = _measureText(
-          annotation.text,
-          annotation.fontSize,
-          annotation.width,
-        );
-        final bounds = rotatedRect(
-          Rect.fromLTWH(
-            annotation.x,
-            annotation.y,
-            textPainter.width + 12,
-            textPainter.height + 8,
-          ),
-          annotation.rotation,
-        );
-        final normalizedBounds = Rect.fromLTRB(
-          bounds.left / annotation.pageWidth,
-          bounds.top / annotation.pageHeight,
-          bounds.right / annotation.pageWidth,
-          bounds.bottom / annotation.pageHeight,
-        );
-        if (touchesRect(normalizedBounds)) {
-          hits.add(annotation);
-        }
+      for (final a in widget.book.textAnnotations.reversed) {
+        if (a.page != page || hits.contains(a) || a.pageWidth <= 0 ||
+            a.pageHeight <= 0 || a.width <= 0) continue;
+        final sx = pageArea.width / a.pageWidth, sy = pageArea.height / a.pageHeight;
+        final size = _annotationSize(a);
+        final box = Rect.fromLTWH(a.x * sx, a.y * sy, size.width * sx, size.height * sy);
+        if (readerBoxHit(box, a.rotation, selectionPoints, tolerance,
+            selection: region)) hits.add(a);
       }
     }
 

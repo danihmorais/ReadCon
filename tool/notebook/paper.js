@@ -491,9 +491,16 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
       if (tool === 'eraser') erase(e);
     };
     function erase(e) {
-      const end = point(e);
-      const route = [active.points.at(-1), end];
-      active.points.push(end);
+      const box = layer.getBoundingClientRect();
+      const clip = viewport.getBoundingClientRect();
+      if ([box, clip].some(r => e.clientX < r.left || e.clientY < r.top ||
+          e.clientX > r.left + r.width || e.clientY > r.top + r.height)) {
+        active.lastHitPoint = null;
+        return;
+      }
+      const end = [e.clientX - box.left, e.clientY - box.top];
+      const route = [active.lastHitPoint ?? end, end];
+      active.lastHitPoint = end;
       for (const el of layer.children) {
         const id = el.dataset.mark;
         const mark = marks.get(id);
@@ -562,7 +569,7 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
         [x, y] = mark.points[0];
       if (['rect','diamond','triangle','connector','ellipse'].includes(tool) &&
           Math.hypot(a-x,b-y) < 4) return;
-      if (tool === 'ellipse' && (x === a || y === b)) return;
+      if (['rect','diamond','triangle','ellipse'].includes(tool) && (x === a || y === b)) return;
       mark.points.push([a, b]);
       if (mark.points.length === 2 && x === a && y === b) mark.points[1] = [x + 0.1, y];
       if (tool !== 'brush' && tool !== 'lasso') mark.points = [mark.points[0], mark.points.at(-1)];

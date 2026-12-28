@@ -380,30 +380,16 @@ extension _ReaderPdfTools on _ReaderPageState {
     final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
+    canvas.scale(scale);
     for (final annotation in annotations) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: annotation.text,
-          style: TextStyle(
-            color: Color(annotation.color),
-            fontSize: annotation.fontSize * scale,
-            height: 1.2,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: annotation.width * scale);
-      final center = Offset(
-        (annotation.x + annotation.width / 2) * scale,
-        annotation.y * scale + painter.height / 2,
-      );
+      final painter = _annotationPainter(annotation);
+      final field = _annotationField(annotation, painter);
+      final center = field.center(Offset(annotation.x, annotation.y));
       canvas
         ..save()
         ..translate(center.dx, center.dy)
         ..rotate(annotation.rotation);
-      painter.paint(
-        canvas,
-        Offset(-annotation.width * scale / 2, -painter.height / 2),
-      );
+      painter.paint(canvas, Offset(3 - field.width / 2, 3 - field.height / 2));
       canvas.restore();
       painter.dispose();
     }
@@ -843,9 +829,11 @@ extension _ReaderPdfTools on _ReaderPageState {
       imageBytes = await file.readAsBytes();
       imageName = file.name;
       final codec = await ui.instantiateImageCodec(imageBytes);
-      final frame = await codec.getNextFrame();
-      decodedImage = frame.image;
-      codec.dispose();
+      try {
+        decodedImage = (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
+      }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -854,6 +842,10 @@ extension _ReaderPdfTools on _ReaderPageState {
           ),
         );
       }
+      return;
+    }
+    if (!mounted || !pdfController.isReady) {
+      decodedImage.dispose();
       return;
     }
     final pageNumber = pdfController.pageNumber ?? 1;
@@ -890,8 +882,12 @@ extension _ReaderPdfTools on _ReaderPageState {
     try {
       await _rebuildPdf();
     } catch (e) {
-      images.remove(image);
-      selectedImageIndex = null;
+      final index = images.indexOf(image);
+      if (index >= 0) {
+        images.removeAt(index);
+        if (selectedImageIndex == index) selectedImageIndex = null;
+        if (mounted) _setReaderState(() {});
+      }
       if (mounted)
         ScaffoldMessenger.of(context).showTimedNotice(
           SnackBar(

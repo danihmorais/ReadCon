@@ -35,13 +35,18 @@ export function installPen(paper, enabled) {
     previous = null;
   }
   function event(e) {
-    const mouse = e.type.startsWith('mouse');
-    if (mouse ? !active : e.pointerType !== 'pen') return;
+    // Compatibility mouse events have neither pressure nor a pen ID.
+    // Only the owning pen can extend or commit an eraser gesture.
+    if (e.type.startsWith('mouse')) {
+      if (active && e.target === paper.layer) e.stopImmediatePropagation();
+      return;
+    }
+    if (e.pointerType !== 'pen') return;
     const layer = paper.layer;
     if (!layer?.isConnected) return;
-    if (!mouse && active && e.pointerId !== owner) return;
+    if (active && e.pointerId !== owner) return;
     if (e.type === 'pointerout' && e.relatedTarget) return;
-    if (['pointercancel', 'pointerout', 'pointerup', 'mouseup'].includes(e.type)) {
+    if (['pointercancel', 'pointerout', 'pointerup'].includes(e.type)) {
       const wasTouching = contact;
       contact = false;
       if (active && wasTouching && e.type === 'pointerup') {
@@ -51,16 +56,9 @@ export function installPen(paper, enabled) {
       finish(e.type === 'pointercancel' || e.type === 'pointerout');
       return;
     }
-    const held = (e.buttons & 3) !== 0;
-    // A pressed barrel button can report buttons=1 even above the screen.
-    // Compatibility mouse events carry no pressure and cannot start contact.
-    if (!mouse) {
-      contact = e.pressure > 0 || (e.type === 'pointerdown' && e.button === 0);
-      if (!contact) previous = null;
-    }
-    const shortcut = mouse
-      ? held
-      : (e.buttons & 2) !== 0 ||
+    contact = e.pressure > 0 || (e.type === 'pointerdown' && e.button === 0);
+    if (!contact) previous = null;
+    const shortcut = (e.buttons & 2) !== 0 ||
         (active && e.buttons === 1) ||
         (!contact && e.pressure === 0 && e.buttons === 1 && e.button === -1);
     if (!shortcut) {
@@ -76,7 +74,7 @@ export function installPen(paper, enabled) {
     }
     e.stopImmediatePropagation();
     if (e.cancelable) e.preventDefault();
-    if (!active || (e.button === 2 && !mouse)) pressedUntil = Date.now() + 2000;
+    if (!active || e.button === 2) pressedUntil = Date.now() + 2000;
     if (!active) {
       owner = e.pointerId;
       // The layer will still receive pointerup after the shortcut finishes.

@@ -1675,7 +1675,7 @@
   "uiSearchNamesAndContent": "Buscar por nome ou conteúdo",
   "uiSearchingPDFFound": "Pesquisando PDF · {count} encontrados",
   "uiSection": "Seção",
-  "lassoSelectionHint": "Selecione uma marcação com um retângulo. A escrita do modo caneta fica separada.",
+  "lassoSelectionHint": "Arraste um retângulo para selecionar traços, marcações, imagens e textos inseridos.",
   "uiSelectAPassage": "Selecione um trecho de texto",
   "uiSelectAll": "Selecionar tudo",
   "uiSelectThePassageAgain": "Selecione novamente o trecho.",

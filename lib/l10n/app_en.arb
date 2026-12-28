@@ -1563,7 +1563,7 @@
   "uiSearchNamesAndContent": "Search names and content",
   "uiSearchingPDFFound": "Searching PDF · {count} found",
   "uiSection": "Section",
-  "lassoSelectionHint": "Select a markup with a rectangle. Pen mode handwriting is separate.",
+  "lassoSelectionHint": "Drag a rectangle to select strokes, markups, images and inserted text.",
   "uiSelectAPassage": "Select a passage",
   "uiSelectAll": "Select all",
   "uiSelectThePassageAgain": "Select the passage again.",
