@@ -505,7 +505,7 @@ mixin _UndoOwner<T extends StatefulWidget> on State<T> {
   void dispose() {
     // Wait for the tree to unlock and for any replaced notice to finish.
     if (_pendingUndo != null) {
-      Timer.run(() {
+      scheduleMicrotask(() {
         if (_undoMessenger?.mounted == true) _pendingUndo?.close();
       });
     }
