@@ -1230,6 +1230,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Anotação direita'));
+    // Wait for the double-tap recognizer before checking the single tap.
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.byTooltip(strings.editInsertedTextTitle), findsOneWidget);
     expect(find.byTooltip(strings.uiDuplicate), findsOneWidget);

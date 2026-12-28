@@ -835,7 +835,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
             a.pageHeight <= 0 || a.width <= 0) continue;
         final sx = pageArea.width / a.pageWidth, sy = pageArea.height / a.pageHeight;
         final size = _annotationSize(a);
-        final box = Rect.fromLTWH(a.x * sx, a.y * sy, size.width * sx, size.height * sy);
+        final scale = math.min(sx, sy);
+        final box = Rect.fromLTWH(a.x * sx, a.y * sy, size.width * scale, size.height * scale);
         if (readerBoxHit(box, a.rotation, selectionPoints, tolerance,
             selection: region)) hits.add(a);
       }

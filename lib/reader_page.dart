@@ -325,6 +325,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   int? _activeMarkupPointerId;
   ReaderTool? _activeMarkupPointerTool;
   BookMarkup? _markupPreview;
+  final _objectActionsKey = GlobalKey();
   Set<Object> _selectedMarks = const {};
   int? _selectedIndex;
   void _clearObjectSelection() {
@@ -1054,14 +1055,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     if (_choosingWord || (stylusMode && !_isStylus(event))) return;
     if (isTextMarkupTool(activeTool)) _selectionPointers.add(event.pointer);
     if (selectedImageIndex == null) return;
-    final renderObject = _selectedPdfImageKey.currentContext
-        ?.findRenderObject();
-    if (renderObject is RenderBox &&
-        renderObject.hasSize &&
-        renderObject.size.contains(
-          renderObject.globalToLocal(event.position),
-        )) {
-      return;
+    for (final key in [_selectedPdfImageKey, _objectActionsKey]) {
+      final box = key.currentContext?.findRenderObject();
+      if (box is RenderBox && box.hasSize &&
+          box.size.contains(box.globalToLocal(event.position))) return;
     }
     setState(() => selectedImageIndex = null);
   }
@@ -3872,6 +3869,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         floatingActionButton: _barsHidden || _selectedIndex == null
             ? null
             : Material(
+                key: _objectActionsKey,
                 elevation: 4,
                 borderRadius: BorderRadius.circular(20),
                 child: _guard(_objectActions()),
@@ -4991,8 +4989,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     if (annotation.pageWidth <= 0 || annotation.pageHeight <= 0 ||
         annotation.width <= 0 || area.isEmpty) return const SizedBox.shrink();
     final size = _annotationSize(annotation);
-    final fieldWidth = size.width * scaleX;
-    final fieldHeight = size.height * scaleY;
+    // Preserve the glyph aspect ratio when a reflowable page changes shape.
+    final textScale = math.min(scaleX, scaleY);
+    final fieldWidth = size.width * textScale;
+    final fieldHeight = size.height * textScale;
     return Positioned(
       left: annotation.x * scaleX,
       top: annotation.y * scaleY + topOffset,
@@ -5086,7 +5086,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                           onPanUpdate: (details) => _resizeTextFromHandle(
                             index,
                             details.delta.dx,
-                            scaleX,
+                            textScale,
                             annotation.pageWidth,
                           ),
                           onPanEnd: (_) =>
