@@ -138,7 +138,10 @@ extension _NotebookActions on _NotebooksPageState {
           label: Text(
             book?.name ?? _appStrings(context).uiBookUnavailable,
           ),
-          onPressed: book == null ? null : () => widget.onBook?.call(book),
+          onPressed: book == null || widget.onBook == null ? null : () {
+            flush();
+            widget.onBook!(book);
+          },
           onDeleted: () {
             page.book = null;
             save();
@@ -214,33 +217,39 @@ extension _NotebookActions on _NotebooksPageState {
     if (!mounted || deck == null) return;
     var front = page.name;
     var back = page.content;
-    if (page.rich != null && page.rich?['bodyIndex'] != true && back.startsWith('$front\n')) {
-      back = back.substring(front.length + 1).trim();
-    }
+    final form = GlobalKey<FormState>();
+    String? requiredSide(String? value) => value == null || value.trim().isEmpty
+        ? _appStrings(context).fieldRequired
+        : null;
     final ok = await showDialog<bool>(
       barrierDismissible: false,
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(_appStrings(context).flashcardCreateButton),
         content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                initialValue: front,
-                maxLines: 3,
-                minLines: 1,
-                decoration: InputDecoration(labelText: _appStrings(context).cardSideA),
-                onChanged: (v) => front = v,
-              ),
-              TextFormField(
-                initialValue: back,
-                maxLines: 7,
-                minLines: 2,
-                decoration: InputDecoration(labelText: _appStrings(context).cardSideB),
-                onChanged: (v) => back = v,
-              ),
-            ],
+          child: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: front,
+                  validator: requiredSide,
+                  maxLines: 3,
+                  minLines: 1,
+                  decoration: InputDecoration(labelText: _appStrings(context).cardSideA),
+                  onChanged: (v) => front = v,
+                ),
+                TextFormField(
+                  initialValue: back,
+                  validator: requiredSide,
+                  maxLines: 7,
+                  minLines: 2,
+                  decoration: InputDecoration(labelText: _appStrings(context).cardSideB),
+                  onChanged: (v) => back = v,
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -250,7 +259,7 @@ extension _NotebookActions on _NotebooksPageState {
           ),
           FilledButton(
             onPressed: () {
-              if (front.trim().isNotEmpty && back.trim().isNotEmpty) {
+              if (form.currentState!.validate()) {
                 Navigator.pop(ctx, true);
               }
             },
@@ -549,7 +558,7 @@ extension _NotebookActions on _NotebooksPageState {
             case 'history':
               final selected = await choose(title, page.versions, (v) {
                 final text = v['rich'] != null
-                    ? v['text'] as String? ?? ''
+                    ? _notebookBody(v['name'], v['text'] ?? '', v['rich'])
                     : (v['blocks'] as List).map((b) => b['text']).join(' ');
                 final strings = _appStrings(context);
                 final time = DateTime.fromMillisecondsSinceEpoch(v['time']);
@@ -649,7 +658,9 @@ Iterable<String> notebookPdfHighlights(Iterable<BookMarkup> marks) sync* {
   final groups = <(int, String), List<String>>{};
   for (final mark in marks) {
     if (mark.kind != 'textHighlight' || mark.hidden || mark.text.trim().isEmpty) continue;
-    (groups[(mark.page, mark.selectionId ?? mark.id)] ??= []).add(mark.text.trim());
+    final selection = mark.selectionId;
+    final group = selection == null || selection.isEmpty ? mark.id : selection;
+    (groups[(mark.page, group)] ??= []).add(mark.text.trim());
   }
   final seen = <(int, String)>{};
   for (final entry in groups.entries) {
@@ -675,5 +686,9 @@ Future<List<({String text, bool heading})>> notebookBookHighlights(
     ],
     for (final quote in notebookPdfHighlights(source.markups))
       (text: quote, heading: true),
+    for (final mark in source.markups)
+      if (!mark.hidden && const {'note', 'callout', 'pin'}.contains(mark.kind) &&
+          mark.text.trim().isNotEmpty)
+        (text: mark.text.trim(), heading: false),
   ];
 }

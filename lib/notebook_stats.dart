@@ -54,6 +54,11 @@ class NotebookStats {
     var links = 0;
     var versions = 0;
     final byNotebook = <NotebookSummary>[];
+    final pageIds = {
+      for (final book in root.children)
+        for (final section in book.children)
+          for (final page in section.children) page.id,
+    };
     for (final notebook in root.children) {
       var notebookSections = 0;
       var notebookPages = 0;
@@ -64,7 +69,6 @@ class NotebookStats {
           favorites++;
           notebookFavorites++;
         }
-        links += node.links.length;
         versions += node.versions.length;
         if (depth == 1) {
           sections++;
@@ -72,6 +76,8 @@ class NotebookStats {
         } else if (depth >= 2) {
           pages++;
           notebookPages++;
+          // Keep dangling IDs for undo, but count only navigable references.
+          links += node.links.where((id) => id != node.id && pageIds.contains(id)).length;
           final content = node.content;
           final count = _notebookWordPattern.allMatches(content).length;
           words += count;
