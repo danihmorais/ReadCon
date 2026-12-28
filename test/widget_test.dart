@@ -1194,6 +1194,52 @@ void main() {
     expect(book.bookmarks, isEmpty);
   });
 
+  testWidgets('right page annotations keep their editing toolbar', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    SharedPreferences.setMockInitialValues({});
+    final book = Book(
+      name: 'Leitura.txt',
+      textAnnotations: [
+        BookTextAnnotation(page: 1, pageWidth: 400, pageHeight: 600,
+          x: 40, y: 80, width: 220, fontSize: 18, text: 'Anotação direita'),
+      ],
+      ext: 'txt',
+      storageId: await storeTestDocument(
+        tester,
+        utf8.encode(List.filled(8000, 'texto').join(' ')),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ReaderPage(
+          book: book,
+          preferences: const AppPreferences(
+            readerTwoPages: true,
+          ),
+          onSave: () async {},
+          onMinute: () {},
+        ),
+      ),
+    );
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Anotação direita'));
+    // Wait for the double-tap recognizer before checking the single tap.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(strings.editInsertedTextTitle), findsOneWidget);
+    expect(find.byTooltip(strings.uiDuplicate), findsOneWidget);
+    await tester.tap(find.byTooltip(strings.uiDuplicate));
+    await tester.pumpAndSettle();
+    expect(book.textAnnotations.map((a) => a.page), [1, 1]);
+  });
+
   testWidgets('book view advances and returns by two pages', (
     tester,
   ) async {

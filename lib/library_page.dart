@@ -150,7 +150,7 @@ enum _DriveStatus { idle, syncing, done, reconnect, failed }
 
 class _DriveAuthorizationExpired implements Exception {}
 
-class _LibraryPageState extends State<LibraryPage> {
+class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -484,7 +484,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final loadedReadingDays = <String>{};
     final loadedMinutesByDay = <String, int>{};
     final unreadableBooks = <String>[];
-    final unreadableDecks = <String>[];
+    final unreadableDecks = _unreadableDeckEntries..clear();
     var loadedMinutes = 0;
     var loadedGoal = 20;
     var loadFailed = false;
@@ -586,9 +586,6 @@ class _LibraryPageState extends State<LibraryPage> {
       catalogs.addAll(loadedCatalogs);
       readingDays.addAll(loadedReadingDays);
       readingMinutesByDay.addAll(loadedMinutesByDay);
-      _unreadableDeckEntries
-        ..clear()
-        ..addAll(unreadableDecks);
       _libraryLoadFailed = loadFailed;
       _warningText = loadFailed
           ? (s) => s.libraryLoadBlocked
@@ -2279,25 +2276,20 @@ class _LibraryPageState extends State<LibraryPage> {
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
         );
       }
-      final html = decodeArticle(response.bodyBytes, response.headers['content-type']);
-      final title =
-          RegExp(r'<title[^>]*>([\s\S]*?)</title>', caseSensitive: false)
-              .firstMatch(html)
-              ?.group(1)
-              ?.replaceAll(RegExp(r'<[^>]+>'), ' ')
-              .trim() ??
-          uri.host;
+      final source = decodeArticle(response.bodyBytes, response.headers['content-type']);
+      final heading = html.parse(source).querySelector('title')?.text.trim();
+      final title = heading == null || heading.isEmpty ? uri.host : heading;
       final storageId = DocumentStorage.createId();
       await DocumentStorage.writeBytes(
         storageId,
-        Uint8List.fromList(utf8.encode(html)),
+        Uint8List.fromList(utf8.encode(source)),
       );
       if (!mounted) {
         await DocumentStorage.delete(storageId);
         return;
       }
       await _commitImport(Book(
-        name: title.isEmpty ? uri.host : title,
+        name: title,
         ext: 'html',
         folderPath: _readingPath,
         storageId: storageId,
@@ -4130,6 +4122,21 @@ class _LibraryPageState extends State<LibraryPage> {
     descriptionController.dispose();
   }
 
+  bool get _restoreBlocked => _split || _paneBusy || tab == 3 ||
+      !(ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _deferDownload(PreferencesStore prefs, bool oneDrive) {
+    _showDriveStatus(_DriveStatus.idle, oneDrive: oneDrive);
+    _syncNotice(_split ? appMessages.closeSplitSync : appMessages.libraryBusy);
+    final schedule = oneDrive ? _oneSchedule : _driveSchedule;
+    schedule.schedule(
+      prefs.getInt(oneDrive ? DriveSchedule.oneDriveKey : DriveSchedule.key),
+      () => unawaited(oneDrive ? _syncOneDrive(interactiveAuth: false)
+          : _syncGoogleDrive(interactiveAuth: false)),
+      busy: () => mounted && (_restoreBlocked || _busy()),
+    );
+  }
+
   Future<void> _applyCloudBackup(
     Map<String, dynamic> data,
     int checkpoint, {
@@ -4456,6 +4463,11 @@ class _LibraryPageState extends State<LibraryPage> {
         return;
       }
       if (direction == 'remote') {
+        if (!mounted) return;
+        if (_restoreBlocked) {
+          _deferDownload(prefs, false);
+          return;
+        }
         _phase(appMessages.driveReceiving);
         final fileId = remoteData!['id']?.toString();
         if (fileId == null || fileId.isEmpty)
@@ -4886,6 +4898,11 @@ class _LibraryPageState extends State<LibraryPage> {
       }
 
       if (direction == 'remote') {
+        if (!mounted) return;
+        if (_restoreBlocked) {
+          _deferDownload(prefs, true);
+          return;
+        }
         _phase(appMessages.driveReceiving);
         final url = Uri.tryParse(
           remoteData!['@microsoft.graph.downloadUrl']?.toString() ?? '',

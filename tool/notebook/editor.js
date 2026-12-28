@@ -532,7 +532,15 @@ window.readconStart = async (config, notify) => {
   const removeSelection = action(t('deleteButton'), () => paperEditor.deleteSelection());
   removeSelection.hidden = true;
   const paperEditor = paperTools(doc, () => ({ color: color.value, width: thickness.valueAsNumber }), t, expandPage, toolChanged,
-    selected => { removeSelection.hidden = !selected; });
+    selected => { removeSelection.hidden = !selected; },
+    layer => {
+      if ((layout.get('width') ?? 'auto') !== 'auto') return;
+      const column = editor.querySelector('.affine-page-root-block-container');
+      const style = getComputedStyle(column || surface);
+      layout.set('inkWidth', layer.getBoundingClientRect().width);
+      layout.set('inkPadding', style.getPropertyValue('--affine-editor-side-padding').trim());
+      layout.set('inkColumn', [style.width, style.paddingLeft, style.paddingRight]);
+    });
   action(t('write'), () => paperEditor.select('text'));
   action('↶', () => doc.undo()).title = t('undo');
   action('↷', () => doc.redo()).title = t('notebookRedo');
@@ -641,6 +649,7 @@ window.readconStart = async (config, notify) => {
       }, layout.get('width') ?? 'auto');
     const printStyle = document.createElement('style');
     document.head.append(printStyle);
+    const paperMarks = doc.spaceDoc.getMap('paper-marks');
     function applyWidth() {
       const value = layout.get('width') ?? 'auto';
       const sheet = sheets.get(value);
@@ -649,10 +658,22 @@ window.readconStart = async (config, notify) => {
       main.style.setProperty('--sheet-width', sheet?.[1] ?? 'auto');
       main.style.setProperty('--sheet-height', sheet?.[2] ?? '0px');
       printStyle.textContent = sheet ? `@page { size: ${sheet[1]} ${sheet[2]}; margin: 0; }` : '';
+      const fixed = value === 'auto' && paperMarks.size && layout.get('inkWidth');
+      main.toggleAttribute('data-ink-width', !!fixed);
+      main.style.setProperty('--ink-width', (fixed || 0) + 'px');
+      const [width, left, right] = layout.get('inkColumn') ?? [];
+      main.style.setProperty('--ink-column', width || 'auto');
+      main.style.setProperty('--ink-left', left || '0px');
+      main.style.setProperty('--ink-right', right || '0px');
+      if (fixed) main.style.setProperty('--affine-editor-side-padding', layout.get('inkPadding') || 'initial');
+      else main.style.removeProperty('--affine-editor-side-padding');
       main.toggleAttribute('data-wide', value !== 'auto');
       main.style.setProperty('--page-width', (Number(value) || 0) + 'px');
       widthMenu(value);
     }
+    paperMarks.observe(event => {
+      if (Array.from(event.changes.keys.values()).some(change => change.action !== 'update')) applyWidth();
+    });
     layout.observe(applyWidth);
     applyWidth();
     const mic = action(t('editorMic'), () => {

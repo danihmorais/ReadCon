@@ -660,3 +660,26 @@ test('Paper rejects taps on shapes, erases nearby strokes and deletes a selectio
   }
   assert.deepEqual(errors, []);
 });
+
+test('Automatic page keeps the ink and text column aligned after rotation', async t => {
+  const { p, mount, errors } = await notebook(t);
+  const frame = await mount();
+  await frame.getByRole('button', { name: 'Ferramentas', exact: true }).click();
+  await frame.getByRole('dialog', { name: 'Ferramentas' }).locator('button[value="brush"]').click();
+  const column = frame.locator('affine-paragraph').first();
+  const before = await column.boundingBox();
+  await p.mouse.move(100, 220);
+  await p.mouse.down();
+  await p.mouse.move(240, 260);
+  await p.mouse.up();
+  const ink = frame.locator('.paper-marks polyline').first();
+  await ink.waitFor();
+  const original = await ink.boundingBox();
+  await p.setViewportSize({ width: 1000, height: 650 });
+  await frame.locator('main[data-ink-width]').waitFor();
+  const after = await column.boundingBox();
+  const moved = await ink.boundingBox();
+  assert.ok(Math.abs(after.width - before.width) < 1, JSON.stringify({before,after,original,moved}));
+  assert.ok(Math.abs((after.x - moved.x) - (before.x - original.x)) < 1);
+  assert.deepEqual(errors, []);
+});

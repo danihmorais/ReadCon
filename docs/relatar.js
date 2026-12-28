@@ -48,11 +48,14 @@ form.addEventListener('submit', async event => {
   const timer = setTimeout(() => controller.abort(), 30000)
   try {
     const response = await fetch(form.action, { method: 'POST', body, signal: controller.signal })
+    const result = response.ok ? await response.json() : null
     if (response.status === 429) {
       statusText.textContent = 'Muitos envios. Aguarde um minuto e tente novamente.'
     } else if ([413, 415].includes(response.status)) {
       statusText.textContent = 'Imagem recusada. Troque a captura de tela ou remova o anexo.'
-    } else if (response.ok && (await response.json()).success === true) {
+    } else if (result?.success === true && result.attachmentFailed) {
+      statusText.textContent = 'Relato enviado, mas a captura não foi anexada. Os dados foram mantidos. Enviar novamente criará outro relato.'
+    } else if (result?.success === true) {
       form.reset()
       clearImage.hidden = true
       statusText.textContent = 'Relato enviado. Obrigado por ajudar a melhorar o ReadCon!'

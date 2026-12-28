@@ -2452,6 +2452,8 @@ abstract class AppLocalizations {
 
   String get invalidUploadAck;
 
+  String get closeSplitSync;
+
   String get libraryBusy;
 
   String get libraryWriteUnavailable;

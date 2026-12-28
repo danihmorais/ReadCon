@@ -3601,7 +3601,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lassoSelectionHint =>
-      'Select a markup with a rectangle. Pen mode handwriting is separate.';
+      'Drag a rectangle to select strokes, markups, images and inserted text.';
 
   @override
   String get uiSelectAPassage => 'Select a passage';
@@ -3973,6 +3973,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invalidUploadAck => 'Invalid backup acknowledgment.';
+
+  @override
+  String get closeSplitSync =>
+      'Close split screen to download the library from the cloud.';
 
   @override
   String get libraryBusy =>

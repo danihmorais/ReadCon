@@ -489,6 +489,30 @@ class _ResizablePanesState extends State<_ResizablePanes> {
   }
 }
 
+mixin _UndoOwner<T extends StatefulWidget> on State<T> {
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _pendingUndo;
+  ScaffoldMessengerState? _undoMessenger;
+
+  void _trackUndo(ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice) {
+    _undoMessenger = ScaffoldMessenger.of(context);
+    _pendingUndo = notice;
+    unawaited(notice.closed.then((_) {
+      if (_pendingUndo == notice) _pendingUndo = null;
+    }));
+  }
+
+  @override
+  void dispose() {
+    // Wait for the tree to unlock and for any replaced notice to finish.
+    if (_pendingUndo != null) {
+      scheduleMicrotask(() {
+        if (_undoMessenger?.mounted == true) _pendingUndo?.close();
+      });
+    }
+    super.dispose();
+  }
+}
+
 extension _TimedNotices on ScaffoldMessengerState {
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showTimedNotice(
     SnackBar message,

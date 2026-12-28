@@ -7,13 +7,36 @@ class FlashcardRepository {
   bool indexed = false;
 
   List<FlashcardDeck> load(PreferencesStore prefs, List<String> invalid) {
-    final rows = prefs.deckIndex();
+    final rows = prefs.deckIndex(onInvalid: invalid.add);
     indexed = rows != null;
     if (rows != null) {
       StudySchema.migrate({'schemaVersion': prefs.getInt('schemaVersion') ?? 1});
-      return [
-        for (final row in rows) FlashcardDeck.deferred(jsonDecode(row.$1), row.$2),
-      ];
+      final result = <FlashcardDeck>[];
+      for (final row in rows) {
+        try {
+          final header = jsonDecode(row.$1) as Map<String, dynamic>;
+          if (header['id'] is! String ||
+              ['length', 'at', 'fresh', 'last', 'due'].any((k) => header[k] is! int) ||
+              ['next', 'nextDue'].any((k) => header[k] != null && header[k] is! int) ||
+              ['ratings', 'favoriteRatings', 'futureDue'].any((k) =>
+                  (k == 'ratings' || header[k] != null) &&
+                  (header[k] is! List || !(header[k] as List).every((v) => v is int) ||
+                      (k != 'futureDue' && header[k].length > 6)))) {
+            throw FormatException(appMessages.invalidDeckRecord);
+          }
+          result.add(FlashcardDeck.deferred(header, row.$2, onInvalid: invalid.add));
+        } catch (_) {
+          // A broken index alone should not hide a readable deck.
+          final raw = row.$2();
+          try {
+            result.add(FlashcardDeck.fromJson(jsonDecode(raw)));
+          } catch (_) {
+            invalid.add(raw);
+          }
+        }
+      }
+      if (result.isEmpty) result.add(FlashcardDeck(name: 'Default'));
+      return result;
     }
     final study = StudySchema.migrate({
       'schemaVersion': prefs.getInt('schemaVersion') ?? 1,

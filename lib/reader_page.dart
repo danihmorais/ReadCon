@@ -81,7 +81,20 @@ class ReaderPage extends StatefulWidget {
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
-class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
+TextStyle _annotationStyle(BookTextAnnotation a) => TextStyle(
+  inherit: false, color: Color(a.color), fontSize: a.fontSize, height: 1.2,
+);
+
+TextPainter _annotationPainter(BookTextAnnotation a) => TextPainter(
+  text: TextSpan(text: a.text, style: _annotationStyle(a)),
+  textDirection: TextDirection.ltr,
+)..layout(maxWidth: math.max(1.0, a.width - 6));
+
+Size _annotationField(BookTextAnnotation a, TextPainter painter) => Size(
+  math.min(a.width, math.max(40.0, painter.width + 6)), painter.height + 6,
+);
+
+class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _UndoOwner<ReaderPage> {
   late AppPreferences _preferences = widget.preferences;
   bool stylusMode = false;
   bool get _compactDevice =>
@@ -312,6 +325,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   int? _activeMarkupPointerId;
   ReaderTool? _activeMarkupPointerTool;
   BookMarkup? _markupPreview;
+  final _objectActionsKey = GlobalKey();
   Set<Object> _selectedMarks = const {};
   int? _selectedIndex;
   void _clearObjectSelection() {
@@ -674,7 +688,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (!mounted || pageNumber == null || _restoringPdfPage ||
         pageNumber == _pdfPage.value) return;
     final selected = _selectedIndex != null;
-    if (widget.book.currentPage != pageNumber) _clearObjectSelection();
+    if (_firstPage((widget.book.currentPage ?? 1) - 1) != _firstPage(pageNumber - 1)) {
+      _clearObjectSelection();
+    }
     widget.book.currentPage = pageNumber;
     if (pdfController.pageCount > 0) {
       widget.book.progress = (_lastVisible(pageNumber - 1, pdfController.pageCount) / pdfController.pageCount).clamp(
@@ -1039,14 +1055,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (_choosingWord || (stylusMode && !_isStylus(event))) return;
     if (isTextMarkupTool(activeTool)) _selectionPointers.add(event.pointer);
     if (selectedImageIndex == null) return;
-    final renderObject = _selectedPdfImageKey.currentContext
-        ?.findRenderObject();
-    if (renderObject is RenderBox &&
-        renderObject.hasSize &&
-        renderObject.size.contains(
-          renderObject.globalToLocal(event.position),
-        )) {
-      return;
+    for (final key in [_selectedPdfImageKey, _objectActionsKey]) {
+      final box = key.currentContext?.findRenderObject();
+      if (box is RenderBox && box.hasSize &&
+          box.size.contains(box.globalToLocal(event.position))) return;
     }
     setState(() => selectedImageIndex = null);
   }
@@ -1565,13 +1577,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  void _pointerMove(PointerMoveEvent event, Size area) {
+  PointerEvent? _lastPenMove;
+
+  void _pointerMove(PointerMoveEvent event, Size area, {int? pageNumber}) {
+    // The translucent page overlay and its parent can both receive the
+    // same physical move, with different local transforms.
+    final source = event.original ?? event;
+    if (identical(source, _lastPenMove)) return;
+    _lastPenMove = source;
     if (_activeMarkupPointerId == null &&
         (inkPointerId == null || inkPointerId == event.pointer) &&
         _beginStylusButtonMarkup(
           event,
           area,
-          pageNumber: inkPointerId == null ? null : inkPage,
+          pageNumber: inkPointerId == null ? pageNumber : inkPage,
         )) {
       return;
     }
@@ -2904,7 +2923,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                               if (!acceptsPointerInput &&
                                   (event.pointer == _activeMarkupPointerId ||
                                       _isStylusButtonPressed(event))) {
-                                _pointerMove(event, area);
+                                _pointerMove(event, area, pageNumber: page.pageNumber);
                               }
                             },
                             onPointerUp: (event) {
@@ -3229,7 +3248,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                                       (event.pointer ==
                                               _activeMarkupPointerId ||
                                           _isStylusButtonPressed(event))) {
-                                    _pointerMove(event, area);
+                                    _pointerMove(event, area, pageNumber: index);
                                   }
                                 },
                                 onPointerUp: (event) {
@@ -3850,6 +3869,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         floatingActionButton: _barsHidden || _selectedIndex == null
             ? null
             : Material(
+                key: _objectActionsKey,
                 elevation: 4,
                 borderRadius: BorderRadius.circular(20),
                 child: _guard(_objectActions()),
@@ -4276,6 +4296,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
+          scrollable: true,
           title: Text(AppLocalizations.of(context)!.editInsertedTextTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -4326,6 +4347,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
     final updated = _fitText(original.copyWith(text: text, fontSize: fontSize));
     final items = widget.book.textAnnotations;
+    index = items.indexOf(original);
+    if (index < 0) return;
     items[index] = updated;
     setState(() {});
     try {
@@ -4459,6 +4482,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         pageHeight,
                       ),
                       onPanEnd: (_) => unawaited(_finishImageTransform(index)),
+                      onPanCancel: () => unawaited(_finishImageTransform(index)),
                       child: const Icon(Icons.open_in_full, size: 22),
                     ),
                   ),
@@ -4473,6 +4497,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       onPanUpdate: (details) =>
                           _rotateImageFromHandle(index, details.delta.dx),
                       onPanEnd: (_) => unawaited(_finishImageTransform(index)),
+                      onPanCancel: () => unawaited(_finishImageTransform(index)),
                       child: const Icon(Icons.rotate_right, size: 22),
                     ),
                   ),
@@ -4535,13 +4560,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _imageTransformStart = null;
     _imageTransformChanged = false;
     final items = widget.book.images;
-    if (!changed || original == null) return;
+    if (!changed || original == null || index >= items.length) return;
+    final updated = items[index];
     try {
       await _rebuildPdf();
     } catch (error) {
-      if (index < items.length) {
-        items[index] = original;
-      }
+      final current = items.indexOf(updated);
+      if (current >= 0) items[current] = original;
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -4708,22 +4733,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ? null
         : b.images.elementAtOrNull(i);
     final item = m ?? a ?? image;
-    if (item == null ||
-        (!_verticalMarkupFlow && (m?.page ?? a?.page ?? image?.page) != _currentInkPage)) {
+    final objectPage = m?.page ?? a?.page ?? image?.page;
+    final base = b.ext == 'pdf' ? 1 : 0;
+    if (item == null || objectPage == null ||
+        (!_verticalMarkupFlow &&
+            _firstPage(objectPage - base) != _firstPage(_currentInkPage - base))) {
       return const SizedBox.shrink();
     }
     final strings = _appStrings(context);
     final locked = m?.protected ?? false;
     Future<void> duplicate() async {
       if (m != null) {
-        final copy = PdfMarkupOperations([m]).copyAnnotation(
-          m.id,
-          offset: Offset(
-            (m.bounds?.right ?? 0) > .96 ? -.025 : .025,
-            (m.bounds?.bottom ?? 0) > .96 ? -.025 : .025,
-          ),
-        );
-        await _saveMarkup(copy);
+        await _saveMarkups(PdfMarkupOperations(b.markups).duplicateSelection(m));
       } else if (a != null) {
         final copy = _fitText(
           a.copyWith(x: math.min(a.pageWidth - a.width, a.x + 12), y: a.y + 12),
@@ -4929,17 +4950,31 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
+  final _annotationSizes = <(String, double, double), Size>{};
+
+  Size _annotationSize(BookTextAnnotation a) {
+    if (_annotationSizes.length >= 256) _annotationSizes.clear();
+    return _annotationSizes.putIfAbsent((a.text, a.fontSize, a.width), () {
+      final painter = _annotationPainter(a);
+      final size = _annotationField(a, painter);
+      painter.dispose();
+      return size;
+    });
+  }
+
   BookTextAnnotation _fitText(BookTextAnnotation a) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: a.text,
-        style: TextStyle(fontSize: a.fontSize, height: 1.2),
-      ),
-      textDirection: Directionality.of(context),
-    )..layout(maxWidth: math.max(1, a.width - 6));
-    final bottom = math.max(0.0, a.pageHeight - painter.height - 6);
-    painter.dispose();
-    return a.copyWith(y: a.y.clamp(0.0, bottom));
+    final size = _annotationSize(a);
+    final c = math.cos(a.rotation).abs(), s = math.sin(a.rotation).abs();
+    final dx = (size.width * c + size.height * s) / 2;
+    final dy = (size.width * s + size.height * c) / 2;
+    double fit(double start, double length, double half, double limit) {
+      if (half * 2 > limit) return math.max(0.0, (limit - length) / 2);
+      return (start + length / 2).clamp(half, limit - half) - length / 2;
+    }
+    return a.copyWith(
+      x: fit(a.x, size.width, dx, a.pageWidth),
+      y: fit(a.y, size.height, dy, a.pageHeight),
+    );
   }
 
   Widget _positionTextAnnotation(
@@ -4951,27 +4986,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final scaleX = area.width / annotation.pageWidth;
     final scaleY = area.height / annotation.pageHeight;
     final selected = selectedTextAnnotationIndex == index;
-    final textStyle = TextStyle(
-      color: Color(annotation.color),
-      fontSize: (annotation.fontSize * scaleY)
-          .clamp(kMinAnnotationFont, kMaxAnnotationFont)
-          .toDouble(),
-      height: 1.2,
-    );
-    final maxWidth = (annotation.width * scaleX)
-        .clamp(40.0, area.width)
-        .toDouble();
-    final textPainter = TextPainter(
-      text: TextSpan(text: annotation.text, style: textStyle),
-      textDirection: Directionality.of(context),
-    )..layout(maxWidth: maxWidth - 6);
-    final fieldHeight = textPainter.height + 6;
-    final fieldWidth = (textPainter.width + 6).clamp(40.0, maxWidth).toDouble();
-    textPainter.dispose();
+    if (annotation.pageWidth <= 0 || annotation.pageHeight <= 0 ||
+        annotation.width <= 0 || area.isEmpty) return const SizedBox.shrink();
+    final size = _annotationSize(annotation);
+    // Preserve the glyph aspect ratio when a reflowable page changes shape.
+    final textScale = math.min(scaleX, scaleY);
+    final fieldWidth = size.width * textScale;
+    final fieldHeight = size.height * textScale;
     return Positioned(
       left: annotation.x * scaleX,
       top: annotation.y * scaleY + topOffset,
       width: fieldWidth,
+      height: fieldHeight,
       child: Builder(
         builder: (boxContext) => Transform.rotate(
           angle: annotation.rotation,
@@ -5032,12 +5058,23 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                     : null,
                 borderRadius: BorderRadius.circular(3),
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(3),
+              child: SizedBox.expand(
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Text(annotation.text, style: textStyle),
+                    Positioned.fill(
+                      child: FittedBox(
+                        fit: BoxFit.fill,
+                        child: SizedBox.fromSize(
+                          size: size,
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: Text(annotation.text, style: _annotationStyle(annotation),
+                                textDirection: TextDirection.ltr, textScaler: TextScaler.noScaling),
+                          ),
+                        ),
+                      ),
+                    ),
                     if (selected)
                       Positioned(
                         right: -9,
@@ -5049,11 +5086,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           onPanUpdate: (details) => _resizeTextFromHandle(
                             index,
                             details.delta.dx,
-                            scaleX,
+                            textScale,
                             annotation.pageWidth,
                           ),
                           onPanEnd: (_) =>
                               unawaited(_finishTextTransform(index)),
+                          onPanCancel: () => unawaited(_finishTextTransform(index)),
                           child: const Icon(Icons.open_in_full, size: 22),
                         ),
                       ),
@@ -5074,6 +5112,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           ),
                           onPanEnd: (_) =>
                               unawaited(_finishTextTransform(index)),
+                          onPanCancel: () => unawaited(_finishTextTransform(index)),
                           child: const Icon(Icons.rotate_right, size: 22),
                         ),
                       ),
@@ -5128,8 +5167,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final center = box.localToGlobal(box.size.center(Offset.zero));
     final angle = (pointer - center).direction - Offset(w, -h).direction;
     final snap = (angle / (math.pi / 2)).round() * math.pi / 2;
-    widget.book.textAnnotations[index] = widget.book.textAnnotations[index]
-        .copyWith(rotation: (snap - angle).abs() < .08 ? snap : angle);
+    widget.book.textAnnotations[index] = _fitText(widget.book.textAnnotations[index]
+        .copyWith(rotation: (snap - angle).abs() < .08 ? snap : angle));
     _textTransformChanged = true;
     setState(() {});
   }
@@ -5139,13 +5178,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final changed = _textTransformChanged;
     _textTransformStart = null;
     _textTransformChanged = false;
-    if (!changed || original == null) return;
+    final items = widget.book.textAnnotations;
+    if (!changed || original == null || index >= items.length) return;
+    final updated = items[index];
     try {
       await _persistReaderChanges();
     } catch (error) {
-      if (index < widget.book.textAnnotations.length) {
-        widget.book.textAnnotations[index] = original;
-      }
+      final current = items.indexOf(updated);
+      if (current >= 0) items[current] = original;
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -6106,7 +6146,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     var restored = false;
     if (mounted) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
       final notice = ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
@@ -6143,6 +6183,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ),
         ),
       );
+      _trackUndo(notice);
       if (removal.any((item) => item is BookAudioNote)) await notice.closed;
     }
     if (!restored) {

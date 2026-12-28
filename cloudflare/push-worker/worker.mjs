@@ -153,7 +153,13 @@ export function createWorker(auth = authorize, getToken = accessToken) {
         let token
         await dispatchStudy(env, now(), async job => {
           token ??= getToken(env)
-          return sendOne(env,await token,job.row,job.body,false,job)
+          const access = await token
+          // Consent or the plan may have changed while another batch was sent.
+          const {results} = await env.DB.prepare(
+            'SELECT 1 FROM study_schedules p JOIN subscriptions s ON s.fid=p.fid WHERE p.fid=? AND p.revision=? AND s.id=? AND s.updated>=?'
+          ).bind(job.row.fid,job.row.revision,job.row.id,now()-lifetime).all()
+          if (!results.length || now() >= job.expiry) return 'skipped'
+          return sendOne(env,access,job.row,job.body,false,job)
         })
         const date = new Date(event.scheduledTime)
         if (date.getUTCHours() !== 4 || date.getUTCMinutes() !== 43) return

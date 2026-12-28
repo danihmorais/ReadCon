@@ -3614,7 +3614,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get lassoSelectionHint =>
-      'Selecione uma marcação com um retângulo. A escrita do modo caneta fica separada.';
+      'Arraste um retângulo para selecionar traços, marcações, imagens e textos inseridos.';
 
   @override
   String get uiSelectAPassage => 'Selecione um trecho de texto';
@@ -3996,6 +3996,10 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get invalidUploadAck => 'Confirmação de backup inválida.';
+
+  @override
+  String get closeSplitSync =>
+      'Feche a tela dividida para baixar a biblioteca da nuvem.';
 
   @override
   String get libraryBusy =>

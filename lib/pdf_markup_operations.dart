@@ -281,6 +281,7 @@ class BookMarkup {
   );
 
   BookMarkup copyWith({
+    String? newSelectionId,
     String? id,
     int? page,
     String? kind,
@@ -311,7 +312,7 @@ class BookMarkup {
     text: text ?? this.text,
     author: author ?? this.author,
     flags: flags ?? this.flags,
-    selectionId: id == null ? selectionId : null,
+    selectionId: newSelectionId ?? (id == null ? selectionId : null),
     layer: layer ?? this.layer,
     replies: replies ?? this.replies,
     quads: quads ?? this.quads,
@@ -532,13 +533,32 @@ class PdfMarkupOperations {
     return true;
   }
 
-  BookMarkup copyAnnotation(String id, {Offset offset = Offset.zero}) {
+  // Preserve line spacing and keep a copy independent of the original group.
+  List<BookMarkup> duplicateSelection(BookMarkup target) {
+    final group = annotations.where(target.sharesSelectionWith).toList();
+    if (group.isEmpty) return [];
+    final bounds = group.map((m) => m.bounds).whereType<Rect>()
+        .fold<Rect?>(null, (area, r) => area?.expandToInclude(r) ?? r);
+    double shift(double start, double end) =>
+        end <= .975 ? .025 : -math.min(.025, math.max(0.0, start));
+    final delta = bounds == null ? Offset.zero :
+        Offset(shift(bounds.left, bounds.right), shift(bounds.top, bounds.bottom));
+    final selection = group.length > 1 ? _newMarkupId() : null;
+    final temporary = PdfMarkupOperations(List.of(group));
+    return [
+      for (final item in group)
+        temporary.copyAnnotation(item.id, offset: delta, newSelectionId: selection),
+    ];
+  }
+
+  BookMarkup copyAnnotation(String id, {Offset offset = Offset.zero, String? newSelectionId}) {
     final source = annotation(id);
     if (source == null) {
       throw ArgumentError.value(id, 'id', 'unknown annotation');
     }
     final copy = source.copyWith(
       id: _newMarkupId(),
+      newSelectionId: newSelectionId,
       points: source.points.map((point) => point + offset).toList(),
       quads: source.quads
           .map(

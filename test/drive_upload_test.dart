@@ -5,6 +5,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:readcon/drive_upload.dart';
 
 void main() {
+  test('Google retries missing and stationary acknowledgements', () async {
+    final offsets = <int>[];
+    await uploadDriveChunks(Uint8List(12), DriveProvider.google, (part, _) async {
+      offsets.add(part.offsetInBytes);
+      if (offsets.length == 4) {
+        return (status: 200, body: '{"id":"ok"}', range: null);
+      }
+      return (status: 308, body: '', range: offsets.length == 1 ? null : 'bytes=0-5');
+    });
+    expect(offsets, [0, 0, 6, 6]);
+  });
+
   test('small Google uploads keep metadata and UTF-8 JSON in one request', () {
     final metadata = jsonEncode({'name': 'ReadCon-backup.json', 'parents': ['appDataFolder']});
     final media = utf8.encode(jsonEncode({'title': 'Revisão de amanhã'}));

@@ -201,6 +201,15 @@
       main .affine-page-viewport > .paper-marks {
         width: max(100%, var(--page-width, 0px));
       }
+      main[data-ink-width] { max-width: var(--ink-width); }
+      main[data-ink-width] .affine-page-root-block-container {
+        width: var(--ink-column);
+        padding-left: var(--ink-left);
+        padding-right: var(--ink-right);
+      }
+      main[data-ink-width] .affine-page-viewport > :is(doc-title, .page-editor, .paper-marks) {
+        width: var(--ink-width);
+      }
       main[data-wide] .affine-page-root-block-container { max-width: none; }
     }
     main[data-sheet] {

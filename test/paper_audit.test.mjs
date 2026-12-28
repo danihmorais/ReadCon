@@ -321,3 +321,42 @@ test('wrapped notes and map centers can be erased on the last line', () => {
     assert.equal(marks.size, 0)
   }
 })
+
+test('compatibility mouse events cannot erase a different stroke during pen contact',()=>{
+  const handlers={}, erased=[]
+  const marks=new Map([20,180].map(x=>[String(x),{kind:'brush',width:2,points:[[x,30],[x,80]]}]))
+  const paper={
+    marks,eraseInk:ids=>erased.push(...ids),
+    layer:{isConnected:true,children:[...marks.keys()].map(mark=>({dataset:{mark},style:{}})),
+      getBoundingClientRect:()=>({left:0,top:0,width:200,height:200})},
+  }
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>({style:{}})},paper,
+  })
+  const send=(type,x,buttons)=>handlers[type]({type,pointerId:1,pointerType:'pen',
+    buttons,button:0,pressure:buttons ? .5 : 0,clientX:x,clientY:50,stopImmediatePropagation(){}})
+  send('pointerdown',20,3)
+  send('mousemove',180,1)
+  send('mouseup',180,0)
+  assert.deepEqual(erased,[])
+  send('pointerup',20,0)
+  assert.deepEqual(erased,['20'])
+})
+
+test('flat shapes do not create phantom annotations or undo entries',()=>{
+  const {marks,drag}=paper()
+  for (const tool of ['rect','diamond','triangle','ellipse']) {
+    drag(tool,[[50,20],[50,150]])
+    drag(tool,[[50,20],[150,20]])
+  }
+  assert.equal(marks.size,0)
+  drag('connector',[[50,20],[50,150]])
+  assert.equal(marks.size,1)
+})
+
+test('an eraser detour outside the paper does not cut across the drawing',()=>{
+  const {marks,drag}=paper()
+  drag('brush',[[200,0],[200,400]])
+  drag('eraser',[[50,50],[50,-40],[350,-40],[350,50]])
+  assert.equal(marks.size,1)
+})
