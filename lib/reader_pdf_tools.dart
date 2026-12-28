@@ -40,7 +40,8 @@ Future<ui.Image> _renderLayer(ui.Picture picture, int w, int h) async {
   }
 }
 
-typedef _PdfRaster = ({Uint8List bytes, pdfm.PdfRect bounds});
+typedef _StampBounds = ({double x, double y, double width, double height});
+typedef _PdfRaster = ({Uint8List bytes, _StampBounds bounds});
 
 // Keep compressed stamps only. A global byte budget bounds memory even
 // when several books are opened. The source annotations remain authoritative.
@@ -124,7 +125,7 @@ Future<_PdfRaster> _cropLayer(
     if (data == null) throw FormatException(error);
     return (
       bytes: data.buffer.asUint8List(),
-      bounds: pdfm.PdfRect(
+      bounds: (
         x: left / scale,
         y: pageHeight - (top + result.height) / scale,
         width: result.width / scale,
@@ -677,8 +678,8 @@ extension _ReaderPdfTools on _ReaderPageState {
         if (mounted) _setReaderState(() {});
         return;
       }
-      await pdf.rewrite(pdfm.PdfInput(pdfm.MemorySource(input)), output, (
-        editor,
+      Future<void> render(
+        Future<void> Function(int, Uint8List, _StampBounds) stamp,
       ) async {
         for (final entry in groups.entries) {
           final boxes = entry.value;
@@ -694,11 +695,7 @@ extension _ReaderPdfTools on _ReaderPageState {
               first.pageHeight,
             ),
           );
-          await editor.addImageStamp(
-            pdfm.MemorySource(png.bytes),
-            bounds: png.bounds,
-            pages: pdfm.PdfPages.single(first.page - 1),
-          );
+          await stamp(first.page - 1, png.bytes, png.bounds);
         }
         final inkByPage = <int, List<InkStroke>>{};
         if (!vector)
@@ -718,11 +715,7 @@ extension _ReaderPdfTools on _ReaderPageState {
               page.height,
             ),
           );
-          await editor.addImageStamp(
-            pdfm.MemorySource(png.bytes),
-            bounds: png.bounds,
-            pages: pdfm.PdfPages.single(entry.key - 1),
-          );
+          await stamp(entry.key - 1, png.bytes, png.bounds);
         }
         final markupsByPage = <int, List<BookMarkup>>{};
         for (final markup in remainingMarks) {
@@ -742,24 +735,20 @@ extension _ReaderPdfTools on _ReaderPageState {
               page.height,
             ),
           );
-          await editor.addImageStamp(
-            pdfm.MemorySource(png.bytes),
-            bounds: png.bounds,
-            pages: pdfm.PdfPages.single(entry.key - 1),
-          );
+          await stamp(entry.key - 1, png.bytes, png.bounds);
         }
         for (final image in images) {
           final bytes = base64Decode(image.data);
           if (image.rotation == 0 && !jpegHasExif(bytes)) {
-            await editor.addImageStamp(
-              pdfm.MemorySource(bytes),
-              bounds: pdfm.PdfRect(
+            await stamp(
+              image.page - 1,
+              bytes,
+              (
                 x: image.x,
                 y: image.y,
                 width: image.width,
                 height: image.height,
               ),
-              pages: pdfm.PdfPages.single(image.page - 1),
             );
           } else {
             final page = pages[image.page - 1];
@@ -773,11 +762,7 @@ extension _ReaderPdfTools on _ReaderPageState {
                 page.height,
               ),
             );
-            await editor.addImageStamp(
-              pdfm.MemorySource(png.bytes),
-              bounds: png.bounds,
-              pages: pdfm.PdfPages.single(image.page - 1),
-            );
+            await stamp(image.page - 1, png.bytes, png.bounds);
           }
         }
         final textByPage = <int, List<BookTextAnnotation>>{};
@@ -797,14 +782,47 @@ extension _ReaderPdfTools on _ReaderPageState {
               page.height,
             ),
           );
-          await editor.addImageStamp(
-            pdfm.MemorySource(png.bytes),
-            bounds: png.bounds,
-            pages: pdfm.PdfPages.single(entry.key - 1),
-          );
+          await stamp(entry.key - 1, png.bytes, png.bounds);
         }
-      });
-      await publish(output.takeBytes());
+      }
+
+      PdfStamps? transformed;
+      if (kIsWeb) {
+        final indices = <int>{
+          for (final boxes in groups.values) if (boxes.isNotEmpty) boxes.first.page - 1,
+          if (!vector) for (final stroke in ink) stroke.page - 1,
+          for (final mark in remainingMarks) mark.page - 1,
+          for (final text in remainingText) text.page - 1,
+          for (final image in images) image.page - 1,
+        }..removeWhere((i) => i < 0 || i >= pages.length);
+        if (indices.isNotEmpty) {
+          try {
+            transformed = await pdfStamps(input, indices);
+          } catch (error) {
+            // Keep the existing editor available for PDFs unsupported by pdf-lib.
+            debugPrint('PDF geometry fallback: $error');
+          }
+        }
+      }
+      final session = transformed;
+      if (session != null) {
+        await render((index, bytes, b) =>
+            session.add(index, bytes, b.x, b.y, b.width, b.height));
+        await publish(await session.save());
+      } else {
+        await pdf.rewrite(pdfm.PdfInput(pdfm.MemorySource(input)), output, (
+          editor,
+        ) async {
+          await render((index, bytes, b) async {
+            await editor.addImageStamp(
+              pdfm.MemorySource(bytes),
+              bounds: pdfm.PdfRect(x: b.x, y: b.y, width: b.width, height: b.height),
+              pages: pdfm.PdfPages.single(index),
+            );
+          });
+        });
+        await publish(output.takeBytes());
+      }
       if (mounted) _setReaderState(() {});
     } finally {
       await pdf.dispose();

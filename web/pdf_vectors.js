@@ -5,17 +5,9 @@ globalThis.readconPdfVectors = async (source, payload) => {
   const { ink, shapes, texts } = JSON.parse(payload)
   const font = texts.length ? await pdf.embedFont(StandardFonts.Helvetica) : null
   const color = n => rgb(((n >>> 16) & 255) / 255, ((n >>> 8) & 255) / 255, (n & 255) / 255)
-  const sheet = number => {
-    const page = pdf.getPage(number - 1)
-    const box = page.getCropBox()
-    if (page.getRotation().angle || box.x || box.y || box.width !== page.getWidth() || box.height !== page.getHeight()) {
-      throw new Error(globalThis.readconText('bridgePdfRenderer'))
-    }
-    return page
-  }
+  const { sheet, finish } = readconPdfSheets(pdf)
   for (const stroke of [...ink, ...shapes]) {
-    const page = sheet(stroke.page)
-    const { width, height } = page.getSize()
+    const { page, width, height } = sheet(stroke.page)
     const points = stroke.points.map(([x, y]) => ({ x: x * width, y: (1 - y) * height }))
     const first = points[0], last = points.at(-1)
     const base = stroke.width * width / 400
@@ -39,11 +31,12 @@ globalThis.readconPdfVectors = async (source, payload) => {
     }
   }
   for (const item of texts) {
-    const page = sheet(item.page)
-    page.drawText(item.text, { x: item.x, y: page.getHeight() - item.y - item.fontSize,
+    const { page, height } = sheet(item.page)
+    page.drawText(item.text, { x: item.x, y: height - item.y - item.fontSize,
       font, size: item.fontSize, maxWidth: item.width, lineHeight: item.fontSize * 1.2,
       color: color(item.color), opacity: (item.color >>> 24) / 255 })
   }
+  finish()
   return pdf.save({ useObjectStreams: false, updateFieldAppearances: false })
 }
 
@@ -52,14 +45,68 @@ globalThis.readconPdfGeometry = async (source, index) => {
   if (!globalThis.PDFLib) await globalThis.readConAssets.pdf()
   const pdf = await globalThis.PDFLib.PDFDocument.load(source, { updateMetadata: false })
   const page = pdf.getPage(index)
+  return new Float64Array(readconVisibleBox(page))
+}
+
+function readconVisibleBox(page) {
   const crop = page.getCropBox()
   const media = page.getMediaBox()
   const x = Math.max(crop.x, media.x)
   const y = Math.max(crop.y, media.y)
-  return new Float64Array([
+  return [
     x, y,
     Math.min(crop.x + crop.width, media.x + media.width) - x,
     Math.min(crop.y + crop.height, media.y + media.height) - y,
     page.getRotation().angle,
-  ])
+  ]
+}
+
+// Draw in the visible page's bottom-left coordinate system. The PDF viewer
+// applies /Rotate after these operators, including for text and bitmaps.
+function readconPdfSheets(pdf) {
+  const { pushGraphicsState, popGraphicsState, concatTransformationMatrix } = globalThis.PDFLib
+  const sheets = new Map()
+  function sheet(number) {
+    if (sheets.has(number)) return sheets.get(number)
+    const page = pdf.getPage(number - 1)
+    const [x, y, w, h, angle] = readconVisibleBox(page)
+    const rotation = (angle % 360 + 360) % 360
+    const matrix = {
+      0: [1, 0, 0, 1, x, y],
+      90: [0, 1, -1, 0, x + w, y],
+      180: [-1, 0, 0, -1, x + w, y + h],
+      270: [0, -1, 1, 0, x, y + h],
+    }[rotation]
+    if (!matrix || w <= 0 || h <= 0) throw new Error('Invalid PDF page geometry')
+    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...matrix))
+    const result = { page, width: rotation % 180 ? h : w, height: rotation % 180 ? w : h }
+    sheets.set(number, result)
+    return result
+  }
+  function finish() {
+    for (const { page } of sheets.values()) page.pushOperators(popGraphicsState())
+  }
+  return { sheet, finish }
+}
+
+globalThis.readconPdfStamps = async (source, indices) => {
+  if (!globalThis.PDFLib) await globalThis.readConAssets.pdf()
+  const pdf = await globalThis.PDFLib.PDFDocument.load(source, { updateMetadata: false })
+  const transformed = indices.some(index => {
+    const page = pdf.getPage(index)
+    const [x, y, w, h, angle] = readconVisibleBox(page)
+    return angle || x || y || w !== page.getWidth() || h !== page.getHeight()
+  })
+  if (!transformed) return null
+  const { sheet, finish } = readconPdfSheets(pdf)
+  return {
+    async add(index, bytes, x, y, width, height) {
+      const image = bytes[0] === 0xff ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes)
+      sheet(index + 1).page.drawImage(image, { x, y, width, height })
+    },
+    async save() {
+      finish()
+      return pdf.save({ useObjectStreams: false, updateFieldAppearances: false })
+    },
+  }
 }
