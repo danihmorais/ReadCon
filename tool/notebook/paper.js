@@ -1,7 +1,6 @@
-export function paperTools(doc, style, t, expandPage, onToolChange, onSelection) {
+export function paperTools(doc, style, t, expandPage, onToolChange, onSelection, onFirstMark) {
   const marks = doc.spaceDoc.getMap('paper-marks');
   const sizes = doc.spaceDoc.getMap('paper-sizes');
-  const layout = doc.spaceDoc.getMap('paper-layout');
   doc.history.addToScope([marks, sizes]);
   function commit(change) {
     doc.captureSync();
@@ -605,12 +604,7 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection)
           ]];
         }
         commit(() => {
-          if (!marks.size && (layout.get('width') ?? 'auto') === 'auto') {
-            const main = viewport.closest('main');
-            const padding = getComputedStyle(main).getPropertyValue('--affine-editor-side-padding');
-            layout.set('inkWidth', layer.getBoundingClientRect().width);
-            layout.set('inkPadding', padding.trim());
-          }
+          if (!marks.size) onFirstMark?.(layer);
           marks.set(crypto.randomUUID(), mark);
         });
       }

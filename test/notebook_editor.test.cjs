@@ -679,7 +679,7 @@ test('Automatic page keeps the ink and text column aligned after rotation', asyn
   await frame.locator('main[data-ink-width]').waitFor();
   const after = await column.boundingBox();
   const moved = await ink.boundingBox();
-  assert.ok(Math.abs(after.width - before.width) < 1);
+  assert.ok(Math.abs(after.width - before.width) < 1, JSON.stringify({before,after,original,moved}));
   assert.ok(Math.abs((after.x - moved.x) - (before.x - original.x)) < 1);
   assert.deepEqual(errors, []);
 });

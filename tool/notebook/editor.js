@@ -532,7 +532,15 @@ window.readconStart = async (config, notify) => {
   const removeSelection = action(t('deleteButton'), () => paperEditor.deleteSelection());
   removeSelection.hidden = true;
   const paperEditor = paperTools(doc, () => ({ color: color.value, width: thickness.valueAsNumber }), t, expandPage, toolChanged,
-    selected => { removeSelection.hidden = !selected; });
+    selected => { removeSelection.hidden = !selected; },
+    layer => {
+      if ((layout.get('width') ?? 'auto') !== 'auto') return;
+      const column = editor.querySelector('.affine-page-root-block-container');
+      const style = getComputedStyle(column || surface);
+      layout.set('inkWidth', layer.getBoundingClientRect().width);
+      layout.set('inkPadding', style.getPropertyValue('--affine-editor-side-padding').trim());
+      layout.set('inkColumn', [style.width, style.paddingLeft, style.paddingRight]);
+    });
   action(t('write'), () => paperEditor.select('text'));
   action('↶', () => doc.undo()).title = t('undo');
   action('↷', () => doc.redo()).title = t('notebookRedo');
@@ -653,6 +661,10 @@ window.readconStart = async (config, notify) => {
       const fixed = value === 'auto' && paperMarks.size && layout.get('inkWidth');
       main.toggleAttribute('data-ink-width', !!fixed);
       main.style.setProperty('--ink-width', (fixed || 0) + 'px');
+      const [width, left, right] = layout.get('inkColumn') ?? [];
+      main.style.setProperty('--ink-column', width || 'auto');
+      main.style.setProperty('--ink-left', left || '0px');
+      main.style.setProperty('--ink-right', right || '0px');
       if (fixed) main.style.setProperty('--affine-editor-side-padding', layout.get('inkPadding') || 'initial');
       else main.style.removeProperty('--affine-editor-side-padding');
       main.toggleAttribute('data-wide', value !== 'auto');

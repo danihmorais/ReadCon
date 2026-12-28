@@ -7,7 +7,7 @@ class FlashcardRepository {
   bool indexed = false;
 
   List<FlashcardDeck> load(PreferencesStore prefs, List<String> invalid) {
-    final rows = prefs.deckIndex();
+    final rows = prefs.deckIndex(onInvalid: invalid.add);
     indexed = rows != null;
     if (rows != null) {
       StudySchema.migrate({'schemaVersion': prefs.getInt('schemaVersion') ?? 1});

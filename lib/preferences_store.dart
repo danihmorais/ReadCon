@@ -170,16 +170,51 @@ class PreferencesStore {
     return changes;
   }
 
-  List<(String, String Function())>? deckIndex() {
+  List<(String, String Function())>? deckIndex({void Function(String)? onInvalid}) {
     final rows = _values['flashcard_decks'];
     final headers = _values['readcon_headers'];
     if (rows is! List || headers is! List || rows.length != headers.length || rows.isEmpty) return null;
     final changes = _cardChanges(rows.length);
-    return [
-      for (var i=0; i<rows.length; i++)
-        _indexedRow(i, _withReview(rows[i] as String, i),
-            getString('readcon_header:$i') ?? headers[i] as String, changes[i]),
-    ];
+    final result = <(String, String Function())>[];
+    for (var i = 0; i < rows.length; i++) {
+      final base = rows[i];
+      final header = _values['readcon_header:$i'] ?? headers[i];
+      final patches = changes[i];
+      final review = _values[_review(i)];
+      // Keep damaged overlays with their source when falling back to the
+      // base row. A full save clears the separate patch keys.
+      var reported = false;
+      void preserve() {
+        if (reported) return;
+        reported = true;
+        onInvalid!(jsonEncode([
+          base, header, review,
+          if (patches != null) {for (final e in patches.entries) '${e.key}': e.value},
+        ]));
+      }
+
+      try {
+        final row = _withReview(base as String, i);
+        final indexed = _indexedRow(i, row, header as String, patches);
+        if (onInvalid == null || patches == null) {
+          result.add(indexed);
+        } else {
+          result.add((indexed.$1, () {
+            try {
+              return indexed.$2();
+            } catch (_) {
+              preserve();
+              return row;
+            }
+          }));
+        }
+      } catch (_) {
+        if (onInvalid == null) rethrow;
+        preserve();
+        if (base is String) result.add(('', () => base));
+      }
+    }
+    return result;
   }
 
   (String, String Function()) _indexedRow(int index, String row, String header, Map<int,String>? changes) {
@@ -191,16 +226,9 @@ class PreferencesStore {
           changes.entries.every((e) => saved.patches[e.key] == e.value)) {
         return saved.merged;
       }
-      final Map data;
-      final Map metadata;
-      try {
-        data = jsonDecode(row) as Map;
-        metadata = jsonDecode(header) as Map;
-      } catch (_) {
-        return row;
-      }
-      if (data['cards'] is! List) return row;
+      final data = jsonDecode(row) as Map;
       final cards = data['cards'] as List;
+      final metadata = jsonDecode(header) as Map;
       if (metadata['id'] != null && metadata['id'] != data['id']) {
         throw StateError(appMessages.savedReviewDeckMismatch);
       }

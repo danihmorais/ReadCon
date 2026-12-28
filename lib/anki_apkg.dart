@@ -921,8 +921,10 @@ List<FlashcardDeck> _readAnkiCollection(
     final queue = (cardRow['queue'] as num?)?.toInt() ?? 0;
     final type = (cardRow['type'] as num?)?.toInt() ?? 0;
     final filtered = ((cardRow['odid'] as num?)?.toInt() ?? 0) != 0;
-    final due = (cardRow[filtered ? 'odue' : 'due'] as num?)?.toInt() ?? 0;
-    final dueAt = ankiDueDate(creationDate, due, queue, type, filtered: filtered);
+    final due = cardRow[filtered ? 'odue' : 'due'];
+    final dueAt = due is num && due.isFinite
+        ? ankiDueDate(creationDate, due.toInt(), queue, type, filtered: filtered)
+        : null;
     final reviewCount = (cardRow['reps'] as num?)?.toInt() ?? 0;
     final factor = (cardRow['factor'] as num?)?.toDouble() ?? 2500;
     final history = reviewsByCard[(cardRow['id'] as num).toInt()] ?? <FlashcardReview>[];
