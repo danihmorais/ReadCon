@@ -21,6 +21,39 @@ class OpdsCatalogEntry {
 }
 
 class OpdsCatalogParser {
+  static Uri catalogUri(String raw) {
+    final address = raw.trim();
+    final uri = Uri.tryParse(address);
+    if (uri == null || !_webAddress(uri) || address.contains('\\')) {
+      throw FormatException(appMessages.invalidArticleUrl);
+    }
+    return uri;
+  }
+
+  static bool _webAddress(Uri uri) {
+    final host = uri.host;
+    return (uri.scheme == 'http' || uri.scheme == 'https') &&
+        host.isNotEmpty && !host.contains('%') && !host.startsWith('.') &&
+        !host.contains('..') && uri.port > 0 && uri.port <= 65535;
+  }
+
+  static Stream<List<int>> bookStream(
+    Stream<List<int>> stream, String extension, String contentType,
+  ) async* {
+    final type = _mimeType(contentType);
+    if ((type == 'text/html' || type == 'application/xhtml+xml') &&
+        extension != 'html' && extension != 'htm') {
+      throw FormatException(appMessages.errorInvalidFile);
+    }
+    var received = false;
+    await for (final chunk in stream.timeout(const Duration(seconds: 30))) {
+      if (chunk.isEmpty) continue;
+      received = true;
+      yield chunk;
+    }
+    if (!received) throw FormatException(appMessages.emptyDocument);
+  }
+
   static List<OpdsCatalogEntry> parse({
     required Uri baseUri,
     required List<int> bodyBytes,
@@ -148,7 +181,7 @@ class OpdsCatalogParser {
     }
 
     for (final link in _maps(feed['links'])) {
-      if (!_relations(link['rel']).contains('next')) continue;
+      if (link['templated'] == true || !_relations(link['rel']).contains('next')) continue;
       final uri = _resolve(baseUri, link['href']);
       if (uri == null) continue;
       final title = _string(link['title']);
@@ -171,25 +204,33 @@ class OpdsCatalogParser {
     String fallbackBookTitle,
     String nextPageTitle,
   ) {
+    final root = xml.rootElement;
+    final prefix = root.name.prefix;
+    final namespace = root.getAttribute(prefix == null ? 'xmlns' : 'xmlns:$prefix');
+    if (root.name.local != 'feed' ||
+        (namespace != null && namespace.isNotEmpty &&
+            namespace != 'http://www.w3.org/2005/Atom')) {
+      throw FormatException(appMessages.errorInvalidFile);
+    }
+    Iterable<XmlElement> children(XmlElement parent, String name) =>
+        parent.childElements.where((child) => child.name.local == name);
     final entries = <OpdsCatalogEntry>[];
 
-    for (final entry in xml.findAllElements('entry')) {
-      final titles = entry.findElements('title');
-      final title = titles.isEmpty
-          ? fallbackBookTitle
-          : titles.first.innerText.trim();
-      final links = entry.findElements('link').toList();
+    for (final entry in children(root, 'entry')) {
+      final title = children(entry, 'title').firstOrNull?.innerText.trim() ?? '';
+      final links = children(entry, 'link');
       XmlElement? acquisitionLink;
       XmlElement? catalogLink;
 
       for (final link in links) {
         final resolved = _resolve(baseUri, link.getAttribute('href'));
         if (resolved == null) continue;
+        final type = _mimeType(link.getAttribute('type') ?? '');
         if (acquisitionLink == null &&
-            bookExtension(resolved, link.getAttribute('type') ?? '') != null &&
-            (link.getAttribute('rel') ?? '').toLowerCase().contains(
-              'acquisition',
-            ) &&
+            type != 'text/html' && type != 'application/xhtml+xml' &&
+            !link.childElements.any((e) => e.name.local == 'indirectAcquisition') &&
+            bookExtension(resolved, type) != null &&
+            (link.getAttribute('rel') ?? '').toLowerCase().contains('acquisition') &&
             !_isXmlCatalogLink(link)) {
           acquisitionLink = link;
         }
@@ -206,7 +247,7 @@ class OpdsCatalogParser {
 
       entries.add(
         OpdsCatalogEntry(
-          title: title,
+          title: title.isEmpty ? fallbackBookTitle : title,
           uri: uri,
           type: selectedLink.getAttribute('type') ?? '',
           isCatalog: acquisitionLink == null,
@@ -214,7 +255,7 @@ class OpdsCatalogParser {
       );
     }
 
-    for (final link in xml.rootElement.findElements('link')) {
+    for (final link in children(root, 'link')) {
       if (link.getAttribute('rel')?.toLowerCase() != 'next') continue;
       final uri = _resolve(baseUri, link.getAttribute('href'));
       if (uri == null) continue;
@@ -245,7 +286,9 @@ class OpdsCatalogParser {
           relation == 'preview' ||
           relation == 'subscribe' ||
           relation == 'http://opds-spec.org/acquisition' ||
-          relation.startsWith('http://opds-spec.org/acquisition/');
+          relation.startsWith('http://opds-spec.org/acquisition/') ||
+          relation == 'https://opds-spec.org/acquisition' ||
+          relation.startsWith('https://opds-spec.org/acquisition/');
     });
   }
 
@@ -323,7 +366,7 @@ class OpdsCatalogParser {
     if (href.isEmpty) return null;
     try {
       final resolved = baseUri.resolve(href);
-      if (resolved.host.isEmpty || (resolved.scheme != 'http' && resolved.scheme != 'https')) {
+      if (!_webAddress(resolved)) {
         return null;
       }
       return resolved;

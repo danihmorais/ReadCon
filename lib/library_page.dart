@@ -807,6 +807,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
   }
 
   Future<void> _import() async {
+    final destination = _readingPath;
     final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: [
@@ -894,7 +895,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           name: outputName,
           ext: outputExt,
           storageId: storageId,
-          folderPath: _readingPath,
+          folderPath: _readingFolders.contains(destination) ? destination : '',
         ));
       } catch (error) {
         if (mounted) {
@@ -2233,6 +2234,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
   }
 
   Future<void> _addUrl() async {
+    final destination = _readingPath;
     final c = TextEditingController();
     Future<void> cancel(BuildContext dialogContext) async {
       if (c.text.trim().isNotEmpty &&
@@ -2271,12 +2273,13 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         throw FormatException(AppLocalizations.of(context)!.invalidArticleUrl);
       final response = await _fetchArticleOrCatalog(uri);
       if (!mounted) return;
-      if (response.statusCode < 200 || response.statusCode >= 400) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
         );
       }
       final source = decodeArticle(response.bodyBytes, response.headers['content-type']);
+      if (source.trim().isEmpty) throw FormatException(appMessages.emptyDocument);
       final heading = html.parse(source).querySelector('title')?.text.trim();
       final title = heading == null || heading.isEmpty ? uri.host : heading;
       final storageId = DocumentStorage.createId();
@@ -2291,7 +2294,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
       await _commitImport(Book(
         name: title,
         ext: 'html',
-        folderPath: _readingPath,
+        folderPath: _readingFolders.contains(destination) ? destination : '',
         storageId: storageId,
       ));
       if (mounted)
@@ -2346,31 +2349,15 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     final url = c.text.trim();
     c.dispose();
     if (!mounted || confirmed != true || url.isEmpty) return;
-    if (!catalogs.contains(url)) {
-      setState(() => catalogs.add(url));
-      try {
-        await _save();
-      } catch (_) {
-        catalogs.remove(url);
-        if (mounted) {
-          setState(() {});
-          _messages.showTimedNotice(
-            SnackBar(content: Text(_appStrings(context).catalogSaveFailure)),
-          );
-        }
-        return;
-      }
-    }
-    if (!mounted) return;
-    await _openCatalog(url);
+    await _openCatalog(url, remember: true);
   }
 
-  Future<void> _openCatalog(String raw) async {
+  Future<void> _openCatalog(String raw, {bool remember = false}) async {
     try {
-      final uri = Uri.parse(raw);
+      final uri = OpdsCatalogParser.catalogUri(raw);
       final response = await _fetchArticleOrCatalog(uri);
       if (!mounted) return;
-      if (response.statusCode < 200 || response.statusCode >= 400) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
         );
@@ -2382,6 +2369,22 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         fallbackBookTitle: AppLocalizations.of(context)!.bookSingular,
         nextPageTitle: _appStrings(context).nextPage,
       );
+      if (remember && !catalogs.contains(raw)) {
+        setState(() => catalogs.add(raw));
+        try {
+          await _save();
+        } catch (_) {
+          catalogs.remove(raw);
+          if (mounted) {
+            setState(() {});
+            _messages.showTimedNotice(
+              SnackBar(content: Text(_appStrings(context).catalogSaveFailure)),
+            );
+          }
+          return;
+        }
+        if (!mounted) return;
+      }
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -2402,7 +2405,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
                     trailing: Icon(
                       e.isCatalog
                           ? Icons.folder_open_outlined
-                          : Icons.download_outlined,
+                          : e.isExternal ? Icons.open_in_new : Icons.download_outlined,
                     ),
                     onTap: () {
                       Navigator.pop(d);
@@ -2460,7 +2463,9 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     String title,
     String mediaType,
   ) async {
+    final destination = _readingPath;
     final client = http.Client();
+    setState(() => _loadingRequests++);
     try {
       var extension = OpdsCatalogParser.bookExtension(uri, mediaType);
       if (extension == null) throw FormatException(appMessages.unsupportedFormat);
@@ -2469,7 +2474,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           .send(request)
           .timeout(const Duration(seconds: 30));
       if (!mounted) return;
-      if (response.statusCode < 200 || response.statusCode >= 400) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception(
           AppLocalizations.of(context)!.httpStatusError(response.statusCode),
         );
@@ -2483,10 +2488,13 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         throw FormatException(AppLocalizations.of(context)!.bookSizeLimit);
       }
 
+      final content = OpdsCatalogParser.bookStream(
+        response.stream, extension, response.headers['content-type'] ?? '',
+      );
       final storageId = DocumentStorage.createId();
       if (_convertedFormats.contains(extension)) {
         final bytes = BytesBuilder(copy: false);
-        await for (final chunk in response.stream) {
+        await for (final chunk in content) {
           if (bytes.length + chunk.length > maximumOtherFormatBytes) {
             throw FormatException(appMessages.fileOver8Mb);
           }
@@ -2498,7 +2506,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
       } else {
         await DocumentStorage.writeStream(
           storageId,
-          response.stream,
+          content,
           maxBytes: supportsLargeFiles ? null : maximumOtherFormatBytes,
         );
       }
@@ -2506,7 +2514,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         name: '$title.$extension',
         ext: extension,
         storageId: storageId,
-        folderPath: _readingPath,
+        folderPath: _readingFolders.contains(destination) ? destination : '',
       ));
     } catch (error) {
       if (mounted) {
@@ -2520,6 +2528,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
       }
     } finally {
       client.close();
+      if (mounted) setState(() => _loadingRequests--);
     }
   }
 

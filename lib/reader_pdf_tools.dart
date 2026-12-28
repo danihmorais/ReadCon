@@ -318,9 +318,13 @@ extension _ReaderPdfTools on _ReaderPageState {
 
   Future<void> _captureSnapshot() async {
     final strings = _appStrings(context);
+    // Let the selection handles and active tool preview leave the frame.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
     final renderObject = _snapshotBoundaryKey.currentContext
         ?.findRenderObject();
-    if (renderObject is! RenderRepaintBoundary) {
+    if (renderObject is! RenderRepaintBoundary ||
+        !renderObject.attached || !renderObject.hasSize || renderObject.size.isEmpty) {
       ScaffoldMessenger.of(
         context,
       ).showTimedNotice(SnackBar(content: Text(strings.snapshotPageNotReady)));
@@ -343,15 +347,17 @@ extension _ReaderPdfTools on _ReaderPageState {
       );
       if (data == null)
         throw FormatException(strings.snapshotImageGenerationError);
-      final bytes = data.buffer.asUint8List();
+      if (!mounted) return;
+      final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
       final result = await FilePicker.saveFile(
         fileName: 'readcon-pagina-${DateTime.now().millisecondsSinceEpoch}.png',
         mimeType: 'image/png',
         bytes: bytes,
       );
-      if (result != null && mounted) {
-        ScaffoldMessenger.of(context)
-            .showTimedNotice(SnackBar(content: Text(strings.snapshotSaved)));
+      if (mounted && (result != null || kIsWeb)) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(content: Text(result == null ? strings.uiDownloadRequested : strings.snapshotSaved)),
+        );
       }
     } catch (error) {
       if (mounted) {
