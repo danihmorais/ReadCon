@@ -68,6 +68,13 @@ class _NoteBlock {
         ..checked = m['checked'];
 }
 
+// Older editor indexes included the page title before the first block.
+String _notebookBody(String title, String text, Map<String, dynamic>? rich) {
+  if (rich == null || rich['bodyIndex'] == true) return text;
+  if (text == title) return '';
+  return text.startsWith('$title\n') ? text.substring(title.length + 1) : text;
+}
+
 class _NoteNode {
   _NoteNode(this.name, {String? id}) : id = id ?? DocumentStorage.createId();
   String id;
@@ -85,7 +92,7 @@ class _NoteNode {
   final links = <String>{};
   final versions = <Map<String, dynamic>>[];
   String get content =>
-      rich == null ? blocks.map((b) => b.text).join('\n') : indexText;
+      rich == null ? blocks.map((b) => b.text).join('\n') : _notebookBody(name, indexText, rich);
 
   Map<String, dynamic> snapshot() => {
     'time': DateTime.now().millisecondsSinceEpoch,
@@ -529,8 +536,15 @@ class _NotebooksPageState extends State<NotebooksPage>
     }
   }
 
-  Future<void> _expandBranch(_NoteNode root, {bool history = false}) async {
+  Future<void> _expandBranch(
+    _NoteNode root, {
+    bool history = false,
+    int? searchRequest,
+  }) async {
     for (final node in [root, for (final p in walk([root])) p.last]) {
+      if (searchRequest != null && (!mounted || searchRequest != _searchRequest)) {
+        return;
+      }
       if (node.deferred || history && node.pendingHistory.isNotEmpty) {
         await _hydrate(node, history: history);
       }
@@ -541,10 +555,10 @@ class _NotebooksPageState extends State<NotebooksPage>
     final next = foldReaderSearch(value.trim());
     final request = ++_searchRequest;
     try {
-      if (next.isNotEmpty) await _expandBranch(page);
+      if (next.isNotEmpty) await _expandBranch(page, searchRequest: request);
       if (mounted && request == _searchRequest) setState(() => query = next);
     } catch (_) {
-      if (mounted) setState(() => failed = true);
+      if (mounted && request == _searchRequest) setState(() => failed = true);
     }
   }
 
@@ -680,7 +694,7 @@ class _NotebooksPageState extends State<NotebooksPage>
       try {
         await _hydrate(next.last);
       } catch (_) {
-        if (mounted) setState(() => failed = true);
+        if (mounted && request == _navigation) setState(() => failed = true);
         return;
       }
       if (!mounted || request != _navigation) return;
@@ -755,12 +769,9 @@ class _NotebooksPageState extends State<NotebooksPage>
     );
     if (result == null || !mounted) return;
     if (node != null) {
-      if (node.rich?['bodyIndex'] != true &&
-          node.indexText.startsWith('${node.name}\n')) {
-        node.indexText = node.indexText.substring(node.name.length + 1);
-      } else if (node.rich?['bodyIndex'] != true &&
-          node.indexText == node.name) {
-        node.indexText = '';
+      if (node.rich != null && node.rich?['bodyIndex'] != true) {
+        node.indexText = node.content;
+        node.rich = {...node.rich!, 'bodyIndex': true};
       }
       node.name = result;
       editorGeneration++;
@@ -1032,7 +1043,8 @@ class _NotebooksPageState extends State<NotebooksPage>
                     onPressed: () {
                       if (!mounted) return;
                       p.blocks.insert(math.min(i, p.blocks.length), b);
-                      save();
+                      dirty.add(p);
+                      save(mark: false);
                     },
                   ),
                 ),

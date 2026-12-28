@@ -513,14 +513,26 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
     function erase(e) {
       const box = layer.getBoundingClientRect();
       const clip = viewport.getBoundingClientRect();
-      if ([box, clip].some(r => e.clientX < r.left || e.clientY < r.top ||
-          e.clientX > r.left + r.width || e.clientY > r.top + r.height)) {
-        active.lastHitPoint = null;
-        return;
-      }
       const end = [e.clientX - box.left, e.clientY - box.top];
-      const route = [active.lastHitPoint ?? end, end];
-      active.lastHitPoint = end;
+      const start = active.lastHitPoint ?? end;
+      const left = Math.max(0, clip.left - box.left);
+      const top = Math.max(0, clip.top - box.top);
+      const right = Math.min(box.width, clip.left + clip.width - box.left);
+      const bottom = Math.min(box.height, clip.top + clip.height - box.top);
+      const inside = ([x,y]) => x >= left && x <= right && y >= top && y <= bottom;
+      active.lastHitPoint = inside(end) ? end : null;
+      // Finish the visible part of an exit, then break the path until re-entry.
+      if (!inside(start) && !inside(end)) return;
+      const route = [inside(start) ? start : end, end];
+      if (!inside(end)) {
+        const [x,y] = start;
+        const dx = end[0]-x, dy = end[1]-y;
+        const t = Math.min(
+          dx ? ((dx > 0 ? right : left)-x)/dx : Infinity,
+          dy ? ((dy > 0 ? bottom : top)-y)/dy : Infinity,
+        );
+        route[1] = [x+dx*t, y+dy*t];
+      }
       for (const el of layer.children) {
         const id = el.dataset.mark;
         const mark = marks.get(id);
@@ -548,7 +560,10 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
     function shift(dx,dy) {
       const box = layer.getBoundingClientRect();
       const { left, right, top, bottom } = selectionBounds();
-      return [Math.max(-left,Math.min(dx,box.width-right)),Math.max(-top,Math.min(dy,box.height-bottom))];
+      // An already clipped stroke may move inward, but never jump on a tap.
+      const clamp = (delta, low, high) =>
+        Math.max(Math.min(0,low),Math.min(delta,Math.max(0,high)));
+      return [clamp(dx,-left,box.width-right),clamp(dy,-top,box.height-bottom)];
     }
     layer.onpointermove = (e) => {
       if (active?.pointer !== e.pointerId) return;
@@ -594,6 +609,7 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
           Math.hypot(a-x,b-y) < 4) return;
       if (['rect','diamond','triangle','ellipse'].includes(tool) && (x === a || y === b)) return;
       mark.points.push([a, b]);
+      if (tool === 'lasso' && !mark.points.some(([u,v]) => Math.hypot(u-x,v-y) >= 4)) return;
       if (mark.points.length === 2 && x === a && y === b) mark.points[1] = [x + 0.1, y];
       if (tool !== 'brush' && tool !== 'lasso') mark.points = [mark.points[0], mark.points.at(-1)];
       if (tool === 'lasso') {

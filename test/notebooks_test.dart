@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:readcon/main.dart';
+import 'package:readcon/preferences_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -349,6 +351,14 @@ void main() {
       expect(opened, source);
       await menu('Create flashcard');
       await tap(find.text('Proofs'));
+      final answer = find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(TextFormField),
+      ).last;
+      await tester.enterText(answer, '   ');
+      await tap(find.text('Create'));
+      expect(find.text('Required field'), findsOneWidget);
+      expect(deck.cards, isEmpty);
+      await tester.enterText(answer, 'Three sides');
       await tap(find.text('Create'));
       expect(deck.cards.single.tags, ['Study_notes']);
       expect(deck.cards.single.front, 'Triangle');
@@ -362,4 +372,68 @@ void main() {
       expect(find.text('Three sides'), findsOneWidget);
     },
   );
+
+  test('recordings reject empty data and keep their container and card side', () {
+    expect(() => cardRecordingMedia(Uint8List(0), 'audio/mp4', 'front'),
+        throwsFormatException);
+    final media = cardRecordingMedia(
+      Uint8List.fromList([1, 2]), 'Audio/Ogg; codecs=opus', 'back',
+    );
+    expect(media.name, endsWith('.ogg'));
+    expect(media.mimeType, 'audio/ogg');
+    expect(media.side, 'back');
+    expect(media.data, 'AQI=');
+  });
+
+  test('notebook extraction separates ungrouped quotes and skips hidden notes', () async {
+    final book = Book(name: 'PDF', ext: 'pdf', storageId: 'test');
+    BookMarkup mark(String kind, String text, {int flags = 0}) => BookMarkup(
+      kind: kind, text: text, page: 1, selectionId: '', points: const [], flags: flags,
+    );
+    book.markups.addAll([
+      mark('textHighlight', 'One'), mark('textHighlight', 'Two'),
+      mark('note', 'Visible'), mark('pin', 'Hidden', flags: PdfMarkupOperations.flagHidden),
+      mark('hyperlink', 'https://example.org'),
+    ]);
+    final lines = await notebookBookHighlights(book);
+    expect(lines.map((entry) => entry.text), ['One', 'Two', 'Visible']);
+    expect(lines.last.heading, isFalse);
+  });
+
+  testWidgets('statistics ignore deleted targets until undo and omit legacy titles', (tester) async {
+    Map<String, dynamic> node(String id, List children) => {
+      'name': id, 'id': id, 'children': children, 'blocks': [],
+    };
+    final a = node('Alpha', [])
+      ..['links'] = ['Beta', 'Alpha', 'missing']
+      ..['rich'] = {'data': 'AQ==', 'files': {}}
+      ..['text'] = 'Alpha\nbody';
+    final b = node('Beta', [])
+      ..['rich'] = {'data': 'AQ==', 'files': {}, 'bodyIndex': true}
+      ..['text'] = 'Beta\nbody';
+    final root = node('root', [node('Book', [node('Section', [a,b])])])
+      ..['path'] = [0,0];
+    SharedPreferences.setMockInitialValues({'readcon_notebooks_v1': jsonEncode(root)});
+    await tester.pumpWidget(const MaterialApp(
+      locale: Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: NotebooksPage()),
+    ));
+    await tester.pumpAndSettle();
+    Future<NotebookStats> stats() async =>
+        loadNotebookStats(await PreferencesStore.getInstance());
+    final before = await stats();
+    expect(before.words, 3);
+    expect(before.links, 1);
+    expect(before.byNotebook.single.pages, 2);
+    await tester.tap(find.byTooltip('Delete page').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect((await stats()).links, 0);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect((await stats()).links, 1);
+  });
 }

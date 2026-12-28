@@ -299,7 +299,10 @@ window.readconStart = async (config, notify) => {
         if (offset || !model.text.length) index++;
         if (offset && offset < model.text.length) {
           const text = model.text.split(offset);
-          doc.addBlock(model.flavour, { type: model.type, text }, parent.id, index);
+          const tail = { type: model.type, text };
+          if (model.flavour === 'affine:list' && model.type === 'todo')
+            tail.checked = model.checked;
+          doc.addBlock(model.flavour, tail, parent.id, index);
         }
       }
       id = doc.addBlock(flavour, props, parent?.id ?? note(), index);
@@ -420,10 +423,14 @@ window.readconStart = async (config, notify) => {
     completeStop;
   function stopAudio() {
     if (!finishing && recording) {
-      finishing = new Promise((resolve) => {
-        completeStop = resolve;
+      const done = new Promise(resolve => { completeStop = resolve; });
+      finishing = done;
+      try {
         recording.stop();
-      });
+      } catch (error) {
+        recording.finish(error);
+      }
+      return done;
     }
     return finishing;
   }
@@ -441,17 +448,25 @@ window.readconStart = async (config, notify) => {
         return;
       }
       const recorder = new MediaRecorder(stream);
-      recording = recorder;
       const chunks = [];
       recorder.ondataavailable = (e) => chunks.push(e.data);
-      recorder.onstop = async () => {
+      let finished = false;
+      async function finish(failure) {
+        if (finished) return;
+        finished = true;
         stream.getTracks().forEach((track) => track.stop());
         try {
           button.disabled = true;
           button.textContent = t('notebookSavingAudio');
-          const blob = new Blob(chunks, { type: recorder.mimeType });
+          if (failure) throw failure;
+          const type = recorder.mimeType || chunks.find(chunk => chunk.type)?.type || 'audio/webm';
+          const blob = new Blob(chunks, { type });
           if (!blob.size) throw new Error('Empty recording');
-          const name = 'ReadCon-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : '.webm');
+          const extension = {
+            'audio/ogg': '.ogg', 'application/ogg': '.ogg', 'audio/mp4': '.m4a',
+            'video/mp4': '.m4a', 'audio/wav': '.wav', 'audio/mpeg': '.mp3',
+          }[blob.type.split(';')[0].trim()] ?? '.webm';
+          const name = 'ReadCon-' + Date.now() + extension;
           const sourceId = await doc.blobSync.set(blob);
           place(
             'affine:attachment',
@@ -471,7 +486,9 @@ window.readconStart = async (config, notify) => {
           completeStop?.();
           completeStop = null;
         }
-      };
+      }
+      recording = { stop: () => recorder.stop(), finish };
+      recorder.onstop = () => finish();
       recorder.start();
       notify({ audioBusy: true });
       button.textContent = t('notebookSaveAudio');

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -70,5 +71,77 @@ void main() {
     expect(readerGestureHasExtent(ReaderTool.line, horizontal, size), isTrue);
     expect(readerGestureHasExtent(ReaderTool.line, dot, size), isFalse);
     expect(readerGestureHasExtent(ReaderTool.ink, dot, size), isTrue);
+  });
+
+  test('ellipse and legacy triangle bounds are not painted corners', () {
+    const corner = Rect.fromLTWH(.09, .09, .05, .05);
+    const all = Rect.fromLTWH(0, 0, 1, 1);
+    for (final kind in ['ellipse', 'polygon', 'rectangle']) {
+      final mark = BookMarkup(
+        page: 1, kind: kind, points: const [Offset(.1, .1), Offset(.9, .9)],
+      );
+      expect(readerOutlineInside(mark, corner.contains), kind == 'rectangle');
+      expect(readerOutlineInside(mark, all.contains), isTrue);
+    }
+  });
+
+  test('mixed selection expands only matching visible, editable lines', () {
+    BookMarkup line(int page, [int flags = 0]) => BookMarkup(
+      page: page, kind: 'textUnderline', points: const [],
+      selectionId: 'group', flags: flags,
+    );
+    final first = line(1), second = line(1), other = Object();
+    final marks = [
+      first, second, line(2), line(1, PdfMarkupOperations.flagLocked),
+      line(1, PdfMarkupOperations.flagHidden),
+    ];
+    expect(expandReaderSelection({first, other}, marks),
+        unorderedEquals([first, second, other]));
+  });
+
+  test('PDF overlays retain interleaved colors per page', () {
+    BookHighlight mark(int page, int color) => BookHighlight(
+      start: 0, end: 1, quote: 'A', color: color,
+      pdfBoxes: [
+        PdfHighlightBox(page: page, pageWidth: 100, pageHeight: 100,
+            left: 10, right: 70, bottom: 20, top: 40),
+      ],
+    );
+    final pages = pdfHighlightLayers([
+      mark(1, 1), mark(2, 3), mark(1, 2), mark(1, 1),
+    ]);
+    expect(pages[1]!.map((entry) => entry.$2), [1, 2, 1]);
+    expect(pages[2]!.single.$2, 3);
+  });
+
+  test('PDF images require a supported signature for direct stamps', () {
+    expect(canStampImageBytes(Uint8List.fromList(
+        [137, 80, 78, 71, 13, 10, 26, 10])), isTrue);
+    expect(canStampImageBytes(Uint8List.fromList('RIFFxxxxWEBP'.codeUnits)), isFalse);
+    expect(canStampImageBytes(Uint8List(0)), isFalse);
+  });
+
+  test('reader speed survives a device preference round trip', () {
+    for (final rate in [.25, .95, 1.0, 1.5]) {
+      expect(readerSpeechRate(rate.toString()), rate);
+    }
+    for (final invalid in ['', 'NaN', 'Infinity', 'invalid']) {
+      expect(readerSpeechRate(invalid), 1);
+    }
+    expect(readerSpeechRate('-3'), .25);
+    expect(readerSpeechRate('42'), 1.5);
+  });
+
+  test('paged search retains overlapping matches across a page boundary', () {
+    final cursor = TextOccurrenceCursor([0, 2, 4, 8], 3, 1);
+    expect(cursor.seekPage(3), 1);
+    expect(cursor.match(3, 4), 2);
+    expect(cursor.match(4, 5), 2);
+    expect(cursor.match(5, 7), 1);
+    expect(cursor.match(7, 8), 0);
+    expect(cursor.seekPage(11), 4);
+    expect(cursor.seekPage(0), 0);
+    expect(cursor.match(0, 2), 1);
+    expect(TextOccurrenceCursor([], 0, -1).seekPage(0), 0);
   });
 }

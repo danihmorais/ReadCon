@@ -391,3 +391,92 @@ test('blank notes can be corrected or cancelled before committing', () => {
     assert.equal([...marks.values()][0].label,'text')
   }
 })
+
+test('selecting a stroke on a margin never nudges it on an untouched axis', () => {
+  const {drag,marks}=paper('',40)
+  drag('brush',[[2,80],[70,80]])
+  const original=[...marks.values()][0]
+  drag('default',[[45,80],[45,80]])
+  assert.equal([...marks.values()][0],original)
+  drag('default',[[45,80],[45,100]])
+  assert.equal([...marks.values()][0].points[0][0],2)
+  assert.equal([...marks.values()][0].points[0][1],100)
+})
+
+test('eraser clips the release segment at each paper edge', () => {
+  for (const [x,y] of [[401,200],[-1,200],[200,401],[200,-1]]) {
+    const {drag,marks}=paper()
+    const a=x===200?200:x<0?10:390, b=y===200?200:y<0?10:390
+    drag('brush',[[a,b],[a+1,b+1]])
+    drag('eraser',[[200,200],[x,y]])
+    assert.equal(marks.size,0)
+  }
+})
+
+test('lasso taps and tiny jitter cannot delete crossed strokes', () => {
+  for (const end of [[90,80],[91,81]]) {
+    const {drag,api,marks}=paper()
+    drag('brush',[[70,80],[120,80]])
+    drag('brush',[[90,60],[90,100]])
+    drag('lasso',[[90,80],end])
+    assert.equal(api.deleteSelection(),false)
+    assert.equal(marks.size,2)
+  }
+})
+
+test('splitting a checked task keeps the state of its trailing text', () => {
+  const js = source('editor')
+  const added = []
+  const model = {flavour:'affine:list',type:'todo',checked:true,
+    text:{length:6,split:i=>'abcdef'.slice(i)}}
+  const doc = {
+    captureSync(){}, transact(fn){fn()}, getBlock:()=>({model}),
+    getParent:()=>({id:'parent',children:[model]}),
+    addBlock(flavour,props,parent,index){added.push({flavour,props,parent,index});return 'id'},
+  }
+  const ctx={doc,requestAnimationFrame(){},cursor:null}
+  vm.runInNewContext(js.slice(js.indexOf('function place('),js.indexOf('let imports')),ctx)
+  ctx.place('affine:image',{}, {id:'task',offset:3})
+  assert.equal(added[0].props.text,'def')
+  assert.equal(added[0].props.checked,true)
+})
+
+function notebookMic(failStop) {
+  const js = source('editor')
+  const state={stops:0,button:{isConnected:true}}
+  const ctx={
+    navigator:{mediaDevices:{async getUserMedia(){
+      return {getTracks:()=>[{stop(){state.stops++}}]}
+    }}},
+    MediaRecorder:class {
+      start(){this.ondataavailable({data:new Blob(['audio'],{type:'audio/ogg;codecs=opus'})})}
+      stop(){if(failStop) throw Error('stop');queueMicrotask(()=>this.onstop())}
+    },
+    Blob,t:key=>key,notify:v=>state.busy=v.audioBusy,notice:v=>state.message=v,
+    console:{error(){}},doc:{blobSync:{set:async()=> 'id'}},
+    place:(_,props)=>state.file=props,save(){},
+  }
+  vm.runInNewContext(js.slice(js.indexOf('let recording,'),js.indexOf('const stroke =')),ctx)
+  state.press=()=>ctx.audio(state.button)
+  return state
+}
+
+test('audio uses the actual Ogg chunk type when the recorder omits it',async()=>{
+  const mic=notebookMic(false)
+  await mic.press()
+  await mic.press()
+  assert.equal(mic.file.type,'audio/ogg;codecs=opus')
+  assert.match(mic.file.name,/\.ogg$/)
+  assert.equal(mic.busy,false)
+})
+
+test('a stop exception releases the microphone and editor navigation',async()=>{
+  const mic=notebookMic(true)
+  await mic.press()
+  await mic.press()
+  assert.equal(mic.busy,false)
+  assert.equal(mic.button.disabled,false)
+  assert.equal(mic.stops,1)
+  assert.equal(mic.message,'notebookCouldNotAttachAudio')
+  assert.equal(mic.file,undefined)
+})

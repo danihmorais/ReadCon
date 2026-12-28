@@ -348,8 +348,10 @@ extension _ReaderAudioTools on _ReaderPageState {
       }
       if (!mounted || !_audioSheetOpen) return;
       _audioRequest++;
-      await _audioPlayer?.stop();
-      _playingNote = null;
+      await _playCommands.run(() async {
+        await _audioPlayer?.stop();
+        _playingNote = null;
+      });
       final encoder = kIsWeb && await recorder.isEncoderSupported(AudioEncoder.opus)
           ? AudioEncoder.opus
           : AudioEncoder.aacLc;
@@ -628,18 +630,30 @@ extension _ReaderAudioTools on _ReaderPageState {
     }
   }
 
+  // Removing a different note must not invalidate an in-flight play request.
+  // The membership check in _playAudioNote already rejects deleted notes.
+  Future<void> _stopRemovedAudio(Set<Object> removed) async {
+    if (!removed.contains(_playingNote)) return;
+    await _playCommands.run(() async {
+      if (!mounted || !removed.contains(_playingNote)) return;
+      try {
+        await _audioPlayer?.stop();
+      } catch (error) {
+        debugPrint('Stopping removed audio: $error');
+      }
+      _playingNote = null;
+      _refreshAudioSheet();
+    });
+  }
+
   Future<void> _deleteAudioNote(BookAudioNote note) async {
     if (!await _confirmRemoval(context, note.name) || !mounted) return;
-    _audioRequest++;
-    if (_playingNote == note) {
-      await _audioPlayer?.stop();
-      _playingNote = null;
-    }
     final index = widget.book.audioNotes.indexOf(note);
     if (index < 0) return;
     widget.book.audioNotes.removeAt(index);
     try {
       await widget.onSave();
+      await _stopRemovedAudio({note});
       await note.release();
       if (mounted) _setReaderState(() {});
       _refreshAudioSheet();

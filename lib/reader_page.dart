@@ -303,7 +303,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   double? _pageNavigationPreview;
   String selectedText = '';
   List<PdfHighlightBox> selectedPdfBoxes = [];
-  double speechRate = 1;
+  double speechRate = readerSpeechRate(deviceValue('readerSpeechRate'));
   int _speechSession = 0;
   Completer<void>? _waitingForVoice;
 
@@ -1079,7 +1079,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     if (_flowing) await _goToOffset(highlight.start);
   }
 
-  Future<bool> _showPageJumpDialog(
+  Future<int?> _showPageJumpDialog(
     AppLocalizations strings,
     int currentPage,
     int pageCount,
@@ -1130,9 +1130,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     );
     if (requestedPage != null && mounted) {
       await _navigateToPage(requestedPage);
-      return true;
+      return requestedPage;
     }
-    return false;
+    return null;
   }
 
   Widget _pageNavigationBar(AppLocalizations strings) => AnimatedBuilder(
@@ -4175,21 +4175,31 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     if (cached != null) return _spanPages[key] = cached;
     final marks = _highlightIndex.range(pageStart, pageEnd);
     final boundaries = <int>{pageStart, pageEnd};
+    if (isTextMarkupTool(activeTool)) {
+      for (final edge in [selectionStart, selectionEnd]) {
+        if (edge != null && edge > pageStart && edge < pageEnd) {
+          boundaries.add(edge);
+        }
+      }
+    }
     for (final mark in marks) {
       if (mark.end <= pageStart || mark.start >= pageEnd) continue;
       boundaries.add(mark.start.clamp(pageStart, pageEnd).toInt());
       boundaries.add(mark.end.clamp(pageStart, pageEnd).toInt());
     }
-    for (final match in textSearchMatches) {
+    final search = TextOccurrenceCursor(
+      textSearchMatches, activeSearchQuery.length, textSearchIndex,
+    );
+    for (var i = search.seekPage(pageStart); i < textSearchMatches.length; i++) {
+      final match = textSearchMatches[i];
+      if (match >= pageEnd) break;
       final matchEnd = match + activeSearchQuery.length;
-      if (matchEnd <= pageStart || match >= pageEnd) continue;
       boundaries.add(match.clamp(pageStart, pageEnd).toInt());
       boundaries.add(matchEnd.clamp(pageStart, pageEnd).toInt());
     }
 
     final positions = boundaries.toList()..sort();
     final spans = <InlineSpan>[];
-    final search = TextOccurrenceCursor(textSearchMatches, activeSearchQuery.length, textSearchIndex);
     final matchingMarks = <BookHighlight>[];
     var nextMark = 0;
     for (var i = 0; i < positions.length - 1; i++) {
@@ -5542,10 +5552,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         fileExtension: extension,
       );
       if (!mounted || request != _ocrGeneration || page != comicPageIndex) return;
+      final result = recognizedText.trim();
       setState(() {
-        recognizedComicText = recognizedText.trim();
-        _comicIndex[page] = recognizedComicText;
-        _comicSearch[page] = recognizedComicText.toLowerCase();
+        recognizedComicText = result;
+        if (result.isEmpty) {
+          _comicIndex.remove(page);
+          _comicSearch.remove(page);
+        } else {
+          _comicIndex[page] = result;
+          _comicSearch[page] = result.toLowerCase();
+        }
         selectedText = recognizedComicText;
         selectedTextIsOcr = recognizedComicText.isNotEmpty;
       });
@@ -5559,15 +5575,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
               width: 420,
               child: SingleChildScrollView(
                 child: SelectableText(
-                  recognizedText.isEmpty
+                  result.isEmpty
                       ? _appStrings(context).noTextRecognized
-                      : recognizedText,
+                      : result,
                   onSelectionChanged: (selection, _) {
                     final next =
                         selection.isValid &&
                             !selection.isCollapsed &&
-                            selection.end <= recognizedText.length
-                        ? selection.textInside(recognizedText).trim()
+                            selection.end <= result.length
+                        ? selection.textInside(result).trim()
                         : '';
                     if (query != next) update(() => query = next);
                   },
@@ -6014,8 +6030,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       ),
     );
     if (removal == null || !mounted) return;
-    final groups = {for (final m in removal.whereType<BookMarkup>()) if (m.selectionId != null) (m.page, m.selectionId, m.hidden, m.protected)};
-    await _eraseItems({...removal, ...b.markups.where((m) => groups.contains((m.page, m.selectionId, m.hidden, m.protected)))});
+    await _eraseItems(expandReaderSelection(removal, b.markups));
   }
 
   Future<void> _eraseItems(Set<Object> removal, {int? onlyPage}) async {
@@ -6141,10 +6156,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       }
       return;
     }
-    if (removal.any((item) => item is BookAudioNote)) _audioRequest++;
-    if (removal.contains(_playingNote)) {
-      await _audioPlayer?.stop();
-      _playingNote = null;
+    if (removal.any((item) => item is BookAudioNote)) {
+      await _stopRemovedAudio(removal);
     }
     var restored = false;
     if (mounted) {
@@ -6419,25 +6432,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   }
 
   Future<void> _stopSpeaking() async {
-    _speechSession++;
+    final session = ++_speechSession;
     _releaseVoice();
     sleepTimer?.cancel();
     sleepTimer = null;
     currentSpeechChunk = null;
-    if (mounted) setState(() => isSpeechPaused = false);
-    await tts.stop();
-    if (mounted) {
-      setState(() {
-        isSpeaking = false;
-        isSpeechPaused = false;
-        currentSpeechChunk = null;
-      });
+    try {
+      await tts.stop();
+    } finally {
+      if (mounted && session == _speechSession) {
+        setState(() {
+          isSpeaking = false;
+          isSpeechPaused = false;
+          currentSpeechChunk = null;
+        });
+      }
     }
   }
 
   Future<void> _speak() async {
     final strings = _appStrings(context);
     if (isSpeaking) {
+      final session = _speechSession;
       if (isSpeechPaused) {
         final chunk = currentSpeechChunk;
         if (chunk == null) {
@@ -6447,15 +6463,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         }
         try {
           await tts.resume(chunk);
-          if (mounted) setState(() => isSpeechPaused = false);
+          if (!mounted || session != _speechSession) return;
+          setState(() => isSpeechPaused = false);
+          _releaseVoice();
         } catch (error) {
-          await tts.stop();
+          if (!mounted || session != _speechSession) return;
+          await _stopSpeaking();
           if (mounted) {
-            setState(() {
-              isSpeaking = false;
-              isSpeechPaused = false;
-              currentSpeechChunk = null;
-            });
             ScaffoldMessenger.of(context).showTimedNotice(
               SnackBar(content: Text(strings.startReadAloudError(errorText(error)))),
             );
@@ -6466,8 +6480,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         try {
           if (currentSpeechChunk != null) await tts.pause();
         } catch (error) {
-          if (mounted) {
+          if (mounted && session == _speechSession) {
             setState(() => isSpeechPaused = false);
+            _releaseVoice();
             ScaffoldMessenger.of(context).showTimedNotice(
               SnackBar(content: Text(strings.startReadAloudError(errorText(error)))),
             );
@@ -6514,12 +6529,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       return;
     }
     if (start == 'page') {
-      if (!await _showPageJumpDialog(
+      final page = await _showPageJumpDialog(
         strings,
         _readingPageIndex + 1,
         _readingPageCount,
-      ))
+      );
+      if (!mounted || page == null) return;
+      // A spread reports its left page even when the right page was requested.
+      if (widget.book.ext == 'pdf') {
+        await _startSpeech(start, wordPage: page + 1);
         return;
+      }
+      if (_usesHorizontalTextFlow) {
+        final range = _textPageRanges.elementAtOrNull(page);
+        if (range != null) await _startSpeech('word', wordOffset: range.start);
+        return;
+      }
     }
     if (!mounted) return;
     await _startSpeech(start);
@@ -6664,7 +6689,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       ),
     );
     if (!mounted) return;
-    if (saved == true && kIsWeb) saveDeviceValue('readerVoice', choice);
+    if (saved == true && kIsWeb) {
+      saveDeviceValue('readerVoice', choice);
+      saveDeviceValue('readerSpeechRate', value.toString());
+    }
     final next = saved == true ? value : original;
     if (speechRate != next) {
       speechRate = next;
@@ -6693,8 +6721,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         ),
       ),
     );
-    if (mins == null) return;
+    if (!mounted || mins == null) return;
     sleepTimer?.cancel();
+    sleepTimer = null;
     if (mins == 0) {
       if (mounted)
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -6703,7 +6732,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       return;
     }
     sleepTimer = Timer(Duration(minutes: mins), () {
-      _stopSpeaking();
+      sleepTimer = null;
+      if (mounted && isSpeaking) unawaited(_stopSpeaking());
     });
     if (mounted)
       ScaffoldMessenger.of(context).showTimedNotice(
@@ -6810,17 +6840,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       return;
     }
     final strings = _appStrings(context);
-    final controller = TextEditingController(text: activeSearchQuery);
+    var input = activeSearchQuery;
     final query = await showDialog<String>(
       barrierDismissible: false,
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(comic ? _appStrings(context).ocrSearchTitle : strings.searchInBook),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: activeSearchQuery,
+          onChanged: (value) => input = value,
           autofocus: true,
           decoration: InputDecoration(hintText: strings.wordOrPhrase),
-          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+          onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
         ),
         actions: [
           TextButton(
@@ -6828,7 +6859,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
             child: Text(strings.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            onPressed: () => Navigator.pop(dialogContext, input),
             child: Text(strings.search),
           ),
         ],
