@@ -271,7 +271,8 @@ class _StudyPageState extends State<StudyPage> {
     unawaited(_speech.stop());
     unawaited(_audioPlayer?.stop());
     final cardIndex = _deck.cards.indexOf(card);
-    final before = BookFlashcard.fromJson(card.toJson());
+    if (cardIndex < 0) return;
+    final before = card._scheduleSnapshot();
     setState(() => _saving = true);
     _timer.stop();
     final deck = _deck;
@@ -279,7 +280,9 @@ class _StudyPageState extends State<StudyPage> {
     final now = DateTime.now();
     try {
       deck.review(card, rating, now, duration: elapsed);
-      deck.settings = {...old, 'awards': studyAwards(deck, now)};
+      final review = card.reviews.last;
+      final awards = studyAwards(deck, now);
+      deck.settings = {...old, 'awards': awards};
       final repeat =
           rating == FlashcardRating.again && deck.settings['repeat'] == true;
       final finishing =
@@ -315,23 +318,35 @@ class _StudyPageState extends State<StudyPage> {
         if (!(finishing && widget.undoFinish == null)) {
           _undoHistory.add(() async {
                 if (_saving || run.paused) return;
+                final index = deck.cards.indexWhere((c) => c.id == target.cardId);
+                final current = index < 0 ? null : deck.cards[index];
+                if (current == null || current.reviews.lastOrNull != review) {
+                  setState(() => _undoHistory.removeLast());
+                  return;
+                }
                 setState(() => _saving = true);
                 _timer.stop();
                 unawaited(_speech.stop());
                 unawaited(_audioPlayer?.stop());
-                final after = deck.cards[cardIndex];
-                before.favorite = after.favorite;
+                final after = current._scheduleSnapshot();
+                current.reviews.removeLast();
+                before(current);
                 final settings = deck.settings;
-                deck.cards[cardIndex] = before;
-                deck.settings = old;
+                if (identical(settings['awards'], awards)) {
+                  deck.settings = {...settings}..remove('awards');
+                  if (old.containsKey('awards')) deck.settings['awards'] = old['awards'];
+                }
                 try {
                   if (finishing) {
                     await widget.undoFinish!();
                   } else {
-                    await (widget.onReview?.call(deck, cardIndex) ?? widget.onSave());
+                    await (widget.onReview?.call(deck, index) ?? widget.onSave());
                   }
                   if (!mounted) return;
-                  if (repeat) run.queue.removeLast();
+                  if (repeat) {
+                    final repeated = run.queue.lastIndexOf(target);
+                    if (repeated >= 0) run.queue.removeAt(repeated);
+                  }
                   run.queue.insert(0, target);
                   if (rating == FlashcardRating.again) {
                     final count = _againCounts[target] ?? 0;
@@ -351,8 +366,9 @@ class _StudyPageState extends State<StudyPage> {
                   if (_undoHistory.isNotEmpty) _undoHistory.removeLast();
                   _timer.reset();
                 } catch (e) {
-                  deck.cards[cardIndex] = after;
-                  deck.settings = settings;
+                  after(current);
+                  current.reviews.add(review);
+                  deck.settings = {...deck.settings, 'awards': settings['awards']};
                   if (mounted)
                     ScaffoldMessenger.of(context).showTimedNotice(
                       SnackBar(
@@ -369,8 +385,10 @@ class _StudyPageState extends State<StudyPage> {
       });
       _finishSave();
     } catch (error) {
-      deck.settings = old;
-      deck.cards[cardIndex] = before;
+      deck.settings = {...deck.settings}..remove('awards');
+      if (old.containsKey('awards')) deck.settings['awards'] = old['awards'];
+      if (card.reviews.lastOrNull?.reviewedAt == now) card.reviews.removeLast();
+      before(card);
       if (mounted) {
         _finishSave();
         ScaffoldMessenger.of(context).showTimedNotice(

@@ -1675,6 +1675,7 @@
   "invalidProtobufValue": "Invalid protobuf varint.",
   "invalidReadRange": "The read position and length must be positive.",
   "invalidUploadAck": "Invalid backup acknowledgment.",
+  "closeSplitSync": "Close split screen to download the library from the cloud.",
   "libraryBusy": "The library is in use or has changed. Retry sync from the library.",
   "libraryWriteUnavailable": "Library unavailable for saving.",
   "localContentsChanged": "Local content changed.",

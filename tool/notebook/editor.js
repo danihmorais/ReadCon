@@ -641,6 +641,7 @@ window.readconStart = async (config, notify) => {
       }, layout.get('width') ?? 'auto');
     const printStyle = document.createElement('style');
     document.head.append(printStyle);
+    const paperMarks = doc.spaceDoc.getMap('paper-marks');
     function applyWidth() {
       const value = layout.get('width') ?? 'auto';
       const sheet = sheets.get(value);
@@ -649,10 +650,18 @@ window.readconStart = async (config, notify) => {
       main.style.setProperty('--sheet-width', sheet?.[1] ?? 'auto');
       main.style.setProperty('--sheet-height', sheet?.[2] ?? '0px');
       printStyle.textContent = sheet ? `@page { size: ${sheet[1]} ${sheet[2]}; margin: 0; }` : '';
+      const fixed = value === 'auto' && paperMarks.size && layout.get('inkWidth');
+      main.toggleAttribute('data-ink-width', !!fixed);
+      main.style.setProperty('--ink-width', (fixed || 0) + 'px');
+      if (fixed) main.style.setProperty('--affine-editor-side-padding', layout.get('inkPadding') || 'initial');
+      else main.style.removeProperty('--affine-editor-side-padding');
       main.toggleAttribute('data-wide', value !== 'auto');
       main.style.setProperty('--page-width', (Number(value) || 0) + 'px');
       widthMenu(value);
     }
+    paperMarks.observe(event => {
+      if (Array.from(event.changes.keys.values()).some(change => change.action !== 'update')) applyWidth();
+    });
     layout.observe(applyWidth);
     applyWidth();
     const mic = action(t('editorMic'), () => {

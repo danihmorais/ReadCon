@@ -922,13 +922,7 @@ List<FlashcardDeck> _readAnkiCollection(
     final type = (cardRow['type'] as num?)?.toInt() ?? 0;
     final filtered = ((cardRow['odid'] as num?)?.toInt() ?? 0) != 0;
     final due = (cardRow[filtered ? 'odue' : 'due'] as num?)?.toInt() ?? 0;
-    DateTime dueDay() => DateTime(creationDate.year, creationDate.month, creationDate.day + due);
-    final schedule = filtered || queue < 0 ? type : queue;
-    final dueAt = switch (schedule) {
-      1 => DateTime.fromMillisecondsSinceEpoch(due * 1000),
-      2 || 3 => dueDay(),
-      _ => null,
-    };
+    final dueAt = ankiDueDate(creationDate, due, queue, type, filtered: filtered);
     final reviewCount = (cardRow['reps'] as num?)?.toInt() ?? 0;
     final factor = (cardRow['factor'] as num?)?.toDouble() ?? 2500;
     final history = reviewsByCard[(cardRow['id'] as num).toInt()] ?? <FlashcardReview>[];
@@ -966,6 +960,29 @@ List<FlashcardDeck> _readAnkiCollection(
     );
   }
   return result;
+}
+
+DateTime? ankiDueDate(DateTime creation, int due, int queue, int type,
+    {bool filtered = false}) {
+  // Hidden and filtered learning cards lose the distinction between
+  // intraday timestamps and interday offsets in their queue field.
+  final hidden = filtered || queue < 0;
+  final schedule = hidden ? type : queue;
+  try {
+    if (schedule == 1 || schedule == 3) {
+      if (hidden ? due >= 100000000 : schedule == 1) {
+        if (due.abs() > 8640000000000) return null;
+        return DateTime.fromMillisecondsSinceEpoch(due * 1000);
+      }
+    } else if (schedule != 2) {
+      return null;
+    }
+    if (due.abs() >= 100000000) return null;
+    return DateTime(creation.year, creation.month, creation.day + due);
+  } on ArgumentError {
+    // Keep the card even when its schedule is outside Dart's date range.
+    return null;
+  }
 }
 
 String _renderAnkiTemplate(

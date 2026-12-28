@@ -3975,6 +3975,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get invalidUploadAck => 'Invalid backup acknowledgment.';
 
   @override
+  String get closeSplitSync =>
+      'Close split screen to download the library from the cloud.';
+
+  @override
   String get libraryBusy =>
       'The library is in use or has changed. Retry sync from the library.';
 

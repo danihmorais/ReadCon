@@ -1787,6 +1787,7 @@
   "invalidProtobufValue": "Inteiro variável protobuf inválido.",
   "invalidReadRange": "A posição e o tamanho da leitura devem ser positivos.",
   "invalidUploadAck": "Confirmação de backup inválida.",
+  "closeSplitSync": "Feche a tela dividida para baixar a biblioteca da nuvem.",
   "libraryBusy": "A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.",
   "libraryWriteUnavailable": "Biblioteca indisponível para gravação.",
   "localContentsChanged": "Conteúdo local alterado.",

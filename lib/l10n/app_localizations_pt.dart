@@ -3998,6 +3998,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get invalidUploadAck => 'Confirmação de backup inválida.';
 
   @override
+  String get closeSplitSync =>
+      'Feche a tela dividida para baixar a biblioteca da nuvem.';
+
+  @override
   String get libraryBusy =>
       'A biblioteca está em uso ou foi alterada. Repita a sincronização na biblioteca.';
 

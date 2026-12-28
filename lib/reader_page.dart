@@ -81,7 +81,7 @@ class ReaderPage extends StatefulWidget {
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
-class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
+class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _UndoOwner<ReaderPage> {
   late AppPreferences _preferences = widget.preferences;
   bool stylusMode = false;
   bool get _compactDevice =>
@@ -6106,7 +6106,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     var restored = false;
     if (mounted) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
       final notice = ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
@@ -6143,6 +6143,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ),
         ),
       );
+      _trackUndo(notice);
       if (removal.any((item) => item is BookAudioNote)) await notice.closed;
     }
     if (!restored) {

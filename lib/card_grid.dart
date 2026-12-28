@@ -108,7 +108,7 @@ class _Grid extends StatefulWidget {
   State<_Grid> createState() => _GridState();
 }
 
-class _GridState extends State<_Grid> {
+class _GridState extends State<_Grid> with _UndoOwner<_Grid> {
   final _textCache = <String, String>{};
   String _clean(String raw) =>
       _textCache.putIfAbsent(raw, () => cardListText(raw));

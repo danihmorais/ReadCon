@@ -191,9 +191,16 @@ class PreferencesStore {
           changes.entries.every((e) => saved.patches[e.key] == e.value)) {
         return saved.merged;
       }
-      final data = jsonDecode(row) as Map;
+      final Map data;
+      final Map metadata;
+      try {
+        data = jsonDecode(row) as Map;
+        metadata = jsonDecode(header) as Map;
+      } catch (_) {
+        return row;
+      }
+      if (data['cards'] is! List) return row;
       final cards = data['cards'] as List;
-      final metadata = jsonDecode(header) as Map;
       if (metadata['id'] != null && metadata['id'] != data['id']) {
         throw StateError(appMessages.savedReviewDeckMismatch);
       }

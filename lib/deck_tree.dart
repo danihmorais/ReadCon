@@ -321,9 +321,8 @@ void _offerUndo(
   String message,
   Future<void> Function() undo,
 ) {
-  ScaffoldMessenger.of(context)
-    ..removeCurrentSnackBar()
-    ..showTimedNotice(
+  final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
+  final notice = messenger.showTimedNotice(
       SnackBar(
         content: Text(message),
         action: SnackBarAction(
@@ -332,6 +331,9 @@ void _offerUndo(
         ),
       ),
     );
+  if (context is StatefulElement && context.state is _UndoOwner) {
+    (context.state as _UndoOwner)._trackUndo(notice);
+  }
 }
 
 extension _FolderActions on _FlashcardsPageState {

@@ -39,7 +39,7 @@ class HomeTabMenu {
   final VoidCallback? onOpened, onClosed;
 }
 
-class _FlashcardsPageState extends State<FlashcardsPage> {
+class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<FlashcardsPage> {
   bool showArchived = false;
   final _stats = Expando<DeckSummary>();
   final _searchText = Expando<({String front, String back, List<String> text})>();
@@ -1845,7 +1845,7 @@ class DeckListCache {
   }
 }
 
-class _FlashcardDeckPageState extends State<FlashcardDeckPage> {
+class _FlashcardDeckPageState extends State<FlashcardDeckPage> with _UndoOwner<FlashcardDeckPage> {
   static String _lastCardType = 'basic';
   String query = '';
   final selectedCards = <BookFlashcard>{};

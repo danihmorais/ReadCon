@@ -49,6 +49,7 @@ Future<Map<String, dynamic>> uploadDriveChunks(
   Future<DriveChunkResponse> Function(Uint8List chunk, String contentRange) put,
 ) async {
   var start = 0;
+  var stalls = 0;
   while (start < bytes.length) {
     final end = (start + driveChunkSize).clamp(0, bytes.length);
     final response = await put(
@@ -71,6 +72,10 @@ Future<Map<String, dynamic>> uploadDriveChunks(
       final match = RegExp(r'^bytes=0-([0-9]+)$')
           .firstMatch(response.range ?? '');
       if (match != null) next = int.parse(match[1]!) + 1;
+      if ((response.range == null || next == start) && stalls < 3) {
+        stalls++;
+        continue;
+      }
     } else if (provider == DriveProvider.microsoft && response.status == 202) {
       final ranges = jsonDecode(response.body)['nextExpectedRanges'];
       if (ranges is List && ranges.isNotEmpty && ranges.first is String) {
@@ -84,6 +89,7 @@ Future<Map<String, dynamic>> uploadDriveChunks(
         appMessages.missingUploadAck,
       );
     }
+    stalls = 0;
     start = next;
   }
   throw FormatException(appMessages.emptyBackup);

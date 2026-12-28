@@ -260,3 +260,18 @@ test('workflow mostra somente códigos conhecidos, inclusive quando o Worker int
   code = 'private'
   await assert.rejects(import('./send.mjs?unknown'),/^Error: FCM HTTP 403 sem código reconhecido\.$/)
 })
+
+test('cancelamento durante a autenticação impede o envio do lembrete', async t => {
+  const {env,db} = fixture(t)
+  const at = Date.parse('2026-12-21T12:00:00Z')
+  t.mock.method(Date,'now',() => at)
+  const api = createWorker(async () => '123',async () => {
+    db.exec('DELETE FROM study_schedules')
+    return 'fake'
+  })
+  await api.fetch(preference(studyInput),env)
+  db.exec('UPDATE study_schedules SET next_due='+at/1000)
+  const calls = t.mock.method(globalThis,'fetch',async () => Response.json({name:'ok'}))
+  await api.scheduled({cron:'* * * * *',scheduledTime:at},env)
+  assert.equal(calls.mock.callCount(),0)
+})

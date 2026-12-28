@@ -280,6 +280,22 @@ class BookFlashcard {
     return _renderClozes(front, reveal: reveal);
   }
 
+  void Function(BookFlashcard) _scheduleSnapshot() {
+    final due = dueAt, last = lastReviewedAt;
+    final interval = intervalDays, count = reviewCount, missed = lapses;
+    final ease = easeFactor;
+    final memory = fsrsState;
+    return (card) {
+      card.dueAt = due;
+      card.lastReviewedAt = last;
+      card.intervalDays = interval;
+      card.reviewCount = count;
+      card.lapses = missed;
+      card.easeFactor = ease;
+      card.fsrsState = memory;
+    };
+  }
+
   Map<String, Object?> _reviewState() => {
     'dueAt': dueAt?.millisecondsSinceEpoch,
     'intervalDays': intervalDays,
@@ -597,15 +613,34 @@ class FlashcardDeck {
     return _cards;
   }
 
-  factory FlashcardDeck.deferred(Map<String,dynamic> header, String Function() read) {
+  factory FlashcardDeck.deferred(Map<String,dynamic> header, String Function() read,
+      {void Function(String)? onInvalid}) {
     final deck = FlashcardDeck.fromJson(header);
     deck._summary = header;
     deck._savedRow = read;
     deck._savedMetadata = jsonEncode(deck._metadata());
     deck._loadCards = () {
-      final full = FlashcardDeck.fromJson(jsonDecode(read()));
-      if (full.id != deck.id) throw StateError(appMessages.savedReviewDeckMismatch);
-      return full.cards;
+      final raw = read();
+      try {
+        final data = jsonDecode(raw) as Map<String, dynamic>;
+        if (data['id'] != deck.id) throw StateError(appMessages.savedReviewDeckMismatch);
+        final cards = <BookFlashcard>[];
+        var damaged = false;
+        for (final item in data['cards'] as List) {
+          try {
+            cards.add(BookFlashcard.fromJson(Map<String, dynamic>.from(item)));
+          } catch (_) {
+            if (onInvalid == null) rethrow;
+            damaged = true;
+          }
+        }
+        if (damaged) onInvalid?.call(raw);
+        return cards;
+      } catch (_) {
+        if (onInvalid == null) rethrow;
+        onInvalid(raw);
+        return <BookFlashcard>[];
+      }
     };
     return deck;
   }
