@@ -423,3 +423,60 @@ test('lasso taps and tiny jitter cannot delete crossed strokes', () => {
     assert.equal(marks.size,2)
   }
 })
+
+test('splitting a checked task keeps the state of its trailing text', () => {
+  const js = source('editor')
+  const added = []
+  const model = {flavour:'affine:list',type:'todo',checked:true,
+    text:{length:6,split:i=>'abcdef'.slice(i)}}
+  const doc = {
+    captureSync(){}, transact(fn){fn()}, getBlock:()=>({model}),
+    getParent:()=>({id:'parent',children:[model]}),
+    addBlock(flavour,props,parent,index){added.push({flavour,props,parent,index});return 'id'},
+  }
+  const ctx={doc,requestAnimationFrame(){},cursor:null}
+  vm.runInNewContext(js.slice(js.indexOf('function place('),js.indexOf('let imports')),ctx)
+  ctx.place('affine:image',{}, {id:'task',offset:3})
+  assert.equal(added[0].props.text,'def')
+  assert.equal(added[0].props.checked,true)
+})
+
+function notebookMic(failStop) {
+  const js = source('editor')
+  const state={stops:0,button:{isConnected:true}}
+  const ctx={
+    navigator:{mediaDevices:{async getUserMedia(){
+      return {getTracks:()=>[{stop(){state.stops++}}]}
+    }}},
+    MediaRecorder:class {
+      start(){this.ondataavailable({data:new Blob(['audio'],{type:'audio/ogg;codecs=opus'})})}
+      stop(){if(failStop) throw Error('stop');queueMicrotask(()=>this.onstop())}
+    },
+    Blob,t:key=>key,notify:v=>state.busy=v.audioBusy,notice:v=>state.message=v,
+    console:{error(){}},doc:{blobSync:{set:async()=> 'id'}},
+    place:(_,props)=>state.file=props,save(){},
+  }
+  vm.runInNewContext(js.slice(js.indexOf('let recording,'),js.indexOf('const stroke =')),ctx)
+  state.press=()=>ctx.audio(state.button)
+  return state
+}
+
+test('audio uses the actual Ogg chunk type when the recorder omits it',async()=>{
+  const mic=notebookMic(false)
+  await mic.press()
+  await mic.press()
+  assert.equal(mic.file.type,'audio/ogg;codecs=opus')
+  assert.match(mic.file.name,/\.ogg$/)
+  assert.equal(mic.busy,false)
+})
+
+test('a stop exception releases the microphone and editor navigation',async()=>{
+  const mic=notebookMic(true)
+  await mic.press()
+  await mic.press()
+  assert.equal(mic.busy,false)
+  assert.equal(mic.button.disabled,false)
+  assert.equal(mic.stops,1)
+  assert.equal(mic.message,'notebookCouldNotAttachAudio')
+  assert.equal(mic.file,undefined)
+})

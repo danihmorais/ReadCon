@@ -120,4 +120,28 @@ void main() {
     expect(canStampImageBytes(Uint8List.fromList('RIFFxxxxWEBP'.codeUnits)), isFalse);
     expect(canStampImageBytes(Uint8List(0)), isFalse);
   });
+
+  test('reader speed survives a device preference round trip', () {
+    for (final rate in [.25, .95, 1.0, 1.5]) {
+      expect(readerSpeechRate(rate.toString()), rate);
+    }
+    for (final invalid in ['', 'NaN', 'Infinity', 'invalid']) {
+      expect(readerSpeechRate(invalid), 1);
+    }
+    expect(readerSpeechRate('-3'), .25);
+    expect(readerSpeechRate('42'), 1.5);
+  });
+
+  test('paged search retains overlapping matches across a page boundary', () {
+    final cursor = TextOccurrenceCursor([0, 2, 4, 8], 3, 1);
+    expect(cursor.seekPage(3), 1);
+    expect(cursor.match(3, 4), 2);
+    expect(cursor.match(4, 5), 2);
+    expect(cursor.match(5, 7), 1);
+    expect(cursor.match(7, 8), 0);
+    expect(cursor.seekPage(11), 4);
+    expect(cursor.seekPage(0), 0);
+    expect(cursor.match(0, 2), 1);
+    expect(TextOccurrenceCursor([], 0, -1).seekPage(0), 0);
+  });
 }

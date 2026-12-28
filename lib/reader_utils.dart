@@ -115,6 +115,21 @@ class TextOccurrenceCursor {
   final int? active;
   int _cursor = 0;
 
+  // Keep matches that begin on the previous page and extend onto this one.
+  int seekPage(int pageStart) {
+    var low = 0, high = starts.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (starts[mid] + length <= pageStart) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    _cursor = low;
+    return low;
+  }
+
   int match(int start, int end) {
     while (_cursor < starts.length && starts[_cursor] + length <= start) {
       _cursor++;
@@ -135,6 +150,12 @@ List<int> findTextOccurrences(String source, String query) {
     unicode: true,
   );
   return [for (final match in pattern.allMatches(source)) match.start];
+}
+
+double readerSpeechRate(String saved) {
+  final rate = double.tryParse(saved);
+  if (rate == null || !rate.isFinite) return 1;
+  return rate.clamp(.25, 1.5).toDouble();
 }
 
 Iterable<String> speechChunks(String text) sync* {

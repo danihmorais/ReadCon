@@ -529,8 +529,15 @@ class _NotebooksPageState extends State<NotebooksPage>
     }
   }
 
-  Future<void> _expandBranch(_NoteNode root, {bool history = false}) async {
+  Future<void> _expandBranch(
+    _NoteNode root, {
+    bool history = false,
+    int? searchRequest,
+  }) async {
     for (final node in [root, for (final p in walk([root])) p.last]) {
+      if (searchRequest != null && (!mounted || searchRequest != _searchRequest)) {
+        return;
+      }
       if (node.deferred || history && node.pendingHistory.isNotEmpty) {
         await _hydrate(node, history: history);
       }
@@ -541,10 +548,10 @@ class _NotebooksPageState extends State<NotebooksPage>
     final next = foldReaderSearch(value.trim());
     final request = ++_searchRequest;
     try {
-      if (next.isNotEmpty) await _expandBranch(page);
+      if (next.isNotEmpty) await _expandBranch(page, searchRequest: request);
       if (mounted && request == _searchRequest) setState(() => query = next);
     } catch (_) {
-      if (mounted) setState(() => failed = true);
+      if (mounted && request == _searchRequest) setState(() => failed = true);
     }
   }
 
@@ -680,7 +687,7 @@ class _NotebooksPageState extends State<NotebooksPage>
       try {
         await _hydrate(next.last);
       } catch (_) {
-        if (mounted) setState(() => failed = true);
+        if (mounted && request == _navigation) setState(() => failed = true);
         return;
       }
       if (!mounted || request != _navigation) return;
