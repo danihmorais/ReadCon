@@ -221,6 +221,109 @@ class _MarkupPainter extends CustomPainter {
 // Use a 595-point reference (A4) to preserve their typical exported size.
 double markupScale(double pageWidth) => pageWidth / 595;
 
+double readerStrokeWidth(BookMarkup markup, double pageWidth) =>
+    (markup.kind == 'highlighter' ? markup.width :
+      (markup.width * 595 / 400).clamp(1.0, 40.0).toDouble()) * markupScale(pageWidth);
+
+Offset readerCloudStart(Rect rect) => rect.bottomLeft.translate(rect.width * .22, 0);
+
+Path readerCloudPath(Rect rect) {
+      final start = readerCloudStart(rect);
+      final width = rect.width;
+      final height = rect.height;
+      return Path()
+        ..moveTo(start.dx, start.dy)
+        ..cubicTo(
+          rect.left + width * .04,
+          rect.bottom,
+          rect.left - width * .04,
+          rect.bottom - height * .18,
+          rect.left + width * .07,
+          rect.bottom - height * .32,
+        )
+        ..cubicTo(
+          rect.left - width * .08,
+          rect.bottom - height * .56,
+          rect.left + width * .03,
+          rect.bottom - height * .82,
+          rect.left + width * .26,
+          rect.bottom - height * .75,
+        )
+        ..cubicTo(
+          rect.left + width * .27,
+          rect.bottom - height * 1.03,
+          rect.left + width * .53,
+          rect.bottom - height * 1.04,
+          rect.left + width * .61,
+          rect.bottom - height * .80,
+        )
+        ..cubicTo(
+          rect.left + width * .78,
+          rect.bottom - height * 1.01,
+          rect.right + width * .05,
+          rect.bottom - height * .86,
+          rect.right - width * .02,
+          rect.bottom - height * .59,
+        )
+        ..cubicTo(
+          rect.right + width * .12,
+          rect.bottom - height * .36,
+          rect.right + width * .03,
+          rect.bottom - height * .13,
+          rect.right - width * .17,
+          rect.bottom - height * .22,
+        )
+        ..cubicTo(
+          rect.left + width * .76,
+          rect.bottom + height * .06,
+          rect.left + width * .47,
+          rect.bottom + height * .04,
+          rect.left + width * .22,
+          rect.bottom,
+        )
+        ..close();
+}
+
+TextPainter _calloutPainter(BookMarkup markup) {
+      final text = markup.text;
+      final isLink = markup.kind == 'hyperlink';
+      return TextPainter(
+        text: TextSpan(
+          text: text.isEmpty ? markup.kind : text,
+          style: TextStyle(
+            color: isLink ? Colors.blue.shade800 : const Color(0xff202020),
+            fontSize: markup.fontSize,
+            decoration: isLink ? TextDecoration.underline : null,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: 320);
+}
+
+// The stored tap remains the preferred anchor. Resolve the visible box for
+// every page aspect ratio, including previews, old notes and duplicates.
+({Offset anchor, Size box, double factor}) readerCalloutLayout(
+    BookMarkup m, Size page, Size text) {
+  final box = Size(text.width + 12, text.height + 8);
+  final c = math.cos(m.rotation), s = math.sin(m.rotation);
+  final bounds = (Offset.zero & box).inflate(.5);
+  final rotated = [bounds.topLeft, bounds.topRight, bounds.bottomLeft, bounds.bottomRight]
+      .map((p) => Offset(c*p.dx - s*p.dy, s*p.dx + c*p.dy))
+      .map((p) => Rect.fromPoints(p, p))
+      .reduce((a, b) => a.expandToInclude(b));
+  final factor = math.min(markupScale(page.width),
+      math.min(page.width / rotated.width, page.height / rotated.height));
+  double fit(double tap, double extent, double start, double end) {
+    final low = -start * factor;
+    return (tap * extent).clamp(low, math.max(low, extent - end * factor)).toDouble();
+  }
+  final tap = m.points.first;
+  return (anchor: Offset(
+    fit(tap.dx, page.width, rotated.left, rotated.right),
+    fit(tap.dy, page.height, rotated.top, rotated.bottom),
+  ), box: box, factor: factor);
+}
+
 void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
   if (size.isEmpty || markup.hidden) return;
   final fixed = markup.kind == 'eraser' || markup.kind == 'eraserSelect';
@@ -234,9 +337,7 @@ void _paintMarkup(Canvas canvas, Size size, BookMarkup markup) {
 void _paintMarkupAtReferenceSize(Canvas canvas, Size size, BookMarkup markup) {
   if (markup.hidden) return;
   final color = Color(markup.color).withValues(alpha: markup.opacity);
-  final strokeWidth = (markup.width * size.width / 400)
-      .clamp(1.0, 40.0)
-      .toDouble();
+  final strokeWidth = readerStrokeWidth(markup, size.width);
   if (markup.quads.isNotEmpty &&
       {
         'textHighlight',
@@ -366,15 +467,6 @@ void _paintMarkupAtReferenceSize(Canvas canvas, Size size, BookMarkup markup) {
     }
   }
 
-  final rotatesCallout = markup.hasTextBox && markup.rotation != 0;
-  if (rotatesCallout) {
-    canvas
-      ..save()
-      ..translate(first.dx, first.dy)
-      ..rotate(markup.rotation)
-      ..translate(-first.dx, -first.dy);
-  }
-
   switch (markup.kind) {
     case 'ink':
     case 'signature':
@@ -414,59 +506,7 @@ void _paintMarkupAtReferenceSize(Canvas canvas, Size size, BookMarkup markup) {
     case 'polygon':
       drawPath(points.length == 2 ? _trianglePoints(first, last) : points);
     case 'cloud':
-      final width = rect.width;
-      final height = rect.height;
-      final path = Path()
-        ..moveTo(rect.left + width * .22, rect.bottom)
-        ..cubicTo(
-          rect.left + width * .04,
-          rect.bottom,
-          rect.left - width * .04,
-          rect.bottom - height * .18,
-          rect.left + width * .07,
-          rect.bottom - height * .32,
-        )
-        ..cubicTo(
-          rect.left - width * .08,
-          rect.bottom - height * .56,
-          rect.left + width * .03,
-          rect.bottom - height * .82,
-          rect.left + width * .26,
-          rect.bottom - height * .75,
-        )
-        ..cubicTo(
-          rect.left + width * .27,
-          rect.bottom - height * 1.03,
-          rect.left + width * .53,
-          rect.bottom - height * 1.04,
-          rect.left + width * .61,
-          rect.bottom - height * .80,
-        )
-        ..cubicTo(
-          rect.left + width * .78,
-          rect.bottom - height * 1.01,
-          rect.right + width * .05,
-          rect.bottom - height * .86,
-          rect.right - width * .02,
-          rect.bottom - height * .59,
-        )
-        ..cubicTo(
-          rect.right + width * .12,
-          rect.bottom - height * .36,
-          rect.right + width * .03,
-          rect.bottom - height * .13,
-          rect.right - width * .17,
-          rect.bottom - height * .22,
-        )
-        ..cubicTo(
-          rect.left + width * .76,
-          rect.bottom + height * .06,
-          rect.left + width * .47,
-          rect.bottom + height * .04,
-          rect.left + width * .22,
-          rect.bottom,
-        )
-        ..close();
+      final path = readerCloudPath(rect);
       canvas.drawPath(path, paint);
     case 'redaction':
       canvas.drawRect(
@@ -506,25 +546,14 @@ void _paintMarkupAtReferenceSize(Canvas canvas, Size size, BookMarkup markup) {
     case 'callout':
     case 'stamp':
     case 'hyperlink':
-      final text = markup.text;
-      final isLink = markup.kind == 'hyperlink';
-      final textPainter = TextPainter(
-        text: TextSpan(
-          text: text.isEmpty ? markup.kind : text,
-          style: TextStyle(
-            color: isLink ? Colors.blue.shade800 : const Color(0xff202020),
-            fontSize: markup.fontSize,
-            decoration: isLink ? TextDecoration.underline : null,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: (size.width - first.dx).clamp(30, 320));
-      final box = Rect.fromLTWH(
-        first.dx,
-        first.dy,
-        textPainter.width + 12,
-        textPainter.height + 8,
-      );
+      final textPainter = _calloutPainter(markup);
+      final layout = readerCalloutLayout(markup, size, textPainter.size);
+      canvas
+        ..save()
+        ..translate(layout.anchor.dx, layout.anchor.dy)
+        ..rotate(markup.rotation)
+        ..scale(layout.factor);
+      final box = Offset.zero & layout.box;
       canvas.drawRRect(
         RRect.fromRectAndRadius(box, const Radius.circular(4)),
         Paint()
@@ -538,7 +567,8 @@ void _paintMarkupAtReferenceSize(Canvas canvas, Size size, BookMarkup markup) {
         RRect.fromRectAndRadius(box, const Radius.circular(4)),
         paint..strokeWidth = 1,
       );
-      textPainter.paint(canvas, Offset(first.dx + 6, first.dy + 4));
+      textPainter.paint(canvas, const Offset(6, 4));
+      canvas.restore();
       textPainter.dispose();
     default:
       drawPath(points);
@@ -554,7 +584,7 @@ void _paintMarkupAtReferenceSize(Canvas canvas, Size size, BookMarkup markup) {
     'rectangleArea',
   }.contains(markup.kind)) {
     final label = markup.text.isEmpty
-        ? _formattedMarkupMeasure(markup.kind, points)
+        ? markup.measurement?.label ?? _formattedMarkupMeasure(markup.kind, points)
         : markup.text;
     final textPainter = TextPainter(
       text: TextSpan(
@@ -570,7 +600,7 @@ void _paintMarkupAtReferenceSize(Canvas canvas, Size size, BookMarkup markup) {
     textPainter.paint(canvas, Offset(last.dx + 4, last.dy + 4));
     textPainter.dispose();
   }
-  if (rotatesCallout) canvas.restore();
+
 }
 
 String _formattedMarkupMeasure(String kind, List<Offset> points) {

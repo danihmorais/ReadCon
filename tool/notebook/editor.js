@@ -316,6 +316,16 @@ window.readconStart = async (config, notify) => {
         block.querySelector('rich-text')?.inlineEditor?.focusEnd();
     });
   }
+  let imports = 0;
+  async function importFiles(files, type, at) {
+    if (++imports === 1) notify({ importBusy: true });
+    try {
+      for (const file of files) at = await attach(file, type, at);
+      save();
+    } finally {
+      if (--imports === 0) notify({ importBusy: false });
+    }
+  }
   async function attach(file, type, at) {
     try {
       const sourceId = await doc.blobSync.set(file);
@@ -348,7 +358,7 @@ window.readconStart = async (config, notify) => {
     let at = block?.model && !block.closest('affine-database')
       ? { id: block.model.id, after: true } : undefined;
     paperEditor.select('text');
-    for (const file of images) at = await attach(file, 'image', at);
+    await importFiles(images, 'image', at);
   }, true);
   function insert(type) {
     const at = cursor;
@@ -363,7 +373,7 @@ window.readconStart = async (config, notify) => {
       input.onchange = async () => {
         const file = input.files[0];
         if (!file) return;
-        await attach(file, type, at);
+        await importFiles([file], type, at);
       };
       input.click();
     } else {
@@ -564,7 +574,10 @@ window.readconStart = async (config, notify) => {
       'sticky-green': t('notebookGreenNote'),
       'sticky-purple': t('notebookPurpleNote'),
     },
-    paperEditor.select,
+    tool => {
+      paperEditor.select(tool);
+      if (tool === 'eraser' && config.eraser) notice(t('notebookEraserScope'));
+    },
     undefined,
     true,
   );

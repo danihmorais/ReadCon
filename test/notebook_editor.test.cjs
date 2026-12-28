@@ -72,6 +72,7 @@ async function notebook(t, options = {}) {
         JSON.stringify(config),
         (result) => {
           const data = JSON.parse(result);
+          if ('importBusy' in data) window.importBusy = data.importBusy;
           if (!data.rich) return;
           const files = { ...window.saved?.rich.files };
           for (const id of data.removedFiles) delete files[id];
@@ -546,6 +547,11 @@ test('Section paper size, page override and dropped images survive reopening', a
   assert.ok((await frame.locator('.paper-marks').boundingBox()).height >= 1122);
   assert.equal((await frame.locator('doc-title').boundingBox()).width, a4.width);
   await frame.locator('affine-paragraph').first().evaluate(block => {
+    const read = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function () {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      return read.call(this);
+    };
     const dataTransfer = new DataTransfer();
     for (const color of ['red', 'blue']) {
       const canvas = document.createElement('canvas');
@@ -560,6 +566,9 @@ test('Section paper size, page override and dropped images survive reopening', a
       if (block.dispatchEvent(event)) throw Error('Unclaimed ' + type);
     }
   });
+  assert.equal(await p.evaluate(() => window.importBusy), true);
+  await p.waitForFunction(() => window.importBusy === false);
+  assert.equal(await p.evaluate(() => Object.keys(window.saved.rich.files).length), 2);
   await frame.locator('affine-image').nth(1).waitFor();
   await frame.getByRole('button', { name: 'Largura da página' }).click();
   await frame.locator('dialog[open] button[value="a5"]').click();

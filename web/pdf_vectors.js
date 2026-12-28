@@ -11,7 +11,7 @@ globalThis.readconPdfVectors = async (source, payload) => {
     const points = stroke.points.map(([x, y]) => ({ x: x * width, y: (1 - y) * height }))
     const first = points[0], last = points.at(-1)
     const base = stroke.width * width / 400
-    const thickness = stroke.kind ? Math.max(1, Math.min(40, base)) : base
+    const thickness = stroke.kind ? Math.max(1, Math.min(40, stroke.width * 595 / 400)) * width / 595 : base
     const opacity = (stroke.opacity ?? 1) * (stroke.color >>> 24) / 255
     const paint = color(stroke.color)
     if (stroke.kind === 'rectangle') {
@@ -22,6 +22,18 @@ globalThis.readconPdfVectors = async (source, payload) => {
       const factors = stroke.widthFactors?.length === points.length ? stroke.widthFactors : null
       if (points.length === 1) {
         page.drawCircle({ ...first, size: thickness * (factors?.[0] ?? 1) / 2, color: paint, opacity })
+      }
+      if (points.length > 1 && !factors) {
+        // One stroke blends the joints only once, including self-intersections.
+        const ops = globalThis.PDFLib
+        const state = page.node.newExtGState('GS', pdf.context.obj({ Type: 'ExtGState', CA: opacity }))
+        page.pushOperators(ops.pushGraphicsState(), ops.setGraphicsState(state),
+          ops.setStrokingColor(paint), ops.setLineWidth(thickness),
+          ops.setLineCap(LineCapStyle.Round), ops.setLineJoin(ops.LineJoinStyle.Round),
+          ops.moveTo(first.x, first.y))
+        for (const p of points.slice(1)) page.pushOperators(ops.lineTo(p.x, p.y))
+        page.pushOperators(ops.stroke(), ops.popGraphicsState())
+        continue
       }
       for (let i = 1; i < points.length; i++) {
         const factor = factors ? (factors[i - 1] + factors[i]) / 2 : 1

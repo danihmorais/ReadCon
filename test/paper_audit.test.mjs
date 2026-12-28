@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 
 const source = file => readFileSync(new URL('../tool/notebook/'+file+'.js', import.meta.url), 'utf8')
 
-function paper(label = '') {
+function paper(label = '', width = 2) {
   const element = () => ({
     isConnected:true, children:[], style:{}, dataset:{}, classList:{toggle(){}},
     get firstChild(){ return this.children[0] ?? null },
@@ -42,11 +42,11 @@ function paper(label = '') {
     requestAnimationFrame(fn){ frames.set(++sequence,fn); return sequence },
     cancelAnimationFrame(id){ frames.delete(id) },
     doc, ResizeObserver:observer, MutationObserver:observer,
-    window:{getSelection(){}, prompt:()=>label}, crypto,
+    window:{getSelection(){}, prompt:()=>Array.isArray(label) ? label.shift() : label}, crypto,
     document:{createElementNS:element, querySelector:()=>viewport, elementFromPoint:()=>({closest:()=>viewport.children[0].children.findLast(g=>g.dataset.mark)})},
   }
   const api = vm.runInNewContext(source('paper').replace('export function','function')+
-    '\npaperTools(doc,()=>({width:2}),s=>s)',context)
+    '\npaperTools(doc,()=>({width:'+width+'}),s=>s)',context)
   api.mount()
   const send = (type,x,y,pointerId=1) => api.layer['on'+type]({
     pointerId, clientX:x, clientY:y,isPrimary:true,preventDefault(){},stopPropagation(){},
@@ -86,9 +86,9 @@ test('lasso uses rendered paths, resets opacity and clamps the whole selection',
   drag('lasso',[[0,0],[390,0],[390,390],[0,390]])
   drag('default',[[100,100],[-100,-100]])
   const [a,b]=marks.values()
-  assert.equal(a.points[0][0],90)
-  assert.equal(b.points[0][0],0)
-  assert.equal(a.points[0][1],0)
+  assert.equal(a.points[0][0],91)
+  assert.equal(b.points[0][0],1)
+  assert.equal(a.points[0][1],1)
 })
 
 test('pen keeps erasing during contact following a pressed hover',()=>{
@@ -359,4 +359,35 @@ test('an eraser detour outside the paper does not cut across the drawing',()=>{
   drag('brush',[[200,0],[200,400]])
   drag('eraser',[[50,50],[50,-40],[350,-40],[350,50]])
   assert.equal(marks.size,1)
+})
+
+test('notes and map boxes ignore the previous brush width', () => {
+  for (const width of [1,40]) for (const kind of ['sticky-yellow','sticky-green','sticky-blue','sticky-purple','map']) {
+    const {api,marks,drag}=paper('test',width)
+    drag(kind,[[160,220],[160,220]])
+    drag('eraser',[[77,220],[77,220]])
+    assert.equal(marks.size,1)
+    drag('lasso',[[60,200],[87,200],[87,240],[60,240]])
+    assert.equal(api.layer.firstChild.style.opacity,'')
+  }
+})
+
+test('a 40px stroke keeps its round caps inside the sheet', () => {
+  const {marks,drag}=paper('',40)
+  drag('brush',[[100,100],[200,200]])
+  drag('lasso',[[40,40],[260,40],[260,260],[40,260]])
+  drag('default',[[100,100],[0,0]])
+  assert.equal([...marks.values()][0].points[0][0],20)
+  drag('default',[[20,20],[400,400]])
+  assert.equal([...marks.values()][0].points.at(-1)[1],380)
+})
+
+test('blank notes can be corrected or cancelled before committing', () => {
+  for (const kind of ['sticky-blue','map']) {
+    const {marks,drag}=paper(['  ',null,'  ',' text '])
+    drag(kind,[[160,220],[160,220]])
+    assert.equal(marks.size,0)
+    drag(kind,[[160,220],[160,220]])
+    assert.equal([...marks.values()][0].label,'text')
+  }
 })

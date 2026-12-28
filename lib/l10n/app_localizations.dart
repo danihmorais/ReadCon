@@ -2064,6 +2064,8 @@ abstract class AppLocalizations {
 
   String get uiItemDeleted;
 
+  String itemsKeptLocked(Object count);
+
   String uiItemsDeleted(Object count);
 
   String get uiKeepOnPage;
@@ -2611,6 +2613,8 @@ abstract class AppLocalizations {
   String get notebookDropOnlyImagesOnThePage;
 
   String get notebookSelectTextFirst;
+
+  String get notebookEraserScope;
 
   String get notebookSavingAudio;
 

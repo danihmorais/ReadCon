@@ -104,12 +104,17 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
     }
     return [outline(kind,points)];
   }
+  function paintedRadius(mark, path) {
+    if (mark.kind.startsWith('sticky-') || (mark.kind === 'map' && path.length > 2)) return 0;
+    return (mark.width || 1) / 2;
+  }
   function intersects(mark, route, closed = false, radius = 0) {
     const side = ([x,y],[a,b],[u,v]) => (a-x)*(v-y)-(b-y)*(u-x);
+    let reach;
     function near([x,y],[a,b],[c,d]) {
       const dx=c-a, dy=d-b;
       const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy || 1)));
-      return Math.hypot(x-a-t*dx,y-b-t*dy) <= radius + (mark.width || 1)/2;
+      return Math.hypot(x-a-t*dx,y-b-t*dy) <= reach;
     }
     const inside = ([x,y],polygon) => {
       let hit = false;
@@ -120,6 +125,7 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
       return hit;
     };
     return geometry(mark).some(path => {
+      reach = radius + paintedRadius(mark, path);
       if (closed && inside(path[0],route)) return true;
       if ((mark.kind==='map' || mark.kind.startsWith('sticky-')) && path.length>2 && inside(route[0],path)) return true;
       return path.some((b,i) => {
@@ -199,6 +205,20 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
     }
     return group;
   }
+  let printLayer;
+  window.addEventListener?.('beforeprint', () => {
+    if (!layer?.isConnected || printLayer) return;
+    printLayer = layer.cloneNode(false);
+    for (const mark of marks.values()) printLayer.append(shape(mark));
+    layer.after(printLayer);
+    layer.style.display = 'none';
+  });
+  window.addEventListener?.('afterprint', () => {
+    if (!printLayer) return;
+    printLayer.remove();
+    printLayer = null;
+    layer.style.display = '';
+  });
   const rendered = new Map();
   let frame;
   function clearPreview() {
@@ -515,9 +535,12 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
       for (const id of selected) {
         const mark=marks.get(id);
         if (!mark) continue;
-        for (const path of geometry(mark)) for (const [x,y] of path) {
-          left=Math.min(left,x); right=Math.max(right,x);
-          top=Math.min(top,y); bottom=Math.max(bottom,y);
+        for (const path of geometry(mark)) {
+          const r = paintedRadius(mark, path);
+          for (const [x,y] of path) {
+            left=Math.min(left,x-r); right=Math.max(right,x+r);
+            top=Math.min(top,y-r); bottom=Math.max(bottom,y+r);
+          }
         }
       }
       return { left, right, top, bottom };
@@ -601,8 +624,12 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
         if (tool === 'map' || tool.startsWith('sticky-')) {
           const box = layer.getBoundingClientRect();
           const right = tool === 'map' ? 203 : 58;
-          mark.label = window.prompt(t('fieldText'), t('notebookIdea'));
-          if (!mark.label) return;
+          let value = t('notebookIdea');
+          do {
+            value = window.prompt(t('fieldText'), value);
+            if (value == null) return;
+            mark.label = value.trim();
+          } while (!mark.label);
           const halfHeight = Math.max(noteLayout(mark.label).half,
             tool === 'map' ? spacing() + noteLayout(branch(-1)).half : 0);
           mark.points = [[

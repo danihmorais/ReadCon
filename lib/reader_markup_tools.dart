@@ -263,6 +263,20 @@ Future<({String text, String unit, bool all})?> _readerInput(
   );
 }
 
+bool readerGestureHasExtent(ReaderTool tool, List<Offset> points, Size area) {
+  final box = const {ReaderTool.rectangle, ReaderTool.ellipse, ReaderTool.polygon,
+      ReaderTool.cloud, ReaderTool.rectangleArea, ReaderTool.volume}.contains(tool);
+  final multi = const {ReaderTool.polyLine, ReaderTool.polyLength,
+      ReaderTool.area, ReaderTool.perimeter}.contains(tool);
+  if (!box && !multi && !const {ReaderTool.line, ReaderTool.arrow,
+      ReaderTool.length, ReaderTool.tape, ReaderTool.calibration}.contains(tool)) return true;
+  if (points.length < 2) return false;
+  Offset delta(Offset p) => (p - points.first).scale(area.width, area.height);
+  if (multi) return points.any((p) => delta(p).distance >= 2);
+  final d = delta(points.last);
+  return box ? d.dx.abs() >= 2 && d.dy.abs() >= 2 : d.distance >= 2;
+}
+
 extension _ReaderMarkupTools on _ReaderPageState {
   Future<void> _finishMarkupGesture(
     ReaderTool tool,
@@ -334,6 +348,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
       return;
     }
+    if (!readerGestureHasExtent(tool, points, pageArea)) return;
     if (tool == ReaderTool.calibration) {
       await _calibrateMarkup(page, points, pageArea);
       return;
@@ -354,13 +369,15 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (isTransientMeasurementTool(tool)) {
       final decimal = _decimal(context);
       var measurement = _markupMeasurement(tool, points, page, pageArea);
-      final calibrated = widget.book.calibrationScales.containsKey(page);
+      final calibration = widget.book.calibrationScales[page];
+      final calibrated = calibration != null;
+      double? depth;
       final strings = AppLocalizations.of(context)!;
       final unit = calibrated
           ? (widget.book.calibrationUnits[page] ?? strings.customUnit)
           : strings.pointsUnit;
       if (tool == ReaderTool.volume) {
-        final depth = await _askMeasurementDepth(unit);
+        depth = await _askMeasurementDepth(unit);
         if (depth == null || !mounted) return;
         measurement *= depth;
         measurementLabel = '${decimal.format(measurement)} $unit³';
@@ -400,6 +417,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
                       color: color,
                       width: _markupWidthFor(tool),
                       text: measurementLabel,
+                      measurement: SavedMeasurement(
+                        measurement, unit, calibration ?? 1, depth, measurementLabel,
+                      ),
                     ),
                   ),
                 );
@@ -610,19 +630,12 @@ extension _ReaderMarkupTools on _ReaderPageState {
     return input == null ? null : double.parse(input.text);
   }
 
-  Size _measureText(String text, double font, double width) {
-    final direction = Directionality.of(context);
+  Size _calloutSize(BookMarkup m) {
     if (_textMetrics.length >= 512) _textMetrics.clear();
-    return _textMetrics.putIfAbsent((text, font, width, direction), () {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: text,
-          style: TextStyle(fontSize: font),
-        ),
-        textDirection: direction,
-      );
+    return _textMetrics.putIfAbsent((m.text, m.kind, m.fontSize), () {
+      final painter = _calloutPainter(m);
       try {
-        return (painter..layout(maxWidth: width)).size;
+        return painter.size;
       } finally {
         painter.dispose();
       }
@@ -630,7 +643,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
   }
 
   bool _hitMarkup(BookMarkup m, List<Offset> path, Size size, double radius) {
-    if (m.hidden || size.isEmpty) return false;
+    if (m.hidden || size.isEmpty || path.isEmpty) return false;
     final scale = markupScale(size.width);
     Offset pixel(Offset p) => Offset(p.dx * size.width, p.dy * size.height);
     final points = m.points.map(pixel).toList();
@@ -651,23 +664,33 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (points.isEmpty) return false;
     final first = points.first;
     if (m.hasTextBox) {
-      final measured = _measureText(
-        m.text.isEmpty ? m.kind : m.text,
-        m.fontSize,
-        ((size.width - first.dx) / scale).clamp(30.0, 320.0),
-      );
+      final layout = readerCalloutLayout(m, size, _calloutSize(m));
       final c = math.cos(m.rotation), sin = math.sin(m.rotation);
       final local = path.map((p) {
-        final d = p - first;
+        final d = p - layout.anchor;
         return Offset(c * d.dx + sin * d.dy, c * d.dy - sin * d.dx);
       }).toList();
       return touches(
-        Rect.fromLTWH(0, 0, (measured.width + 12) * scale, (measured.height + 8) * scale),
+        Offset.zero & (layout.box * layout.factor),
         local,
       );
     }
+    final tolerance = radius + readerStrokeWidth(m, size.width) / 2;
+    if (m.kind == 'cloud') {
+      final rect = Rect.fromPoints(first, points.last);
+      if (!rect.inflate(tolerance + rect.longestSide * .15).overlaps(
+          path.map((p) => Rect.fromCircle(center: p, radius: 1)).reduce((a,b) => a.expandToInclude(b)))) return false;
+      for (final metric in readerCloudPath(rect).computeMetrics()) {
+        final n = math.max(16, (metric.length / 3).ceil());
+        final contour = [
+          for (var i = 0; i <= n; i++)
+            metric.getTangentForOffset(metric.length * i / n)!.position,
+        ];
+        if (_pathsAreNear(path, contour, tolerance)) return true;
+      }
+      return false;
+    }
     if (m.kind == 'arrow') {
-      final tolerance = radius + m.width * inkScale(size.width) / 2;
       return _pathsAreNear(path, [first, points.last], tolerance) ||
           _pathsAreNear(path, readerArrowHead(first / scale, points.last / scale).map((p) => p * scale).toList(), tolerance);
     }
@@ -681,7 +704,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (m.kind == 'pin') return _pathsAreNear(path, points, radius + 9 * scale);
     if (const {'ellipse', 'rectangle', 'rectangleArea', 'volume'}.contains(m.kind)) {
       final rect = Rect.fromPoints(first, points.last);
-      final tolerance = radius + (m.width * inkScale(595)).clamp(1.0, 40.0) * scale / 2;
+
       if (m.kind != 'ellipse') {
         return _pathsAreNear(path, [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft, rect.topLeft], tolerance);
       }
@@ -716,8 +739,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     return _pathsAreNear(
       path,
       points,
-      radius +
-          m.width * (m.kind == 'highlighter' ? scale : inkScale(size.width)) / 2,
+      tolerance,
     );
   }
 
@@ -779,7 +801,12 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (rect != null) {
         bool inside(Offset p) =>
             rect.contains(Offset(p.dx * area.width, p.dy * area.height));
-        if (m.points.any(inside) || m.quads.any((q) => q.points.any(inside))) {
+        if ((!m.hasTextBox && m.kind != 'cloud' && m.points.any(inside)) ||
+            (m.kind == 'cloud' && m.points.isNotEmpty && rect.contains(
+                readerCloudStart(Rect.fromPoints(m.points.first, m.points.last))
+                    .scale(area.width, area.height))) ||
+            (m.hasTextBox && m.points.isNotEmpty && rect.contains(readerCalloutLayout(m, area, _calloutSize(m)).anchor)) ||
+            m.quads.any((q) => q.points.any(inside))) {
           hits.add(m);
           continue;
         }
@@ -1207,7 +1234,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
                   }
                   contents = url;
                 }
-                if ({'note', 'callout', 'stamp', 'pin'}.contains(markup.kind) &&
+                if ((markup.hasTextBox || markup.kind == 'pin' ||
+                    ReaderTool.values.any((t) => t.name == markup.kind && isTransientMeasurementTool(t))) &&
                     contents.trim().isEmpty) {
                   setDialogState(
                     () =>
@@ -1242,11 +1270,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final previous = markup;
     final annotations = widget.book.markups;
     final recolored = <BookMarkup, BookMarkup>{};
-    if (strokeColor != markup.color && markup.selectionId != null) {
+    if ((strokeColor != markup.color || opacity != markup.opacity) && markup.selectionId != null) {
       for (var i = 0; i < annotations.length; i++) {
         final line = annotations[i];
         if (i == index || !markup.sharesSelectionWith(line)) continue;
-        final next = line.copyWith(color: strokeColor);
+        final next = line.copyWith(color: strokeColor, opacity: opacity);
         recolored[next] = line;
         annotations[i] = next;
       }
