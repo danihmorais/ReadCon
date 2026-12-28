@@ -92,7 +92,7 @@ class _MemoryPreferences implements PreferencesStore {
   }
 
   @override
-  List<(String, String Function())>? deckIndex() => null;
+  List<(String, String Function())>? deckIndex({void Function(String)? onInvalid}) => null;
 
   @override
   String? getString(String key) =>
