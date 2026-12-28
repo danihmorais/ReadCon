@@ -23,6 +23,33 @@ bool jpegHasExif(Uint8List bytes) {
   return false;
 }
 
+// The file picker filters names, but a browser may decode other formats.
+// Only pass native PDF stamp formats directly to the PDF writer.
+bool canStampImageBytes(Uint8List bytes) {
+  if (bytes.length < 8) return false;
+  if (bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff) {
+    return !jpegHasExif(bytes);
+  }
+  const png = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (var i = 0; i < png.length; i++) {
+    if (bytes[i] != png[i]) return false;
+  }
+  return true;
+}
+
+// Composite each page in reader order, even when a color appears again.
+Map<int, List<(PdfHighlightBox, int)>> pdfHighlightLayers(
+  Iterable<BookHighlight> highlights,
+) {
+  final layers = <int, List<(PdfHighlightBox, int)>>{};
+  for (final mark in highlights) {
+    for (final box in mark.pdfBoxes) {
+      layers.putIfAbsent(box.page, () => []).add((box, mark.color));
+    }
+  }
+  return layers;
+}
+
 double annotationRasterScale(double w, double h) {
   if (!w.isFinite || !h.isFinite || w <= 0 || h <= 0)
     throw const FormatException('PDF');
@@ -496,16 +523,16 @@ extension _ReaderPdfTools on _ReaderPageState {
 
   Future<_PdfRaster> _highlightPng(
     AppLocalizations strings,
-    List<PdfHighlightBox> boxes,
-    int color,
+    List<(PdfHighlightBox, int)> boxes,
     double pageWidth,
     double pageHeight,
   ) async {
     final scale = _exportScale(pageWidth, pageHeight);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
-    final paint = ui.Paint()..color = Color(color).withValues(alpha: .34);
-    for (final box in boxes) {
+    final paint = ui.Paint();
+    for (final (box, color) in boxes) {
+      paint.color = Color(color).withValues(alpha: .34);
       final left = box.left * scale;
       final top = (pageHeight - box.top) * scale;
       final width = (box.right - box.left) * scale;
@@ -634,15 +661,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     }
     final images = List.of(reader.book.images);
 
-    final groups = <String, List<PdfHighlightBox>>{};
-    final colors = <String, int>{};
-    for (final mark in reader.book.highlights) {
-      for (final box in mark.pdfBoxes) {
-        final key = '${box.page}:${mark.color}';
-        groups.putIfAbsent(key, () => []).add(box);
-        colors[key] = mark.color;
-      }
-    }
+    final groups = pdfHighlightLayers(reader.book.highlights);
     final source = await reader.book.readPdfSource();
     var input = source;
     var vector = false;
@@ -681,13 +700,13 @@ extension _ReaderPdfTools on _ReaderPageState {
         for (final entry in groups.entries) {
           final boxes = entry.value;
           if (boxes.isEmpty) continue;
-          final first = boxes.first;
+          final first = boxes.first.$1;
           final png = await _cachedStamp(
-            'highlight', first.pageWidth, first.pageHeight, [colors[entry.key], boxes],
+            'highlight', first.pageWidth, first.pageHeight,
+            [for (final (box, color) in boxes) [box, color]],
             () => _highlightPng(
               strings,
               boxes,
-              colors[entry.key]!,
               first.pageWidth,
               first.pageHeight,
             ),
@@ -735,8 +754,9 @@ extension _ReaderPdfTools on _ReaderPageState {
           await stamp(entry.key - 1, png.bytes, png.bounds);
         }
         for (final image in images) {
+          if (image.page < 1 || image.page > pages.length) continue;
           final bytes = base64Decode(image.data);
-          if (image.rotation == 0 && !jpegHasExif(bytes)) {
+          if (image.rotation == 0 && canStampImageBytes(bytes)) {
             await stamp(
               image.page - 1,
               bytes,
@@ -786,7 +806,7 @@ extension _ReaderPdfTools on _ReaderPageState {
       PdfStamps? transformed;
       if (kIsWeb) {
         final indices = <int>{
-          for (final boxes in groups.values) if (boxes.isNotEmpty) boxes.first.page - 1,
+          for (final page in groups.keys) page - 1,
           if (!vector) for (final stroke in ink) stroke.page - 1,
           for (final mark in remainingMarks) mark.page - 1,
           for (final text in remainingText) text.page - 1,

@@ -5542,10 +5542,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         fileExtension: extension,
       );
       if (!mounted || request != _ocrGeneration || page != comicPageIndex) return;
+      final result = recognizedText.trim();
       setState(() {
-        recognizedComicText = recognizedText.trim();
-        _comicIndex[page] = recognizedComicText;
-        _comicSearch[page] = recognizedComicText.toLowerCase();
+        recognizedComicText = result;
+        if (result.isEmpty) {
+          _comicIndex.remove(page);
+          _comicSearch.remove(page);
+        } else {
+          _comicIndex[page] = result;
+          _comicSearch[page] = result.toLowerCase();
+        }
         selectedText = recognizedComicText;
         selectedTextIsOcr = recognizedComicText.isNotEmpty;
       });
@@ -5559,15 +5565,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
               width: 420,
               child: SingleChildScrollView(
                 child: SelectableText(
-                  recognizedText.isEmpty
+                  result.isEmpty
                       ? _appStrings(context).noTextRecognized
-                      : recognizedText,
+                      : result,
                   onSelectionChanged: (selection, _) {
                     final next =
                         selection.isValid &&
                             !selection.isCollapsed &&
-                            selection.end <= recognizedText.length
-                        ? selection.textInside(recognizedText).trim()
+                            selection.end <= result.length
+                        ? selection.textInside(result).trim()
                         : '';
                     if (query != next) update(() => query = next);
                   },
@@ -6014,8 +6020,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       ),
     );
     if (removal == null || !mounted) return;
-    final groups = {for (final m in removal.whereType<BookMarkup>()) if (m.selectionId != null) (m.page, m.selectionId, m.hidden, m.protected)};
-    await _eraseItems({...removal, ...b.markups.where((m) => groups.contains((m.page, m.selectionId, m.hidden, m.protected)))});
+    await _eraseItems(expandReaderSelection(removal, b.markups));
   }
 
   Future<void> _eraseItems(Set<Object> removal, {int? onlyPage}) async {
@@ -6141,10 +6146,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       }
       return;
     }
-    if (removal.any((item) => item is BookAudioNote)) _audioRequest++;
-    if (removal.contains(_playingNote)) {
-      await _audioPlayer?.stop();
-      _playingNote = null;
+    if (removal.any((item) => item is BookAudioNote)) {
+      await _stopRemovedAudio(removal);
     }
     var restored = false;
     if (mounted) {

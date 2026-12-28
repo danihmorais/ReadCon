@@ -391,3 +391,35 @@ test('blank notes can be corrected or cancelled before committing', () => {
     assert.equal([...marks.values()][0].label,'text')
   }
 })
+
+test('selecting a stroke on a margin never nudges it on an untouched axis', () => {
+  const {drag,marks}=paper('',40)
+  drag('brush',[[2,80],[70,80]])
+  const original=[...marks.values()][0]
+  drag('default',[[45,80],[45,80]])
+  assert.equal([...marks.values()][0],original)
+  drag('default',[[45,80],[45,100]])
+  assert.equal([...marks.values()][0].points[0][0],2)
+  assert.equal([...marks.values()][0].points[0][1],100)
+})
+
+test('eraser clips the release segment at each paper edge', () => {
+  for (const [x,y] of [[401,200],[-1,200],[200,401],[200,-1]]) {
+    const {drag,marks}=paper()
+    const a=x===200?200:x<0?10:390, b=y===200?200:y<0?10:390
+    drag('brush',[[a,b],[a+1,b+1]])
+    drag('eraser',[[200,200],[x,y]])
+    assert.equal(marks.size,0)
+  }
+})
+
+test('lasso taps and tiny jitter cannot delete crossed strokes', () => {
+  for (const end of [[90,80],[91,81]]) {
+    const {drag,api,marks}=paper()
+    drag('brush',[[70,80],[120,80]])
+    drag('brush',[[90,60],[90,100]])
+    drag('lasso',[[90,80],end])
+    assert.equal(api.deleteSelection(),false)
+    assert.equal(marks.size,2)
+  }
+})

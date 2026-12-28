@@ -2,6 +2,34 @@
 
 part of 'main.dart';
 
+// Stored ellipse corners bound the oval but are not on its outline.
+// Edge crossings are checked separately by _hitMarkup.
+bool readerOutlineInside(BookMarkup mark, bool Function(Offset) inside) {
+  final points = mark.points;
+  if (points.isEmpty) return false;
+  if (mark.kind == 'ellipse') {
+    return inside(Rect.fromPoints(points.first, points.last).centerRight);
+  }
+  if (mark.kind == 'polygon' && points.length == 2) {
+    return _trianglePoints(points.first, points.last).any(inside);
+  }
+  return points.any(inside);
+}
+
+Set<Object> expandReaderSelection(Set<Object> hits, List<BookMarkup> marks) {
+  final groups = {
+    for (final m in hits.whereType<BookMarkup>())
+      if (m.selectionId?.isNotEmpty == true)
+        (m.page, m.selectionId, m.hidden, m.protected),
+  };
+  if (groups.isEmpty) return hits;
+  return {
+    ...hits,
+    for (final m in marks)
+      if (groups.contains((m.page, m.selectionId, m.hidden, m.protected))) m,
+  };
+}
+
 bool _pathsAreNear(List<Offset> first, List<Offset> second, double tolerance) {
   if (first.isEmpty || second.isEmpty) return false;
 
@@ -801,7 +829,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       if (rect != null) {
         bool inside(Offset p) =>
             rect.contains(Offset(p.dx * area.width, p.dy * area.height));
-        if ((!m.hasTextBox && m.kind != 'cloud' && m.points.any(inside)) ||
+        if ((!m.hasTextBox && m.kind != 'cloud' && readerOutlineInside(m, inside)) ||
             (m.kind == 'cloud' && m.points.isNotEmpty && rect.contains(
                 readerCloudStart(Rect.fromPoints(m.points.first, m.points.last))
                     .scale(area.width, area.height))) ||
@@ -958,7 +986,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
         _clearObjectSelection();
         if (hits.isNotEmpty) {
           _selectObject('marks', page);
-          _selectedMarks = box ? hits : {hits.first};
+          _selectedMarks = box
+              ? expandReaderSelection(hits, widget.book.markups)
+              : {hits.first};
         }
       });
       return;
