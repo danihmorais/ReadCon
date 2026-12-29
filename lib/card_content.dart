@@ -428,6 +428,8 @@ class CardContent extends StatelessWidget {
       if (spans.isEmpty) return;
       widgets.add(
         RichText(
+          selectionRegistrar: SelectionContainer.maybeOf(context),
+          selectionColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
           text: TextSpan(style: inherited, children: List.of(spans)),
           textAlign: textAlign,
         ),

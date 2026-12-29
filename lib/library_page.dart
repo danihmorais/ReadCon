@@ -1478,11 +1478,15 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
       actions: width < 600
           ? [
               SizedBox(width: actionWidth, child: _cloudMenu(context)),
+              if (_supportConfigured(context))
+                SizedBox(width: actionWidth, child: _supportButton(context)),
               _bulletinButton(context),
               _moreMenu(context, tab, statistics, tabMenu),
             ]
           : [
               ..._cloudActions(context),
+              if (_supportConfigured(context))
+                SizedBox(width: actionWidth, child: _supportButton(context)),
               _bulletinButton(context),
               if (tab == 1)
                 IconButton(

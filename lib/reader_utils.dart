@@ -81,6 +81,31 @@ Uri externalSearchUri(ReaderTool tool, String selectedText) {
   };
 }
 
+Future<void> _launchExternalTextSearch(
+  BuildContext context,
+  ReaderTool tool,
+  String query,
+) async {
+  if (query.trim().isEmpty) return;
+  final uri = externalSearchUri(tool, query);
+  try {
+    if (await openLibraryLink(uri)) return;
+  } catch (error) {
+    debugPrint('External search failed: $error');
+  }
+  if (!context.mounted) return;
+  final strings = _appStrings(context);
+  ScaffoldMessenger.of(context).showTimedNotice(
+    SnackBar(
+      content: Text(strings.browserPopupBlockedHint),
+      action: SnackBarAction(
+        label: strings.openButton,
+        onPressed: () => unawaited(launchUrl(uri)),
+      ),
+    ),
+  );
+}
+
 int compareSemanticVersions(String left, String right) {
   final pattern = RegExp(
     r'^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$',

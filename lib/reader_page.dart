@@ -2428,7 +2428,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                       onTap: () {
                         if (isExternalSearchTool(tool)) {
                           Navigator.pop(sheetContext);
-                          unawaited(_launchExternalTextSearch(tool, query));
+                          unawaited(_launchExternalTextSearch(context, tool, query));
                         } else {
                           Navigator.pop(sheetContext, tool);
                         }
@@ -2581,6 +2581,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ...<Widget>[
+                      if (_supportConfigured(context)) _supportButton(context),
                       if (widget.cloudMenuBuilder case final menu?)
                         menu(context),
                       if (_PaneScope.maybeOf(context)?.splitReader
@@ -3988,6 +3989,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                 tooltip: tool.localizedLabel(strings),
                                 onPressed: isExternalSearchTool(tool)
                                     ? () => _launchExternalTextSearch(
+                                        context,
                                         tool,
                                         _searchSelection,
                                       )
@@ -4057,7 +4059,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           for (final tool in externalSearchActions)
             PopupMenuItem(
               value: tool,
-              onTap: () => unawaited(_launchExternalTextSearch(tool, query)),
+              onTap: () => unawaited(_launchExternalTextSearch(context, tool, query)),
               child: Row(
                 children: [
                   Icon(tool.icon),
@@ -4077,27 +4079,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
               Text(strings.externalSearch),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _launchExternalTextSearch(ReaderTool tool, String query) async {
-    if (query.isEmpty) return;
-    final uri = externalSearchUri(tool, query);
-    try {
-      if (await openLibraryLink(uri)) return;
-    } catch (error) {
-      debugPrint('External search failed: $error');
-    }
-    if (!mounted) return;
-    final strings = _appStrings(context);
-    ScaffoldMessenger.of(context).showTimedNotice(
-      SnackBar(
-        content: Text(strings.browserPopupBlockedHint),
-        action: SnackBarAction(
-          label: strings.openButton,
-          onPressed: () => unawaited(launchUrl(uri)),
         ),
       ),
     );

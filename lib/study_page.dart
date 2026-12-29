@@ -100,6 +100,7 @@ class _StudyPageState extends State<StudyPage> {
   Duration get elapsed =>
       _timer.elapsed + Duration(milliseconds: run.elapsedMs);
   bool _saving = false;
+  String _searchSelection = '';
   final _drag = ValueNotifier<double>(0);
   final _seconds = ValueNotifier<int>(0);
   Timer? _editTimer;
@@ -217,6 +218,7 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   void _pause() {
+    _searchSelection = '';
     setState(() => run.paused = !run.paused);
     if (run.paused) {
       _timer.stop();
@@ -256,6 +258,7 @@ class _StudyPageState extends State<StudyPage> {
 
   void _flip() {
     if (_saving || run.paused) return;
+    _searchSelection = '';
     setState(() => run.revealed = !run.revealed);
     if (_revealed) {
       _readCard();
@@ -301,6 +304,7 @@ class _StudyPageState extends State<StudyPage> {
         run.elapsedMs = 0;
         _seconds.value = 0;
         _timer.reset();
+        _searchSelection = '';
         final target = run.queue.removeAt(0);
         if (rating == FlashcardRating.again) {
           final count = (_againCounts[target] ?? 0) + 1;
@@ -347,6 +351,7 @@ class _StudyPageState extends State<StudyPage> {
                     final repeated = run.queue.lastIndexOf(target);
                     if (repeated >= 0) run.queue.removeAt(repeated);
                   }
+                  _searchSelection = '';
                   run.queue.insert(0, target);
                   if (rating == FlashcardRating.again) {
                     final count = _againCounts[target] ?? 0;
@@ -843,51 +848,58 @@ class _StudyPageState extends State<StudyPage> {
                                         children: [
                                           SizedBox(
                                             width: double.infinity,
-                                            child: CardContent(
-                                              studyCardText(
-                                                _revealed
-                                                    ? _deck.backTemplate
-                                                    : _deck.frontTemplate,
-                                                card,
-                                                revealed: _revealed,
+                                            child: SelectionArea(
+                                              key: ValueKey((card.id, _index, _revealed)),
+                                              onSelectionChanged: (content) {
+                                                _searchSelection =
+                                                    content?.plainText.trim() ?? '';
+                                              },
+                                              child: CardContent(
+                                                studyCardText(
+                                                  _revealed
+                                                      ? _deck.backTemplate
+                                                      : _deck.frontTemplate,
+                                                  card,
+                                                  revealed: _revealed,
+                                                ),
+                                                card.media,
+                                                align:
+                                                    [
+                                                          'code',
+                                                          'left',
+                                                        ].contains(layout) ||
+                                                        // Listas centralizadas são difíceis de ler.
+                                                        RegExp(r'<li\b|•').hasMatch(
+                                                          _revealed
+                                                              ? card.back
+                                                              : card.front,
+                                                        )
+                                                    ? TextAlign.start
+                                                    : TextAlign.center,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .headlineSmall
+                                                    ?.copyWith(
+                                                      fontSize:
+                                                          _deck.option(
+                                                            'size',
+                                                            24,
+                                                          ) *
+                                                          (layout == 'large'
+                                                              ? 1.5
+                                                              : 1.0),
+                                                      fontFamily: layout == 'code'
+                                                          ? 'monospace'
+                                                          : null,
+                                                      fontWeight:
+                                                          layout == 'large'
+                                                          ? FontWeight.bold
+                                                          : null,
+                                                      color: bg == 0
+                                                          ? null
+                                                          : _inkFor(Color(bg)),
+                                                    ),
                                               ),
-                                              card.media,
-                                              align:
-                                                  [
-                                                        'code',
-                                                        'left',
-                                                      ].contains(layout) ||
-                                                      // Listas centralizadas são difíceis de ler.
-                                                      RegExp(r'<li\b|•').hasMatch(
-                                                        _revealed
-                                                            ? card.back
-                                                            : card.front,
-                                                      )
-                                                  ? TextAlign.start
-                                                  : TextAlign.center,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .headlineSmall
-                                                  ?.copyWith(
-                                                    fontSize:
-                                                        _deck.option(
-                                                          'size',
-                                                          24,
-                                                        ) *
-                                                        (layout == 'large'
-                                                            ? 1.5
-                                                            : 1.0),
-                                                    fontFamily: layout == 'code'
-                                                        ? 'monospace'
-                                                        : null,
-                                                    fontWeight:
-                                                        layout == 'large'
-                                                        ? FontWeight.bold
-                                                        : null,
-                                                    color: bg == 0
-                                                        ? null
-                                                        : _inkFor(Color(bg)),
-                                                  ),
                                             ),
                                           ),
                                           const SizedBox(height: 20),
@@ -993,7 +1005,34 @@ class _StudyPageState extends State<StudyPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    TextFieldTapRegion(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (final tool in externalSearchActions)
+                            Flexible(
+                              child: TextButton.icon(
+                                icon: Icon(tool.icon, size: 18),
+                                label: Text(
+                                  tool.localizedLabel(strings),
+                                  textAlign: TextAlign.center,
+                                ),
+                                onPressed: () {
+                                  if (_searchSelection.isEmpty) {
+                                    ScaffoldMessenger.of(context).showTimedNotice(
+                                      SnackBar(content: Text(strings.emptySearchQuery)),
+                                    );
+                                    return;
+                                  }
+                                  unawaited(_launchExternalTextSearch(
+                                    context, tool, _searchSelection,
+                                  ));
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                     if ((_index == 0 || reversed) &&
                         MediaQuery.sizeOf(context).height >= 500)
                       Visibility(
