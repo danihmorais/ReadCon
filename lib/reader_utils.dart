@@ -100,7 +100,17 @@ Future<void> _launchExternalTextSearch(
       content: Text(strings.browserPopupBlockedHint),
       action: SnackBarAction(
         label: strings.openButton,
-        onPressed: () => unawaited(launchUrl(uri)),
+        onPressed: () async {
+          try {
+            if (await launchUrl(uri)) return;
+          } catch (error) {
+            debugPrint('External search retry failed: $error');
+          }
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showTimedNotice(
+            SnackBar(content: Text(strings.uiUnableToOpenLink)),
+          );
+        },
       ),
     ),
   );

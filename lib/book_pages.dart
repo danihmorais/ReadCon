@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-typedef _ReadLayer = Future<String?> Function(String key);
+typedef BookLayerReader = Future<String?> Function(String key);
 
 class BookPages {
   static final _states = Expando<BookPages>();
@@ -87,7 +87,7 @@ class BookPages {
     }
   }
 
-  Future<String> read(Book book, String page, _ReadLayer readLayer) async {
+  Future<String> read(Book book, String page, BookLayerReader readLayer) async {
     final source = await readLayer(key(book, page));
     if (source == null || sha256.convert(utf8.encode(source)).toString() != index!['pages'][page]) {
       throw FormatException(appMessages.corruptBlock);
@@ -115,10 +115,10 @@ class BookPages {
     return result;
   }
 
-  Future<void> load(Book book, _ReadLayer readLayer) =>
+  Future<void> load(Book book, BookLayerReader readLayer) =>
       _loading ??= _load(book, readLayer).whenComplete(() => _loading = null);
 
-  Future<void> _load(Book b, _ReadLayer readLayer) async {
+  Future<void> _load(Book b, BookLayerReader readLayer) async {
     if (!pending) return;
     final pages = <String, dynamic>{};
     for (final page in (index!['pages'] as Map).keys.cast<String>()) {

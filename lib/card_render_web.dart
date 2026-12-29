@@ -10,6 +10,14 @@ external void _render(
 
 void renderBlock(Object element, String text, bool math, double size) =>
     _render(element as JSObject, text.toJS, math.toJS, size.toJS);
+@JS('readconWatchCardSelection')
+external void _watchSelection(JSObject host, JSFunction onSelection);
+
+void watchCardSelection(Object element, void Function(String)? listener) {
+  if (listener == null) return;
+  _watchSelection(element as JSObject, ((JSString text) => listener(text.toDart)).toJS);
+}
+
 @JS('readconPhoto')
 external JSPromise<JSString> _photo();
 Future<String> takeCardPhoto() async => (await _photo().toDart).toDart;

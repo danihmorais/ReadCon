@@ -293,9 +293,9 @@ void main() {
       await tap(tester, find.text('Excluir'));
       expect(find.text('Item excluído'), findsOneWidget);
       expect(tester.getCenter(find.text('Item excluído')).dx, greaterThan(600));
-      expect(find.text('5s'), findsOneWidget);
+      expect(find.text('5 s'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('4s'), findsOneWidget);
+      expect(find.text('4 s'), findsOneWidget);
       await tap(tester, find.text('Desfazer'));
       expect(find.text('Página 1'), findsOneWidget);
       await tap(tester, find.byTooltip('Excluir página'));

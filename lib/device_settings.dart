@@ -56,6 +56,7 @@ void _openSupportDialog(BuildContext context) {
   showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
+      scrollable: true,
       title: Text(strings.supportReadCon),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -77,7 +78,8 @@ void _openSupportDialog(BuildContext context) {
             onPressed: () async {
               try {
                 await keys.Clipboard.setData(keys.ClipboardData(text: value));
-                if (!context.mounted) return;
+                if (!context.mounted || !dialog.mounted ||
+                    ModalRoute.of(dialog)?.isCurrent != true) return;
                 Navigator.of(dialog).pop();
                 ScaffoldMessenger.of(context).showTimedNotice(
                   SnackBar(content: Text(strings.supportPixCopied)),

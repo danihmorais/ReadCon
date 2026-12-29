@@ -100,7 +100,9 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
               !hierarchy.inFolder(deck, widget.folder) ||
               deck._displayName(context).toLowerCase().contains(needle) ||
               deck.name.toLowerCase().contains(needle) ||
-              deck.description.toLowerCase().contains(needle)) continue;
+              deck.description.toLowerCase().contains(needle)) {
+            continue;
+          }
           // Move deferred decoding out of build and yield between decks.
           if (deck.cards.isNotEmpty) await Future<void>.delayed(Duration.zero);
         }

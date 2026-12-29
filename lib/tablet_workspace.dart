@@ -564,5 +564,5 @@ class _NoticeCountdownState extends State<_NoticeCountdown> {
   }
 
   @override
-  Widget build(BuildContext context) => Text('${remaining}s');
+  Widget build(BuildContext context) => Text(_appStrings(context).shortSeconds(remaining));
 }

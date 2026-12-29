@@ -5444,7 +5444,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
             definitions.add('• $definition');
             final example = item['example']?.toString();
             if (example != null && example.isNotEmpty)
-              definitions.add('Exemplo: $example');
+              definitions.add('${strings.exampleName}: $example');
           }
         }
       }

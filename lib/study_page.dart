@@ -101,6 +101,47 @@ class _StudyPageState extends State<StudyPage> {
       _timer.elapsed + Duration(milliseconds: run.elapsedMs);
   bool _saving = false;
   String _searchSelection = '';
+  String? _pressedSelection;
+  int _selectionEpoch = 0;
+
+  void _resetSearch() {
+    _selectionEpoch++;
+    _pressedSelection = null;
+    _searchSelection = '';
+  }
+
+  Widget _searchButton(ReaderTool tool, {required bool compact}) {
+    final strings = _appStrings(context);
+    final label = tool.localizedLabel(strings);
+    void search() {
+      final query = _pressedSelection ?? _searchSelection;
+      _pressedSelection = null;
+      if (query.isEmpty) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(content: Text(strings.emptySearchQuery)),
+        );
+        return;
+      }
+      unawaited(_launchExternalTextSearch(context, tool, query));
+    }
+
+    return TextFieldTapRegion(
+      child: Listener(
+        // Browser focus can collapse a native selection before the click.
+        onPointerDown: (_) => _pressedSelection = _searchSelection,
+        onPointerCancel: (_) => _pressedSelection = null,
+        onPointerUp: (_) => scheduleMicrotask(() => _pressedSelection = null),
+        child: compact
+            ? IconButton(tooltip: label, icon: Icon(tool.icon), onPressed: search)
+            : TextButton.icon(
+                icon: Icon(tool.icon, size: 18),
+                label: Text(label, textAlign: TextAlign.center),
+                onPressed: search,
+              ),
+      ),
+    );
+  }
+
   final _drag = ValueNotifier<double>(0);
   final _seconds = ValueNotifier<int>(0);
   Timer? _editTimer;
@@ -218,7 +259,7 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   void _pause() {
-    _searchSelection = '';
+    _resetSearch();
     setState(() => run.paused = !run.paused);
     if (run.paused) {
       _timer.stop();
@@ -258,7 +299,7 @@ class _StudyPageState extends State<StudyPage> {
 
   void _flip() {
     if (_saving || run.paused) return;
-    _searchSelection = '';
+    _resetSearch();
     setState(() => run.revealed = !run.revealed);
     if (_revealed) {
       _readCard();
@@ -304,7 +345,7 @@ class _StudyPageState extends State<StudyPage> {
         run.elapsedMs = 0;
         _seconds.value = 0;
         _timer.reset();
-        _searchSelection = '';
+        _resetSearch();
         final target = run.queue.removeAt(0);
         if (rating == FlashcardRating.again) {
           final count = (_againCounts[target] ?? 0) + 1;
@@ -351,7 +392,7 @@ class _StudyPageState extends State<StudyPage> {
                     final repeated = run.queue.lastIndexOf(target);
                     if (repeated >= 0) run.queue.removeAt(repeated);
                   }
-                  _searchSelection = '';
+                  _resetSearch();
                   run.queue.insert(0, target);
                   if (rating == FlashcardRating.again) {
                     final count = _againCounts[target] ?? 0;
@@ -562,6 +603,15 @@ class _StudyPageState extends State<StudyPage> {
     final bg = _deck.option('background');
     final strings = AppLocalizations.of(context)!;
     final card = _currentCard;
+    final viewport = MediaQuery.sizeOf(context);
+    final compactSearch = viewport.width >= 360 &&
+        (viewport.height < 500 || MediaQuery.textScalerOf(context).scale(14) > 20);
+    final epoch = _selectionEpoch;
+    void selectText(String value) {
+      if (mounted && epoch == _selectionEpoch) {
+        _searchSelection = value.replaceAll('\uFFFC', '').trim();
+      }
+    }
     final pauseControl = card == null
         ? null
         : IconButton(
@@ -615,7 +665,7 @@ class _StudyPageState extends State<StudyPage> {
                         ?pauseControl,
                         ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth: math.max(0.0, MediaQuery.sizeOf(context).width - 216),
+                            maxWidth: math.max(0.0, viewport.width - (compactSearch ? 248 : 216)),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -634,27 +684,41 @@ class _StudyPageState extends State<StudyPage> {
                   if (card != null && !run.paused)
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: _FavoriteButton(
-                        card.favorite,
-                        _saving ? null : () async {
-                          setState(() => _saving = true);
-                          try {
-                            await _toggleCardFavorite(
-                              context, card, _deck, widget.onSave, widget.onReview,
-                            );
-                          } finally {
-                            if (mounted) {
-                              setState(() => _saving = false);
-                              if (run.paused || _editTimer?.isActive == false) _persist();
-                            }
-                          }
-                        },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _FavoriteButton(
+                            card.favorite,
+                            _saving ? null : () async {
+                              setState(() => _saving = true);
+                              try {
+                                await _toggleCardFavorite(
+                                  context, card, _deck, widget.onSave, widget.onReview,
+                                );
+                              } finally {
+                                if (mounted) {
+                                  setState(() => _saving = false);
+                                  if (run.paused || _editTimer?.isActive == false) _persist();
+                                }
+                              }
+                            },
+                          ),
+                          if (compactSearch)
+                            _searchButton(ReaderTool.searchGoogle, compact: true),
+                        ],
                       ),
                     ),
                   if (detailsControl != null)
                     Align(
                       alignment: Alignment.centerRight,
-                      child: detailsControl,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (compactSearch)
+                            _searchButton(ReaderTool.searchChatGpt, compact: true),
+                          detailsControl,
+                        ],
+                      ),
                     ),
                 ],
               ),
@@ -851,8 +915,7 @@ class _StudyPageState extends State<StudyPage> {
                                             child: SelectionArea(
                                               key: ValueKey((card.id, _index, _revealed)),
                                               onSelectionChanged: (content) {
-                                                _searchSelection =
-                                                    content?.plainText.trim() ?? '';
+                                                selectText(content?.plainText ?? '');
                                               },
                                               child: CardContent(
                                                 studyCardText(
@@ -863,6 +926,7 @@ class _StudyPageState extends State<StudyPage> {
                                                   revealed: _revealed,
                                                 ),
                                                 card.media,
+                                                onHtmlSelection: selectText,
                                                 align:
                                                     [
                                                           'code',
@@ -913,6 +977,7 @@ class _StudyPageState extends State<StudyPage> {
                                                   _revealed,
                                                   drafts: run.answers,
                                                   onEdit: _scheduleEdit,
+                                                  onSelection: selectText,
                                                   key: ValueKey((
                                                     card.id,
                                                     _index,
@@ -927,10 +992,14 @@ class _StudyPageState extends State<StudyPage> {
                                                           m.name == field.value &&
                                                           (_revealed || m.side != 'back'),
                                                     ))
-                                                  _MarkedImage(
-                                                    m,
-                                                    field,
-                                                    revealed: _revealed,
+                                                  SelectionArea(
+                                                    onSelectionChanged: (content) =>
+                                                        selectText(content?.plainText ?? ''),
+                                                    child: _MarkedImage(
+                                                      m,
+                                                      field,
+                                                      revealed: _revealed,
+                                                    ),
                                                   ),
                                             ],
                                           if (_revealed &&
@@ -1005,34 +1074,14 @@ class _StudyPageState extends State<StudyPage> {
                         ),
                       ),
                     ),
-                    TextFieldTapRegion(
-                      child: Row(
+                    if (!compactSearch)
+                      Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           for (final tool in externalSearchActions)
-                            Flexible(
-                              child: TextButton.icon(
-                                icon: Icon(tool.icon, size: 18),
-                                label: Text(
-                                  tool.localizedLabel(strings),
-                                  textAlign: TextAlign.center,
-                                ),
-                                onPressed: () {
-                                  if (_searchSelection.isEmpty) {
-                                    ScaffoldMessenger.of(context).showTimedNotice(
-                                      SnackBar(content: Text(strings.emptySearchQuery)),
-                                    );
-                                    return;
-                                  }
-                                  unawaited(_launchExternalTextSearch(
-                                    context, tool, _searchSelection,
-                                  ));
-                                },
-                              ),
-                            ),
+                            Flexible(child: _searchButton(tool, compact: false)),
                         ],
                       ),
-                    ),
                     if ((_index == 0 || reversed) &&
                         MediaQuery.sizeOf(context).height >= 500)
                       Visibility(

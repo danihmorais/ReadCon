@@ -15,9 +15,11 @@ class _Exercise extends StatefulWidget {
     super.key,
     this.drafts,
     this.onEdit,
+    required this.onSelection,
   });
   final Map<String, dynamic>? drafts;
   final VoidCallback? onEdit;
+  final ValueChanged<String> onSelection;
   final FieldDraft field;
   final bool revealed;
   @override
@@ -30,13 +32,34 @@ class _ExerciseState extends State<_Exercise> {
     final value = widget.drafts?[widget.field.name];
     if (value is! List || value.length != 3 || value[0] is! String ||
         value[1] is! bool || value[2] is! List ||
-        (value[2] as List).any((item) => item is! String)) return null;
+        (value[2] as List).any((item) => item is! String)) {
+      return null;
+    }
     return value;
   }
   late final options = draft == null
       ? (widget.field.choices..shuffle())
       : List<String>.from(draft![2]);
   late String answer = draft?[0] ?? '';
+  TextEditingController? _input;
+
+  TextEditingController _createInput() {
+    final controller = TextEditingController(text: answer);
+    controller.addListener(() {
+      final selection = controller.selection;
+      widget.onSelection(selection.isValid && !selection.isCollapsed
+          ? selection.textInside(controller.text)
+          : '');
+    });
+    return controller;
+  }
+
+  @override
+  void dispose() {
+    _input?.dispose();
+    super.dispose();
+  }
+
   late bool checked = draft?[1] ?? false;
   void edit(VoidCallback update) {
     setState(update);
@@ -48,51 +71,55 @@ class _ExerciseState extends State<_Exercise> {
   Widget build(BuildContext context) {
     final field = widget.field;
     final show = checked || widget.revealed;
-    return Column(
-      children: [
-        if (field.kind == 'choice')
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final option in options)
-                ChoiceChip(
-                  label: Text(option),
-                  selected: option == answer,
-                  onSelected: widget.revealed
-                      ? null
-                      : (_) => edit(() {
-                          answer = option;
-                          checked = true;
-                        }),
+    return SelectionArea(
+      key: ValueKey(widget.revealed),
+      onSelectionChanged: (content) => widget.onSelection(content?.plainText ?? ''),
+      child: Column(
+        children: [
+          if (field.kind == 'choice')
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final option in options)
+                  ChoiceChip(
+                    label: Text(option),
+                    selected: option == answer,
+                    onSelected: widget.revealed
+                        ? null
+                        : (_) => edit(() {
+                            answer = option;
+                            checked = true;
+                          }),
+                  ),
+              ],
+            )
+          else
+            TextFormField(
+              controller: _input ??= _createInput(),
+              readOnly: widget.revealed,
+              decoration: InputDecoration(
+                labelText: field.name,
+                suffixIcon: IconButton(
+                  tooltip: _appStrings(context).bridgeCheck,
+                  icon: const Icon(Icons.check),
+                  onPressed: widget.revealed ? null : () => edit(() => checked = true),
                 ),
-            ],
-          )
-        else
-          TextFormField(
-            initialValue: answer,
-            enabled: !widget.revealed,
-            decoration: InputDecoration(
-              labelText: field.name,
-              suffixIcon: IconButton(
-                tooltip: _appStrings(context).bridgeCheck,
-                icon: const Icon(Icons.check),
-                onPressed: () => edit(() => checked = true),
               ),
+              onChanged: (v) => edit(() {
+                answer = v;
+                checked = false;
+              }),
+              onFieldSubmitted: (_) => edit(() => checked = true),
             ),
-            onChanged: (v) => edit(() {
-              answer = v;
-              checked = false;
-            }),
-            onFieldSubmitted: (_) => edit(() => checked = true),
-          ),
-        if (show)
-          Text(
-            field.matches(answer)
-                ? _appStrings(context).uiCorrect
-                : _appStrings(context).uiAnswer(field.correct),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-      ],
+          if (show)
+            Text(
+              field.matches(answer)
+                  ? _appStrings(context).uiCorrect
+                  : _appStrings(context).uiAnswer(field.correct),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+        ],
+      ),
     );
   }
 }

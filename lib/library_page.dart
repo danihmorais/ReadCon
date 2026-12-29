@@ -2616,7 +2616,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         'notebooks': ?notes,
         'flashcardDecks': _study.exportDecks(),
       } else ...{
-        if (notebookBlock != null) 'notebookBlock': notebookBlock,
+        'notebookBlock': ?notebookBlock,
         'deckBlocks': decks,
       },
       'preferences': widget.preferences.toJson(),

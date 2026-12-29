@@ -841,7 +841,9 @@ List<FlashcardDeck> _readAnkiCollection(
     final deckName = (deckInfo is Map ? deckInfo['name'] : null)?.toString();
     final deck = decksById.putIfAbsent(deckId, () {
       final value = FlashcardDeck(
-        name: deckName?.isNotEmpty == true ? deckName! : 'Deck $deckId',
+        name: deckName?.trim().isNotEmpty == true
+            ? deckName!
+            : '${appMessages.untitledDeck} $deckId',
       );
       result.add(value);
       return value;
