@@ -6,6 +6,8 @@ import 'package:archive/archive.dart';
 
 import 'card_test_assets.dart';
 
+import 'package:flutter/rendering.dart' show SelectedContent;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:readcon/main.dart';
@@ -278,6 +280,110 @@ void main() {
     await tester.pumpAndSettle();
     expect(run.paused, isTrue);
     expect(StudyRun.restore(saved, [deck])?.paused, isTrue);
+  });
+
+  testWidgets('study search buttons stay visible and require a selection', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final searches = <Uri>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      searches.add(Uri.parse(call.arguments['url'] as String));
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const query = 'preço & prazo';
+    final card = BookFlashcard(front: 'Qual o $query?', back: 'Resposta');
+    final deck = FlashcardDeck(name: 'D', cards: [card]);
+    await tester.pumpWidget(host(StudyPage(
+      deck: deck,
+      run: StudyRun([StudyTarget(deck, card.id)]),
+      onSave: () async {},
+    )));
+    await tester.pumpAndSettle();
+    final google = find.text(strings.toolSearchWithGoogle);
+    final chatGpt = find.text(strings.toolSearchWithChatGpt);
+    expect(google, findsOneWidget);
+    expect(chatGpt, findsOneWidget);
+    await tester.tap(google);
+    await tester.pumpAndSettle();
+    expect(find.text(strings.emptySearchQuery), findsOneWidget);
+    expect(searches, isEmpty);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+
+    final select = tester.widget<SelectionArea>(find.byType(SelectionArea))
+        .onSelectionChanged!;
+    select(SelectedContent(plainText: 'preço'));
+    select(SelectedContent(plainText: ' $query '));
+    await tester.pumpAndSettle();
+    expect(searches, isEmpty);
+    await tester.tap(chatGpt);
+    await tester.pumpAndSettle();
+    expect(searches.single.host, 'chatgpt.com');
+    expect(searches.single.queryParameters['q'], query);
+
+    await tester.tap(find.text(strings.showAnswer));
+    await tester.pumpAndSettle();
+    await tester.tap(chatGpt);
+    await tester.pumpAndSettle();
+    expect(find.text(strings.emptySearchQuery), findsOneWidget);
+    expect(searches, hasLength(1));
+  });
+
+  testWidgets('landscape study keeps search available beside the progress controls',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final card = BookFlashcard(front: 'Rio', back: 'Água');
+    final deck = FlashcardDeck(name: 'D', cards: [card]);
+    await tester.pumpWidget(host(StudyPage(
+      deck: deck,
+      run: StudyRun([StudyTarget(deck, card.id)]),
+      onSave: () async {},
+    )));
+    await tester.pumpAndSettle();
+    for (final label in [strings.toolSearchWithGoogle, strings.toolSearchWithChatGpt]) {
+      expect(find.byTooltip(label).hitTestable(), findsOneWidget);
+    }
+    expect(find.byType(CardContent).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('exercise answer selection can be searched without sending the card',
+      (tester) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final searches = <Uri>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      searches.add(Uri.parse(call.arguments['url'] as String));
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final card = BookFlashcard(
+      front: 'Pergunta', back: 'Resposta', templateId: 'fields-v1',
+      fields: {'@type:test': 'blank', 'test': 'Porto Alegre'},
+    );
+    final deck = FlashcardDeck(name: 'D', cards: [card]);
+    await tester.pumpWidget(host(StudyPage(
+      deck: deck,
+      run: StudyRun([StudyTarget(deck, card.id)]),
+      onSave: () async {},
+    )));
+    await tester.pumpAndSettle();
+    final input = tester.widget<EditableText>(find.byType(EditableText)).controller;
+    input.text = 'Porto Alegre';
+    input.selection = const TextSelection(baseOffset: 5, extentOffset: 0);
+    await tester.pump();
+    await tester.tap(find.text(lookupAppLocalizations(const Locale('pt')).toolSearchWithGoogle));
+    await tester.pumpAndSettle();
+    expect(searches.single.queryParameters['q'], 'Porto');
   });
 
   testWidgets('centers the pause control and review counter together', (

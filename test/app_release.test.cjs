@@ -72,3 +72,36 @@ test('inicia pelo JavaScript quando o Flutter detecta falta de suporte a Dart Wa
   const scripts = await page.evaluate(() => Array.from(document.scripts, script => script.src))
   assert.ok(scripts.some(src => /\/main\.dart\.(?:[a-f0-9]+\.)?js$/.test(src)), scripts.join('\n'))
 })
+
+test('card search only receives selections within one registered HTML view', async t => {
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH})
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.setContent('<div id="code"></div><div id="formula"></div><div id="other">Private</div>')
+  await page.addScriptTag({path: require.resolve('../web/card_render.js')})
+  await page.evaluate(async () => {
+    window.queries = []
+    for (const [id, value] of [['code', 'a & b'], ['formula', 'x²']]) {
+      const host = document.getElementById(id)
+      window.readconWatchCardSelection(host, text => window.queries.push(text))
+      await window.readconRender(host, value, id === 'formula', 18)
+    }
+  })
+  for (const [id, expected] of [['code', 'a & b'], ['formula', 'x²']]) {
+    await page.locator('#' + id).evaluate(host => {
+      const range = document.createRange()
+      range.selectNodeContents(host)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+    })
+    await page.waitForFunction(value => window.queries.at(-1) === value, expected, {timeout: 3000})
+  }
+  await page.evaluate(() => {
+    const selection = window.getSelection()
+    selection.setBaseAndExtent(document.querySelector('#formula').firstChild, 0,
+      document.querySelector('#other').firstChild, 7)
+  })
+  await page.waitForFunction(() => window.queries.at(-1) === '', null, {timeout: 3000})
+  assert.ok((await page.evaluate(() => window.queries)).every(q => !q.includes('Private')))
+})

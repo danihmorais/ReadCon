@@ -388,7 +388,10 @@ class CardContent extends StatelessWidget {
     super.key,
     this.style,
     this.align = TextAlign.start,
+    this.onHtmlSelection,
   });
+
+  final ValueChanged<String>? onHtmlSelection;
 
   final String source;
   final List<FlashcardMedia> media;
@@ -428,6 +431,8 @@ class CardContent extends StatelessWidget {
       if (spans.isEmpty) return;
       widgets.add(
         RichText(
+          selectionRegistrar: SelectionContainer.maybeOf(context),
+          selectionColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
           text: TextSpan(style: inherited, children: List.of(spans)),
           textAlign: textAlign,
         ),
@@ -615,7 +620,7 @@ class CardContent extends StatelessWidget {
     if (inline) {
       return WidgetSpan(
         alignment: PlaceholderAlignment.middle,
-        child: _InlineFormula(expression, size, current.color),
+        child: _InlineFormula(expression, size, current.color, onHtmlSelection),
       );
     }
     return WidgetSpan(
@@ -626,8 +631,10 @@ class CardContent extends StatelessWidget {
         child: HtmlElementView.fromTagName(
           key: ValueKey((expression, true, size)),
           tagName: 'div',
-          onElementCreated: (element) =>
-              renderBlock(element, expression, true, size),
+          onElementCreated: (element) {
+            watchCardSelection(element, onHtmlSelection);
+            renderBlock(element, expression, true, size);
+          },
         ),
       ),
     );
@@ -646,7 +653,10 @@ class CardContent extends StatelessWidget {
           child: HtmlElementView.fromTagName(
             key: ValueKey((text, false, size)),
             tagName: 'div',
-            onElementCreated: (element) => renderBlock(element, text, false, size),
+            onElementCreated: (element) {
+              watchCardSelection(element, onHtmlSelection);
+              renderBlock(element, text, false, size);
+            },
           ),
         ),
       );
@@ -945,7 +955,8 @@ final texPattern = RegExp(
 );
 
 class _InlineFormula extends StatefulWidget {
-  const _InlineFormula(this.expression, this.size, this.color);
+  const _InlineFormula(this.expression, this.size, this.color, this.onSelection);
+  final ValueChanged<String>? onSelection;
   final String expression;
   final double size;
   final Color? color;
@@ -977,6 +988,7 @@ class _InlineFormulaState extends State<_InlineFormula> {
         key: ValueKey((expression, size, color)),
         tagName: 'span',
         onElementCreated: (element) {
+          watchCardSelection(element, widget.onSelection);
           renderInlineFormula(element, expression, size, color.toARGB32(), (w, h) {
             if (!mounted || widget.expression != expression || widget.size != size) return;
             final next = Size(w, h);

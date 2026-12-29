@@ -49,7 +49,7 @@ void main() {
     FieldDraft read(String x, String? y) => CardNote.read({
       '@type:photo': 'image',
       '@x:photo': x,
-      if (y != null) '@y:photo': y,
+      '@y:photo': ?y,
     }).fields.single;
     expect(read('0.2', null).x, isNull);
     expect(read('NaN', '0.3').x, isNull);

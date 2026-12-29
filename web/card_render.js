@@ -1,7 +1,35 @@
+// Flutter's SelectionArea cannot observe selections inside HTML platform views.
+const cardSelectionHosts = new WeakMap()
+let lastCardHost
+function selectedCardHost(node) {
+  while (node && !cardSelectionHosts.has(node)) node = node.parentNode
+  return node
+}
+function updateCardSelection() {
+  const selection = window.getSelection()
+  const host = selection && !selection.isCollapsed && selectedCardHost(selection.anchorNode)
+  const current = host && host.isConnected && selectedCardHost(selection.focusNode) === host
+    ? host : null
+  const previous = lastCardHost?.deref()
+  if (previous && previous !== current && previous.isConnected) {
+    cardSelectionHosts.get(previous)('')
+  }
+  lastCardHost = current ? new WeakRef(current) : null
+  if (current) cardSelectionHosts.get(current)(selection.toString().trim())
+}
+window.readconWatchCardSelection = (host, listener) => {
+  cardSelectionHosts.set(host, listener)
+  document.addEventListener('selectionchange', updateCardSelection)
+}
+
 const cardRenders = new WeakMap()
 window.readconRender = async function (host, source, math, size, measure, color) {
   host.style.cssText = 'overflow:auto;box-sizing:border-box;padding:10px;border-radius:8px;background:#0d1117;color:#eee'
   if (measure) host.style.cssText = 'white-space:nowrap;overflow:auto;color:' + color
+  if (cardSelectionHosts.has(host)) {
+    host.style.userSelect = 'text'
+    host.style.webkitUserSelect = 'text'
+  }
   host.style.fontSize = size + 'px'
   host.textContent = source
   const render = {}

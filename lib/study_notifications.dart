@@ -30,7 +30,9 @@ Map<String, dynamic>? decodeStudyPlan(String raw) {
         interval is! int ||
         (interval != 0 && (interval < 15 || interval > 720 || start + interval > end)) ||
         days is! String || !RegExp(r'^[1-7]{1,7}$').hasMatch(days) ||
-        pause is! int || pause < 0 || pause > 8640000000000) return null;
+        pause is! int || pause < 0 || pause > 8640000000000) {
+      return null;
+    }
     return {...plan, 'pause': pause};
   } on FormatException {
     return null;

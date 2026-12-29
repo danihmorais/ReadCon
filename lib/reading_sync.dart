@@ -17,7 +17,9 @@ class ReadingSnapshot {
 
   ReadingDelta? changes(String? base, int? synced, int? content, int current) {
     if (base == null || synced == null || synced >= current ||
-        (content ?? 0) > synced || !unique) return null;
+        (content ?? 0) > synced || !unique) {
+      return null;
+    }
     try {
       final saved = jsonDecode(base) as Map;
       if (saved['revision'] != synced || saved['unique'] != true) return null;
@@ -25,7 +27,9 @@ class ReadingSnapshot {
       final totals = Map<String, int>.from(saved['days'] as Map);
       if (previous.length != positions.length ||
           !previous.keys.every(positions.containsKey) ||
-          totals.keys.any((day) => (days[day] ?? 0) < totals[day]!)) return null;
+          totals.keys.any((day) => (days[day] ?? 0) < totals[day]!)) {
+        return null;
+      }
       return ReadingDelta({
         for (final e in positions.entries)
           if (previous[e.key] != e.value) e.key: e.value,

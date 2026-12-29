@@ -1,5 +1,7 @@
 import 'l10n/active_messages.dart';
 
+void watchCardSelection(Object element, void Function(String)? listener) {}
+
 void renderBlock(Object element, String text, bool math, double size) {}
 Future<String> takeCardPhoto() async =>
     throw UnsupportedError(appMessages.browserCameraRequired);

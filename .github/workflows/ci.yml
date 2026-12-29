@@ -160,7 +160,7 @@ jobs:
           PY
       - uses: ./.github/actions/prepare-web
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -270,7 +270,7 @@ jobs:
           sed "s/__READCON_BUILD_VERSION__/$GITHUB_SHA/g" web/sw.js > build/web/sw.js
           cp -R build/web/. build/site/app/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: readcon-site-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/site
@@ -310,7 +310,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: readcon-site-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/readcon-site
