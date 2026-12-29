@@ -78,8 +78,11 @@ void _openSupportDialog(BuildContext context) {
             onPressed: () async {
               try {
                 await keys.Clipboard.setData(keys.ClipboardData(text: value));
-                if (!context.mounted || !dialog.mounted ||
-                    ModalRoute.of(dialog)?.isCurrent != true) return;
+                if (!context.mounted ||
+                    !dialog.mounted ||
+                    ModalRoute.of(dialog)?.isCurrent != true) {
+                  return;
+                }
                 Navigator.of(dialog).pop();
                 ScaffoldMessenger.of(context).showTimedNotice(
                   SnackBar(content: Text(strings.supportPixCopied)),
