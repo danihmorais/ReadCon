@@ -97,6 +97,52 @@ abstract class AppLocalizations {
 
   String get appearanceSettings;
 
+  String get appLock;
+
+  String get appLockHint;
+
+  String get bridgeLockTitle;
+
+  String get bridgeLockInfo;
+
+  String get bridgeLockPassword;
+
+  String get bridgeLockCurrent;
+
+  String get bridgeLockNew;
+
+  String get bridgeLockConfirm;
+
+  String get bridgeLockMismatch;
+
+  String get bridgeLockWrong;
+
+  String get bridgeLockError;
+
+  String get bridgeLockDevice;
+
+  String get bridgeLockDeviceError;
+
+  String get bridgeLockChange;
+
+  String get bridgeLockCreate;
+
+  String get bridgeLockRemove;
+
+  String get bridgeLockUnlock;
+
+  String get bridgeLockNow;
+
+  String get bridgeLockEnable;
+
+  String get bridgeLockDisable;
+
+  String get bridgeLockUnsupported;
+
+  String get bridgeLockManage;
+
+  String get bridgeLockWait;
+
   String get appTheme;
 
   String get analyticsPrivacySettings;

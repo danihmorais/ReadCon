@@ -23,6 +23,18 @@
     #loading-content { display: grid; justify-items: center; gap: 14px; text-align: center; max-width: min(90vw, 36rem); font-weight: 600; }
     #loading img { width: 84px; height: 84px; border-radius: 22px; }
     #loading[hidden] { display: none; }
+    #readcon-lock { color-scheme: light dark; box-sizing: border-box; width: min(92vw, 400px); max-height: 90dvh; padding: 26px; border: 1px solid #8193ac45; border-radius: 22px; background: light-dark(#fff, #182231); color: light-dark(#152940, #f4f7fb); font: 15px/1.45 system-ui; box-shadow: 0 18px 60px #0e23462b; }
+    #readcon-lock::backdrop { background: #eff4fa; background: light-dark(#eff4fa, #0c1421); }
+    #readcon-lock form { display: grid; gap: 12px; }
+    #readcon-lock strong { color: light-dark(#185d9b, #96caff); letter-spacing: .02em; }
+    #readcon-lock h2, #readcon-lock p { margin: 0; }
+    #readcon-lock input, #readcon-lock button { font: inherit; min-height: 46px; padding: 10px 12px; border: 0; border-radius: 12px; box-sizing: border-box; width: 100%; min-width: 0; }
+    #readcon-lock input { font-size: 16px; border: 1px solid #8294aa; }
+    #readcon-lock button { cursor: pointer; background: light-dark(#eaf2fb, #26384e); color: inherit; font-weight: 600; }
+    #readcon-lock button[type=submit] { background: #185d9b; color: white; }
+    #readcon-lock :disabled { opacity: .6; cursor: progress; }
+    #readcon-lock output:empty { display: none; }
+    #readcon-lock output, #readcon-lock .danger { color: light-dark(#a32523, #ffb4ac); }
   </style>
   <script defer src="feature_assets.js"></script>
   <script defer src="messages.js"></script>
@@ -32,6 +44,7 @@
   <script defer src="notebook_bridge.js"></script>
   <script defer src="gemini_bridge.js"></script>
   <script defer src="platform.js"></script>
+  <script defer src="app_lock.js"></script>
   <script defer src="drive-config.js"></script>
   <script defer src="google_drive_bridge.js"></script>
   <script defer src="onedrive_bridge.js"></script>

@@ -1,11 +1,13 @@
 {{flutter_js}}
 {{flutter_build_config}}
 
-const startReadCon = () => _flutter.loader.load({
+const launchReadCon = () => _flutter.loader.load({
   config: {
     wasmAllowList: {blink: true, webkit: true, gecko: true, unknown: false},
   },
 });
+
+const startReadCon = () => globalThis.readconLock.start(launchReadCon);
 
 const loadingText = key => globalThis.readconText(key);
 const loadingLabel = document.querySelector('#loading-content span');

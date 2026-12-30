@@ -39,7 +39,7 @@ test('web messages and install metadata match the Flutter catalogs', () => {
   const pt = JSON.parse(source('web/manifest.json'))
   const en = JSON.parse(source('web/manifest.en.json'))
   const files = ['google_drive_bridge.js', 'drive-callback.js', 'flutter_bootstrap.js',
-    'ocr_bridge.js', 'gemini.js', 'gemini_study.js', 'platform.js',
+    'app_lock.js', 'ocr_bridge.js', 'gemini.js', 'gemini_study.js', 'platform.js',
     'card_render.js', 'feature_assets.js', 'sw.js', 'onedrive_bridge.js', 'pdf_vectors.js']
   const calls = files.flatMap(file => [...source('web/' + file)
     .matchAll(/\b(?:t|loadingText|readconText)\('([\w]+)'\)/g)].map(m => m[1]))

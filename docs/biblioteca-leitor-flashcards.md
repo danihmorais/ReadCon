@@ -24,4 +24,14 @@ Use **Nova pasta** na listagem ou **Nova subpasta** dentro de uma pasta. Digite 
 
 Em **Biblioteca → Ordenar → Último aberto**, o livro aberto mais recentemente aparece primeiro, mesmo sem mudança de página. O histórico começa com esta versão e fica no dispositivo. Livros sem histórico aparecem depois, na ordem de importação. A ordenação respeita a pasta, a busca e os filtros ativos.
 
-Na barra do leitor, o café aparece entre a nuvem e os avisos quando o apoio está configurado. Os três pontinhos reúnem Modo leitura e Modo caneta (ou Desativar toque), com caixas de seleção independentes, além de estatísticas, tema, verificação de atualizações e divisão de tela quando disponível. Em telas estreitas, o menu também inclui aparência, pesquisa e marcações salvas.
+As barras da Biblioteca, de Flashcards, de Cadernos e do leitor exibem, nesta ordem, atualização, nuvem, café e avisos. O café aparece quando o apoio está configurado. Os três pontinhos reúnem Modo leitura e Modo caneta (ou Desativar toque), com caixas de seleção independentes, além de estatísticas, tema e divisão de tela quando disponível. Em telas estreitas, o menu também inclui aparência, pesquisa e marcações salvas.
+
+## Bloqueio do aplicativo
+
+Na PWA, abra **Tema do aplicativo → Bloqueio do aplicativo**. Escolha e confirme uma senha de pelo menos oito caracteres. O ReadCon pedirá o desbloqueio ao iniciar e quando a página voltar do segundo plano. Use **Bloquear agora** para testar sem fechar o livro.
+
+Para alterar a senha ou remover o bloqueio, informe a senha atual. Guarde-a em um gerenciador de senhas. Não há recuperação por e-mail. A proteção é local ao perfil do navegador e à origem da instalação. Não acompanha o backup e não criptografa a biblioteca. Limpar dados do site pode apagar tanto a proteção quanto seus livros.
+
+Em HTTPS, dispositivos com autenticador de plataforma e suporte à extensão PRF do WebAuthn podem habilitar o desbloqueio pelo dispositivo. O sistema escolhe entre digital, reconhecimento facial ou código. Se a verificação falhar ou for cancelada, use a senha do ReadCon. Desativar essa opção desvincula a credencial do app. A chave de acesso pode permanecer no gerenciador do sistema.
+
+A senha é verificada localmente com PBKDF2-HMAC-SHA-256, 600.000 iterações e salt aleatório de 16 bytes. O app guarda apenas os verificadores, os salts e o identificador da credencial. A proteção serve para evitar acesso casual à interface. Quem controla o navegador ou altera seu armazenamento pode removê-la.

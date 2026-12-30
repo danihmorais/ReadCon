@@ -133,8 +133,8 @@ List<Widget> _infoActions(
 }) => [
   if (includeStatistics) const AppStatisticsButton(),
   const AppThemeButton(),
-  _bulletinButton(context),
   if (_supportConfigured(context)) _supportButton(context),
+  _bulletinButton(context),
   if (includeEditorInfo) _aboutButton(context),
 ];
 

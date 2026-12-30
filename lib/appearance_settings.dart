@@ -836,6 +836,17 @@ class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
                             }
                           },
                   ),
+                  if (kIsWeb) ...[
+                    const Divider(height: 28),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.lock_outline),
+                      title: Text(strings.appLock),
+                      subtitle: Text(strings.appLockHint),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: saving ? null : openAppLockSettings,
+                    ),
+                  ],
                   if (analyticsAvailable()) ...[
                     const Divider(height: 28),
                     ListTile(

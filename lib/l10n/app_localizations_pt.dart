@@ -13,6 +13,75 @@ class AppLocalizationsPt extends AppLocalizations {
   String get appearanceSettings => 'Personalização de leitura';
 
   @override
+  String get appLock => 'Bloqueio do aplicativo';
+
+  @override
+  String get appLockHint => 'Senha e desbloqueio pelo dispositivo';
+
+  @override
+  String get bridgeLockTitle => 'Bloqueio do aplicativo';
+
+  @override
+  String get bridgeLockInfo => 'A senha será solicitada ao abrir o ReadCon e ao voltar ao app. O bloqueio vale apenas neste navegador e não criptografa os arquivos. Guarde sua senha. Não há recuperação por e-mail.';
+
+  @override
+  String get bridgeLockPassword => 'Senha';
+
+  @override
+  String get bridgeLockCurrent => 'Senha atual';
+
+  @override
+  String get bridgeLockNew => 'Nova senha (mínimo de 8 caracteres)';
+
+  @override
+  String get bridgeLockConfirm => 'Confirme a nova senha';
+
+  @override
+  String get bridgeLockMismatch => 'Use pelo menos 8 caracteres e confirme a mesma senha.';
+
+  @override
+  String get bridgeLockWrong => 'Senha incorreta. Tente novamente.';
+
+  @override
+  String get bridgeLockError => 'Não foi possível acessar o bloqueio. Verifique o armazenamento do navegador.';
+
+  @override
+  String get bridgeLockDevice => 'Usar biometria ou código do dispositivo';
+
+  @override
+  String get bridgeLockDeviceError => 'Verificação cancelada ou incompatível. A senha continua disponível.';
+
+  @override
+  String get bridgeLockChange => 'Alterar senha';
+
+  @override
+  String get bridgeLockCreate => 'Criar senha';
+
+  @override
+  String get bridgeLockRemove => 'Remover bloqueio';
+
+  @override
+  String get bridgeLockUnlock => 'Desbloquear';
+
+  @override
+  String get bridgeLockNow => 'Bloquear agora';
+
+  @override
+  String get bridgeLockEnable => 'Ativar biometria ou código do dispositivo';
+
+  @override
+  String get bridgeLockDisable => 'Desativar desbloqueio pelo dispositivo';
+
+  @override
+  String get bridgeLockUnsupported => 'Desbloqueio pelo dispositivo indisponível neste navegador.';
+
+  @override
+  String get bridgeLockManage => 'Informe a senha atual para alterar ou remover a proteção.';
+
+  @override
+  String get bridgeLockWait => 'Aguarde alguns segundos para tentar novamente.';
+
+  @override
   String get appTheme => 'Tema do aplicativo';
 
 
