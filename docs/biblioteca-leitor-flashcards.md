@@ -22,7 +22,9 @@ Use **Nova pasta** na listagem ou **Nova subpasta** dentro de uma pasta. Digite 
 
 ## Último aberto e atalhos do leitor
 
-Em **Biblioteca → Ordenar → Último aberto**, o livro aberto mais recentemente aparece primeiro, mesmo sem mudança de página. O histórico começa com esta versão e fica no dispositivo. Livros sem histórico aparecem depois, na ordem de importação. A ordenação respeita a pasta, a busca e os filtros ativos.
+A Biblioteca salva neste dispositivo a última opção escolhida em **Ordenar por** e a reaplica ao reabrir o ReadCon. Na primeira utilização, vale a ordem de importação. Os favoritos continuam no início da lista.
+
+Em **Biblioteca → Ordenar por → Último aberto**, o livro aberto mais recentemente aparece primeiro, mesmo sem mudança de página. O histórico começa com esta versão e fica no dispositivo. Livros sem histórico aparecem depois, na ordem de importação. A ordenação respeita a pasta, a busca e os filtros ativos.
 
 As barras da Biblioteca, de Flashcards, de Cadernos e do leitor exibem, nesta ordem, atualização, nuvem, café e avisos. O café aparece quando o apoio está configurado. Os três pontinhos reúnem Modo leitura e Modo caneta (ou Desativar toque), com caixas de seleção independentes, além de estatísticas, tema e divisão de tela quando disponível. Em telas estreitas, o menu também inclui aparência, pesquisa e marcações salvas.
 

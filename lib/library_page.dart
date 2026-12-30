@@ -137,6 +137,8 @@ class _ReadConAppState extends State<ReadConApp> {
   );
 }
 
+enum _BookOrder { imported, title, progress, lastOpened }
+
 class BookOpeningHistory {
   static const key = 'readcon_book_opening_order';
   final _ids = <String>{};
@@ -529,6 +531,13 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     try {
       final prefs = await PreferencesStore.getInstance();
       drivePrefs = prefs;
+      try {
+        final savedOrder = prefs.getString(_bookOrderKey);
+        _bookOrder = _BookOrder.values.where((order) => order.name == savedOrder).firstOrNull ??
+            _BookOrder.imported;
+      } on TypeError {
+        _bookOrder = _BookOrder.imported;
+      }
       _openingHistory.restore(prefs.getStringList(BookOpeningHistory.key) ?? []);
       _lastBackup = prefs.getInt('lastBackup') ?? 0;
       _backupKeys = prefs.getStringList('backupKeys');
@@ -1869,7 +1878,26 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     }
   }
 
-  int _bookOrder = 0, _bookStatus = 0;
+  static const _bookOrderKey = 'readcon_library_book_order';
+  _BookOrder _bookOrder = _BookOrder.imported;
+  int _bookStatus = 0;
+
+  Future<void> _selectBookOrder(_BookOrder order) async {
+    setState(() => _bookOrder = order);
+    try {
+      await _localWrites.run(() async {
+        final prefs = await PreferencesStore.getInstance();
+        await prefs.setString(_bookOrderKey, order.name);
+      });
+    } catch (_) {
+      if (mounted && _bookOrder == order) {
+        _messages.showTimedNotice(
+          SnackBar(content: Text(_appStrings(context).analyticsConsentSaveFailed)),
+        );
+      }
+    }
+  }
+
   final _savingFavorites = <Book>{};
 
   Future<void> _toggleBookFavorite(Book book) async {
@@ -1916,14 +1944,15 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           (current == null || b.collection == current) &&
           (searchQuery.isEmpty || b.name.toLowerCase().contains(searchQuery));
     }).toList();
-    if (_bookOrder == 3) {
-      _openingHistory.sort(visible);
-    } else if (_bookOrder != 0) {
-      visible.sort(
-        (a, b) => _bookOrder == 1
-            ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
-            : b.progress.compareTo(a.progress),
-      );
+    switch (_bookOrder) {
+      case _BookOrder.imported:
+        break;
+      case _BookOrder.title:
+        visible.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      case _BookOrder.progress:
+        visible.sort((a, b) => b.progress.compareTo(a.progress));
+      case _BookOrder.lastOpened:
+        _openingHistory.sort(visible);
     }
     final header = <Widget>[
       _pageHeading(context, strings.myLibrary),
@@ -1938,18 +1967,21 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
                 initial: searchQuery,
               ),
             ),
-            PopupMenuButton<int>(
+            PopupMenuButton<_BookOrder>(
               tooltip: strings.sortBy,
               initialValue: _bookOrder,
-              onSelected: (v) => setState(() => _bookOrder = v),
+              onSelected: _selectBookOrder,
               itemBuilder: (_) => [
-                for (final (i, title) in [
-                  strings.importOrder,
-                  strings.sortTitle,
-                  strings.sortProgress,
-                  strings.sortLastOpened,
-                ].indexed)
-                  PopupMenuItem(value: i, child: Text(title)),
+                for (final order in _BookOrder.values)
+                  PopupMenuItem(
+                    value: order,
+                    child: Text(switch (order) {
+                      _BookOrder.imported => strings.importOrder,
+                      _BookOrder.title => strings.sortTitle,
+                      _BookOrder.progress => strings.sortProgress,
+                      _BookOrder.lastOpened => strings.sortLastOpened,
+                    }),
+                  ),
               ],
               child: const SizedBox.square(
                 dimension: 48,
