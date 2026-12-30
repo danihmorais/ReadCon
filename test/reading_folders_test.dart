@@ -48,10 +48,7 @@ void main() {
     await tester.pumpAndSettle();
     final sort = find.byIcon(Icons.sort);
     final folder = find.text('Nova pasta');
-    final sortMenu = find.ancestor(
-      of: sort,
-      matching: find.byType(PopupMenuButton<int>),
-    );
+    final sortMenu = find.byTooltip(lookupAppLocalizations(const Locale('pt')).sortBy);
     expect(tester.getSize(sortMenu), const Size.square(48));
     expect(tester.getRect(sort).right, closeTo(tester.getRect(folder).right, 1));
     await tap(folder);
