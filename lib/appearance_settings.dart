@@ -844,7 +844,7 @@ class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
                       title: Text(strings.appLock),
                       subtitle: Text(strings.appLockHint),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: saving ? null : openAppLockSettings,
+                      onTap: saving ? null : () => openAppLockSettings(),
                     ),
                   ],
                   if (analyticsAvailable()) ...[

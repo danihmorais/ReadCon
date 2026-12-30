@@ -73,8 +73,10 @@ test('app lock guards startup, device verification, password changes and removal
       body: '<div id="loading-content"><span></span></div><script>' + bootstrap + '</script>'
     }))
     await page.addInitScript(() => {
-      Object.defineProperty(PublicKeyCredential, 'isUserVerifyingPlatformAuthenticatorAvailable',
-        {value: async () => true})
+      Object.defineProperty(window, 'PublicKeyCredential', {
+        configurable: true,
+        value: {isUserVerifyingPlatformAuthenticatorAvailable: async () => true}
+      })
       const respond = ({publicKey}) => {
         const policy = publicKey.authenticatorSelection?.userVerification ?? publicKey.userVerification
         if (policy !== 'required' || !publicKey.extensions.prf.eval.first) throw Error()
@@ -102,7 +104,9 @@ test('app lock guards startup, device verification, password changes and removal
     await click('Criar senha')
     await page.getByText('Bloquear agora').waitFor()
     await fields.first().fill(password)
-    await click('Ativar biometria ou código do dispositivo')
+    assert.equal(await page.evaluate(() =>
+      window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()), true)
+    await page.getByText('Ativar biometria ou código do dispositivo', {exact: true}).click()
     await page.getByText('Desativar desbloqueio pelo dispositivo').waitFor()
     assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes(password))
     await page.reload()
