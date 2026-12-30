@@ -12,6 +12,8 @@ def generate():
     alerts = {}
     manifest = json.loads((web / 'manifest.json').read_text(encoding='utf8'))
     shared = {
+        'gateTransfer', 'pwaInstall', 'pwaChromeIos', 'pwaIos', 'pwaAdd', 'pwaConfirm', 'pwaIosFallback',
+        'pwaAndroid', 'pwaDesktop', 'pwaMac', 'pwaInstalling', 'pwaPending', 'pwaRetry',
         'cancel', 'editorCamera', 'contentLabel', 'fieldText', 'listenAgain', 'notebookMindMap',
         'notebookUntitled', 'saveButton', 'studyPause', 'uiRename',
     }

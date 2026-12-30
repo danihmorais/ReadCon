@@ -2,11 +2,52 @@ const {test} = require('node:test')
 const assert = require('node:assert/strict')
 const {chromium} = require('playwright')
 
+
+async function installedWindow(page) {
+  await page.addInitScript(() => {
+    const match = window.matchMedia.bind(window)
+    window.matchMedia = query => query === '(display-mode: standalone)'
+      ? {matches: true} : match(query)
+  })
+}
+
+test('browser requires installation and only requests Flutter for explicit backup', async t => {
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH})
+  t.after(() => browser.close())
+  const page = await browser.newPage({userAgent: 'Android Chrome', viewport: {width: 360, height: 720}})
+  const requests = []
+  page.on('request', req => requests.push(req.url()))
+  const url = 'http://127.0.0.1:8089/ReadCon/app/'
+  await page.goto(url + '?standalone=true#app-teste')
+  await page.locator('#install').waitFor()
+  assert.equal(requests.some(url => /flutter_bootstrap|main\.dart/.test(url)), false)
+  assert.equal(await page.evaluate(() => window.readConBackupOnly), undefined)
+  await page.evaluate(() => {
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', {cancelable:true}), {
+      prompt: async () => {}, userChoice: Promise.resolve({outcome:'dismissed'})
+    }))
+  })
+  await page.locator('#install-app').click()
+  await page.locator('#install ol li').first().waitFor()
+  assert.equal(requests.some(url => /flutter_bootstrap|main\.dart/.test(url)), false)
+  await page.locator('#install summary').click()
+  await page.locator('#export-browser').click()
+  assert.equal(await page.evaluate(() => window.readConBackupOnly), true)
+  await page.waitForFunction(() => Array.from(document.scripts).some(s => s.src.endsWith('flutter_bootstrap.js')))
+  const ipad = await browser.newPage({userAgent: 'Macintosh Safari', hasTouch: true})
+  await ipad.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', {value: 5}))
+  await ipad.goto(url + 'index.html')
+  assert.equal(await ipad.locator('#install svg').count(), 3)
+  assert.match(await ipad.locator('#install ol').innerText(), /Tela de Início/)
+  assert.equal(await ipad.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+})
+
 test('release starts, installs and serves lazy features offline', {timeout: 150000}, async t => {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH})
   t.after(() => browser.close())
   const context = await browser.newContext()
   const page = await context.newPage()
+  await installedWindow(page)
   page.on('pageerror', error => console.error(error.message))
   page.on('console', message => {
     if (['warning', 'error'].includes(message.type())) console.log(message.text())
@@ -64,6 +105,7 @@ test('inicia pelo JavaScript quando o Flutter detecta falta de suporte a Dart Wa
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH})
   t.after(() => browser.close())
   const page = await browser.newPage({serviceWorkers: 'block'})
+  await installedWindow(page)
   await page.addInitScript(() => {
     window._flutter = {supportsDart2Wasm: false}
   })

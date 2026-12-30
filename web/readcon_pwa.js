@@ -3,7 +3,8 @@
   let installed = false
   const displayModes = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay']
   const inApp = () => navigator.standalone === true ||
-    displayModes.some(mode => matchMedia('(display-mode: ' + mode + ')').matches)
+    (typeof matchMedia === 'function' &&
+      displayModes.some(mode => matchMedia('(display-mode: ' + mode + ')').matches))
   const isApp = () => installed || inApp()
   // Leave the editor document to surrender its Web Lock even when close() is blocked.
   let leaving = false
@@ -19,6 +20,7 @@
   })
   window.addEventListener('appinstalled', () => {
     installed = true
+    window.readConPrepareOffline?.()
     window.readConFinishInstall()
     prompt = null
   })
@@ -48,7 +50,9 @@
     }
   }
 
-  const preview = window.location?.pathname?.startsWith('/ReadCon/app-teste/') === true
+  const preview = /^\/(?:ReadCon\/)?app-teste(?:\/|$)/.test(window.location?.pathname)
+  window.readConAppWindow = inApp
+  window.readConPreview = preview
   const sw = preview ? null : navigator.serviceWorker
   let registration
   let worker
@@ -157,10 +161,15 @@
     completed = Math.max(completed, event.data.completed)
     total = event.data.total
   })
-  sw.register('sw.js', {scope:'./',updateViaCache:'none'}).then(reg => {
+  // A first visit in a browser tab should not precache the entire editor.
+  let preparing
+  window.readConPrepareOffline = () => preparing ??= sw.register('sw.js', {
+    scope:'./', updateViaCache:'none'
+  }).then(reg => {
     registration = reg
     reg.addEventListener('updatefound', () => watch(reg.installing))
     watch(reg.installing)
     window.setInterval(() => reg.update().catch(() => {}), 3600000)
   }).catch(error => console.warn('ReadCon service worker registration failed', error))
+  if (inApp() || sw.controller) window.readConPrepareOffline()
 })()
