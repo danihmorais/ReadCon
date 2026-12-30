@@ -2309,6 +2309,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sortProgress => 'Progress';
 
   @override
+  String get sortLastOpened => 'Last opened';
+
+  @override
   String get importOrder => 'Import order';
 
   @override

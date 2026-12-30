@@ -927,6 +927,23 @@ void main() {
     ]);
   });
 
+  test('opening order survives restore, reopening and filters', () {
+    Book book(String id) => Book(name: id, ext: 'txt', storageId: id);
+    final books = ['z', 'b', 'a', 'c'].map(book).toList();
+    final history = BookOpeningHistory();
+    history.record(books[1], books);
+    history.record(books[3], books);
+    final saved = history.record(books[1], books);
+    final restored = BookOpeningHistory()..restore(saved);
+    final visible = books.toList();
+    restored.sort(visible);
+    expect(visible.map((b) => b.name), ['b', 'c', 'z', 'a']);
+    final filtered = books.where((b) => b.name != 'b').toList();
+    restored.sort(filtered);
+    expect(filtered.map((b) => b.name), ['c', 'z', 'a']);
+    expect(books.map((b) => b.name), ['z', 'b', 'a', 'c']);
+  });
+
   testWidgets('reading mode expands the page after the last contact', (
     tester,
   ) async {
@@ -953,16 +970,24 @@ void main() {
 
     Scaffold reader() => tester.widget<Scaffold>(find.byType(Scaffold));
     double height() => tester.getSize(find.byWidget(reader().body!)).height;
-    Future<void> toggle() async {
+    Future<void> toggle({required bool checked}) async {
       await tester.tap(find.byType(PopupMenuButton<String>));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 3));
+      final mode = find.widgetWithText(Row, strings.readingMode);
+      expect(
+        find.descendant(
+          of: mode,
+          matching: find.byIcon(checked ? Icons.check_box : Icons.check_box_outline_blank),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.text(strings.readingMode));
       await tester.pumpAndSettle();
     }
 
     final original = height();
-    await toggle();
+    await toggle(checked: false);
     final contact = await tester.startGesture(const Offset(15, 25));
     await tester.pump(const Duration(seconds: 3));
     expect(height(), original);
@@ -981,7 +1006,7 @@ void main() {
     await tester.tapAt(const Offset(400, 300));
     await tester.pump(const Duration(milliseconds: 1500));
     expect(reader().bottomNavigationBar, isNotNull);
-    await toggle();
+    await toggle(checked: true);
     await tester.pump(const Duration(seconds: 3));
     expect(height(), original);
   });

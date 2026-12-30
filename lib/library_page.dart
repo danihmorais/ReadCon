@@ -4,6 +4,9 @@ part of 'main.dart';
 
 final ValueNotifier<VoidCallback?> _appStatisticsAction = ValueNotifier(null);
 
+double _barActionWidth(double width) =>
+    width < 360 ? 32 : width < 390 ? 34 : width < 600 ? 36 : 40;
+
 const _pagePadding = EdgeInsets.fromLTRB(16, 0, 16, 100);
 const _searchPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 4);
 
@@ -134,6 +137,39 @@ class _ReadConAppState extends State<ReadConApp> {
   );
 }
 
+class BookOpeningHistory {
+  static const key = 'readcon_book_opening_order';
+  final _ids = <String>{};
+
+  void restore(Iterable<String> ids) {
+    _ids
+      ..clear()
+      ..addAll(ids);
+  }
+
+  List<String> record(Book book, Iterable<Book> library) {
+    final available = library.map((b) => b.readingId).toSet();
+    _ids
+      ..retainAll(available)
+      ..remove(book.readingId)
+      ..add(book.readingId);
+    return _ids.toList();
+  }
+
+  void sort(List<Book> visible) {
+    final ranks = {
+      for (final (i, id) in _ids.indexed) id: i,
+    };
+    final original = {
+      for (final (i, book) in visible.indexed) book: i,
+    };
+    visible.sort((a, b) {
+      final order = (ranks[b.readingId] ?? -1).compareTo(ranks[a.readingId] ?? -1);
+      return order != 0 ? order : original[a]!.compareTo(original[b]!);
+    });
+  }
+}
+
 class LibraryPage extends StatefulWidget {
   const LibraryPage({
     super.key,
@@ -160,6 +196,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
   }
 
   final List<Book> books = [];
+  final _openingHistory = BookOpeningHistory();
   final Set<String> _readingFolders = {};
   String _readingPath = '';
   bool _editingFolders = false;
@@ -492,6 +529,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     try {
       final prefs = await PreferencesStore.getInstance();
       drivePrefs = prefs;
+      _openingHistory.restore(prefs.getStringList(BookOpeningHistory.key) ?? []);
       _lastBackup = prefs.getInt('lastBackup') ?? 0;
       _backupKeys = prefs.getStringList('backupKeys');
       _backedUpCount = prefs.getInt('backedUpCount') ?? 0;
@@ -984,6 +1022,18 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
 
   final _openingBooks = <Book>{};
 
+  Future<void> _recordOpening(Book book) async {
+    final ids = _openingHistory.record(book, books);
+    try {
+      await _localWrites.run(() async {
+        final prefs = await PreferencesStore.getInstance();
+        await prefs.setStringList(BookOpeningHistory.key, ids);
+      });
+    } catch (error) {
+      debugPrint('Could not save opening history: $error');
+    }
+  }
+
   Future<void> _open(Book b) async {
     if (BookPages.of(b).pending) {
       if (!_openingBooks.add(b)) return;
@@ -1015,10 +1065,9 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     final route = MaterialPageRoute<void>(
       builder: (_) => ReaderPage(
         book: b,
-        cloudMenuBuilder: (ctx) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: _cloudActions(ctx),
-        ),
+        cloudMenuBuilder: _cloudMenu,
+        onCheckUpdates: _checkForUpdates,
+        onTheme: _openThemeSettings,
         onSave: () => _saveBook(b),
         onPosition: () => _saveBook(b, positionOnly: true),
         preferences: widget.preferences,
@@ -1042,6 +1091,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         },
       ),
     );
+    unawaited(_recordOpening(b));
     navigator.push(route).then((_) async {
       if (!mounted) return;
       if (rememberBook) {
@@ -1440,7 +1490,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     VoidCallback? statistics,
   }) {
     final width = MediaQuery.sizeOf(context).width;
-    final actionWidth = width < 360 ? 32.0 : width < 390 ? 34.0 : width < 600 ? 36.0 : 40.0;
+    final actionWidth = _barActionWidth(width);
     return AppBar(
       centerTitle: false,
       automaticallyImplyLeading: false,
@@ -1872,7 +1922,9 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           (current == null || b.collection == current) &&
           (searchQuery.isEmpty || b.name.toLowerCase().contains(searchQuery));
     }).toList();
-    if (_bookOrder != 0) {
+    if (_bookOrder == 3) {
+      _openingHistory.sort(visible);
+    } else if (_bookOrder != 0) {
       visible.sort(
         (a, b) => _bookOrder == 1
             ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
@@ -1901,6 +1953,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
                   strings.importOrder,
                   strings.sortTitle,
                   strings.sortProgress,
+                  strings.sortLastOpened,
                 ].indexed)
                   PopupMenuItem(value: i, child: Text(title)),
               ],

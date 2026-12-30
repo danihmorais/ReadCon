@@ -1171,6 +1171,7 @@
   "quickReview": "Due only",
   "sortTitle": "Title",
   "sortProgress": "Progress",
+  "sortLastOpened": "Last opened",
   "importOrder": "Import order",
   "allBooks": "All",
   "notStarted": "Not started",

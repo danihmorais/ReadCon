@@ -1171,6 +1171,7 @@
   "quickReview": "Somente vencidos",
   "sortTitle": "Título",
   "sortProgress": "Progresso",
+  "sortLastOpened": "Último aberto",
   "importOrder": "Ordem de importação",
   "allBooks": "Todos",
   "notStarted": "Não iniciados",
