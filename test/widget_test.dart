@@ -1308,7 +1308,11 @@ void main() {
     expect(book.currentPage, 1);
   });
 
-  Future<Book> openHorizontalBook(WidgetTester tester) async {
+  Future<Book> openPagedBook(
+    WidgetTester tester, {
+    bool twoPages = false,
+    ReaderPageFlow flow = ReaderPageFlow.horizontal,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final book = Book(
       name: 'Leitura.txt',
@@ -1325,8 +1329,9 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(
           book: book,
-          preferences: const AppPreferences(
-            readerPageFlow: ReaderPageFlow.horizontal,
+          preferences: AppPreferences(
+            readerTwoPages: twoPages,
+            readerPageFlow: flow,
           ),
           onSave: () async {},
           onMinute: () {},
@@ -1338,11 +1343,22 @@ void main() {
     return book;
   }
 
+  for (final flow in [ReaderPageFlow.horizontal, ReaderPageFlow.vertical]) {
+    testWidgets('two-page text respects the selected axis: $flow', (tester) async {
+      await openPagedBook(tester, twoPages: true, flow: flow);
+      final pages = tester.widget<PageView>(find.byType(PageView));
+      final horizontal = flow == ReaderPageFlow.horizontal;
+      expect(pages.scrollDirection, horizontal ? Axis.horizontal : Axis.vertical);
+      expect(pages.pageSnapping, horizontal);
+      expect(find.byType(SelectableText).hitTestable(), findsNWidgets(2));
+    });
+  }
+
   testWidgets('reading mode turns pages without revealing the bars on drag', (
     tester,
   ) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
-    final book = await openHorizontalBook(tester);
+    final book = await openPagedBook(tester);
     await tester.tap(find.byType(PopupMenuButton<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text(strings.readingMode));
@@ -1390,7 +1406,7 @@ void main() {
     tester,
   ) async {
     final strings = lookupAppLocalizations(const Locale('pt'));
-    final book = await openHorizontalBook(tester);
+    final book = await openPagedBook(tester);
 
     expect(find.byType(PageView), findsOneWidget);
     expect(find.byTooltip(strings.nextPage), findsOneWidget);

@@ -37,3 +37,5 @@ Em HTTPS, dispositivos com autenticador de plataforma e suporte à extensão PRF
 A senha é verificada localmente com PBKDF2-HMAC-SHA-256, 600.000 iterações e salt aleatório de 16 bytes. O app guarda apenas os verificadores, os salts e o identificador da credencial. A proteção serve para evitar acesso casual à interface. Quem controla o navegador ou altera seu armazenamento pode removê-la.
 
 No **Modo leitura**, as barras somem após dois segundos sem contato. Com as barras ocultas, arraste para avançar, voltar ou rolar o documento sem reduzir a área de leitura. Um toque simples volta a exibir os controles.
+
+Com **Duas páginas lado a lado**, o modo horizontal avança um par por vez. Na **Rolagem vertical contínua**, os pares ficam um abaixo do outro. O modo automático preserva a direção padrão de cada formato.
