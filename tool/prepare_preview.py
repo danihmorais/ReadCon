@@ -46,7 +46,7 @@ html = html.replace('href="manifest.json"', 'href="/ReadCon/app-teste/manifest.j
 html = html.replace('<title>ReadCon</title>', '<title>ReadCon Teste</title>\n  <meta name="robots" content="noindex,nofollow">')
 html = html.replace('content="ReadCon"', 'content="ReadCon Teste"')
 html = html.replace('<div id="loading"', '<div hidden id="loading"')
-bootstrap = '<script src="flutter_bootstrap.js" defer></script>'
+bootstrap = '<script src="install_gate.js" defer></script>'
 if html.count(bootstrap) != 1:
     raise SystemExit('Unexpected Flutter bootstrap')
 login = Path('cloudflare/app-teste/login.html').read_text()

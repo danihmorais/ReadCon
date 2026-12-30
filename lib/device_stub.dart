@@ -2,6 +2,9 @@ import 'pen_probe.dart';
 
 import 'dart:typed_data';
 
+bool get browserBackupOnly => false;
+void returnToInstallation() {}
+
 String deviceValue(String key) => '';
 bool saveDeviceValue(String key, String value) => false;
 Future<String> requestNotifications() async => 'unsupported';

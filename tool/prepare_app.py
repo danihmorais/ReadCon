@@ -58,11 +58,6 @@ name = "bridges." + sha256(bundle.encode()).hexdigest()[:16] + ".js"
 (root / name).write_text(bundle, encoding="utf-8")
 html = re.sub(pattern, "", html)
 tags = [f'  <script defer src="{name}"></script>']
-# Only preload the actual JS entry point, never a deferred Dart fragment.
-entries = [p.name for p in root.glob("main.dart.*.js")
-           if re.fullmatch(r"main\.dart\.[a-f0-9]+\.js", p.name)]
-if len(entries) == 1:
-    tags.append(f'  <link rel="preload" as="script" href="{entries[0]}">')
 index.write_text(html.replace("</head>", "\n".join(tags) + "\n</head>"), encoding="utf-8")
 
 for package, target in [

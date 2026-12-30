@@ -540,6 +540,10 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
   @override
   void initState() {
     super.initState();
+    if (_exportOnly) {
+      _load();
+      return;
+    }
     GestureBinding.instance.pointerRouter.addGlobalRoute(_trackInput);
     _appStatisticsAction.value = _stats;
     _load();
@@ -562,8 +566,10 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
 
   @override
   void dispose() {
-    GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackInput);
-    _appStatisticsAction.value = null;
+    if (!_exportOnly) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackInput);
+      _appStatisticsAction.value = null;
+    }
     _driveSchedule.cancel();
     _driveNotice?.cancel();
     _cloudChanges.dispose();
@@ -692,7 +698,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           unreadableBooks.add(item);
         }
       }
-      if (commits.isNotEmpty) {
+      if (!_exportOnly && commits.isNotEmpty) {
         try {
           await prefs.writeBatch({'books': migrated, ...layers, 'readcon_book_pages_version': 1});
           for (final commit in commits) {
@@ -758,6 +764,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         _restoreWorkspace(drivePrefs);
       }
     });
+    if (_exportOnly) return;
     if (!_backupBlocked && drivePrefs != null) {
       final returning = returningDrive();
       if (returning == 'google') {
@@ -1234,8 +1241,59 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     });
   }
 
+  final bool _exportOnly = browserBackupOnly;
+  bool _exporting = false;
+
+  Widget _browserBackup(BuildContext context) {
+    final strings = _appStrings(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(strings.localBackupSection, style: Theme.of(context).textTheme.headlineSmall),
+                  const SizedBox(height: 16),
+                  Text(strings.gateTransfer),
+                  const SizedBox(height: 20),
+                  if (loading || _exporting)
+                    const CircularProgressIndicator()
+                  else if (_backupBlocked)
+                    Text(strings.libraryExportBlocked)
+                  else ...[
+                    if (_loadWarning != null) Text(_loadWarning!),
+                    FilledButton(
+                      onPressed: () async {
+                        setState(() => _exporting = true);
+                        try {
+                          await _backup();
+                        } finally {
+                          if (mounted) setState(() => _exporting = false);
+                        }
+                      },
+                      child: Text(strings.exportCopy),
+                    ),
+                  ],
+                  TextButton(
+                    onPressed: _exporting ? null : returnToInstallation,
+                    child: Text(strings.gateReturn),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_exportOnly) return _browserBackup(context);
     final size = MediaQuery.sizeOf(context);
     final platform = Theme.of(context).platform;
     final desktop =
@@ -2966,7 +3024,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         mimeType: 'application/json',
         bytes: payload,
       );
-      if (kIsWeb || saved != null) await _recordBackup(count);
+      if (!_exportOnly && (kIsWeb || saved != null)) await _recordBackup(count);
     } catch (error) {
       if (mounted) {
         _messages.showTimedNotice(SnackBar(

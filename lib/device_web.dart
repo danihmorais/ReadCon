@@ -4,6 +4,14 @@ import 'pen_probe.dart';
 import 'dart:typed_data';
 import 'dart:js_interop';
 
+@JS('readConBackupOnly')
+external bool? get _backupOnly;
+
+bool get browserBackupOnly => _backupOnly == true;
+
+@JS('readConReturnToInstall')
+external void returnToInstallation();
+
 @JS('readconDevice')
 external _Device? get _device;
 

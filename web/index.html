@@ -23,6 +23,26 @@
     #loading-content { display: grid; justify-items: center; gap: 14px; text-align: center; max-width: min(90vw, 36rem); font-weight: 600; }
     #loading img { width: 84px; height: 84px; border-radius: 22px; }
     #loading[hidden] { display: none; }
+    #install { position: fixed; inset: 0; overflow: auto; display: grid; color: #173b68; background: #edf3fa; padding: max(18px,env(safe-area-inset-top)) 14px max(18px,env(safe-area-inset-bottom)); line-height: 1.5; }
+    #install section { box-sizing: border-box; width: min(100%, 34rem); margin: auto; padding: clamp(20px,5vw,38px); background: white; border-radius: 24px; box-shadow: 0 12px 42px #173b6814; }
+    #install header, #install li { display: flex; align-items: center; gap: 10px; }
+    #install header { font-size: 1.35rem; font-weight: 750; }
+    #install img { border-radius: 13px; }
+    #install h1 { font-size: clamp(1.55rem,5vw,2rem); line-height: 1.15; letter-spacing: -.03em; margin-bottom: 0; }
+    #install ul, #install ol { display: grid; padding: 0; gap: 10px; font-size: .93rem; }
+    #install ul { grid-template-columns: repeat(auto-fit,minmax(min(100%,185px),1fr)); margin: 22px 0; }
+    #install ul li::before { content: "✓"; color: #148068; font-weight: bold; }
+    #install ol:not(:empty) { background: #648bbc18; padding: 16px; border-radius: 16px; }
+    #install svg { width: 24px; flex-shrink: 0; color: #287ace; }
+    #install button { cursor: pointer; border: 0; border-radius: 14px; background: #185d9b; color: white; width: 100%; padding: 14px; font: inherit; font-weight: 650; }
+    #install details { border-top: 1px solid #8193ac55; padding-top: 16px; font-size: .92rem; }
+    #install summary { cursor: pointer; font-weight: 600; }
+    @media (prefers-color-scheme: dark) {
+      #install { background: #0c1421; color: #e6efff; }
+      #install section { background: #18263b; }
+      #install ul li::before { color: #6fe1bd; }
+      #install svg { color: #90ceff; }
+    }
     #readcon-lock { color-scheme: light dark; box-sizing: border-box; width: min(92vw, 400px); max-height: 90dvh; padding: 26px; border: 1px solid #8193ac45; border-radius: 22px; background: light-dark(#fff, #182231); color: light-dark(#152940, #f4f7fb); font: 15px/1.45 system-ui; box-shadow: 0 18px 60px #0e23462b; }
     #readcon-lock::backdrop { background: #eff4fa; background: light-dark(#eff4fa, #0c1421); }
     #readcon-lock form { display: grid; gap: 12px; }
@@ -75,6 +95,6 @@
     }
 
   </script>
-  <script src="flutter_bootstrap.js" defer></script>
+  <script src="install_gate.js" defer></script>
 </body>
 </html>
