@@ -1308,10 +1308,11 @@ void main() {
     expect(book.currentPage, 1);
   });
 
-  testWidgets('text reader paginates horizontally with quick page navigation', (
-    tester,
-  ) async {
-    final strings = lookupAppLocalizations(const Locale('pt'));
+  Future<Book> openPagedBook(
+    WidgetTester tester, {
+    bool twoPages = false,
+    ReaderPageFlow flow = ReaderPageFlow.horizontal,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final book = Book(
       name: 'Leitura.txt',
@@ -1328,8 +1329,9 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: ReaderPage(
           book: book,
-          preferences: const AppPreferences(
-            readerPageFlow: ReaderPageFlow.horizontal,
+          preferences: AppPreferences(
+            readerTwoPages: twoPages,
+            readerPageFlow: flow,
           ),
           onSave: () async {},
           onMinute: () {},
@@ -1338,6 +1340,73 @@ void main() {
     );
     await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
+    return book;
+  }
+
+  for (final flow in [ReaderPageFlow.horizontal, ReaderPageFlow.vertical]) {
+    testWidgets('two-page text respects the selected axis: $flow', (tester) async {
+      await openPagedBook(tester, twoPages: true, flow: flow);
+      final pages = tester.widget<PageView>(find.byType(PageView));
+      final horizontal = flow == ReaderPageFlow.horizontal;
+      expect(pages.scrollDirection, horizontal ? Axis.horizontal : Axis.vertical);
+      expect(pages.pageSnapping, horizontal);
+      expect(find.byType(SelectableText).hitTestable(), findsNWidgets(2));
+    });
+  }
+
+  testWidgets('reading mode turns pages without revealing the bars on drag', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final book = await openPagedBook(tester);
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.readingMode));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    final pages = find.byType(PageView);
+    final viewport = tester.getRect(pages);
+    Scaffold reader() => tester.widget<Scaffold>(find.byType(Scaffold));
+    void expectHidden() {
+      expect(reader().appBar, isNull);
+      expect(reader().bottomNavigationBar, isNull);
+      expect(tester.getRect(pages), viewport);
+    }
+
+    expectHidden();
+    for (final direction in [-1, 1]) {
+      final drag = await tester.startGesture(
+        viewport.center - Offset(direction * viewport.width * .4, 0),
+      );
+      for (var i = 0; i < 8; i++) {
+        await drag.moveBy(Offset(direction * viewport.width * .1, 0));
+        await tester.pump(const Duration(milliseconds: 32));
+        expectHidden();
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expectHidden();
+      expect(book.currentPage, direction < 0 ? 2 : 1);
+    }
+
+    final cancelled = await tester.startGesture(viewport.center);
+    await cancelled.cancel();
+    await tester.pump();
+    expectHidden();
+    await tester.tapAt(viewport.center);
+    await tester.pump();
+    expect(reader().appBar, isNotNull);
+    expect(reader().bottomNavigationBar, isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('text reader paginates horizontally with quick page navigation', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final book = await openPagedBook(tester);
 
     expect(find.byType(PageView), findsOneWidget);
     expect(find.byTooltip(strings.nextPage), findsOneWidget);
@@ -1771,6 +1840,60 @@ void main() {
     expect(book.inkStrokes, isEmpty);
     expect(book.markups, isEmpty);
   });
+
+  for (final background in [ReaderBackground.paper, ReaderBackground.night]) {
+    testWidgets('selection search contrasts with $background and its menu', (tester) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      SharedPreferences.setMockInitialValues({});
+      final book = Book(
+        name: 'Leitura.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(tester, utf8.encode('Uma palavra')),
+      );
+      final theme = ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xff185d9b),
+          brightness: background == ReaderBackground.paper
+              ? Brightness.dark
+              : Brightness.light,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(
+            book: book,
+            preferences: AppPreferences(readerBackground: background),
+            onSave: () async {},
+            onMinute: () {},
+          ),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+      tester.widget<SelectableText>(find.byType(SelectableText).first).onSelectionChanged!(
+        const TextSelection(baseOffset: 4, extentOffset: 11),
+        SelectionChangedCause.longPress,
+      );
+      await tester.pumpAndSettle();
+      final button = find.text(strings.externalSearch);
+      expect(tester.widget<Text>(button).style?.color, background.foreground);
+      final icon = find.descendant(
+        of: find.byType(PopupMenuButton<ReaderTool>),
+        matching: find.byIcon(Icons.search),
+      );
+      expect(tester.widget<Icon>(icon).color, background.foreground);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      for (final tool in externalSearchActions) {
+        final label = find.text(tool.localizedLabel(strings));
+        expect(tester.widget<Text>(label).style?.color, theme.colorScheme.onSurface);
+      }
+    });
+  }
 
   testWidgets(
     'search waits for a provider and uses the complete final selection',

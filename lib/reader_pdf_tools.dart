@@ -2,6 +2,47 @@
 
 part of 'main.dart';
 
+class HorizontalPdfSpreads extends PdfPageLayoutStrategy {
+  const HorizontalPdfSpreads();
+
+  @override
+  PdfPageLayout resolve(PdfPageLayoutContext context) {
+    final pairs = const FacingPagesLayout(
+      coverPage: false,
+      fitMode: PdfFitMode.fit,
+    ).resolve(context);
+    final width = pairs.documentSize.width;
+    final height = pairs.spreadBounds.fold<double>(
+      context.viewport.height,
+      (h, bounds) => math.max(h, bounds.height + 2 * pairs.margin),
+    );
+    final pages = <Rect>[];
+    for (final (index, spread) in pairs.spreads.indexed) {
+      final shift = Offset(
+        index * width,
+        height / 2 - pairs.spreadBounds[index].center.dy,
+      );
+      for (final number in spread.pageNumbers) {
+        pages.add(pairs.pageLayouts[number - 1].shift(shift));
+      }
+    }
+    return PdfPageLayout(
+      pageLayouts: pages,
+      documentSize: pages.isEmpty ? Size.zero : Size(width * pairs.spreads.length, height),
+      primaryAxis: Axis.horizontal,
+      spreads: pairs.spreads,
+      margin: pairs.margin,
+      fitMode: pairs.fitMode,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) => other is HorizontalPdfSpreads;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
 // JPEG metadata precedes the compressed scan. Route EXIF photos through
 // the same decoder as the reader, including photos saved by earlier builds.
 bool jpegHasExif(Uint8List bytes) {

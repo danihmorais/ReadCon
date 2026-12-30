@@ -35,3 +35,9 @@ Para alterar a senha ou remover o bloqueio, informe a senha atual. Guarde-a em u
 Em HTTPS, dispositivos com autenticador de plataforma e suporte à extensão PRF do WebAuthn podem habilitar o desbloqueio pelo dispositivo. O sistema escolhe entre digital, reconhecimento facial ou código. Se a verificação falhar ou for cancelada, use a senha do ReadCon. Desativar essa opção desvincula a credencial do app. A chave de acesso pode permanecer no gerenciador do sistema.
 
 A senha é verificada localmente com PBKDF2-HMAC-SHA-256, 600.000 iterações e salt aleatório de 16 bytes. O app guarda apenas os verificadores, os salts e o identificador da credencial. A proteção serve para evitar acesso casual à interface. Quem controla o navegador ou altera seu armazenamento pode removê-la.
+
+No **Modo leitura**, as barras somem após dois segundos sem contato. Com as barras ocultas, arraste para avançar, voltar ou rolar o documento sem reduzir a área de leitura. Um toque simples volta a exibir os controles.
+
+Com **Duas páginas lado a lado**, o modo horizontal avança um par por vez. Na **Rolagem vertical contínua**, os pares ficam um abaixo do outro. O modo automático preserva a direção padrão de cada formato.
+
+Ao selecionar uma palavra, o texto e a lupa de **Pesquisar com…** acompanham o fundo do leitor. A lista de provedores acompanha o tema do aplicativo.

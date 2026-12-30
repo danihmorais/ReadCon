@@ -900,12 +900,12 @@ extension _ReaderMarkupTools on _ReaderPageState {
     // Reflowable books store character offsets instead of PDF rectangles.
     // Convert glyph boxes back to the same virtual page as the pen stroke.
     if (_flowing && !pageArea.isEmpty && widget.book.highlights.isNotEmpty) {
-      final horizontal = _usesHorizontalTextFlow;
-      final range = horizontal
+      final paginated = _usesPaginatedText;
+      final range = paginated
           ? _textPageRanges.elementAtOrNull(page)
           : TextRange(start: 0, end: text.length);
       BuildContext? scope = _textBodyKey.currentContext;
-      if (horizontal) {
+      if (paginated) {
         final surface = _penSurfaces.where((s) => s.widget.page == page).firstOrNull;
         surface?.context.visitAncestorElements((element) {
           if (element.widget is! Stack) return true;
@@ -914,11 +914,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
         });
       }
       final editable = _findEditable(scope);
-      final viewport = (horizontal ? scope : _snapshotBoundaryKey.currentContext)
+      final viewport = (paginated ? scope : _snapshotBoundaryKey.currentContext)
           ?.findRenderObject();
       if (range != null && editable != null && viewport is RenderBox &&
           editable.hasSize && viewport.hasSize) {
-        final dy = horizontal ? 0.0 :
+        final dy = paginated ? 0.0 :
             (_readerScrollPosition?.pixels ?? 0.0) - page * pageArea.height;
         Offset normalizedPoint(Offset local) {
           final pos = viewport.globalToLocal(editable.localToGlobal(local));
