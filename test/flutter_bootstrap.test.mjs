@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 
-const bootstrap = readFileSync('web/messages.js', 'utf8') + readFileSync('web/flutter_bootstrap.js', 'utf8')
+const bootstrap = readFileSync('web/messages.js', 'utf8') + ';' +
+  readFileSync('web/app_lock.js', 'utf8') + ';' + readFileSync('web/flutter_bootstrap.js', 'utf8')
   .replace('{{flutter_js}}', '')
   .replace('{{flutter_build_config}}', '')
 
@@ -14,7 +15,8 @@ for (const withLock of [true, false]) {
     runInNewContext(bootstrap, {
       window: {},
       navigator: {locks},
-      document: {querySelector: () => ({})},
+      localStorage: {getItem: () => null}, addEventListener() {},
+      document: {addEventListener() {}, querySelector: () => ({})},
       setTimeout, clearTimeout,
       _flutter: {loader: {load: options => calls.push(options)}},
     })

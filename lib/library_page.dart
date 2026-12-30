@@ -1065,8 +1065,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     final route = MaterialPageRoute<void>(
       builder: (_) => ReaderPage(
         book: b,
-        cloudMenuBuilder: _cloudMenu,
-        onCheckUpdates: _checkForUpdates,
+        cloudActions: _cloudActions,
         onTheme: _openThemeSettings,
         onSave: () => _saveBook(b),
         onPosition: () => _saveBook(b, positionOnly: true),
@@ -1300,7 +1299,6 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
   );
 
   List<Widget> _cloudActions(BuildContext context) => [
-    _cloudMenu(context),
     IconButton(
       tooltip: _appStrings(context).checkForUpdates,
       onPressed: _checkForUpdates,
@@ -1309,6 +1307,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         child: const Icon(Icons.system_update_alt),
       ),
     ),
+    _cloudMenu(context),
   ];
 
   Future<void> _syncOnExit() async {
@@ -1391,8 +1390,6 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           _searchAnnotations();
         case 'notifications':
           unawaited(_enableNotifications(context));
-        case 'updates':
-          _checkForUpdates();
         case 'stats':
           if (tab == 1) {
             _openStudyStatistics(context, statistics);
@@ -1447,10 +1444,6 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           value: 'notifications',
           child: Text(_appStrings(menuContext).enableNotifications),
         ),
-      PopupMenuItem(
-        value: 'updates',
-        child: Text(_appStrings(menuContext).checkForUpdates),
-      ),
       if (tab != 1 && tab != 3 && (tab != 0 || MediaQuery.sizeOf(context).width < 600))
         PopupMenuItem(
           value: 'stats',
@@ -1527,7 +1520,8 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
       ),
       actions: width < 600
           ? [
-              SizedBox(width: actionWidth, child: _cloudMenu(context)),
+              for (final action in _cloudActions(context))
+                SizedBox(width: actionWidth, child: action),
               if (_supportConfigured(context))
                 SizedBox(width: actionWidth, child: _supportButton(context)),
               _bulletinButton(context),

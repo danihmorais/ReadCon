@@ -140,7 +140,10 @@ void main() {
         final brand = tester.getRect(find.text('ReadCon').first);
         expect(about.dx - brand.right, inInclusiveRange(0, 26));
         expect(about.dy, closeTo(board.dy, 1));
-        expect(about.dx, lessThan(cloud.dx));
+        final update = tester.getCenter(find.byTooltip(strings.checkForUpdates));
+        expect(about.dx, lessThan(update.dx));
+        expect(update.dx, lessThan(cloud.dx));
+        expect(cloud.dx, lessThan(board.dx));
         final heading = find.text(title).first;
         expect(tester.getTopLeft(heading).dx, closeTo(16, 1));
         if (icon == Icons.style_outlined) {
@@ -628,6 +631,11 @@ void main() {
       matching: find.byTooltip(strings.backupSyncUpdates),
     );
     expect(cloud, findsOneWidget);
+    final update = find.descendant(
+      of: reader,
+      matching: find.byTooltip(strings.checkForUpdates),
+    );
+    expect(tester.getCenter(update).dx, lessThan(tester.getCenter(cloud).dx));
     await tap(tester, cloud);
     expect(find.text(strings.syncGoogleDrive), findsOneWidget);
     expect(find.text(strings.oneDriveSync), findsOneWidget);

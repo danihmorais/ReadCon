@@ -200,3 +200,6 @@ external JSPromise<JSAny?> _landscapeLock(bool enabled);
 Future<void> readerLandscape(bool enabled) async {
   await _landscapeLock(enabled).toDart;
 }
+
+@JS('readconLock.settings')
+external void openAppLockSettings();

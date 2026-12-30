@@ -30,3 +30,5 @@ Future<String> setStudyPush(String value) async => 'unsupported';
 void studyProgress(String completed, int review) {}
 
 Future<void> readerLandscape(bool enabled) async {}
+
+void openAppLockSettings() {}

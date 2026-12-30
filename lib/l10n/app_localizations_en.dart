@@ -13,6 +13,75 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appearanceSettings => 'Reading customization';
 
   @override
+  String get appLock => 'App lock';
+
+  @override
+  String get appLockHint => 'Password and device unlock';
+
+  @override
+  String get bridgeLockTitle => 'App lock';
+
+  @override
+  String get bridgeLockInfo => 'Enter your password when opening or returning to ReadCon. This lock applies only to this browser and does not encrypt files. Keep your password safe. There is no email recovery.';
+
+  @override
+  String get bridgeLockPassword => 'Password';
+
+  @override
+  String get bridgeLockCurrent => 'Current password';
+
+  @override
+  String get bridgeLockNew => 'New password (at least 8 characters)';
+
+  @override
+  String get bridgeLockConfirm => 'Confirm new password';
+
+  @override
+  String get bridgeLockMismatch => 'Use at least 8 characters and enter the same password twice.';
+
+  @override
+  String get bridgeLockWrong => 'Incorrect password. Try again.';
+
+  @override
+  String get bridgeLockError => 'Cannot access app lock. Check your browser storage.';
+
+  @override
+  String get bridgeLockDevice => 'Use biometrics or device passcode';
+
+  @override
+  String get bridgeLockDeviceError => 'Verification cancelled or unsupported. You can still use your password.';
+
+  @override
+  String get bridgeLockChange => 'Change password';
+
+  @override
+  String get bridgeLockCreate => 'Create password';
+
+  @override
+  String get bridgeLockRemove => 'Remove lock';
+
+  @override
+  String get bridgeLockUnlock => 'Unlock';
+
+  @override
+  String get bridgeLockNow => 'Lock now';
+
+  @override
+  String get bridgeLockEnable => 'Enable biometrics or device passcode';
+
+  @override
+  String get bridgeLockDisable => 'Disable device unlock';
+
+  @override
+  String get bridgeLockUnsupported => 'Device unlock unavailable in this browser.';
+
+  @override
+  String get bridgeLockManage => 'Enter your current password to change or remove protection.';
+
+  @override
+  String get bridgeLockWait => 'Wait a few seconds before trying again.';
+
+  @override
   String get appTheme => 'App theme';
 
 

@@ -65,8 +65,7 @@ class ReaderPage extends StatefulWidget {
     this.flashcardDecks = const [],
     this.onAddFlashcard,
     required this.onMinute,
-    this.cloudMenuBuilder,
-    this.onCheckUpdates,
+    this.cloudActions,
     this.onTheme,
   });
   final Book book;
@@ -78,8 +77,7 @@ class ReaderPage extends StatefulWidget {
   final Future<void> Function(String deckId, BookFlashcard card)?
   onAddFlashcard;
   final VoidCallback onMinute;
-  final WidgetBuilder? cloudMenuBuilder;
-  final VoidCallback? onCheckUpdates;
+  final List<Widget> Function(BuildContext)? cloudActions;
   final VoidCallback? onTheme;
   @override
   State<ReaderPage> createState() => _ReaderPageState();
@@ -2646,7 +2644,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                   ),
                 ],
               ),
-              if (widget.cloudMenuBuilder case final menu?) menu(context),
+              ...?widget.cloudActions?.call(context),
               if (_supportConfigured(context)) _supportButton(context),
             ].map((action) => _guard(
               SizedBox(width: _barActionWidth(width), child: action),
@@ -2724,8 +2722,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                       PopupMenuItem(value: 'stats', child: Text(strings.readingStatisticsTitle)),
                     if (widget.onTheme != null)
                       PopupMenuItem(value: 'theme', child: Text(strings.appTheme)),
-                    if (widget.onCheckUpdates != null)
-                      PopupMenuItem(value: 'updates', child: Text(strings.checkForUpdates)),
                   ],
                 ],
                 onSelected: (v) async {
@@ -2738,7 +2734,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                   if (v == 'split') split?.call();
                   if (v == 'stats') statistics?.call();
                   if (v == 'theme') widget.onTheme?.call();
-                  if (v == 'updates') widget.onCheckUpdates?.call();
                   if (v == 'saved') {
                     _showHighlights();
                     return;
