@@ -158,6 +158,21 @@ class _CardEditorState extends State<_CardEditor> {
     super.dispose();
   }
 
+  late ColorScheme _scheme;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scheme = Theme.of(context).colorScheme;
+    _applyColors();
+  }
+
+  void _applyColors() {
+    if (host == null) return;
+    String css(Color color) => '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
+    card_editor.themeCardEditor(host!, css(_scheme.onSurface), css(_scheme.surface));
+  }
+
   void attach(Object element) {
     host = element;
     card_editor.renderCardEditor(element, controller.text, (value) {
@@ -170,6 +185,7 @@ class _CardEditorState extends State<_CardEditor> {
       }
       refresh();
     });
+    _applyColors();
   }
 
   void insert(String open, String close, {String? placeholder}) {
@@ -331,7 +347,7 @@ class _CardEditorState extends State<_CardEditor> {
       ),
       Container(
         decoration: BoxDecoration(
-          color: kIsWeb ? Colors.white : null,
+          color: _scheme.surface,
           border: Border.all(color: Theme.of(context).colorScheme.outline),
           borderRadius: BorderRadius.circular(4),
         ),

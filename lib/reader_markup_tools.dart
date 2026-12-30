@@ -2,6 +2,16 @@
 
 part of 'main.dart';
 
+Widget _highlightSwatch(int value, Color border) => Container(
+  width: 20,
+  height: 20,
+  decoration: BoxDecoration(
+    color: Color(value),
+    shape: BoxShape.circle,
+    border: Border.all(color: border),
+  ),
+);
+
 // Stored ellipse corners bound the oval but are not on its outline.
 // Edge crossings are checked separately by _hitMarkup.
 bool readerOutlineInside(BookMarkup mark, bool Function(Offset) inside) {
@@ -241,7 +251,7 @@ Future<({String text, String unit, bool all})?> _readerInput(
                 decoration: InputDecoration(
                   errorText: error,
                   errorMaxLines: 3,
-                  hintText: hint ?? (link ? 'https://…' : strings.enterContent),
+                  hintText: hint ?? (link ? strings.urlExample : strings.enterContent),
                 ),
                 onChanged: (v) => refresh(() {
                   raw = v;
@@ -1532,7 +1542,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
             (0xffce93d8, strings.uiLilac),
           ])
             ListTile(
-              leading: Icon(Icons.circle, color: Color(entry.$1)),
+              leading: _highlightSwatch(entry.$1, Theme.of(c).colorScheme.outline),
               title: Text(entry.$2),
               onTap: () => Navigator.pop(c, entry.$1),
             ),
@@ -1541,10 +1551,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
     );
     if (color == null || !mounted) return;
     _setReaderState(() => _highlightColor = color);
-    await (await PreferencesStore.getInstance()).setInt(
-      'reader_highlight_color',
-      color,
-    );
+    await _saveReaderPreference(_highlightKey, color);
   }
 
   Future<void> _addHighlight() async {

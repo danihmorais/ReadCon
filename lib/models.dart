@@ -549,6 +549,16 @@ class FlashcardDeck {
        createdAt = createdAt ?? DateTime.now();
   String? parentId;
   Map<String, Object?> settings;
+
+  int _order(String key, int max) {
+    final value = settings[key];
+    return value is int && value >= 0 && value <= max ? value : 0;
+  }
+
+  int get cardOrder => _order('cardOrder', 3);
+  int get gridColumn => _order('gridColumn', 4);
+  bool get gridAscending => settings['gridAscending'] != false;
+
   String type;
   final String id;
   String name;

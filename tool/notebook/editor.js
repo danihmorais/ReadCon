@@ -387,13 +387,15 @@ window.readconStart = async (config, notify) => {
   function notice(text) {
     const popup = $('#notice');
     popup.hidden = false;
-    popup.textContent = text;
     clearInterval(noticeTimer);
     let remaining = 5;
-    popup.textContent = text + ' · 5s';
+    const showTime = () => {
+      popup.textContent = text + ' · ' + t('shortSeconds').replace('{value}', String(remaining));
+    };
+    showTime();
     noticeTimer = setInterval(() => {
       remaining--;
-      if (remaining > 0) popup.textContent = text + ' · ' + remaining + 's';
+      if (remaining > 0) showTime();
       else {
         popup.hidden = true;
         clearInterval(noticeTimer);

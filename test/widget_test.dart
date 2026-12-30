@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:readcon/main.dart';
 import 'package:readcon/document_storage.dart';
+import 'package:readcon/document_backup.dart' show portableBytes;
 
 Future<String> storeTestDocument(WidgetTester tester, List<int> bytes) async {
   final id = DocumentStorage.createId();
@@ -656,6 +657,73 @@ void main() {
     expect(ReaderTool.ink.localizedLabel(strings), 'Pen');
   });
 
+  test('portable preferences validate individual fields and exclude device state', () async {
+    final portable = <String, Object>{
+      'readcon_library_book_order': 'lastOpened',
+      'deckOrder': 2,
+      'reader_highlight_color': 0xff80cbc4,
+      'readerSpeechRate': '1.25',
+      'readerReadingMode': true,
+    };
+    final payload = jsonDecode(jsonEncode({
+      ...portable,
+      'readerVoice': 'local voice',
+      'readcon_stylus_highlighter': true,
+      'readcon.device.lock.v1': 'local only',
+      'analyticsConsent': 'off',
+      'readcon_local_revision': 900,
+    }));
+    expect(syncedDisplayPreferences(payload), portable);
+    final bytes = await portableBytes({
+      'schema': 2,
+      'books': [],
+      'displayPreferences': syncedDisplayPreferences(payload),
+    });
+    final restored = StudySchema.migrate(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>);
+    expect(restored['displayPreferences'], portable);
+    expect(syncedDisplayPreferences(null), isEmpty);
+    expect(syncedDisplayPreferences('invalid'), isEmpty);
+    expect(syncedDisplayPreferences({
+      ...portable,
+      'readcon_library_book_order': 'unknown',
+      'reader_highlight_color': -1,
+      'readerSpeechRate': 'NaN',
+      'readerReadingMode': 'yes',
+    }), {'deckOrder': 2});
+    expect(syncedDisplayPreferences({
+      'deckOrder': 3,
+      'readerSpeechRate': '2.0',
+    }), isEmpty);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('favorite star contrast on $brightness surfaces', (tester) async {
+      final scheme = ColorScheme.fromSeed(
+        seedColor: const Color(0xff185d9b),
+        brightness: brightness,
+      );
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(colorScheme: scheme),
+        locale: const Locale('pt'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: Builder(builder: (context) => libraryBookCard(
+          context,
+          Book(name: 'A.txt', ext: 'txt', storageId: 'a', favorite: true),
+          '',
+          toggle: () {},
+          menu: () {},
+          open: () {},
+        ))),
+      ));
+      final star = find.widgetWithIcon(IconButton, Icons.star);
+      final icon = tester.widget<IconButton>(star).color!.computeLuminance();
+      final surface = scheme.surfaceContainerLow.computeLuminance();
+      final ratio = (icon + .05) / (surface + .05);
+      expect(ratio > 1 ? ratio : 1 / ratio, greaterThanOrEqualTo(3));
+    });
+  }
+
   testWidgets('starring a book pins it without changing storage order', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
@@ -927,6 +995,35 @@ void main() {
     ]);
   });
 
+  test('deck and grid orders survive export independently of study settings', () {
+    final deck = FlashcardDeck(name: 'A', settings: {
+      'cardOrder': 3, 'gridColumn': 4, 'gridAscending': false, 'daily': 10,
+    });
+    final copy = FlashcardDeck.fromJson(jsonDecode(jsonEncode(deck.toJson())));
+    expect((copy.cardOrder, copy.gridColumn, copy.gridAscending), (3, 4, false));
+    expect(copy.settings['daily'], 10);
+    final other = FlashcardDeck(name: 'B', settings: {
+      'cardOrder': -1, 'gridColumn': 5, 'gridAscending': 'no',
+    });
+    expect((other.cardOrder, other.gridColumn, other.gridAscending), (0, 0, true));
+  });
+
+  test('opening history merges by stable book ID and keeps the newest time', () {
+    final books = [
+      for (final id in ['a', 'b', 'c', 'd'])
+        Book(name: id, ext: 'txt', storageId: 'new-$id', readingId: id),
+    ];
+    final local = BookOpeningHistory()..restore(['d'], {'a': 200, 'b': 100});
+    final history = local.merged({'a': 150, 'b': 300, 'c': 'bad', 'gone': 400}, books);
+    expect(history.exportTimes(books), {'d': 1, 'a': 200, 'b': 300});
+    expect(history.fields[BookOpeningHistory.key], ['d', 'a', 'b']);
+    final reopened = BookOpeningHistory()
+      ..restore([], jsonDecode(history.fields[BookOpeningHistory.timesKey] as String));
+    reopened.sort(books);
+    expect(books.map((b) => b.name), ['b', 'a', 'd', 'c']);
+    expect(reopened.merged(null, books).exportTimes(books), history.exportTimes(books));
+  });
+
   test('opening order survives restore, reopening and filters', () {
     Book book(String id) => Book(name: id, ext: 'txt', storageId: id);
     final books = ['z', 'b', 'a', 'c'].map(book).toList();
@@ -988,6 +1085,7 @@ void main() {
 
     final original = height();
     await toggle(checked: false);
+    expect((await SharedPreferences.getInstance()).getBool('readerReadingMode'), isTrue);
     final contact = await tester.startGesture(const Offset(15, 25));
     await tester.pump(const Duration(seconds: 3));
     expect(height(), original);
@@ -1007,6 +1105,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1500));
     expect(reader().bottomNavigationBar, isNotNull);
     await toggle(checked: true);
+    expect((await SharedPreferences.getInstance()).getBool('readerReadingMode'), isFalse);
     await tester.pump(const Duration(seconds: 3));
     expect(height(), original);
   });
@@ -1881,6 +1980,12 @@ void main() {
       await tester.pumpAndSettle();
       final button = find.text(strings.externalSearch);
       expect(tester.widget<Text>(button).style?.color, background.foreground);
+      final bar = tester.widget<Scaffold>(find.byType(Scaffold)).bottomNavigationBar!;
+      final progress = find.descendant(
+        of: find.byWidget(bar),
+        matching: find.byWidgetPredicate((w) => w is Text && (w.data?.endsWith('%') ?? false)),
+      );
+      expect(tester.widget<Text>(progress).style?.color, background.foreground);
       final icon = find.descendant(
         of: find.byType(PopupMenuButton<ReaderTool>),
         matching: find.byIcon(Icons.search),

@@ -949,7 +949,10 @@ class _NotebooksPageState extends State<NotebooksPage>
                       onPressed: () => remove(next),
                     ),
                     IconButton(
-                      tooltip: _appStrings(context).uiFavorite,
+                      tooltip: next.last.favorite
+                          ? _appStrings(context).removeFromFavorites
+                          : _appStrings(context).addToFavorites,
+                      color: next.last.favorite ? _favoriteColor(context) : null,
                       icon: Icon(
                         next.last.favorite ? Icons.star : Icons.star_border,
                       ),

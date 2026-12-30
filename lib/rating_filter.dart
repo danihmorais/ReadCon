@@ -1,7 +1,10 @@
 part of 'main.dart';
 
 const _favoriteFilter = 6;
-const _favoriteColor = Color(0xFFFFC107);
+Color _favoriteColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xffffc107)
+        : const Color(0xff855700);
 
 class _FavoriteButton extends StatelessWidget {
   const _FavoriteButton(this.favorite, this.toggle);
@@ -14,7 +17,7 @@ class _FavoriteButton extends StatelessWidget {
     return IconButton(
       tooltip: favorite ? s.removeFromFavorites : s.addToFavorites,
       icon: Icon(favorite ? Icons.star : Icons.star_border),
-      color: favorite ? _favoriteColor : null,
+      color: favorite ? _favoriteColor(context) : null,
       onPressed: toggle,
     );
   }
@@ -92,7 +95,7 @@ Color _ratingColor(BuildContext context, int bucket) {
     case 5:
       return scheme.outline;
     case _favoriteFilter:
-      return _favoriteColor;
+      return _favoriteColor(context);
     default:
       throw RangeError.range(bucket, 0, _favoriteFilter, 'bucket');
   }
@@ -212,8 +215,8 @@ class _RatingFilter extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               dense: true,
               controlAffinity: ListTileControlAffinity.leading,
-              activeColor: i == _favoriteFilter ? _favoriteColor : null,
-              checkColor: i == _favoriteFilter ? Colors.black : null,
+              activeColor: i == _favoriteFilter ? _favoriteColor(context) : null,
+              checkColor: i == _favoriteFilter ? _inkFor(_favoriteColor(context)) : null,
               value: selected.contains(i),
               onChanged: counts[i] == 0 && !selected.contains(i)
                   ? null

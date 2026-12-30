@@ -26,3 +26,9 @@ external void _command(JSObject host, JSString open, JSString close);
 
 void command(Object element, String open, String close) =>
     _command(element as JSObject, open.toJS, close.toJS);
+
+@JS('readconCardEditorTheme')
+external void _theme(JSObject host, JSString ink, JSString surface);
+
+void themeCardEditor(Object element, String ink, String surface) =>
+    _theme(element as JSObject, ink.toJS, surface.toJS);

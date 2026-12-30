@@ -137,22 +137,111 @@ class _ReadConAppState extends State<ReadConApp> {
   );
 }
 
+enum _BookOrder { imported, title, progress, lastOpened }
+
+const _bookOrderKey = 'readcon_library_book_order';
+const _readingModeKey = 'readerReadingMode';
+const _rateKey = 'readerSpeechRate';
+const _highlightKey = 'reader_highlight_color';
+const _deckOrderKey = 'deckOrder';
+
+_BookOrder? _parseBookOrder(Object? value) =>
+    _BookOrder.values.where((order) => order.name == value).firstOrNull;
+
+Map<String, Object> syncedDisplayPreferences(Object? data) {
+  if (data is! Map) return {};
+  final order = _parseBookOrder(data[_bookOrderKey]);
+  final decks = data[_deckOrderKey];
+  final color = data[_highlightKey];
+  final speed = data[_rateKey];
+  final rate = speed is String ? double.tryParse(speed) : null;
+  return {
+    if (data[_readingModeKey] case final bool enabled) _readingModeKey: enabled,
+    if (order != null) _bookOrderKey: order.name,
+    if (decks is int && decks >= 0 && decks <= 2) _deckOrderKey: decks,
+    if (color is int && color >= 0xff000000 && color <= 0xffffffff)
+      _highlightKey: color,
+    if (rate != null && rate.isFinite && rate >= .25 && rate <= 1.5)
+      _rateKey: rate.toString(),
+  };
+}
+
+Map<String, Object> _displayPreferences(PreferencesStore prefs) {
+  final values = <String, Object?>{};
+  for (final key in [_bookOrderKey, _deckOrderKey, _highlightKey, _rateKey, _readingModeKey]) {
+    try {
+      if (key == _readingModeKey) {
+        values[key] = prefs.getBool(key);
+        continue;
+      }
+      values[key] = key == _highlightKey || key == _deckOrderKey
+          ? prefs.getInt(key)
+          : prefs.getString(key);
+    } on TypeError {
+      continue;
+    }
+  }
+  values[_rateKey] ??= deviceValue(_rateKey);
+  return syncedDisplayPreferences(values);
+}
+
 class BookOpeningHistory {
   static const key = 'readcon_book_opening_order';
-  final _ids = <String>{};
+  static const timesKey = 'readcon_book_opened_at';
+  final _times = <String, int>{};
+  Iterable<String> get _ids => _times.keys;
 
-  void restore(Iterable<String> ids) {
-    _ids
-      ..clear()
-      ..addAll(ids);
+  void restore(Iterable<String> ids, [Object? times]) {
+    _times.clear();
+    for (final id in ids) {
+      _times[id] = _times.length + 1;
+    }
+    _merge(times);
   }
+
+  void _merge(Object? times) {
+    if (times is! Map) return;
+    final limit = DateTime.now().millisecondsSinceEpoch + 86400000;
+    for (final entry in times.entries) {
+      final id = entry.key;
+      final time = entry.value;
+      if (id is String && time is int && time > (_times[id] ?? 0) && time <= limit) {
+        _times[id] = time;
+      }
+    }
+    final sorted = _times.entries.toList()..sort((a, b) {
+      final byTime = a.value.compareTo(b.value);
+      return byTime != 0 ? byTime : a.key.compareTo(b.key);
+    });
+    _times
+      ..clear()
+      ..addEntries(sorted);
+  }
+
+  Map<String, int> exportTimes(Iterable<Book> library) {
+    final available = library.map((b) => b.readingId).toSet();
+    return Map.of(_times)..removeWhere((id, _) => !available.contains(id));
+  }
+
+  BookOpeningHistory merged(Object? remote, Iterable<Book> library) {
+    final next = BookOpeningHistory()..restore([], _times);
+    next._merge(remote);
+    final available = library.map((b) => b.readingId).toSet();
+    next._times.removeWhere((id, _) => !available.contains(id));
+    return next;
+  }
+
+  Map<String, Object> get fields => {
+    key: _ids.toList(),
+    timesKey: jsonEncode(_times),
+  };
 
   List<String> record(Book book, Iterable<Book> library) {
     final available = library.map((b) => b.readingId).toSet();
-    _ids
-      ..retainAll(available)
-      ..remove(book.readingId)
-      ..add(book.readingId);
+    _times.removeWhere((id, _) => !available.contains(id) || id == book.readingId);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final previous = _times.values.lastOrNull ?? 0;
+    _times[book.readingId] = now > previous ? now : previous + 1;
     return _ids.toList();
   }
 
@@ -196,7 +285,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
   }
 
   final List<Book> books = [];
-  final _openingHistory = BookOpeningHistory();
+  var _openingHistory = BookOpeningHistory();
   final Set<String> _readingFolders = {};
   String _readingPath = '';
   bool _editingFolders = false;
@@ -255,7 +344,9 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
 
   String get _driveProgress {
     final phase = _drivePhase ?? appMessages.driveConnecting;
-    final provider = _oneStatus == _DriveStatus.syncing ? 'OneDrive' : 'Google Drive';
+    final provider = _oneStatus == _DriveStatus.syncing
+        ? appMessages.oneDriveLabel
+        : appMessages.googleDriveLabel;
     return _transferred == 0 ? '$provider · $phase' : '$provider · $phase · $_transferred';
   }
 
@@ -482,6 +573,20 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     super.dispose();
   }
 
+  Future<void> _saveDisplayPreference(String key, Object value) =>
+      _localWrites.run(() async {
+        final fields = syncedDisplayPreferences({key: value});
+        if (fields.isEmpty) throw ArgumentError(key);
+        if (_libraryLoadFailed) {
+          await (await PreferencesStore.getInstance()).writeBatch(fields);
+          return;
+        }
+        await _recordLocalChange(fields);
+        if (mounted && key == _deckOrderKey) {
+          setState(() => _restoredDeckOrder = value as int);
+        }
+      });
+
   Future<void> _updatePreferences(AppPreferences value) =>
       _localWrites.run(() async {
         await widget.onPreferencesChanged(value);
@@ -529,7 +634,20 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     try {
       final prefs = await PreferencesStore.getInstance();
       drivePrefs = prefs;
-      _openingHistory.restore(prefs.getStringList(BookOpeningHistory.key) ?? []);
+      try {
+        final savedOrder = prefs.getString(_bookOrderKey);
+        _bookOrder = _parseBookOrder(savedOrder) ?? _BookOrder.imported;
+      } on TypeError {
+        _bookOrder = _BookOrder.imported;
+      }
+      final ids = prefs.getStringList(BookOpeningHistory.key) ?? <String>[];
+      try {
+        _openingHistory.restore(ids, jsonDecode(prefs.getString(BookOpeningHistory.timesKey) ?? '{}'));
+      } on FormatException {
+        _openingHistory.restore(ids);
+      } on TypeError {
+        _openingHistory.restore(ids);
+      }
       _lastBackup = prefs.getInt('lastBackup') ?? 0;
       _backupKeys = prefs.getStringList('backupKeys');
       _backedUpCount = prefs.getInt('backedUpCount') ?? 0;
@@ -1023,11 +1141,21 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
   final _openingBooks = <Book>{};
 
   Future<void> _recordOpening(Book book) async {
-    final ids = _openingHistory.record(book, books);
+    _openingHistory.record(book, books);
+    final fields = _openingHistory.fields;
     try {
       await _localWrites.run(() async {
         final prefs = await PreferencesStore.getInstance();
-        await prefs.setStringList(BookOpeningHistory.key, ids);
+        await prefs.writeBatch({
+          ...fields,
+          if (!_libraryLoadFailed) ..._nextRevision(prefs, reading: true),
+        });
+        if (!mounted || _libraryLoadFailed) return;
+        _refreshCloud();
+        if (!_backupBlocked) {
+          _scheduleGoogleDriveSync(prefs, positionOnly: true);
+          _scheduleOneDriveSync(prefs, positionOnly: true);
+        }
       });
     } catch (error) {
       debugPrint('Could not save opening history: $error');
@@ -1066,6 +1194,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
       builder: (_) => ReaderPage(
         book: b,
         cloudActions: _cloudActions,
+        savePreference: _saveDisplayPreference,
         onTheme: _openThemeSettings,
         onSave: () => _saveBook(b),
         onPosition: () => _saveBook(b, positionOnly: true),
@@ -1258,7 +1387,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         PopupMenuItem(
           enabled: false,
           height: 32,
-          child: Semantics(header: true, child: Text('Google Drive')),
+          child: Semantics(header: true, child: Text(strings.googleDriveLabel, style: Theme.of(context).textTheme.labelLarge)),
         ),
         PopupMenuItem(
           value: 'drive-sync',
@@ -1272,7 +1401,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         PopupMenuItem(
           enabled: false,
           height: 32,
-          child: Semantics(header: true, child: Text('OneDrive')),
+          child: Semantics(header: true, child: Text(strings.oneDriveLabel, style: Theme.of(context).textTheme.labelLarge)),
         ),
         PopupMenuItem(
           value: 'onedrive-sync',
@@ -1570,6 +1699,8 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         onDeckSave: _saveDecks,
         onReview: _saveDecks,
         warnings: _cloudActions(context),
+        savePreference: _saveDisplayPreference,
+        restoredOrder: _restoredDeckOrder,
         frame: (body, menu, statistics) =>
             _homeFrame(context, tab, body, menu, statistics: statistics),
       );
@@ -1649,10 +1780,10 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
                   tooltip: _appStrings(frameContext).flashcardLibraryTitle,
                 ),
                 if (widget.preferences.geminiVisible)
-                  const NavigationDestination(
-                    icon: Icon(Icons.auto_awesome_outlined),
-                    selectedIcon: Icon(Icons.auto_awesome),
-                    label: 'Gemini',
+                  NavigationDestination(
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                    selectedIcon: const Icon(Icons.auto_awesome),
+                    label: _appStrings(frameContext).geminiLabel,
                   ),
                 NavigationDestination(
                   icon: const Icon(Icons.auto_stories_outlined),
@@ -1800,7 +1931,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
             (Icons.menu_book_outlined, strings.library),
             (Icons.style_outlined, strings.flashcardLibraryTitle),
             if (widget.preferences.geminiVisible)
-              (Icons.auto_awesome_outlined, 'Gemini'),
+              (Icons.auto_awesome_outlined, strings.geminiLabel),
             (
               Icons.auto_stories_outlined,
               _appStrings(context).uiNotebooks,
@@ -1869,7 +2000,23 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     }
   }
 
-  int _bookOrder = 0, _bookStatus = 0;
+  _BookOrder _bookOrder = _BookOrder.imported;
+  int? _restoredDeckOrder;
+  int _bookStatus = 0;
+
+  Future<void> _selectBookOrder(_BookOrder order) async {
+    setState(() => _bookOrder = order);
+    try {
+      await _saveDisplayPreference(_bookOrderKey, order.name);
+    } catch (error) {
+      if (mounted && _bookOrder == order) {
+        _messages.showTimedNotice(
+          SnackBar(content: Text(_appStrings(context).appearanceSaveError(errorText(error)))),
+        );
+      }
+    }
+  }
+
   final _savingFavorites = <Book>{};
 
   Future<void> _toggleBookFavorite(Book book) async {
@@ -1916,14 +2063,15 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           (current == null || b.collection == current) &&
           (searchQuery.isEmpty || b.name.toLowerCase().contains(searchQuery));
     }).toList();
-    if (_bookOrder == 3) {
-      _openingHistory.sort(visible);
-    } else if (_bookOrder != 0) {
-      visible.sort(
-        (a, b) => _bookOrder == 1
-            ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
-            : b.progress.compareTo(a.progress),
-      );
+    switch (_bookOrder) {
+      case _BookOrder.imported:
+        break;
+      case _BookOrder.title:
+        visible.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      case _BookOrder.progress:
+        visible.sort((a, b) => b.progress.compareTo(a.progress));
+      case _BookOrder.lastOpened:
+        _openingHistory.sort(visible);
     }
     final header = <Widget>[
       _pageHeading(context, strings.myLibrary),
@@ -1938,18 +2086,21 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
                 initial: searchQuery,
               ),
             ),
-            PopupMenuButton<int>(
+            PopupMenuButton<_BookOrder>(
               tooltip: strings.sortBy,
               initialValue: _bookOrder,
-              onSelected: (v) => setState(() => _bookOrder = v),
+              onSelected: _selectBookOrder,
               itemBuilder: (_) => [
-                for (final (i, title) in [
-                  strings.importOrder,
-                  strings.sortTitle,
-                  strings.sortProgress,
-                  strings.sortLastOpened,
-                ].indexed)
-                  PopupMenuItem(value: i, child: Text(title)),
+                for (final order in _BookOrder.values)
+                  PopupMenuItem(
+                    value: order,
+                    child: Text(switch (order) {
+                      _BookOrder.imported => strings.importOrder,
+                      _BookOrder.title => strings.sortTitle,
+                      _BookOrder.progress => strings.sortProgress,
+                      _BookOrder.lastOpened => strings.sortLastOpened,
+                    }),
+                  ),
               ],
               child: const SizedBox.square(
                 dimension: 48,
@@ -2301,7 +2452,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         title: Text(AppLocalizations.of(context)!.saveArticleTitle),
         content: TextField(
           controller: c,
-          decoration: InputDecoration(hintText: 'https://…'),
+          decoration: InputDecoration(hintText: _appStrings(d).urlExample),
         ),
         actions: [
           TextButton(
@@ -2382,7 +2533,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           controller: c,
           keyboardType: TextInputType.url,
           decoration: InputDecoration(
-            hintText: 'https://example.org/catalog.atom',
+            hintText: _appStrings(d).opdsExample,
           ),
         ),
         actions: [
@@ -2667,6 +2818,8 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
         'deckBlocks': decks,
       },
       'preferences': widget.preferences.toJson(),
+      'displayPreferences': _displayPreferences(prefs),
+      'bookOpenedAt': _openingHistory.exportTimes(books),
       'minutes': minutes,
       'goal': dailyGoal,
       'readingDays': readingDays.toList(),
@@ -4247,6 +4400,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     final restoredCatalogs = (data['catalogs'] as List? ?? [])
         .map((value) => value.toString())
         .toList();
+    final display = syncedDisplayPreferences(data['displayPreferences']);
     final preferences = data['preferences'] is Map
         ? AppPreferences.fromJson(
             Map<String, dynamic>.from(data['preferences'] as Map),
@@ -4257,6 +4411,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
     final notebookData = _decodeNotebookBackup(data) ??
         await _NotebooksPageState.expanded(prefs);
     final restored = await _restoreBooksFromPayload(bookPayloads, loadBlock);
+    final history = _openingHistory.merged(data['bookOpenedAt'], restored);
     final restoredFolders = ReadingFolders.restore(folderNames, restored);
     try {
       final sync = <String, Object?>{};
@@ -4310,6 +4465,8 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           'readingMinutesByDay': jsonEncode(restoredDailyMinutes),
           'minutes': restoredMinutes,
           'goal': remoteGoal > 0 ? remoteGoal : 20,
+          ...display,
+          ...history.fields,
           if (preferences != null)
             'readcon_appearance_preferences': jsonEncode(preferences.toJson()),
           ..._nextRevision(prefs),
@@ -4347,6 +4504,9 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
       flashcardDecks
         ..clear()
         ..addAll(incoming);
+      _openingHistory = history;
+      _bookOrder = _parseBookOrder(display[_bookOrderKey]) ?? _bookOrder;
+      _restoredDeckOrder = display[_deckOrderKey] as int?;
       _savedDeckOrder = incoming.toList();
       _unreadableDeckEntries
         ..clear()
@@ -4492,7 +4652,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           _showDriveStatus(_DriveStatus.failed);
           if (mounted) {
             _messages.showTimedNotice(
-              SnackBar(content: Text('Google Drive · ${_appStrings(context).automaticConflict}')),
+              SnackBar(content: Text('${_appStrings(context).googleDriveLabel} · ${_appStrings(context).automaticConflict}')),
             );
           }
           return;
@@ -4923,7 +5083,7 @@ class _LibraryPageState extends State<LibraryPage> with _UndoOwner<LibraryPage> 
           _showDriveStatus(_DriveStatus.failed, oneDrive: true);
           if (mounted) {
             _messages.showTimedNotice(
-              SnackBar(content: Text('OneDrive · ${_appStrings(context).automaticConflict}')),
+              SnackBar(content: Text('${_appStrings(context).oneDriveLabel} · ${_appStrings(context).automaticConflict}')),
             );
           }
           return;

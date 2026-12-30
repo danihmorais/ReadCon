@@ -59,6 +59,45 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('library restores the last book order after each restart', (tester) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final books = [
+      Book(name: 'C.txt', ext: 'txt', storageId: 'c', progress: .2),
+      Book(name: 'A.txt', ext: 'txt', storageId: 'a', progress: .5),
+      Book(name: 'B.txt', ext: 'txt', storageId: 'b', progress: .8),
+    ];
+    await start(tester, const Size(900, 1200), stored: {
+      'books': books.map((book) => jsonEncode(book.toJson())).toList(),
+      BookOpeningHistory.key: ['b', 'c'],
+      'readcon_library_book_order': 'unknown',
+    });
+    void expectOrder(String names) {
+      final positions = [
+        for (final name in names.split(''))
+          tester.getTopLeft(find.text('$name.txt')).dy,
+      ];
+      expect(positions[0], lessThan(positions[1]));
+      expect(positions[1], lessThan(positions[2]));
+    }
+
+    expectOrder('CAB');
+    for (final (label, names) in [
+      (strings.sortTitle, 'ABC'),
+      (strings.sortProgress, 'BAC'),
+      (strings.sortLastOpened, 'CBA'),
+      (strings.importOrder, 'CAB'),
+    ]) {
+      final prefs = await SharedPreferences.getInstance();
+      final revision = prefs.getInt('readcon_content_revision') ?? 0;
+      await tap(tester, find.byTooltip(strings.sortBy));
+      await tap(tester, find.text(label));
+      expectOrder(names);
+      expect(prefs.getInt('readcon_content_revision'), greaterThan(revision));
+      await restart(tester);
+      expectOrder(names);
+    }
+  });
+
   testWidgets('mobile theme opens from each home menu', (tester) async {
     await start(tester, const Size(320, 760));
     final s = lookupAppLocalizations(const Locale('pt'));

@@ -1481,6 +1481,26 @@ abstract class AppLocalizations {
 
   String get quickReview;
 
+  String get sortAlphabetical;
+
+  String get ankiPackageLabel;
+
+  String get googleDriveLabel;
+
+  String get oneDriveLabel;
+
+  String get urlExample;
+
+  String get opdsExample;
+
+  String get geminiLabel;
+
+  String get geminiNotebookLabel;
+
+  String get sm2Label;
+
+  String get fsrsLabel;
+
   String get sortTitle;
 
   String get sortProgress;

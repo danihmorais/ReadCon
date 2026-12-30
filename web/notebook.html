@@ -93,7 +93,7 @@
       aspect-ratio: 1;
       border-radius: 50%;
       background: var(--swatch);
-      box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+      box-shadow: 0 0 0 1px var(--ink);
     }
     #stroke .palette [aria-pressed="true"]::before {
       outline: 2px solid currentColor;
@@ -120,7 +120,7 @@
     #stroke .sample {
       width: 42px;
       border-radius: 20px;
-      box-shadow: 0 0 0 1px #8886;
+      box-shadow: 0 0 0 1px var(--ink);
     }
     nav {
       display: flex;
@@ -358,6 +358,10 @@
     }
     nav .strike {
       text-decoration: line-through;
+    }
+    rich-text :is([style*="#ffe28a" i], [style*="rgb(255, 226, 138)"]),
+    rich-text :is([style*="#ffe28a" i], [style*="rgb(255, 226, 138)"]) * {
+      color: #503500 !important;
     }
     nav .background {
       background: #ffe28a;

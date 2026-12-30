@@ -65,8 +65,8 @@ extension _ReaderAudioTools on _ReaderPageState {
     }
     if (!mounted) return;
     final providers = [
-      if (prefs?.getBool('readcon_google_drive_linked') == true) 'Google Drive',
-      if (prefs?.getBool('readcon_onedrive_app_linked') == true) 'OneDrive',
+      if (prefs?.getBool('readcon_google_drive_linked') == true) _appStrings(context).googleDriveLabel,
+      if (prefs?.getBool('readcon_onedrive_app_linked') == true) _appStrings(context).oneDriveLabel,
     ];
     final sync = prefs == null
         ? _appStrings(context).uiSyncStatusUnknown
@@ -162,17 +162,17 @@ extension _ReaderAudioTools on _ReaderPageState {
                       Text(
                         '$elapsed / ${_appStrings(context).shortSeconds(90)}',
                         style: TextStyle(
-                          color: elapsed >= 80 ? Colors.red : null,
+                          color: elapsed >= 80 ? Theme.of(sheetContext).colorScheme.error : null,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       LinearProgressIndicator(
                         value: elapsed / 90,
-                        color: elapsed >= 80 ? Colors.red : null,
+                        color: elapsed >= 80 ? Theme.of(sheetContext).colorScheme.error : null,
                       ),
                       LinearProgressIndicator(
                         value: _level,
-                        color: Colors.green,
+                        color: Theme.of(sheetContext).colorScheme.primary,
                       ),
                     ],
                     Expanded(

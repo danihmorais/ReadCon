@@ -738,7 +738,7 @@ class _AppThemeSettingsSheetState extends State<AppThemeSettingsSheet> {
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(strings.uiShowNotebookInNavigation),
-                      subtitle: const Text('Gemini Notebook'),
+                      subtitle: Text(strings.geminiNotebookLabel),
                       value: preferences.showGemini,
                       onChanged: saving
                           ? null

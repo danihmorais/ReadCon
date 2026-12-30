@@ -22,7 +22,9 @@ Use **Nova pasta** na listagem ou **Nova subpasta** dentro de uma pasta. Digite 
 
 ## Último aberto e atalhos do leitor
 
-Em **Biblioteca → Ordenar → Último aberto**, o livro aberto mais recentemente aparece primeiro, mesmo sem mudança de página. O histórico começa com esta versão e fica no dispositivo. Livros sem histórico aparecem depois, na ordem de importação. A ordenação respeita a pasta, a busca e os filtros ativos.
+A Biblioteca salva neste dispositivo a última opção escolhida em **Ordenar por** e a reaplica ao reabrir o ReadCon. Na primeira utilização, vale a ordem de importação. Os favoritos continuam no início da lista.
+
+Em **Biblioteca → Ordenar por → Último aberto**, o livro aberto mais recentemente aparece primeiro, mesmo sem mudança de página. O histórico acompanha o backup e a sincronização. Para cada livro, o aplicativo mantém a abertura mais recente dos dispositivos. A ordem anterior é preservada até que haja datas de abertura reais. Livros sem histórico aparecem depois, na ordem de importação. A ordenação respeita a pasta, a busca e os filtros ativos.
 
 As barras da Biblioteca, de Flashcards, de Cadernos e do leitor exibem, nesta ordem, atualização, nuvem, café e avisos. O café aparece quando o apoio está configurado. Os três pontinhos reúnem Modo leitura e Modo caneta (ou Desativar toque), com caixas de seleção independentes, além de estatísticas, tema e divisão de tela quando disponível. Em telas estreitas, o menu também inclui aparência, pesquisa e marcações salvas.
 
@@ -41,3 +43,21 @@ No **Modo leitura**, as barras somem após dois segundos sem contato. Com as bar
 Com **Duas páginas lado a lado**, o modo horizontal avança um par por vez. Na **Rolagem vertical contínua**, os pares ficam um abaixo do outro. O modo automático preserva a direção padrão de cada formato.
 
 Ao selecionar uma palavra, o texto e a lupa de **Pesquisar com…** acompanham o fundo do leitor. A lista de provedores acompanha o tema do aplicativo.
+
+## Preferências que acompanham a biblioteca
+
+A ordem dos livros, a ordem dos baralhos, a cor do realce de texto e a velocidade da leitura em voz alta acompanham o backup local e a sincronização pelo Google Drive ou OneDrive. Ao alterar uma dessas opções, o ReadCon marca a biblioteca como modificada para a próxima sincronização. A restauração de uma cópia antiga mantém as preferências locais ausentes na cópia. Valores inválidos são ignorados individualmente.
+
+O **Modo leitura** fica salvo para os próximos livros e acompanha a sincronização. Ao reabrir o leitor, as barras ficam visíveis por dois segundos antes de se ocultarem.
+
+Cada baralho guarda a ordem da lista de cartões, a coluna da grade e o sentido da ordenação. As escolhas acompanham o baralho no backup e na sincronização.
+
+A voz instalada, o bloqueio por senha ou biometria, os avisos locais, a vibração, o bloqueio de toque e as permissões do navegador permanecem locais.
+
+## Contraste e idioma
+
+O leitor usa o fundo da página como referência para o controle de navegação, a porcentagem lida, o contador de busca, as instruções de seleção e os atalhos. As cores de realce têm contorno. A estrela dos favoritos e a caixa de seleção do filtro usam cores diferentes nos temas claro e escuro.
+
+Os títulos de seções de sincronização e transferência, os nomes de algoritmos, a ordenação alfabética, os rótulos do Gemini e os exemplos de endereço vêm dos catálogos de tradução. Identificadores de armazenamento e formatos de arquivo continuam compatíveis com versões anteriores.
+
+O editor de Flashcards acompanha as cores do tema. Em Cadernos, o realce amarelo usa texto escuro, as amostras de cor e espessura têm contorno na cor do texto e o tempo restante dos avisos segue o idioma selecionado.

@@ -114,8 +114,34 @@ class _GridState extends State<_Grid> with _UndoOwner<_Grid> {
       _textCache.putIfAbsent(raw, () => cardListText(raw));
   final selected = <BookFlashcard>{};
   String query = '';
-  int sort = 0;
-  bool asc = true, busy = false;
+  int get sort => widget.deck.gridColumn;
+  bool get asc => widget.deck.gridAscending;
+  bool busy = false;
+
+  Future<void> changeSort(int column) async {
+    final previous = (sort, asc);
+    final ascending = column != sort || !asc;
+    setState(() => widget.deck.settings = {
+      ...widget.deck.settings,
+      'gridColumn': column,
+      'gridAscending': ascending,
+    });
+    try {
+      await widget.save();
+    } catch (error) {
+      if ((sort, asc) == (column, ascending)) {
+        widget.deck.settings['gridColumn'] = previous.$1;
+        widget.deck.settings['gridAscending'] = previous.$2;
+      }
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(content: Text(AppLocalizations.of(context)!.flashcardSaveError(errorText(error)))),
+        );
+      }
+    }
+  }
+
   Future<void> apply(String action) async {
     final s = AppLocalizations.of(context)!;
     if (action == 'move') {
@@ -272,10 +298,6 @@ class _GridState extends State<_Grid> with _UndoOwner<_Grid> {
         s.gradeLabel,
       ];
       final narrow = box.maxWidth < 940;
-      void changeSort(int i) => setState(() {
-        asc = i != sort || !asc;
-        sort = i;
-      });
       void toggle(BookFlashcard c) => setState(() {
         if (!selected.add(c)) selected.remove(c);
       });

@@ -178,7 +178,7 @@ Future<Map<String, Object?>?> studySettings(
                   tilePadding: EdgeInsets.zero,
                   title: Text(s.scheduleLabel),
                   subtitle: Text(
-                    draft['algorithm'] == 'fsrs' ? 'FSRS' : 'SM-2',
+                    draft['algorithm'] == 'fsrs' ? s.fsrsLabel : s.sm2Label,
                   ),
                   children: [
                     _AppSelect<String>(
@@ -186,9 +186,9 @@ Future<Map<String, Object?>?> studySettings(
                           ? 'fsrs'
                           : 'sm2',
                       decoration: InputDecoration(labelText: s.scheduleLabel),
-                      items: const [
-                        DropdownMenuItem(value: 'sm2', child: Text('SM-2')),
-                        DropdownMenuItem(value: 'fsrs', child: Text('FSRS')),
+                      items: [
+                        DropdownMenuItem(value: 'sm2', child: Text(s.sm2Label)),
+                        DropdownMenuItem(value: 'fsrs', child: Text(s.fsrsLabel)),
                       ],
                       onChanged: (v) => update(() => draft['algorithm'] = v),
                     ),
