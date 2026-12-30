@@ -1841,6 +1841,60 @@ void main() {
     expect(book.markups, isEmpty);
   });
 
+  for (final background in [ReaderBackground.paper, ReaderBackground.night]) {
+    testWidgets('selection search contrasts with $background and its menu', (tester) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      SharedPreferences.setMockInitialValues({});
+      final book = Book(
+        name: 'Leitura.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(tester, utf8.encode('Uma palavra')),
+      );
+      final theme = ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xff185d9b),
+          brightness: background == ReaderBackground.paper
+              ? Brightness.dark
+              : Brightness.light,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(
+            book: book,
+            preferences: AppPreferences(readerBackground: background),
+            onSave: () async {},
+            onMinute: () {},
+          ),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+      tester.widget<SelectableText>(find.byType(SelectableText).first).onSelectionChanged!(
+        const TextSelection(baseOffset: 4, extentOffset: 11),
+        SelectionChangedCause.longPress,
+      );
+      await tester.pumpAndSettle();
+      final button = find.text(strings.externalSearch);
+      expect(tester.widget<Text>(button).style?.color, background.foreground);
+      final icon = find.descendant(
+        of: find.byType(PopupMenuButton<ReaderTool>),
+        matching: find.byIcon(Icons.search),
+      );
+      expect(tester.widget<Icon>(icon).color, background.foreground);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      for (final tool in externalSearchActions) {
+        final label = find.text(tool.localizedLabel(strings));
+        expect(tester.widget<Text>(label).style?.color, theme.colorScheme.onSurface);
+      }
+    });
+  }
+
   testWidgets(
     'search waits for a provider and uses the complete final selection',
     (tester) async {

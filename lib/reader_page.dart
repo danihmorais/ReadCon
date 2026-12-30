@@ -4076,9 +4076,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
 
   Widget _searchMenu(String query) {
     final strings = _appStrings(context);
+    final foreground = _preferences.readerBackground.foreground;
+    final scheme = Theme.of(context).colorScheme;
     return TextFieldTapRegion(
       child: PopupMenuButton<ReaderTool>(
         tooltip: strings.externalSearch,
+        color: scheme.surfaceContainer,
         itemBuilder: (_) => [
           for (final tool in externalSearchActions)
             PopupMenuItem(
@@ -4086,9 +4089,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
               onTap: () => unawaited(_launchExternalTextSearch(context, tool, query)),
               child: Row(
                 children: [
-                  Icon(tool.icon),
+                  Icon(tool.icon, color: scheme.onSurface),
                   const SizedBox(width: 8),
-                  Flexible(child: Text(tool.localizedLabel(strings))),
+                  Flexible(
+                    child: Text(
+                      tool.localizedLabel(strings),
+                      style: TextStyle(color: scheme.onSurface),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -4098,9 +4106,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.search),
+              Icon(Icons.search, color: foreground),
               const SizedBox(width: 4),
-              Text(strings.externalSearch),
+              Text(
+                strings.externalSearch,
+                style: TextStyle(color: foreground),
+              ),
             ],
           ),
         ),
