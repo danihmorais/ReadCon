@@ -6,7 +6,8 @@
     window.readConReturnToInstall = () => location.reload()
     loading.hidden = false
     const script = document.createElement('script')
-    script.src = 'flutter_bootstrap.js'
+    const entry = document.getElementById('flutter-entry').content.querySelector('script')
+    script.src = entry.getAttribute('src')
     script.onerror = () => {
       const retry = document.createElement('button')
       retry.textContent = t('pwaRetry')

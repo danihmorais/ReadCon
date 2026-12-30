@@ -3,7 +3,8 @@
   let installed = false
   const displayModes = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay']
   const inApp = () => navigator.standalone === true ||
-    displayModes.some(mode => matchMedia('(display-mode: ' + mode + ')').matches)
+    (typeof matchMedia === 'function' &&
+      displayModes.some(mode => matchMedia('(display-mode: ' + mode + ')').matches))
   const isApp = () => installed || inApp()
   // Leave the editor document to surrender its Web Lock even when close() is blocked.
   let leaving = false
