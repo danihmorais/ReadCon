@@ -108,6 +108,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   bool _readerMenuOpen = false;
   Timer? _hideBarsTimer;
   final _readerPointers = <int>{};
+  static const _pageDragThreshold = 12.0;
+  Offset? _barTapOrigin;
 
   Widget _guard(Widget child) => RawGestureDetector(
     behavior: HitTestBehavior.opaque,
@@ -1046,14 +1048,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     });
   }
 
+  void _trackBarTap(PointerEvent event) {
+    final origin = _barTapOrigin;
+    if (origin != null && (event.position - origin).distance > _pageDragThreshold) {
+      _barTapOrigin = null;
+    }
+  }
+
   void _finishReaderPointer(PointerEvent event) {
-    _readerPointers.remove(event.pointer);
-    if (_readerPointers.isNotEmpty || !_readingMode) return;
-    if (_barsHidden) setState(() => _barsHidden = false);
+    if (!_readerPointers.remove(event.pointer) || _readerPointers.isNotEmpty) return;
+    _trackBarTap(event);
+    final reveal = event is PointerUpEvent && _barTapOrigin != null;
+    _barTapOrigin = null;
+    if (!_readingMode) return;
+    if (_barsHidden) {
+      if (!reveal) return;
+      setState(() => _barsHidden = false);
+    }
     _scheduleBarHiding();
   }
 
   void _handleReaderPointerDown(PointerDownEvent event) {
+    _barTapOrigin = _barsHidden && _readerPointers.isEmpty ? event.position : null;
     _readerPointers.add(event.pointer);
     _hideBarsTimer?.cancel();
     if (_choosingWord || (stylusMode && !_isStylus(event))) return;
@@ -1689,7 +1705,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           widget.book.ext == 'cbz' ||
           _usesHorizontalTextFlow ||
           (widget.book.ext == 'pdf' && _usesHorizontalPageFlow);
-      if (delta.distance > 12) {
+      if (delta.distance > _pageDragThreshold) {
         if (horizontalFlow && delta.dx.abs() >= delta.dy.abs()) {
           swipeStep = delta.dx < 0 ? 1 : -1;
         } else if (!horizontalFlow && delta.dy.abs() > delta.dx.abs()) {
@@ -1700,7 +1716,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         if (widget.book.ext != 'pdf') {
           _turnPageByFinger(event.localPosition, area, step: swipeStep);
         }
-      } else if (delta.distance <= 12) {
+      } else if (delta.distance <= _pageDragThreshold) {
         _turnPageByFinger(event.localPosition, area);
       }
     }
@@ -2564,6 +2580,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _handleReaderPointerDown,
+      onPointerMove: _trackBarTap,
       onPointerUp: (event) {
         _finishReaderPointer(event);
         if (!_selectionPointers.remove(event.pointer)) return;

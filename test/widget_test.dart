@@ -1308,10 +1308,7 @@ void main() {
     expect(book.currentPage, 1);
   });
 
-  testWidgets('text reader paginates horizontally with quick page navigation', (
-    tester,
-  ) async {
-    final strings = lookupAppLocalizations(const Locale('pt'));
+  Future<Book> openHorizontalBook(WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     final book = Book(
       name: 'Leitura.txt',
@@ -1338,6 +1335,62 @@ void main() {
     );
     await waitForReaderDocument(tester, book);
     await tester.pumpAndSettle();
+    return book;
+  }
+
+  testWidgets('reading mode turns pages without revealing the bars on drag', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final book = await openHorizontalBook(tester);
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.readingMode));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    final pages = find.byType(PageView);
+    final viewport = tester.getRect(pages);
+    Scaffold reader() => tester.widget<Scaffold>(find.byType(Scaffold));
+    void expectHidden() {
+      expect(reader().appBar, isNull);
+      expect(reader().bottomNavigationBar, isNull);
+      expect(tester.getRect(pages), viewport);
+    }
+
+    expectHidden();
+    for (final direction in [-1, 1]) {
+      final drag = await tester.startGesture(
+        viewport.center - Offset(direction * viewport.width * .4, 0),
+      );
+      await drag.moveBy(Offset(direction * viewport.width * .1, 0));
+      await tester.pump();
+      await drag.moveBy(Offset(direction * viewport.width * .7, 0));
+      await tester.pump();
+      expectHidden();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expectHidden();
+      expect(book.currentPage, direction < 0 ? 2 : 1);
+    }
+
+    final cancelled = await tester.startGesture(viewport.center);
+    await cancelled.cancel();
+    await tester.pump();
+    expectHidden();
+    await tester.tapAt(viewport.center);
+    await tester.pump();
+    expect(reader().appBar, isNotNull);
+    expect(reader().bottomNavigationBar, isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('text reader paginates horizontally with quick page navigation', (
+    tester,
+  ) async {
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final book = await openHorizontalBook(tester);
 
     expect(find.byType(PageView), findsOneWidget);
     expect(find.byTooltip(strings.nextPage), findsOneWidget);
