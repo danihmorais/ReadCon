@@ -10,7 +10,9 @@ external bool? get _backupOnly;
 bool get browserBackupOnly => _backupOnly == true;
 
 @JS('readConReturnToInstall')
-external void returnToInstallation();
+external void _returnToInstallation();
+
+void returnToInstallation() => _returnToInstallation();
 
 @JS('readconDevice')
 external _Device? get _device;
