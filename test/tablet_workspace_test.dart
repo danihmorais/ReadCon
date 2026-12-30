@@ -634,7 +634,14 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(tester.state(reader), same(state));
-    await tap(tester, find.byIcon(Icons.vertical_split_outlined));
+    final more = find.descendant(
+      of: reader,
+      matching: find.byTooltip(
+        MaterialLocalizations.of(tester.element(reader)).moreButtonTooltip,
+      ),
+    );
+    await tap(tester, more);
+    await tap(tester, find.text(strings.uiSplitScreen));
     await tap(
       tester,
       find.descendant(

@@ -2655,6 +2655,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
             Listener(
               onPointerDown: (event) => _touchMenu = !_isStylus(event),
               child: PopupMenuButton<String>(
+                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
                 onOpened: () {
                   _readerMenuOpen = true;
                   _hideBarsTimer?.cancel();
