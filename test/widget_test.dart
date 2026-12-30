@@ -1380,11 +1380,11 @@ void main() {
       final drag = await tester.startGesture(
         viewport.center - Offset(direction * viewport.width * .4, 0),
       );
-      await drag.moveBy(Offset(direction * viewport.width * .1, 0));
-      await tester.pump();
-      await drag.moveBy(Offset(direction * viewport.width * .7, 0));
-      await tester.pump();
-      expectHidden();
+      for (var i = 0; i < 8; i++) {
+        await drag.moveBy(Offset(direction * viewport.width * .1, 0));
+        await tester.pump(const Duration(milliseconds: 32));
+        expectHidden();
+      }
       await drag.up();
       await tester.pumpAndSettle();
       expectHidden();

@@ -3464,11 +3464,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                               return Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  if (acceptsPointerInput ||
-                                      activeTool == ReaderTool.pan)
-                                    IgnorePointer(child: pageReader)
-                                  else
-                                    pageReader,
+                                  IgnorePointer(
+                                    ignoring: acceptsPointerInput ||
+                                        activeTool == ReaderTool.pan ||
+                                        (_barsHidden && activeTool == null &&
+                                            selectedText.isEmpty),
+                                    child: pageReader,
+                                  ),
                                   Positioned.fill(
                                     child: IgnorePointer(
                                       child: _DrawingLayers(
