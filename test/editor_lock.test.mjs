@@ -15,7 +15,7 @@ test('second editor waits for the first tab to close', async () => {
   try {
     const ctx = await browser.newContext()
     await ctx.route('https://reader.test/**', route => route.fulfill({
-      contentType: 'text/html',
+      contentType: 'text/html; charset=utf-8',
       body: '<div id="loading-content"><span></span></div><script>'+bootstrap+'</script>'
     }))
     const first = await ctx.newPage()
@@ -40,9 +40,9 @@ test('install frees the editor even when closing the browser tab is blocked', as
     const bridge = await readFile(new URL('../web/readcon_pwa.js', import.meta.url), 'utf8')
     await ctx.route('https://reader.test/**', route => {
       const path = new URL(route.request().url()).pathname
-      if (path === '/app/installed.html') return route.fulfill({contentType:'text/html', body:installed})
+      if (path === '/app/installed.html') return route.fulfill({contentType:'text/html; charset=utf-8', body:installed})
       if (path !== '/app/') return route.abort()
-      return route.fulfill({contentType:'text/html',
+      return route.fulfill({contentType:'text/html; charset=utf-8',
         body:'<div id="loading-content"><span></span></div><script>'+bootstrap+'</script>'})
     })
     const first = await ctx.newPage()
@@ -69,7 +69,7 @@ test('app lock guards startup, device verification, password changes and removal
     const page = await browser.newPage()
     page.setDefaultTimeout(8000)
     await page.route('https://reader.test/**', route => route.fulfill({
-      contentType: 'text/html',
+      contentType: 'text/html; charset=utf-8',
       body: '<div id="loading-content"><span></span></div><script>' + bootstrap + '</script>'
     }))
     await page.addInitScript(() => {
