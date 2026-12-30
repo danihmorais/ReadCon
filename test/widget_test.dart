@@ -1041,6 +1041,50 @@ void main() {
     expect(books.map((b) => b.name), ['z', 'b', 'a', 'c']);
   });
 
+  for (final brightness in Brightness.values) {
+    testWidgets('reader mode icons contrast with the $brightness menu', (tester) async {
+      SharedPreferences.setMockInitialValues({'readcon_stylus_highlighter': true});
+      final book = Book(
+        name: 'Leitura.txt',
+        ext: 'txt',
+        storageId: await storeTestDocument(tester, utf8.encode('Texto de teste.')),
+      );
+      final dark = brightness == Brightness.dark;
+      final scheme = ColorScheme.fromSeed(seedColor: Colors.blue, brightness: brightness);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            colorScheme: scheme,
+            scaffoldBackgroundColor: dark ? Colors.black : Colors.white,
+          ),
+          locale: const Locale('pt'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ReaderPage(
+            book: book,
+            preferences: AppPreferences(
+              readerBackground: dark ? ReaderBackground.paper : ReaderBackground.night,
+            ),
+            onSave: () async {},
+            onMinute: () {},
+          ),
+        ),
+      );
+      await waitForReaderDocument(tester, book);
+      await tester.pumpAndSettle();
+      final menu = find.byType(PopupMenuButton<String>);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      final background = tester.widget<PopupMenuButton<String>>(menu).color!;
+      for (final symbol in [Icons.check_box, Icons.check_box_outline_blank]) {
+        final icon = tester.widget<Icon>(find.byIcon(symbol));
+        final a = icon.color!.computeLuminance() + .05;
+        final b = background.computeLuminance() + .05;
+        expect(a > b ? a / b : b / a, greaterThanOrEqualTo(4.5));
+      }
+    });
+  }
+
   testWidgets('reading mode expands the page after the last contact', (
     tester,
   ) async {
@@ -1104,6 +1148,13 @@ void main() {
     await tester.tapAt(const Offset(400, 300));
     await tester.pump(const Duration(milliseconds: 1500));
     expect(reader().bottomNavigationBar, isNotNull);
+    await tester.tap(find.byType(PopupMenuButton<int>));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    expect(reader().appBar, isNotNull);
+    expect(find.text(strings.increaseText), findsOneWidget);
+    await tester.tapAt(const Offset(10, 550));
+    await tester.pumpAndSettle();
     await toggle(checked: true);
     expect((await SharedPreferences.getInstance()).getBool('readerReadingMode'), isFalse);
     await tester.pump(const Duration(seconds: 3));
