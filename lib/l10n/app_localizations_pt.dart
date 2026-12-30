@@ -2385,6 +2385,36 @@ class AppLocalizationsPt extends AppLocalizations {
   String get quickReview => 'Somente vencidos';
 
   @override
+  String get sortAlphabetical => 'A–Z';
+
+  @override
+  String get ankiPackageLabel => 'Anki · .apkg';
+
+  @override
+  String get googleDriveLabel => 'Google Drive';
+
+  @override
+  String get oneDriveLabel => 'OneDrive';
+
+  @override
+  String get urlExample => 'https://…';
+
+  @override
+  String get opdsExample => 'https://example.org/catalog.atom';
+
+  @override
+  String get geminiLabel => 'Gemini';
+
+  @override
+  String get geminiNotebookLabel => 'Gemini Notebook';
+
+  @override
+  String get sm2Label => 'SM-2';
+
+  @override
+  String get fsrsLabel => 'FSRS';
+
+  @override
   String get sortTitle => 'Título';
 
   @override

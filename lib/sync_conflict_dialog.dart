@@ -10,7 +10,7 @@ Future<String?> showSyncConflictDialog(
   bool oneDrive = false,
 }) async {
   final strings = AppLocalizations.of(context)!;
-  final provider = oneDrive ? 'OneDrive' : 'Google Drive';
+  final provider = oneDrive ? strings.oneDriveLabel : strings.googleDriveLabel;
   final useCloud = oneDrive ? strings.useOneDrive : strings.useGoogleDrive;
 
   String formatTime(String? value) {

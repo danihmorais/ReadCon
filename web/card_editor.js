@@ -1,3 +1,7 @@
+window.readconCardEditorTheme = (host, ink, surface) => {
+  host.style.setProperty('--readcon-card-editor-ink', ink)
+  host.style.setProperty('--readcon-card-editor-surface', surface)
+}
 window.readconCardEditor = (host, source, notify) => {
   const allowed = new Set([
     'a', 'b', 'blockquote', 'br', 'caption', 'code', 'dd', 'del', 'div',

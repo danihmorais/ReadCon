@@ -66,6 +66,7 @@ class ReaderPage extends StatefulWidget {
     this.onAddFlashcard,
     required this.onMinute,
     this.cloudActions,
+    this.savePreference,
     this.onTheme,
   });
   final Book book;
@@ -78,6 +79,7 @@ class ReaderPage extends StatefulWidget {
   onAddFlashcard;
   final VoidCallback onMinute;
   final List<Widget> Function(BuildContext)? cloudActions;
+  final Future<void> Function(String, Object)? savePreference;
   final VoidCallback? onTheme;
   @override
   State<ReaderPage> createState() => _ReaderPageState();
@@ -307,7 +309,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   double? _pageNavigationPreview;
   String selectedText = '';
   List<PdfHighlightBox> selectedPdfBoxes = [];
-  double speechRate = readerSpeechRate(deviceValue('readerSpeechRate'));
+  double speechRate = readerSpeechRate(deviceValue(_rateKey));
   int _speechSession = 0;
   Completer<void>? _waitingForVoice;
 
@@ -410,8 +412,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     comicController = PageController();
     PreferencesStore.getInstance().then((prefs) {
       if (mounted) {
-        _highlightColor = prefs.getInt('reader_highlight_color') ?? 0xffffeb3b;
+        final display = _displayPreferences(prefs);
+        _highlightColor = display[_highlightKey] as int? ?? 0xffffeb3b;
+        speechRate = readerSpeechRate(display[_rateKey] as String? ?? '');
         setState(() {
+          _readingMode = display[_readingModeKey] == true;
+          _scheduleBarHiding();
           stylusMode = prefs.getBool('readcon_stylus_highlighter') ?? false;
           if (stylusMode) activeTool = _initialPenTool;
         });
@@ -1184,6 +1190,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
             ),
             Expanded(
               child: _guard(Slider(
+                activeColor: _preferences.readerBackground.foreground,
+                inactiveColor: _preferences.readerBackground.foreground.withValues(alpha: .32),
                 min: 0,
                 max: (pageCount - 1).toDouble(),
                 divisions: pageCount - 1,
@@ -2307,9 +2315,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                       IconButton(
                         tooltip: _swatchName(color, strings),
                         isSelected: _preferences.readerMarkupColor == color,
-                        icon: CircleAvatar(
-                          radius: 16,
-                          backgroundColor: Color(color),
+                        icon: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(color),
+                            border: Border.all(color: Theme.of(context).colorScheme.outline),
+                          ),
                           child: _preferences.readerMarkupColor == color
                               ? Icon(
                                   Icons.check,
@@ -2415,12 +2428,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                       subtitle: Text(_hint(tool, group.$1)),
                       title: Text(tool.localizedLabel(strings)),
                       selected: activeTool == tool,
+                      selectedColor: Theme.of(sheetContext).colorScheme.onPrimaryContainer,
                       selectedTileColor: Theme.of(sheetContext)
                           .colorScheme
                           .primaryContainer,
-                      hoverColor: Colors.transparent,
-                      focusColor: Colors.transparent,
-                      splashColor: Colors.transparent,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -2433,6 +2444,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                           ? IconButton(
                               tooltip:
                                   '${tool.localizedLabel(strings)} · ${strings.markupStrokeWidth}',
+                              color: activeTool == tool
+                                  ? Theme.of(sheetContext).colorScheme.onPrimaryContainer
+                                  : null,
                               icon: Icon(
                                 expanded == tool
                                     ? Icons.expand_less
@@ -2445,7 +2459,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                           : activeTool == tool
                           ? Icon(
                               Icons.check_circle,
-                              color: Theme.of(sheetContext).colorScheme.primary,
+                              color: Theme.of(sheetContext).colorScheme.onPrimaryContainer,
                             )
                           : null,
                       onTap: () {
@@ -2578,6 +2592,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   Widget _buildReader(BuildContext context) {
     final isPdf = widget.book.ext == 'pdf';
     final strings = _appStrings(context);
+    final ink = _preferences.readerBackground.foreground;
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 560;
     final split = _PaneScope.maybeOf(context)?.splitReader;
@@ -2750,6 +2765,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                   _readerMenuOpen = false;
                   if (v == 'readingMode') {
                     setState(() => _readingMode = !_readingMode);
+                    unawaited(_saveReaderPreference(_readingModeKey, _readingMode));
                   }
                   _scheduleBarHiding();
                   if (v == 'appearance') await _openReaderAppearanceSettings();
@@ -3906,16 +3922,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           child: Theme(
             data: Theme.of(context).copyWith(
               iconTheme: IconThemeData(
-                color: _preferences.readerBackground.foreground,
+                color: ink,
               ),
               textButtonTheme: TextButtonThemeData(
                 style: TextButton.styleFrom(
-                  foregroundColor: _preferences.readerBackground.foreground,
+                  foregroundColor: ink,
+                  disabledForegroundColor: ink.withValues(alpha: .5),
                 ),
               ),
               iconButtonTheme: IconButtonThemeData(
                 style: IconButton.styleFrom(
-                  foregroundColor: _preferences.readerBackground.foreground,
+                  foregroundColor: ink,
+                  disabledForegroundColor: ink.withValues(alpha: .5),
                 ),
               ),
             ),
@@ -3927,7 +3945,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                     Row(
                       children: [
                         const SizedBox(width: 12),
-                        Expanded(child: Text(_pickPrompt)),
+                        Expanded(child: Text(_pickPrompt, style: TextStyle(color: ink))),
                         _guard(TextButton(onPressed: _cancelPick, child: Text(strings.cancel))),
                       ],
                     ),
@@ -3973,10 +3991,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                             IconButton(
                               tooltip: strings.chooseHighlighterColor,
                               onPressed: _chooseHighlightColor,
-                              icon: Icon(
-                                Icons.circle,
-                                color: Color(_highlightColor ?? 0xffffeb3b),
-                              ),
+                              icon: _highlightSwatch(_highlightColor ?? 0xffffeb3b, ink),
                             ),
                           if (selectedText.isNotEmpty &&
                               !isTextMarkupTool(activeTool))
@@ -4028,10 +4043,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                       ? Theme.of(context)
                                             .colorScheme
                                             .onPrimaryContainer
-                                      : null,
-                                  hoverColor: Colors.transparent,
-                                  focusColor: Colors.transparent,
-                                  overlayColor: Colors.transparent,
+                                      : ink,
                                 ),
                                 icon: Icon(tool.icon),
                               ),
@@ -4060,7 +4072,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text('${(widget.book.progress * 100).round()}%'),
+                          Text(
+                            '${(widget.book.progress * 100).round()}%',
+                            style: TextStyle(color: ink),
+                          ),
                         ],
                       ),
                     ),
@@ -6623,6 +6638,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     }
   }
 
+  Future<void> _saveReaderPreference(String key, Object value) async {
+    try {
+      if (widget.savePreference case final save?) {
+        await save(key, value);
+      } else {
+        await (await PreferencesStore.getInstance()).writeBatch({key: value});
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(content: Text(_appStrings(context).appearanceSaveError(errorText(error)))),
+        );
+      }
+    }
+  }
+
   Future<void> _voiceSettings() async {
     var voices = installedVoices();
     var choice = deviceValue('readerVoice');
@@ -6709,9 +6740,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       ),
     );
     if (!mounted) return;
-    if (saved == true && kIsWeb) {
-      saveDeviceValue('readerVoice', choice);
-      saveDeviceValue('readerSpeechRate', value.toString());
+    if (saved == true) {
+      if (kIsWeb) saveDeviceValue('readerVoice', choice);
+      await _saveReaderPreference(_rateKey, value.toString());
+      if (!mounted) return;
     }
     final next = saved == true ? value : original;
     if (speechRate != next) {
@@ -6807,10 +6839,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
       child: Row(
         children: [
-          const Icon(Icons.search, size: 18),
+          Icon(Icons.search, size: 18, color: _preferences.readerBackground.foreground),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(message, style: Theme.of(context).textTheme.bodySmall),
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: _preferences.readerBackground.foreground,
+              ),
+            ),
           ),
           IconButton(
             tooltip: AppLocalizations.of(context)!.previousOccurrence,

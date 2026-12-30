@@ -119,6 +119,10 @@ test('Ajustes do traço mostram a cor e a espessura das próximas marcas', async
   await choose('brush');
   assert.ok(await panel.isVisible());
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+  for (const [selector, pseudo] of [['.sample', null], ['.palette button', '::before']]) {
+    assert.match(await panel.locator(selector).first().evaluate((el, pseudo) =>
+      getComputedStyle(el, pseudo).boxShadow, pseudo), /rgb\(238, 238, 238\)/);
+  }
   await panel.getByRole('button', { name: 'Vermelho' }).click();
   const width = panel.getByRole('slider', { name: /Espessura/ });
   await width.press('End');
@@ -594,6 +598,15 @@ test('editor de cartões preserva seleção, formatação e campos independentes
       readconCardEditor(document.getElementById(id), '', value => { values[id] = value })
     }
   })
+  for (const [ink, surface] of [['#eeeeee', '#161b23'], ['#161b23', '#eeeeee']]) {
+    const colors = await page.locator('#front').evaluate((host, [ink, surface]) => {
+      readconCardEditorTheme(host, ink, surface)
+      const style = getComputedStyle(host)
+      return [style.color, style.backgroundColor]
+    }, [ink, surface])
+    const dark = 'rgb(22, 27, 35)', light = 'rgb(238, 238, 238)'
+    assert.deepEqual(colors, ink === '#eeeeee' ? [light, dark] : [dark, light])
+  }
   await page.locator('#front').pressSequentially('abc def')
   await page.keyboard.press('Shift+Home')
   await page.locator('button').click()

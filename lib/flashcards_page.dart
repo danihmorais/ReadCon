@@ -9,10 +9,14 @@ class FlashcardsPage extends StatefulWidget {
     this.onDeckSave,
     this.folder,
     this.warnings = const [],
+    this.savePreference,
+    this.restoredOrder,
     this.frame,
   });
   final FlashcardDeck? folder;
   final List<Widget> warnings;
+  final Future<void> Function(String, Object)? savePreference;
+  final int? restoredOrder;
   final Widget Function(Widget body, HomeTabMenu? menu, VoidCallback? statistics)? frame;
   final List<FlashcardDeck> decks;
   final Future<void> Function() onSave;
@@ -56,6 +60,10 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
   @override
   void didUpdateWidget(FlashcardsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.restoredOrder != null && widget.restoredOrder != oldWidget.restoredOrder) {
+      order = widget.restoredOrder!;
+      _changedOrder = true;
+    }
     if (!identical(oldWidget.decks, widget.decks)) _invalidateStats();
   }
 
@@ -148,7 +156,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
 
   Future<void> _loadOrder() async {
     try {
-      final value = (await PreferencesStore.getInstance()).getInt('deckOrder');
+      final value = (await PreferencesStore.getInstance()).getInt(_deckOrderKey);
       if (mounted &&
           !_changedOrder &&
           value != null &&
@@ -167,7 +175,11 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
       _changedOrder = true;
     });
     try {
-      await (await PreferencesStore.getInstance()).setInt('deckOrder', value);
+      if (widget.savePreference case final save?) {
+        await save(_deckOrderKey, value);
+      } else {
+        await (await PreferencesStore.getInstance()).setInt(_deckOrderKey, value);
+      }
     } catch (e) {
       if (mounted) _showError(e);
     }
@@ -316,6 +328,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
                 onReview: _persistReview,
                 onDeckSave: _persistDeck,
                 warnings: widget.warnings,
+                savePreference: widget.savePreference,
                 frame: widget.frame,
                 folder: deck,
               )
@@ -1055,7 +1068,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
         }
     }
     final transferItems = <PopupMenuEntry<Object>>[
-        PopupMenuItem<Object>(enabled: false, child: Text('Anki · .apkg')),
+        PopupMenuItem<Object>(enabled: false, child: Text(strings.ankiPackageLabel, style: Theme.of(context).textTheme.labelLarge)),
         PopupMenuItem<Object>(
           value: _CollectionAction.importPackage,
           child: Text(strings.importAnkiPackage),
@@ -1065,7 +1078,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
           child: Text(strings.exportAnkiPackage),
         ),
         const PopupMenuDivider(),
-        PopupMenuItem<Object>(enabled: false, child: Text(strings.backupHint)),
+        PopupMenuItem<Object>(enabled: false, child: Text(strings.backupHint, style: Theme.of(context).textTheme.labelLarge)),
         PopupMenuItem<Object>(
           value: _CollectionAction.restoreJson,
           child: Text(strings.importFlashcards),
@@ -1288,6 +1301,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
                                 onReview: _persistReview,
                                 onDeckSave: _persistDeck,
                                 warnings: widget.warnings,
+                                savePreference: widget.savePreference,
                                 frame: widget.frame,
                                 folder: ancestor,
                               ),
@@ -1362,7 +1376,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
                 onSelected: _changeOrder,
                 itemBuilder: (_) => [
                   for (final (i, t) in [
-                    'A–Z',
+                    strings.sortAlphabetical,
                     strings.sortDue,
                     strings.sortRecent,
                   ].indexed)
@@ -1373,7 +1387,7 @@ class _FlashcardsPageState extends State<FlashcardsPage> with _UndoOwner<Flashca
                   children: [
                     const Icon(Icons.sort),
                     const SizedBox(width: 4),
-                    Text(['A–Z', strings.sortDue, strings.sortRecent][order]),
+                    Text([strings.sortAlphabetical, strings.sortDue, strings.sortRecent][order]),
                     const Icon(Icons.arrow_drop_down),
                   ],
                 ),
@@ -2018,7 +2032,23 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> with _UndoOwner<F
     super.dispose();
   }
 
-  int sort = 0;
+  int get sort => widget.deck.cardOrder;
+
+  Future<void> _changeOrder(int value) async {
+    if (sort == value) return;
+    final previous = sort;
+    setState(() => widget.deck.settings = {...widget.deck.settings, 'cardOrder': value});
+    try {
+      await _saveCurrentDeck();
+    } catch (error) {
+      if (sort == value) widget.deck.settings['cardOrder'] = previous;
+      if (mounted) {
+        setState(() {});
+        _showError(error);
+      }
+    }
+  }
+
   Future<void> _options() async {
     final next = await studySettings(context, widget.deck);
     if (next == null || !mounted) return;
@@ -2565,7 +2595,7 @@ class _FlashcardDeckPageState extends State<FlashcardDeckPage> with _UndoOwner<F
                   tooltip: strings.sortBy,
                   initialValue: sort,
                   icon: const Icon(Icons.sort),
-                  onSelected: (v) => setState(() => sort = v),
+                  onSelected: _changeOrder,
                   itemBuilder: (_) => [
                     for (final (i, title) in [
                       strings.newestFirst,

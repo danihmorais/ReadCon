@@ -87,9 +87,12 @@ void main() {
       (strings.sortLastOpened, 'CBA'),
       (strings.importOrder, 'CAB'),
     ]) {
+      final prefs = await SharedPreferences.getInstance();
+      final revision = prefs.getInt('readcon_content_revision') ?? 0;
       await tap(tester, find.byTooltip(strings.sortBy));
       await tap(tester, find.text(label));
       expectOrder(names);
+      expect(prefs.getInt('readcon_content_revision'), greaterThan(revision));
       await restart(tester);
       expectOrder(names);
     }

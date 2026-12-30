@@ -249,7 +249,7 @@ void showMemory(BuildContext context, FlashcardDeck deck, BookFlashcard card) {
     context: context,
     builder: (ctx) => AlertDialog(
       scrollable: true,
-      title: Text(deck.usesFsrs ? 'FSRS' : 'SM-2'),
+      title: Text(deck.usesFsrs ? s.fsrsLabel : s.sm2Label),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
