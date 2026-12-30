@@ -66,6 +66,8 @@ class ReaderPage extends StatefulWidget {
     this.onAddFlashcard,
     required this.onMinute,
     this.cloudMenuBuilder,
+    this.onCheckUpdates,
+    this.onTheme,
   });
   final Book book;
   final Future<void> Function() onSave;
@@ -77,6 +79,8 @@ class ReaderPage extends StatefulWidget {
   onAddFlashcard;
   final VoidCallback onMinute;
   final WidgetBuilder? cloudMenuBuilder;
+  final VoidCallback? onCheckUpdates;
+  final VoidCallback? onTheme;
   @override
   State<ReaderPage> createState() => _ReaderPageState();
 }
@@ -2537,11 +2541,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     }
   }
 
+  PopupMenuItem<String> _modeItem(String value, String label, bool enabled) =>
+      PopupMenuItem<String>(
+        value: value,
+        child: Semantics(
+          checked: enabled,
+          child: Row(
+            children: [
+              Icon(enabled ? Icons.check_box : Icons.check_box_outline_blank),
+              const SizedBox(width: 10),
+              Flexible(child: Text(label)),
+            ],
+          ),
+        ),
+      );
+
   Widget _buildReader(BuildContext context) {
     final isPdf = widget.book.ext == 'pdf';
     final strings = _appStrings(context);
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 560;
+    final split = _PaneScope.maybeOf(context)?.splitReader;
+    final statistics = AppSettingsScope.maybeOf(context)?.onStatistics;
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _handleReaderPointerDown,
@@ -2573,88 +2594,68 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: math.max(0, width - 164)),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ...<Widget>[
-                      if (_supportConfigured(context)) _supportButton(context),
-                      if (widget.cloudMenuBuilder case final menu?)
-                        menu(context),
-                      if (_PaneScope.maybeOf(context)?.splitReader
-                          case final split?)
-                        IconButton(
-                          tooltip: _appStrings(context).uiSplitScreen,
-                          onPressed: split,
-                          icon: const Icon(Icons.vertical_split_outlined),
-                        ),
-                      if (!compact) ...[
-                        IconButton(
-                          tooltip: strings.savedMarkups,
-                          onPressed: _showHighlights,
-                          icon: ListenableBuilder(
-                            listenable: _pdfPage,
-                            builder: (_, _) => Badge(
-                            isLabelVisible: widget.book.audioNotes.any(
-                              (n) => n.page == _currentInkPage,
-                            ),
-                            label: const Icon(
-                              Icons.headphones,
-                              size: 12,
-                              color: Colors.white,
-                            ),
-                            child: const Icon(Icons.edit_note),
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: strings.searchInBook,
-                          onPressed: _searchBook,
-                          icon: const Icon(Icons.search),
-                        ),
-                      ],
-                      PopupMenuButton<int>(
-                        tooltip: isPdf
-                            ? '${strings.zoomOut} / ${strings.zoomIn}'
-                            : strings.fontSize,
-                        icon: const Icon(Icons.text_fields),
-                        onSelected: (v) => unawaited(_adjustReadingSize(v)),
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: -1,
-                            child: Text(
-                              isPdf ? strings.zoomOut : strings.decreaseText,
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 1,
-                            child: Text(
-                              isPdf ? strings.zoomIn : strings.increaseText,
-                            ),
-                          ),
-                        ],
+            ...<Widget>[
+              if (!compact) ...[
+                IconButton(
+                  tooltip: strings.savedMarkups,
+                  onPressed: _showHighlights,
+                  icon: ListenableBuilder(
+                    listenable: _pdfPage,
+                    builder: (_, _) => Badge(
+                      isLabelVisible: widget.book.audioNotes.any(
+                        (n) => n.page == _currentInkPage,
                       ),
-                      const AppStatisticsButton(),
-                      const AppThemeButton(),
-                      _bulletinButton(context),
-                    ].map(_guard),
-                  ],
+                      label: const Icon(
+                        Icons.headphones,
+                        size: 12,
+                        color: Colors.white,
+                      ),
+                      child: const Icon(Icons.edit_note),
+                    ),
+                  ),
                 ),
+                IconButton(
+                  tooltip: strings.searchInBook,
+                  onPressed: _searchBook,
+                  icon: const Icon(Icons.search),
+                ),
+                IconButton(
+                  tooltip: strings.readerAppearance,
+                  icon: const Icon(Icons.tune),
+                  onPressed: _openReaderAppearanceSettings,
+                ),
+              ],
+              PopupMenuButton<int>(
+                tooltip: isPdf
+                    ? '${strings.zoomOut} / ${strings.zoomIn}'
+                    : strings.fontSize,
+                icon: const Icon(Icons.text_fields),
+                onSelected: (v) => unawaited(_adjustReadingSize(v)),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: -1,
+                    child: Text(
+                      isPdf ? strings.zoomOut : strings.decreaseText,
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 1,
+                    child: Text(
+                      isPdf ? strings.zoomIn : strings.increaseText,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            _guard(
-              IconButton(
-                tooltip: strings.readerAppearance,
-                icon: const Icon(Icons.tune),
-                onPressed: _openReaderAppearanceSettings,
-              ),
-            ),
+              if (widget.cloudMenuBuilder case final menu?) menu(context),
+              if (_supportConfigured(context)) _supportButton(context),
+            ].map((action) => _guard(
+              SizedBox(width: _barActionWidth(width), child: action),
+            )),
+            _guard(_bulletinButton(context)),
             Listener(
               onPointerDown: (event) => _touchMenu = !_isStylus(event),
               child: PopupMenuButton<String>(
+                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
                 onOpened: () {
                   _readerMenuOpen = true;
                   _hideBarsTimer?.cancel();
@@ -2664,11 +2665,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                   _scheduleBarHiding();
                 },
                 itemBuilder: (_) => [
-                  CheckedPopupMenuItem<String>(
-                    value: 'readingMode',
-                    checked: _readingMode,
-                    child: Text(strings.readingMode),
-                  ),
+                  _modeItem('readingMode', strings.readingMode, _readingMode),
+                  _modeItem('stylus', _modeLabel, stylusMode),
                   if (!stylusMode || !_touchMenu) ...[
                     if (compact) ...[
                       PopupMenuItem(
@@ -2693,22 +2691,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                         value: 'scale',
                         child: Text(strings.clearScale),
                       ),
-                  ],
-                  PopupMenuItem(
-                    value: 'stylus',
-                    child: Row(
-                      children: [
-                        Icon(
-                          stylusMode
-                              ? Icons.check_box
-                              : Icons.check_box_outline_blank,
-                        ),
-                        const SizedBox(width: 10),
-                        Flexible(child: Text(_modeLabel)),
-                      ],
-                    ),
-                  ),
-                  if (!stylusMode || !_touchMenu) ...[
                     if (isSpeaking)
                       PopupMenuItem(
                         value: 'stop',
@@ -2730,6 +2712,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                       value: 'note',
                       child: Text(AppLocalizations.of(context)!.bookAnnotation),
                     ),
+                    const PopupMenuDivider(),
+                    if (compact)
+                      PopupMenuItem(
+                        value: 'appearance',
+                        child: Text(strings.readerAppearance),
+                      ),
+                    if (split != null)
+                      PopupMenuItem(value: 'split', child: Text(strings.uiSplitScreen)),
+                    if (statistics != null)
+                      PopupMenuItem(value: 'stats', child: Text(strings.readingStatisticsTitle)),
+                    if (widget.onTheme != null)
+                      PopupMenuItem(value: 'theme', child: Text(strings.appTheme)),
+                    if (widget.onCheckUpdates != null)
+                      PopupMenuItem(value: 'updates', child: Text(strings.checkForUpdates)),
                   ],
                 ],
                 onSelected: (v) async {
@@ -2738,6 +2734,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                     setState(() => _readingMode = !_readingMode);
                   }
                   _scheduleBarHiding();
+                  if (v == 'appearance') await _openReaderAppearanceSettings();
+                  if (v == 'split') split?.call();
+                  if (v == 'stats') statistics?.call();
+                  if (v == 'theme') widget.onTheme?.call();
+                  if (v == 'updates') widget.onCheckUpdates?.call();
                   if (v == 'saved') {
                     _showHighlights();
                     return;

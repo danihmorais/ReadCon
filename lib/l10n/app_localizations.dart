@@ -1439,6 +1439,8 @@ abstract class AppLocalizations {
 
   String get sortProgress;
 
+  String get sortLastOpened;
+
   String get importOrder;
 
   String get allBooks;

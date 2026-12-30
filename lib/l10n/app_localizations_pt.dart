@@ -2322,6 +2322,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get sortProgress => 'Progresso';
 
   @override
+  String get sortLastOpened => 'Último aberto';
+
+  @override
   String get importOrder => 'Ordem de importação';
 
   @override
