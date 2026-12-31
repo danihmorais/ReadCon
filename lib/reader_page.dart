@@ -3124,6 +3124,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                     },
                     textSelectionParams: PdfTextSelectionParams(
                       enabled: !_choosingWord && activeTool != ReaderTool.pan,
+                      calcSelectionHandleOffset: (_, anchor, _) =>
+                          pdfSelectionHandleOffset(
+                            anchor,
+                            pdfController.textSelectionDelegate.textSelectionPointRange,
+                            pdfController.pages,
+                            pdfController.layout.pageLayouts,
+                            pdfController.currentZoom,
+                          ),
                       onTextSelectionChange: (selection) async {
                         final requestId = ++_pdfSelectionRequestId;
                         _pendingTextMarkup = null;

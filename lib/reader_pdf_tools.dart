@@ -2,6 +2,33 @@
 
 part of 'main.dart';
 
+Offset pdfSelectionHandleOffset(
+  PdfTextSelectionAnchor anchor,
+  PdfTextSelectionRange? selection,
+  List<PdfPage> pages,
+  List<Rect> layout,
+  double zoom,
+) {
+  if (selection == null) return Offset.zero;
+  final point = anchor.type == PdfTextSelectionAnchorType.a
+      ? selection.start
+      : selection.end;
+  final index = point.text.pageNumber - 1;
+  if (!point.isValid ||
+      index < 0 ||
+      index >= pages.length ||
+      index >= layout.length ||
+      layout[index].isEmpty) {
+    return Offset.zero;
+  }
+  final rect = point.text.charRects[point.index].toRectInDocument(
+    page: pages[index],
+    pageRect: layout[index],
+  );
+  final target = anchor.copyWith(rect: rect).anchorPoint;
+  return (target - anchor.anchorPoint) * zoom;
+}
+
 class HorizontalPdfSpreads extends PdfPageLayoutStrategy {
   const HorizontalPdfSpreads();
 

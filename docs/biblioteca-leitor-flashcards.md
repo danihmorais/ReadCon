@@ -40,6 +40,8 @@ A senha é verificada localmente com PBKDF2-HMAC-SHA-256, 600.000 iterações e 
 
 No **Modo leitura**, as barras somem após dois segundos sem contato. Com as barras ocultas, arraste para avançar, voltar ou rolar o documento sem reduzir a área de leitura. Um toque simples volta a exibir os controles.
 
+Em PDFs, as duas alças de seleção acompanham o trecho quando as barras somem ou reaparecem. Para conferir em uma tela sensível ao toque, selecione uma palavra com as barras visíveis e aguarde dois segundos. Repita com as barras ocultas e toque para mostrar os controles. Nos dois casos, arraste cada alça e confira se a seleção começa e termina nos caracteres indicados. Repita com zoom e com duas páginas.
+
 Com **Duas páginas lado a lado**, o modo horizontal avança um par por vez. Na **Rolagem vertical contínua**, os pares ficam um abaixo do outro. O modo automático preserva a direção padrão de cada formato.
 
 Ao selecionar uma palavra, o texto e a lupa de **Pesquisar com…** acompanham o fundo do leitor. A lista de provedores acompanha o tema do aplicativo.
