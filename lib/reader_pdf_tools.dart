@@ -2,25 +2,31 @@
 
 part of 'main.dart';
 
-class PdfSelectionHandles {
-  final _originalPages = Expando<Rect>();
-
-  Offset offsetFor(
-    PdfTextSelectionAnchor anchor,
-    List<Rect> pages,
-    double zoom,
-  ) {
-    final index = anchor.page.pageNumber - 1;
-    if (index < 0 || index >= pages.length) return Offset.zero;
-    final page = pages[index];
-    if (page.isEmpty) return Offset.zero;
-    final original = _originalPages[anchor] ??= page;
-    if (original == page) return Offset.zero;
-    final point = anchor.anchorPoint;
-    final relative = (point - original.topLeft) / original.height;
-    final target = page.topLeft + relative * page.height;
-    return (target - point) * zoom;
+Offset pdfSelectionHandleOffset(
+  PdfTextSelectionAnchor anchor,
+  PdfTextSelectionRange? selection,
+  List<PdfPage> pages,
+  List<Rect> layout,
+  double zoom,
+) {
+  if (selection == null) return Offset.zero;
+  final point = anchor.type == PdfTextSelectionAnchorType.a
+      ? selection.start
+      : selection.end;
+  final index = point.text.pageNumber - 1;
+  if (!point.isValid ||
+      index < 0 ||
+      index >= pages.length ||
+      index >= layout.length ||
+      layout[index].isEmpty) {
+    return Offset.zero;
   }
+  final rect = point.text.charRects[point.index].toRectInDocument(
+    page: pages[index],
+    pageRect: layout[index],
+  );
+  final target = anchor.copyWith(rect: rect).anchorPoint;
+  return (target - anchor.anchorPoint) * zoom;
 }
 
 class HorizontalPdfSpreads extends PdfPageLayoutStrategy {
