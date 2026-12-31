@@ -259,6 +259,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   late final PageController comicController;
   Future<void>? _observedPdfSave;
   late PdfViewerController pdfController;
+  final _pdfHandles = PdfSelectionHandles();
   late PdfTextSearcher pdfTextSearcher;
   String activeSearchQuery = '';
   List<int> textSearchMatches = [];
@@ -3110,6 +3111,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                     },
                     textSelectionParams: PdfTextSelectionParams(
                       enabled: !_choosingWord && activeTool != ReaderTool.pan,
+                      calcSelectionHandleOffset: (_, anchor, _) =>
+                          _pdfHandles.offsetFor(
+                            anchor,
+                            pdfController.layout.pageLayouts,
+                            pdfController.currentZoom,
+                          ),
                       onTextSelectionChange: (selection) async {
                         final requestId = ++_pdfSelectionRequestId;
                         _pendingTextMarkup = null;
