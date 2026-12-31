@@ -53,14 +53,18 @@ class ArchiveClient {
   bool _closed = false;
 
   Future<JSAny?> _request(String kind, [String name = '']) async {
-    if (_closed) throw StateError('Archive closed');
+    if (_closed) throw StateError(StorageFailure.archiveClosed.message);
     final worker = _worker;
     if (worker == null) return null;
     final key = (++_next).toString();
     final pending = _requests[key] = Completer<JSAny?>();
-    worker.postMessage([key.toJS, id.toJS, kind.toJS, name.toJS].toJS);
+    try {
+      worker.postMessage([key.toJS, id.toJS, kind.toJS, name.toJS].toJS);
+    } catch (_) {
+      _stop();
+    }
     final value = await pending.future;
-    if (_closed) throw StateError('Archive closed');
+    if (_closed) throw StateError(StorageFailure.archiveClosed.message);
     return value;
   }
 

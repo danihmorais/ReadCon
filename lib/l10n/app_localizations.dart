@@ -339,6 +339,36 @@ abstract class AppLocalizations {
 
   String get backupSyncUpdates;
 
+  String get bridgeGateTitle;
+
+  String get bridgeGateIntro;
+
+  String get bridgeGateFree;
+
+  String get bridgeGateOffline;
+
+  String get bridgeGateStore;
+
+  String get bridgeGateUpdates;
+
+  String get bridgeGateOpen;
+
+  String get bridgeGateAndroid;
+
+  String get bridgeGateBackup;
+
+  String get bridgeGateExport;
+
+  String get bridgeGateFailure;
+
+  String get gateTransfer;
+
+  String get gateReturn;
+
+  String get archiveClosed;
+
+  String get bridgeInvalidPdfPage;
+
   String get pwaInstall;
 
   String get pwaIntro;

@@ -1541,6 +1541,12 @@ void main() {
       expect(book.currentPage, direction < 0 ? 2 : 1);
     }
 
+    final held = await tester.startGesture(viewport.topLeft + const Offset(5, 5));
+    await tester.pump(const Duration(milliseconds: 650));
+    await held.up(timeStamp: const Duration(milliseconds: 650));
+    await tester.pump();
+    expectHidden();
+
     final cancelled = await tester.startGesture(viewport.center);
     await cancelled.cancel();
     await tester.pump();

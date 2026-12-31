@@ -1,4 +1,5 @@
 enum StorageFailure {
+  archiveClosed,
   invalidDocumentBlock,
   documentSyncChange,
   missingLibraryDocument,

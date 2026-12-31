@@ -38,9 +38,13 @@ Em HTTPS, dispositivos com autenticador de plataforma e suporte à extensão PRF
 
 A senha é verificada localmente com PBKDF2-HMAC-SHA-256, 600.000 iterações e salt aleatório de 16 bytes. O app guarda apenas os verificadores, os salts e o identificador da credencial. A proteção serve para evitar acesso casual à interface. Quem controla o navegador ou altera seu armazenamento pode removê-la.
 
-No **Modo leitura**, as barras somem após dois segundos sem contato. Com as barras ocultas, arraste para avançar, voltar ou rolar o documento sem reduzir a área de leitura. Um toque simples volta a exibir os controles.
+No **Modo leitura**, as barras somem após dois segundos sem contato. Com as barras ocultas, arraste para avançar, voltar ou rolar o documento sem reduzir a área de leitura. Um toque simples volta a exibir os controles. Manter o dedo pressionado para selecionar texto preserva a área de leitura, mesmo ao soltar o dedo sem arrastar.
 
 Em PDFs, as duas alças de seleção acompanham o trecho quando as barras somem ou reaparecem. Para conferir em uma tela sensível ao toque, selecione uma palavra com as barras visíveis e aguarde dois segundos. Repita com as barras ocultas e toque para mostrar os controles. Nos dois casos, arraste cada alça e confira se a seleção começa e termina nos caracteres indicados. Repita com zoom e com duas páginas.
+
+Os títulos automáticos das notas de áudio acompanham o idioma do aplicativo na lista, na busca de marcações e nas ações de renomear e excluir. A troca de idioma mantém o nome gravado no backup. Para notas antigas sem número de sequência, o leitor reconhece o formato dos títulos automáticos em português e inglês.
+
+Se o navegador falhar ao enviar um pedido ao processo de leitura de EPUB ou CBZ, o leitor tenta abrir o arquivo diretamente. Ao exportar PDFs, páginas com recorte vazio ou rotação inválida geram uma mensagem no idioma do aplicativo.
 
 Com **Duas páginas lado a lado**, o modo horizontal avança um par por vez. Na **Rolagem vertical contínua**, os pares ficam um abaixo do outro. O modo automático preserva a direção padrão de cada formato.
 

@@ -9,6 +9,7 @@ AppLocalizations get appMessages => _messages;
 void useAppMessages(AppLocalizations strings) {
   _messages = strings;
   StorageFailure.translate = (failure) => switch (failure) {
+    StorageFailure.archiveClosed => strings.archiveClosed,
     StorageFailure.invalidDocumentBlock => strings.invalidDocumentBlock,
     StorageFailure.documentSyncChange => strings.documentSyncChange,
     StorageFailure.missingLibraryDocument => strings.missingLibraryDocument,

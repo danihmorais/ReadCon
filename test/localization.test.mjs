@@ -91,3 +91,30 @@ for (const lang of ['pt', 'en']) {
     assert.equal(gate.output.textContent, arb.bridgePreviewPasswordFormat)
   })
 }
+
+for (const lang of ['pt', 'en']) {
+  test('PDF geometry rejects unusable pages in ' + lang, async () => {
+    const arb = JSON.parse(source('lib/l10n/app_' + lang + '.arb'))
+    const media = {x: 0, y: 0, width: 600, height: 800}
+    let crop = media
+    let angle = -90
+    const page = {
+      getCropBox: () => crop,
+      getMediaBox: () => media,
+      getRotation: () => ({angle})
+    }
+    const context = {
+      localStorage: {getItem: () => lang},
+      PDFLib: {PDFDocument: {load: async () => ({getPage: () => page})}}
+    }
+    runInNewContext(source('web/messages.js') + '\n' + source('web/pdf_vectors.js'), context)
+    const geometry = () => context.readconPdfGeometry([], 0)
+    assert.deepEqual(Array.from(await geometry()), [0, 0, 600, 800, -90])
+    angle = 45
+    await assert.rejects(geometry, {message: arb.bridgeInvalidPdfPage})
+    angle = 0
+    for (crop of [{...media, x: 700}, {...media, width: NaN}, {...media, height: 0}]) {
+      await assert.rejects(geometry, {message: arb.bridgeInvalidPdfPage})
+    }
+  })
+}

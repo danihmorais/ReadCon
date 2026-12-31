@@ -175,6 +175,8 @@
   "bridgeGateFailure": "Não foi possível carregar o ReadCon.",
   "gateTransfer": "Antes de instalar, salve uma cópia. No iPhone e no iPad, os dados do navegador podem ficar separados dos dados do app. Se a biblioteca instalada estiver vazia, restaure a cópia no ReadCon.",
   "gateReturn": "Voltar à instalação",
+  "archiveClosed": "O arquivo já foi fechado. Abra o livro novamente.",
+  "bridgeInvalidPdfPage": "O tamanho ou a rotação da página do PDF é inválido.",
   "pwaInstall": "Instalar ReadCon",
   "pwaIntro": "Abra sua biblioteca pela tela inicial e leia seus livros salvos mesmo sem internet.",
   "pwaChromeIos": "No Chrome, toque em Compartilhar à direita da barra de endereço.",

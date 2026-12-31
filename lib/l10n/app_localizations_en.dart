@@ -393,6 +393,56 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupSyncUpdates => 'Backups and sync';
 
   @override
+  String get bridgeGateTitle => 'All your studies in one place.';
+
+  @override
+  String get bridgeGateIntro =>
+      'Install ReadCon on your device to start studying.';
+
+  @override
+  String get bridgeGateFree => 'Free';
+
+  @override
+  String get bridgeGateOffline => 'Works offline';
+
+  @override
+  String get bridgeGateStore => 'No app store needed';
+
+  @override
+  String get bridgeGateUpdates => 'Automatic updates';
+
+  @override
+  String get bridgeGateOpen =>
+      'Already installed? Open ReadCon from its app icon.';
+
+  @override
+  String get bridgeGateAndroid =>
+      'If the option is missing, open this page in an up-to-date version of Chrome.';
+
+  @override
+  String get bridgeGateBackup => 'Used ReadCon in this browser before?';
+
+  @override
+  String get bridgeGateExport => 'Back up data from this browser';
+
+  @override
+  String get bridgeGateFailure => 'Could not load ReadCon.';
+
+  @override
+  String get gateTransfer =>
+      'Save a copy before installing. On iPhone and iPad, browser and app data may be separate. If your installed library is empty, restore the copy in ReadCon.';
+
+  @override
+  String get gateReturn => 'Back to installation';
+
+  @override
+  String get archiveClosed => 'The file was closed. Reopen the book.';
+
+  @override
+  String get bridgeInvalidPdfPage =>
+      'The PDF page size or rotation is invalid.';
+
+  @override
   String get pwaInstall => 'Install ReadCon';
 
   @override

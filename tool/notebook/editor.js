@@ -102,7 +102,7 @@ window.readconStart = async (config, notify) => {
     doc.root.title.yText.insert(0, config.name);
   }
   if (!config.rich) init(doc, config);
-  if (!doc.root) throw Error('Invalid document');
+  if (!doc.root) throw Error(t('invalidDocumentBlock'));
   const sheets = new Map([
     ['a4', ['A4', '210mm', '297mm']],
     ['a5', ['A5', '148mm', '210mm']],
@@ -463,7 +463,7 @@ window.readconStart = async (config, notify) => {
           if (failure) throw failure;
           const type = recorder.mimeType || chunks.find(chunk => chunk.type)?.type || 'audio/webm';
           const blob = new Blob(chunks, { type });
-          if (!blob.size) throw new Error('Empty recording');
+          if (!blob.size) throw new Error(t('audioRecordingNoFile'));
           const extension = {
             'audio/ogg': '.ogg', 'application/ogg': '.ogg', 'audio/mp4': '.m4a',
             'video/mp4': '.m4a', 'audio/wav': '.wav', 'audio/mpeg': '.mp3',

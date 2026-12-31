@@ -8,6 +8,28 @@ void main() {
   final pt = lookupAppLocalizations(const Locale('pt'));
   final en = lookupAppLocalizations(const Locale('en'));
 
+  test('audio titles follow the language without rewriting saved names', () {
+    final note = BookAudioNote(
+      id: 'note',
+      page: 1,
+      data: '',
+      durationMs: 100,
+      name: pt.audioNoteName(7),
+      sequence: 7,
+    );
+    expect(audioNoteTitle(note, en), en.audioNoteName(7));
+    expect(note.name, pt.audioNoteName(7));
+    note.name = 'AUDIO NOTE 7';
+    expect(audioNoteTitle(note, pt), 'AUDIO NOTE 7');
+    note.name = 'Aula 7';
+    expect(audioNoteTitle(note, en), 'Aula 7');
+    note.name = en.audioNoteName(12);
+    expect(audioNoteTitle(note, pt), note.name);
+    final legacy = BookAudioNote.fromJson(note.toJson()..remove('sequence'));
+    expect(audioNoteTitle(legacy, pt), pt.audioNoteName(12));
+    expect(nextAudioNumber([note, legacy]), 13);
+  });
+
   test('About shows the version of the active deployment', () {
     String label(AppLocalizations strings, String path) => readConVersionLabel(
       strings,
@@ -81,8 +103,10 @@ void main() {
       useAppMessages(en);
       expect(CardNote.read(null).fields.first.name, 'Term');
       expect(note.fields.first.name, 'Termo');
+      expect(StorageFailure.archiveClosed.message, en.archiveClosed);
       expect(StorageFailure.incompleteDocument.message, 'Incomplete document.');
       useAppMessages(pt);
+      expect(StorageFailure.archiveClosed.message, pt.archiveClosed);
       expect(
         StorageFailure.incompleteDocument.message,
         'Documento incompleto.',

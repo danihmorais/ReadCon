@@ -112,6 +112,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   final _readerPointers = <int>{};
   static const _pageDragThreshold = 12.0;
   Offset? _barTapOrigin;
+  Duration _barTapStart = Duration.zero;
 
   Widget _guard(Widget child) => RawGestureDetector(
     behavior: HitTestBehavior.opaque,
@@ -1066,7 +1067,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
 
   void _scheduleBarHiding() {
     _hideBarsTimer?.cancel();
-    if (!_readingMode || _readerMenuOpen || _readerPointers.isNotEmpty) return;
+    if (!mounted || !_readingMode || _barsHidden || _readerMenuOpen ||
+        _readerPointers.isNotEmpty) return;
     _hideBarsTimer = Timer(const Duration(seconds: 2), () {
       setState(() => _barsHidden = true);
     });
@@ -1082,7 +1084,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   void _finishReaderPointer(PointerEvent event) {
     if (!_readerPointers.remove(event.pointer) || _readerPointers.isNotEmpty) return;
     _trackBarTap(event);
-    final reveal = event is PointerUpEvent && _barTapOrigin != null;
+    final reveal = event is PointerUpEvent &&
+        _barTapOrigin != null &&
+        event.timeStamp - _barTapStart < kLongPressTimeout;
     _barTapOrigin = null;
     if (!_readingMode) return;
     if (_barsHidden) {
@@ -1094,6 +1098,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
 
   void _handleReaderPointerDown(PointerDownEvent event) {
     _barTapOrigin = _barsHidden && _readerPointers.isEmpty ? event.position : null;
+    _barTapStart = event.timeStamp;
     _readerPointers.add(event.pointer);
     _hideBarsTimer?.cancel();
     if (_choosingWord || (stylusMode && !_isStylus(event))) return;
@@ -5728,7 +5733,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         add(
           m,
           m.page,
-          tool?.localizedLabel(strings) ?? m.kind,
+          tool?.localizedLabel(strings) ?? strings.bookAnnotation,
           group.map((part) => part.text.trim()).join(' '),
           tool?.icon ?? Icons.draw,
           m.color,
@@ -5739,7 +5744,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           note,
           note.page,
           strings.toolAudioNote,
-          note.name,
+          audioNoteTitle(note, strings),
           Icons.headphones,
         );
       }
