@@ -301,7 +301,23 @@ Future<({String text, String unit, bool all})?> _readerInput(
   );
 }
 
+String readerMeasurePreview(
+  ReaderTool tool,
+  String value,
+  String unit,
+  AppLocalizations strings,
+) => switch (tool) {
+  ReaderTool.volume => '${strings.volumeBaseArea} · $value $unit²',
+  ReaderTool.area || ReaderTool.rectangleArea => '$value $unit²',
+  _ => '$value $unit',
+};
+
 bool readerGestureHasExtent(ReaderTool tool, List<Offset> points, Size area) {
+  if (tool == ReaderTool.lassoSelect) {
+    if (points.length < 2) return false;
+    final delta = points.last - points.first;
+    return delta.dx.abs() * area.width >= 4 && delta.dy.abs() * area.height >= 4;
+  }
   final box = const {ReaderTool.rectangle, ReaderTool.ellipse, ReaderTool.polygon,
       ReaderTool.cloud, ReaderTool.rectangleArea, ReaderTool.volume}.contains(tool);
   final multi = const {ReaderTool.polyLine, ReaderTool.polyLength,
@@ -323,6 +339,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
     Size pageArea,
   ) async {
     if (points.isEmpty || !mounted) return;
+    if (tool == ReaderTool.lassoSelect &&
+        !readerGestureHasExtent(tool, points, pageArea)) {
+      _setReaderState(_clearObjectSelection);
+      return;
+    }
     var page =
         pageNumber ?? _markupPageNumber(MediaQuery.sizeOf(context), null);
     if (tool == ReaderTool.eraser ||

@@ -402,6 +402,10 @@ void _paintMarkupAtReferenceSize(Canvas canvas, Size size, BookMarkup markup) {
   final points = sourcePoints
       .map((point) => Offset(point.dx * size.width, point.dy * size.height))
       .toList();
+  if (markup.kind == 'laserPointer') {
+    canvas.drawCircle(points.last, math.max(4.0, strokeWidth / 2), Paint()..color = color);
+    return;
+  }
   if (markup.kind == 'eraser' || markup.kind == 'eraserSelect') {
     if (points.isEmpty) return;
     final radius = markup.width / 2;

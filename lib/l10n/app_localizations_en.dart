@@ -1699,6 +1699,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toolMeasurePolyline => 'Measure polyline';
 
   @override
+  String get volumeBaseArea => 'Base area';
+
+  @override
   String get toolMeasureArea => 'Measure area';
 
   @override

@@ -67,3 +67,11 @@ O leitor usa o fundo da página como referência para o controle de navegação,
 Os títulos de seções de sincronização e transferência, os nomes de algoritmos, a ordenação alfabética, os rótulos do Gemini e os exemplos de endereço vêm dos catálogos de tradução. Identificadores de armazenamento e formatos de arquivo continuam compatíveis com versões anteriores.
 
 O editor de Flashcards acompanha as cores do tema. Em Cadernos, o realce amarelo usa texto escuro, as amostras de cor e espessura têm contorno na cor do texto e o tempo restante dos avisos segue o idioma selecionado.
+
+## Ferramentas do leitor
+
+- Ao desfazer uma exclusão, a seleção permanece no objeto escolhido depois da exclusão. Para conferir, apague a primeira de duas linhas, selecione a segunda e toque em **Desfazer**. Uma troca de cor deve afetar somente a segunda linha.
+- Com o toque bloqueado no modo caneta, **Mover página** fica oculto no menu e nos favoritos. Use as setas para navegar. A ferramenta reaparece ao liberar o toque.
+- O **Ponteiro laser** acompanha a ponta e desaparece ao soltar, sem gravar um traço no documento.
+- Na **Seleção retangular**, arraste pelo menos quatro pixels lógicos em cada eixo. Um toque, uma linha ou um deslocamento menor limpa a seleção anterior.
+- Ao medir volume, a prévia mostra a **Área da base** em unidades quadradas. Depois de informar a profundidade, confira o volume em unidades cúbicas.

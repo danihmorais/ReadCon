@@ -104,6 +104,21 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
     }
     return [outline(kind,points)];
   }
+  function hasLassoArea(points) {
+    if (points.length < 3) return false;
+    const [x,y] = points[0];
+    let dx = 0, dy = 0, length = 0;
+    for (const [u,v] of points) {
+      const distance = Math.hypot(u-x, v-y);
+      if (distance > length) {
+        length = distance;
+        dx = u-x;
+        dy = v-y;
+      }
+    }
+    return length >= 4 && points.some(([u,v]) =>
+      Math.abs(dx*(v-y) - dy*(u-x)) >= 4*length);
+  }
   function paintedRadius(mark, path) {
     if (mark.kind.startsWith('sticky-') || (mark.kind === 'map' && path.length > 2)) return 0;
     return (mark.width || 1) / 2;
@@ -609,7 +624,7 @@ export function paperTools(doc, style, t, expandPage, onToolChange, onSelection,
           Math.hypot(a-x,b-y) < 4) return;
       if (['rect','diamond','triangle','ellipse'].includes(tool) && (x === a || y === b)) return;
       mark.points.push([a, b]);
-      if (tool === 'lasso' && !mark.points.some(([u,v]) => Math.hypot(u-x,v-y) >= 4)) return;
+      if (tool === 'lasso' && !hasLassoArea(mark.points)) return;
       if (mark.points.length === 2 && x === a && y === b) mark.points[1] = [x + 0.1, y];
       if (tool !== 'brush' && tool !== 'lasso') mark.points = [mark.points[0], mark.points.at(-1)];
       if (tool === 'lasso') {
