@@ -1650,7 +1650,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         activeMarkupPoints != null) {
       final tool = _activeMarkupPointerTool!;
       final point = _strokePoint(event.localPosition, area, activeMarkupPage!);
-      if (tool == ReaderTool.ink ||
+      if (tool == ReaderTool.laserPointer) {
+        activeMarkupPoints![0] = point;
+      } else if (tool == ReaderTool.ink ||
           tool == ReaderTool.highlighter ||
           tool == ReaderTool.eraser ||
           tool == ReaderTool.eraserSelect ||
@@ -1821,21 +1823,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     final unit = widget.book.calibrationScales.containsKey(page)
         ? widget.book.calibrationUnits[page] ?? strings.customUnit
         : strings.pointsUnit;
-    final power =
-        {
-          ReaderTool.area,
-          ReaderTool.rectangleArea,
-          ReaderTool.volume,
-        }.contains(tool)
-        ? '²'
-        : '';
     final path = switch (tool) {
       ReaderTool.polyLength || ReaderTool.area || ReaderTool.perimeter =>
         simplifyMarkupPoints(activeMarkupPoints!, area),
       _ => activeMarkupPoints!,
     };
     final value = _markupMeasurement(tool, path, page, area);
-    return '${_decimal(context).format(value)} $unit$power';
+    return readerMeasurePreview(tool, _decimal(context).format(value), unit, strings);
   }
 
   double _markupWidthFor(ReaderTool tool) => tool == ReaderTool.highlighter
@@ -2162,8 +2156,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       ? ''
       : selectedText.trim();
 
-  bool _available(ReaderTool t) =>
-      widget.book.ext == 'pdf' ||
+  bool _available(ReaderTool t) {
+    if (t == ReaderTool.pan && _touchLocked) return false;
+    return widget.book.ext == 'pdf' ||
       !(widget.book.ext == 'cbz' && (isTextMarkupTool(t) || t == ReaderTool.textSelect)) &&
       !(isTransientMeasurementTool(t) ||
           const {
@@ -2172,6 +2167,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
             ReaderTool.calibration,
             ReaderTool.redaction,
           }.contains(t));
+  }
+
   String _hint(ReaderTool tool, String group) {
     if (widget.book.ext == 'cbz' && (isTextMarkupTool(tool) || tool == ReaderTool.textSelect)) {
       return _appStrings(context).freehandMarkerHint;
@@ -2367,7 +2364,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                       ReaderTool.textSelect,
                       ReaderTool.eraserSelect,
                       ReaderTool.select,
-                      ReaderTool.pan,
+                      if (_available(ReaderTool.pan)) ReaderTool.pan,
                     ],
                   ),
                   (
@@ -6158,8 +6155,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         final index = i;
         list.removeAt(index);
         undo.add(() {
-          if (!list.contains(item))
-            list.insert(math.min(list.length, index), item);
+          if (list.contains(item)) return;
+          final position = math.min(list.length, index);
+          final selected = _selectedIndex;
+          if (selected != null && position <= selected &&
+              ((_selectedType == 'markup' && identical(list, b.markups)) ||
+                  (_selectedType == 'image' && identical(list, b.images)) ||
+                  (_selectedType == 'text' && identical(list, b.textAnnotations)))) {
+            _selectedIndex = selected + 1;
+          }
+          list.insert(position, item);
         });
       }
     }

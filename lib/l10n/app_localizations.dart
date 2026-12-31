@@ -1087,6 +1087,8 @@ abstract class AppLocalizations {
 
   String get toolMeasurePolyline;
 
+  String get volumeBaseArea;
+
   String get toolMeasureArea;
 
   String get toolMeasureVolume;

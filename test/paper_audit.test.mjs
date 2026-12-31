@@ -480,3 +480,66 @@ test('a stop exception releases the microphone and editor navigation',async()=>{
   assert.equal(mic.message,'notebookCouldNotAttachAudio')
   assert.equal(mic.file,undefined)
 })
+
+function penEraser(points) {
+  const handlers = {}, erased = [], tip = {style:{}}
+  const marks = new Map(points.map(([x,y],i) => [String(i),
+    {kind:'brush', width:2, points:[[x,y],[x+1,y+1]]}]))
+  const paper = {
+    marks, eraseInk: ids => erased.push(...ids),
+    layer: {
+      isConnected:true,
+      children:[...marks.keys()].map(mark => ({dataset:{mark},style:{}})),
+      parentElement:{getBoundingClientRect:()=>({left:30,top:50,width:100,height:100})},
+      getBoundingClientRect:()=>({left:10,top:30,width:180,height:180}),
+    },
+  }
+  vm.runInNewContext(source('pen').replace('export function','function')+'\ninstallPen(paper,true)',{
+    window:{addEventListener(k,v){handlers[k]=v}},document:{querySelector:()=>tip},paper,
+  })
+  const send = (type,x,y,buttons=3) => handlers[type]({
+    type, pointerId:8, pointerType:'pen', buttons, button:-1, pressure:buttons ? .5 : 0,
+    clientX:x+10, clientY:y+30, stopImmediatePropagation(){},
+  })
+  return {send,erased,tip}
+}
+
+test('releasing the barrel button ends erasure before the pen lifts', () => {
+  const {send,erased,tip} = penEraser([[30,70],[90,70]])
+  send('pointerdown',30,70)
+  send('pointermove',45,70)
+  send('pointerrawupdate',90,70,1)
+  assert.equal(tip.hidden,true)
+  send('pointermove',90,70,1)
+  send('pointerup',90,70,0)
+  assert.deepEqual(erased,['0'])
+})
+
+test('barrel eraser clips exits and releases to all four visible edges', () => {
+  for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+    for (const type of ['pointermove','pointerup']) {
+      const {send,erased} = penEraser([[70+45*dx,70+45*dy],[70+65*dx,70+65*dy]])
+      send('pointerdown',70,70)
+      if (type==='pointermove') send(type,70+80*dx,70+80*dy)
+      send('pointerup',70+80*dx,70+80*dy,0)
+      assert.deepEqual(erased,['0'])
+    }
+  }
+})
+
+test('lasso rejects straight strokes and long narrow jitter but accepts a triangle', () => {
+  for (const route of [
+    [[10,10],[180,180]],
+    [[10,10],[90,91],[180,180],[10,10]],
+    [[10,90],[90,91],[180,90]],
+  ]) {
+    const {api,drag,marks} = paper()
+    drag('brush',[[90,70],[90,110]])
+    drag('lasso',route)
+    assert.equal(api.deleteSelection(),false)
+    assert.equal(marks.size,1)
+    drag('lasso',[[10,10],[180,10],[90,180]])
+    assert.equal(api.deleteSelection(),true)
+    assert.equal(marks.size,0)
+  }
+})

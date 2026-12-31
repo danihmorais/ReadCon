@@ -1611,7 +1611,7 @@ void main() {
             onMinute: () {},
             preferences: const AppPreferences(
               readerPageFlow: ReaderPageFlow.horizontal,
-              favoriteReaderTools: ['pan'],
+              favoriteReaderTools: ['pan', 'ink'],
             ),
           ),
         ),
@@ -1619,6 +1619,8 @@ void main() {
       await waitForReaderDocument(tester, book);
       await tester.pumpAndSettle();
       expect(find.byTooltip(strings.nextPage), findsOneWidget);
+      final pan = find.byTooltip(ReaderTool.pan.localizedLabel(strings));
+      expect(pan, findsOneWidget);
       await tester.ensureVisible(find.text('Desativar toque'));
       await tester.tap(find.text('Desativar toque'));
       await tester.pumpAndSettle();
@@ -1629,9 +1631,10 @@ void main() {
       await tester.tap(find.byTooltip(strings.nextPage));
       await tester.pumpAndSettle();
       expect(book.currentPage, 2);
-      final pan = find.byTooltip(ReaderTool.pan.localizedLabel(strings));
-      await tester.ensureVisible(pan);
-      await tester.tap(pan);
+      expect(pan, findsNothing);
+      final pen = find.byTooltip(ReaderTool.ink.localizedLabel(strings));
+      await tester.ensureVisible(pen);
+      await tester.tap(pen);
       await tester.pumpAndSettle();
       expect(
         (tester.state(find.byType(ReaderPage)) as dynamic).activeTool,
@@ -2609,6 +2612,48 @@ void main() {
     expect(points[1].dx, greaterThan(points[2].dx));
   });
 
+  testWidgets('laser follows just the current tip and leaves no markup', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final strings = lookupAppLocalizations(const Locale('pt'));
+    final book = Book(
+      name: 'Laser.txt',
+      ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Laser')),
+    );
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('pt'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: ReaderPage(
+        book: book,
+        preferences: const AppPreferences(favoriteReaderTools: ['laserPointer']),
+        onSave: () async {},
+        onMinute: () {},
+      ),
+    ));
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    final laser = find.byTooltip(strings.toolLaserPointer);
+    await tester.ensureVisible(laser);
+    await tester.tap(laser);
+    await tester.pumpAndSettle();
+    final dynamic state = tester.state(find.byType(ReaderPage));
+    final area = tester.getRect(find.byType(ListView).first);
+    final gesture = await tester.startGesture(area.center);
+    for (final fraction in [.25, .75]) {
+      await gesture.moveTo(Offset(area.left + area.width * fraction, area.center.dy));
+      await tester.pump();
+      final points = state.activeMarkupPoints as List<Offset>;
+      expect(points, hasLength(1));
+      expect(points.single.dx, closeTo(fraction, .01));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(state.activeMarkupPoints, isNull);
+    expect(book.markups, isEmpty);
+    expect(book.inkStrokes, isEmpty);
+  });
+
   testWidgets('polyline simplifies a dragged path into line segments', (
     tester,
   ) async {
@@ -2779,10 +2824,19 @@ void main() {
     expect(book.images, isEmpty);
     expect(book.textAnnotations, isEmpty);
     expect(book.highlights, isEmpty);
+    final other = BookMarkup(
+      page: 0,
+      kind: 'line',
+      points: const [Offset(.1, .1), Offset(.2, .2)],
+    );
+    book.markups.add(other);
+    final dynamic state = tester.state(find.byType(ReaderPage));
+    state.selectedMarkupIndex = 0;
     await tester.tap(find.text(strings.undo));
     await tester.pumpAndSettle();
     expect(book.inkStrokes, hasLength(1));
-    expect(book.markups, hasLength(2));
+    expect(book.markups, hasLength(3));
+    expect(book.markups[state.selectedMarkupIndex as int], same(other));
     expect(book.textAnnotations, hasLength(1));
     expect(book.images, hasLength(1));
     expect(book.highlights, hasLength(1));

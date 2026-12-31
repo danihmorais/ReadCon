@@ -10,6 +10,10 @@ Arraste uma ou mais imagens do dispositivo e solte sobre um parágrafo para inse
 
 Na página, selecione um trecho para formatar. Use a barra horizontal, o menu Inserir ou digite `/` em uma linha vazia. Na mesma barra, o menu Ferramentas permite desenhar diretamente no papel com seleção, laço, caneta, borracha, notas coloridas, formas, conectores e mapa mental. O atalho da S Pen usa a preferência de borracha do leitor e apaga apenas traços de caneta em contato com a tela. Os dois segundos de proteção suprimem o menu de contexto. A borracha da barra também apaga figuras e notas. O movimento é simulado no teste em Chromium. O suporte ao botão depende dos eventos emitidos pelo dispositivo.
 
+Com o **Laço**, contorne a região desejada. Um gesto em linha reta ou com menos de quatro pixels de desvio perpendicular não seleciona objetos. Para conferir, atravesse dois traços em linha reta e verifique se a ação de excluir permanece oculta. Em seguida, contorne os dois traços e mova a seleção.
+
+Quando o navegador informa o estado do botão lateral, soltá-lo encerra a borracha mesmo com a ponta ainda na tela. Em dispositivos que sinalizam o atalho apenas durante a aproximação, o gesto continua até levantar a ponta. Ao sair da folha, a borracha percorre o trecho até a borda visível. Ao voltar, começa outro trecho sem ligar os pontos através do papel.
+
 O menu da página permite criar flashcards, vincular livros e páginas, mover, duplicar e restaurar versões. As referências de volta aparecem na página vinculada. Há até dez versões por página. Uma edição cria uma versão anterior no primeiro evento de alteração e, com edição contínua, a cada cinco minutos. É possível salvar um ponto de restauração manualmente.
 
 ## Arquivos e sincronização

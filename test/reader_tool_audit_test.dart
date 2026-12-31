@@ -59,6 +59,31 @@ void main() {
     expect(saved.measurement?.label, '15 cm³');
   });
 
+  test('volume preview identifies the base before entering depth', () {
+    final pt = lookupAppLocalizations(const Locale('pt'));
+    final en = lookupAppLocalizations(const Locale('en'));
+    String preview(ReaderTool tool, AppLocalizations strings) =>
+        readerMeasurePreview(tool, '12', 'cm', strings);
+    expect(preview(ReaderTool.volume, pt), 'Área da base · 12 cm²');
+    expect(preview(ReaderTool.volume, en), 'Base area · 12 cm²');
+    expect(preview(ReaderTool.rectangleArea, pt), '12 cm²');
+    expect(preview(ReaderTool.length, en), '12 cm');
+  });
+
+  test('rectangular selection needs a drag in both axes', () {
+    bool accepts(Offset end) => readerGestureHasExtent(
+      ReaderTool.lassoSelect,
+      [const Offset(.5, .5), end],
+      const Size(400, 800),
+    );
+    expect(accepts(const Offset(.5, .5)), isFalse);
+    expect(accepts(const Offset(.505, .501)), isFalse);
+    expect(accepts(const Offset(.1, .5)), isFalse);
+    expect(accepts(const Offset(.5, .9)), isFalse);
+    expect(accepts(const Offset(.4, .4)), isTrue);
+    expect(accepts(const Offset(.7, .9)), isTrue);
+  });
+
   test('flat shapes are rejected without dropping dots and straight lines', () {
     const size = Size(595, 842);
     const horizontal = [Offset.zero, Offset(.2, 0)];

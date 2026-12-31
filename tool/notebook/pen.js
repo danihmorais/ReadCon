@@ -21,11 +21,13 @@ export function installPen(paper, enabled) {
   const tip = document.querySelector('#tip');
   let active, owner,
     previous,
+    hoverShortcut = false,
     contact = false;
   const hits = new Map();
   let pressedUntil = 0;
   function finish(cancel) {
     tip.hidden = true;
+    hoverShortcut = false;
     if (!active) return;
     active = false;
     owner = undefined;
@@ -50,22 +52,23 @@ export function installPen(paper, enabled) {
       const wasTouching = contact;
       contact = false;
       if (active && wasTouching && e.type === 'pointerup') {
-        const end = pointOnPaper(layer, e);
-        if (end) sample(layer, end);
+        sampleOnPaper(layer, e, true);
       }
       finish(e.type === 'pointercancel' || e.type === 'pointerout');
       return;
     }
     contact = e.pressure > 0 || (e.type === 'pointerdown' && e.button === 0);
     if (!contact) previous = null;
-    const shortcut = (e.buttons & 2) !== 0 ||
-        (active && e.buttons === 1) ||
-        (!contact && e.pressure === 0 && e.buttons === 1 && e.button === -1);
-    if (!shortcut) {
+    const barrel = (e.buttons & 2) !== 0;
+    if (barrel) hoverShortcut = false;
+    if (!active && !contact && e.pressure === 0 && e.buttons === 1 && e.button === -1) {
+      hoverShortcut = true;
+    }
+    if (!barrel && !(hoverShortcut && e.buttons === 1)) {
       finish(false);
       return;
     }
-    const point = pointOnPaper(layer, e);
+    const point = sampleOnPaper(layer, e, contact && active);
     if (!point) {
       // Pause at the edge. A return must not draw a chord across the page.
       tip.hidden = true;
@@ -79,23 +82,36 @@ export function installPen(paper, enabled) {
       owner = e.pointerId;
       // The layer will still receive pointerup after the shortcut finishes.
       paper.cancelGesture?.(owner);
+      if (contact) sample(layer, point);
     }
     active = true;
     tip.hidden = false;
     tip.style.left = e.clientX + 'px';
     tip.style.top = e.clientY + 'px';
-    if (contact) sample(layer, point);
   }
-  function pointOnPaper(layer, e) {
+  function sampleOnPaper(layer, e, touching) {
     const rect = layer.getBoundingClientRect();
     const clip = layer.parentElement?.getBoundingClientRect() ?? rect;
-    const x = e.clientX, y = e.clientY;
-    // Scrolled paper extends behind the toolbar and outside the visible page.
-    for (const r of [rect, clip]) {
-      if (x < r.left || y < r.top || x > r.left + r.width || y > r.top + r.height)
-        return null;
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    const left = Math.max(0, clip.left - rect.left);
+    const top = Math.max(0, clip.top - rect.top);
+    const right = Math.min(rect.width, clip.left + clip.width - rect.left);
+    const bottom = Math.min(rect.height, clip.top + clip.height - rect.top);
+    const inside = (u,v) => u >= left && u <= right && v >= top && v <= bottom;
+    if (inside(x,y)) {
+      if (touching) sample(layer, [x,y]);
+      return [x,y];
     }
-    return [x - rect.left, y - rect.top];
+    if (touching && previous && inside(...previous)) {
+      const [u,v] = previous;
+      const dx = x-u, dy = y-v;
+      const fraction = Math.min(
+        dx ? ((dx > 0 ? right : left)-u)/dx : Infinity,
+        dy ? ((dy > 0 ? bottom : top)-v)/dy : Infinity,
+      );
+      sample(layer, [u+dx*fraction, v+dy*fraction]);
+    }
+    return null;
   }
   function sample(layer, point) {
     for (const el of layer.children) {

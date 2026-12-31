@@ -1709,6 +1709,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get toolMeasurePolyline => 'Medir polilinha';
 
   @override
+  String get volumeBaseArea => 'Área da base';
+
+  @override
   String get toolMeasureArea => 'Medir área';
 
   @override
