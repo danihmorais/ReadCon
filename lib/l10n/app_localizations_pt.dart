@@ -392,6 +392,57 @@ class AppLocalizationsPt extends AppLocalizations {
   String get backupSyncUpdates => 'Cópias e sincronização';
 
   @override
+  String get bridgeGateTitle => 'Seus estudos em um só lugar.';
+
+  @override
+  String get bridgeGateIntro =>
+      'Para usar o ReadCon, instale o aplicativo no seu dispositivo.';
+
+  @override
+  String get bridgeGateFree => 'Gratuito';
+
+  @override
+  String get bridgeGateOffline => 'Funciona offline';
+
+  @override
+  String get bridgeGateStore => 'Sem loja de aplicativos';
+
+  @override
+  String get bridgeGateUpdates => 'Atualizações automáticas';
+
+  @override
+  String get bridgeGateOpen =>
+      'Já instalou? Abra o ReadCon pelo ícone do aplicativo.';
+
+  @override
+  String get bridgeGateAndroid =>
+      'Se não encontrar essa opção, abra esta página no Chrome atualizado.';
+
+  @override
+  String get bridgeGateBackup => 'Já usou o ReadCon neste navegador?';
+
+  @override
+  String get bridgeGateExport => 'Fazer backup dos dados deste navegador';
+
+  @override
+  String get bridgeGateFailure => 'Não foi possível carregar o ReadCon.';
+
+  @override
+  String get gateTransfer =>
+      'Antes de instalar, salve uma cópia. No iPhone e no iPad, os dados do navegador podem ficar separados dos dados do app. Se a biblioteca instalada estiver vazia, restaure a cópia no ReadCon.';
+
+  @override
+  String get gateReturn => 'Voltar à instalação';
+
+  @override
+  String get archiveClosed =>
+      'O arquivo já foi fechado. Abra o livro novamente.';
+
+  @override
+  String get bridgeInvalidPdfPage =>
+      'O tamanho ou a rotação da página do PDF é inválido.';
+
+  @override
   String get pwaInstall => 'Instalar ReadCon';
 
   @override

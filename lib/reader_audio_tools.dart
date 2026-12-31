@@ -22,22 +22,43 @@ Future<bool> _confirmRemoval(BuildContext context, String label) async {
       false;
 }
 
+final _audioTitlePatterns = [
+  for (final locale in AppLocalizations.supportedLocales)
+    RegExp(
+      '^' +
+          RegExp.escape(lookupAppLocalizations(locale).audioNoteName('COUNT'))
+              .replaceFirst('COUNT', r'(\d+)') +
+          r'$',
+      caseSensitive: false,
+    ),
+];
+
+int? _audioTitleNumber(String name) {
+  for (final pattern in _audioTitlePatterns) {
+    final match = pattern.firstMatch(name.trim());
+    if (match != null) return int.tryParse(match[1]!);
+  }
+  return null;
+}
+
+String audioNoteTitle(BookAudioNote note, AppLocalizations strings) {
+  final number = _audioTitleNumber(note.name);
+  if (number == null || (note.sequence != null && note.sequence != number)) {
+    return note.name;
+  }
+  for (final locale in AppLocalizations.supportedLocales) {
+    if (note.name == lookupAppLocalizations(locale).audioNoteName(number)) {
+      return strings.audioNoteName(number);
+    }
+  }
+  return note.name;
+}
+
 int nextAudioNumber(Iterable<BookAudioNote> notes) {
-  final pattern = RegExp(
-    r'^(?:Nota de áudio|Audio note) (\d+)$',
-    caseSensitive: false,
-  );
   var largest = 0;
   for (final note in notes) {
-    // Older backups stored only the translated title.
-    if (note.sequence != null) {
-      largest = math.max(largest, note.sequence!);
-      continue;
-    }
-    final match = pattern.firstMatch(note.name.trim());
-    if (match != null) {
-      largest = math.max(largest, int.tryParse(match[1]!) ?? 0);
-    }
+    final number = note.sequence ?? _audioTitleNumber(note.name) ?? 0;
+    largest = math.max(largest, number);
   }
   return largest + 1;
 }
@@ -160,7 +181,7 @@ extension _ReaderAudioTools on _ReaderPageState {
                     ),
                     if (_isRecordingAudio) ...[
                       Text(
-                        '$elapsed / ${_appStrings(context).shortSeconds(90)}',
+                        '${_appStrings(context).shortSeconds(elapsed.toInt())} / ${_appStrings(context).shortSeconds(90)}',
                         style: TextStyle(
                           color: elapsed >= 80 ? Theme.of(sheetContext).colorScheme.error : null,
                           fontWeight: FontWeight.bold,
@@ -188,12 +209,12 @@ extension _ReaderAudioTools on _ReaderPageState {
                                     (note) => ListTile(
                                       selected: _playingNote == note,
                                       leading: const Icon(Icons.headphones),
-                                      title: Text(note.name),
+                                      title: Text(audioNoteTitle(note, _appStrings(sheetContext))),
                                       onLongPress: () async {
                                         final v = await _readerInput(
                                           sheetContext,
                                           _appStrings(context).uiRename,
-                                          initial: note.name,
+                                          initial: audioNoteTitle(note, _appStrings(sheetContext)),
                                         );
                                         if (v == null ||
                                             !sheetContext.mounted ||
@@ -201,6 +222,10 @@ extension _ReaderAudioTools on _ReaderPageState {
                                           return;
                                         }
                                         final old = note.name;
+                                        if (v.text.trim() == audioNoteTitle(
+                                          note,
+                                          _appStrings(sheetContext),
+                                        )) return;
                                         setSheetState(
                                           () => note.name = v.text.trim(),
                                         );
@@ -647,7 +672,7 @@ extension _ReaderAudioTools on _ReaderPageState {
   }
 
   Future<void> _deleteAudioNote(BookAudioNote note) async {
-    if (!await _confirmRemoval(context, note.name) || !mounted) return;
+    if (!await _confirmRemoval(context, audioNoteTitle(note, _appStrings(context))) || !mounted) return;
     final index = widget.book.audioNotes.indexOf(note);
     if (index < 0) return;
     widget.book.audioNotes.removeAt(index);

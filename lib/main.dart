@@ -28,6 +28,7 @@ import 'package:flutter/gestures.dart'
         GestureBinding,
         DragStartBehavior,
         EagerGestureRecognizer,
+        kLongPressTimeout,
         kPrimaryStylusButton,
         kSecondaryStylusButton;
 import 'package:flutter/services.dart' as keys;

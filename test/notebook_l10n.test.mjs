@@ -8,7 +8,7 @@ test('the notebook embeds the app catalogs for all tool and drawing labels', () 
     const catalog = JSON.parse(readFileSync(new URL('../lib/l10n/app_' + lang + '.arb', import.meta.url)));
     const messages = notebookMessages[lang];
     for (const key of ['tools', 'toolPen', 'toolRectangle', 'toolEllipse', 'toolEraser',
-      'shortSeconds', 'notebookStrokeSettings', 'notebookCustomColor', 'notebookWritingMode', 'notebookMindMap']) {
+      'shortSeconds', 'invalidDocumentBlock', 'audioRecordingNoFile', 'notebookStrokeSettings', 'notebookCustomColor', 'notebookWritingMode', 'notebookMindMap']) {
       assert.ok(messages[key], key);
       assert.equal(messages[key], catalog[key]);
     }

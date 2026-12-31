@@ -65,12 +65,14 @@ function readconVisibleBox(page) {
   const media = page.getMediaBox()
   const x = Math.max(crop.x, media.x)
   const y = Math.max(crop.y, media.y)
-  return [
-    x, y,
-    Math.min(crop.x + crop.width, media.x + media.width) - x,
-    Math.min(crop.y + crop.height, media.y + media.height) - y,
-    page.getRotation().angle,
-  ]
+  const width = Math.min(crop.x + crop.width, media.x + media.width) - x
+  const height = Math.min(crop.y + crop.height, media.y + media.height) - y
+  const angle = page.getRotation().angle
+  if (![x, y, width, height, angle].every(Number.isFinite) ||
+      width <= 0 || height <= 0 || angle % 90 !== 0) {
+    throw new Error(globalThis.readconText('bridgeInvalidPdfPage'))
+  }
+  return [x, y, width, height, angle]
 }
 
 // Draw in the visible page's bottom-left coordinate system. The PDF viewer
@@ -89,7 +91,6 @@ function readconPdfSheets(pdf) {
       180: [-1, 0, 0, -1, x + w, y + h],
       270: [0, -1, 1, 0, x, y + h],
     }[rotation]
-    if (!matrix || w <= 0 || h <= 0) throw new Error('Invalid PDF page geometry')
     page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...matrix))
     const result = { page, width: rotation % 180 ? h : w, height: rotation % 180 ? w : h }
     sheets.set(number, result)
