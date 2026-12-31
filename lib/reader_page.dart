@@ -1054,6 +1054,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     }
   }
 
+  void _onReaderMenuOpened() {
+    _readerMenuOpen = true;
+    _hideBarsTimer?.cancel();
+  }
+
+  void _onReaderMenuClosed() {
+    _readerMenuOpen = false;
+    _scheduleBarHiding();
+  }
+
   void _scheduleBarHiding() {
     _hideBarsTimer?.cancel();
     if (!_readingMode || _readerMenuOpen || _readerPointers.isNotEmpty) return;
@@ -2581,7 +2591,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           checked: enabled,
           child: Row(
             children: [
-              Icon(enabled ? Icons.check_box : Icons.check_box_outline_blank),
+              // The app bar follows the page, but the popup follows the app.
+              Icon(
+                enabled ? Icons.check_box : Icons.check_box_outline_blank,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
               const SizedBox(width: 10),
               Flexible(child: Text(label)),
             ],
@@ -2665,7 +2679,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                     ? '${strings.zoomOut} / ${strings.zoomIn}'
                     : strings.fontSize,
                 icon: const Icon(Icons.text_fields),
-                onSelected: (v) => unawaited(_adjustReadingSize(v)),
+                onOpened: _onReaderMenuOpened,
+                onCanceled: _onReaderMenuClosed,
+                onSelected: (v) {
+                  _onReaderMenuClosed();
+                  unawaited(_adjustReadingSize(v));
+                },
                 itemBuilder: (_) => [
                   PopupMenuItem(
                     value: -1,
@@ -2691,14 +2710,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
               onPointerDown: (event) => _touchMenu = !_isStylus(event),
               child: PopupMenuButton<String>(
                 tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                onOpened: () {
-                  _readerMenuOpen = true;
-                  _hideBarsTimer?.cancel();
-                },
-                onCanceled: () {
-                  _readerMenuOpen = false;
-                  _scheduleBarHiding();
-                },
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                onOpened: _onReaderMenuOpened,
+                onCanceled: _onReaderMenuClosed,
                 itemBuilder: (_) => [
                   _modeItem('readingMode', strings.readingMode, _readingMode),
                   _modeItem('stylus', _modeLabel, stylusMode),
@@ -2762,12 +2776,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                   ],
                 ],
                 onSelected: (v) async {
-                  _readerMenuOpen = false;
                   if (v == 'readingMode') {
                     setState(() => _readingMode = !_readingMode);
                     unawaited(_saveReaderPreference(_readingModeKey, _readingMode));
                   }
-                  _scheduleBarHiding();
+                  _onReaderMenuClosed();
                   if (v == 'appearance') await _openReaderAppearanceSettings();
                   if (v == 'split') split?.call();
                   if (v == 'stats') statistics?.call();
@@ -2817,13 +2830,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           ],
         ),
         body: _PenZoom(locked: stylusMode, child: _guard(_documentLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? Center(child: CircularProgressIndicator(color: ink))
             : _documentLoadError != null
             ? Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
                     '${strings.documentOpenFailure}: ${errorText(_documentLoadError!)}',
+                    style: TextStyle(color: ink),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -3247,14 +3261,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                     builder: (context, snapshot) {
                                       if (snapshot.hasError) {
                                         return IconButton(
-                                          icon: const Icon(Icons.refresh),
+                                          icon: Icon(Icons.refresh, color: ink),
                                           onPressed: () => setState(() {
                                             _comicImages.remove(comicPages[index]);
                                           }),
                                         );
                                       }
                                       if (!snapshot.hasData) {
-                                        return const CircularProgressIndicator();
+                                        return CircularProgressIndicator(color: ink);
                                       }
                                       return Image.memory(
                                         snapshot.requireData,
@@ -4097,6 +4111,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       child: PopupMenuButton<ReaderTool>(
         tooltip: strings.externalSearch,
         color: scheme.surfaceContainer,
+        onOpened: _onReaderMenuOpened,
+        onCanceled: _onReaderMenuClosed,
+        onSelected: (_) => _onReaderMenuClosed(),
         itemBuilder: (_) => [
           for (final tool in externalSearchActions)
             PopupMenuItem(
@@ -4849,6 +4866,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           if (!locked && image == null)
             PopupMenuButton<int>(
               tooltip: strings.colorLabel,
+              onOpened: _onReaderMenuOpened,
+              onCanceled: _onReaderMenuClosed,
               icon: Icon(
                 Icons.palette_outlined,
                 color: Color(m?.color ?? a!.color),
@@ -4867,6 +4886,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                   ),
               ],
               onSelected: (color) {
+                _onReaderMenuClosed();
                 if (m != null) {
                   unawaited(
                     _changeSelection(
