@@ -26,6 +26,7 @@ extension StudyScheduler on FlashcardDeck {
       rating,
       now,
       duration: duration,
+      maxIntervalDays: option('maxIntervalDays', 365),
       scheduler: usesFsrs ? scheduler : null,
     );
   }

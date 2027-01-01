@@ -12,6 +12,23 @@ extension StudyOptions on FlashcardDeck {
       .expand((c) => c.reviews)
       .where((r) => DateUtils.isSameDay(now, r.reviewedAt.toLocal()))
       .length;
+  int remainingNew(DateTime now) {
+    final limit = option('limit');
+    final today = studyDay(now);
+    var remaining = limit > 0 ? limit : 20;
+    for (final card in cards) {
+      final first = card.reviews.firstOrNull;
+      if (first == null || studyDay(first.reviewedAt) != today) continue;
+      final before = first.before;
+      if (before == null
+          ? card.reviewCount == card.reviews.length
+          : before['reviewCount'] == 0 && before['dueAt'] == null) {
+        if (--remaining == 0) break;
+      }
+    }
+    return remaining;
+  }
+
   List<String> session(DateTime now) {
     if (archived || folder) return [];
     final tags = (settings['tags'] ?? '')
@@ -26,10 +43,11 @@ extension StudyOptions on FlashcardDeck {
           (tags.isEmpty || c.tags.any((t) => tags.contains(t.toLowerCase()))),
     );
     final limit = option('limit');
-    final queue = [
-      ...eligible.where((c) => !c.isNew),
-      ...eligible.where((c) => c.isNew).take(limit > 0 ? limit : 20),
-    ];
+    final due = eligible.where((c) => !c.isNew).toList()
+      ..sort((a, b) => (a.dueAt ?? now).compareTo(b.dueAt ?? now));
+    final queue = due.followedBy(
+      eligible.where((c) => c.isNew).take(remainingNew(now)),
+    );
     return queue
         .take(limit > 0 ? limit : queue.length)
         .map((c) => c.id)
@@ -192,6 +210,8 @@ Future<Map<String, Object?>?> studySettings(
                       ],
                       onChanged: (v) => update(() => draft['algorithm'] = v),
                     ),
+                    if (draft['algorithm'] != 'fsrs')
+                      field('maxIntervalDays', s.maxIntervalDays, 365, min: 1, max: 36500),
                     if (draft['algorithm'] == 'fsrs') ...[
                       Text(
                         '${s.retentionLabel} · ${draft['retention'] ?? 90}%',
@@ -242,6 +262,7 @@ Future<Map<String, Object?>?> studySettings(
                     for (final k in [
                       'algorithm',
                       'retention',
+                      'maxIntervalDays',
                       'size',
                       'background',
                       'limit',

@@ -2404,6 +2404,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get queueLabel => 'Queue';
 
   @override
+  String get maxIntervalDays => 'Maximum interval in days (1 to 36500)';
+
+  @override
   String get scheduleLabel => 'Scheduling';
 
   @override
@@ -2413,7 +2416,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resetOptions => 'Restore defaults';
 
   @override
-  String get defaultQueue => 'Due cards and up to 20 new cards';
+  String get defaultQueue => 'Due cards and up to 20 new cards per day';
 
   @override
   String get sessionLimit => 'Session limit';

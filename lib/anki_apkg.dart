@@ -551,12 +551,26 @@ String _ankiBackField(BookFlashcard card) {
 
 String _ankiFieldHtml(String value) {
   final tagPattern = RegExp(
-    r'<(?:/?[A-Za-z][A-Za-z0-9:-]*(?:\s+[^<>]*?)?\s*/?)>',
+    r'<(?:/?([A-Za-z][A-Za-z0-9:-]*)(?:\s+[^<>]*?)?\s*/?)>',
   );
-  if (!tagPattern.hasMatch(value)) return _ankiEscapeText(value);
+  if (!value.contains('<')) return _ankiEscapeText(value);
+  const unpaired = {
+    'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
+    'meta', 'param', 'source', 'track', 'wbr', 'p', 'li', 'td', 'th', 'tr',
+  };
+  final matches = tagPattern.allMatches(value).toList();
+  final closing = {
+    for (final match in matches)
+      if (match[0]!.startsWith('</')) match[1]!.toLowerCase(),
+  };
   final result = StringBuffer();
   var offset = 0;
-  for (final match in tagPattern.allMatches(value)) {
+  for (final match in matches) {
+    final name = match[1]!.toLowerCase();
+    if (!unpaired.contains(name) && !closing.contains(name) &&
+        !match[0]!.endsWith('/>')) {
+      continue;
+    }
     result.write(_ankiEscapeText(value.substring(offset, match.start)));
     result.write(match.group(0));
     offset = match.end;

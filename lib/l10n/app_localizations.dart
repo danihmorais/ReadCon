@@ -1499,6 +1499,8 @@ abstract class AppLocalizations {
 
   String get queueLabel;
 
+  String get maxIntervalDays;
+
   String get scheduleLabel;
 
   String get buttonsLabel;
