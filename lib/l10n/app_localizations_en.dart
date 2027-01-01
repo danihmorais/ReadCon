@@ -1189,7 +1189,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get redactionWarning =>
-      'The content inside the selected region on this page will be removed and a new PDF copy will be exported. Occurrences on other pages, metadata, and attachments are not removed automatically. Review the copy before sharing it; the original book will not be changed.';
+      'The copy will remove content from all marked areas. Review it before sharing. Other occurrences, comments, metadata and attachments may remain. The original will be preserved.';
 
   @override
   String get redactAndExportCopy => 'Redact and export copy';
@@ -2236,6 +2236,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String movedTo(Object path) {
     return 'Moved to $path';
   }
+
+  @override
+  String get editablePdf => 'Export full editable PDF';
+
+  @override
+  String get redoEdit => 'Redo';
+
+  @override
+  String get addRedaction => 'Mark another area';
+
+  @override
+  String get finishVertices => 'Finish measurement';
+
+  @override
+  String get customHex => 'Custom color (#RRGGBB)';
+
+  @override
+  String get tapVertices => 'Tap vertices or draw freehand';
 
   @override
   String get undo => 'Undo';

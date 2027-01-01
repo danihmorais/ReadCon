@@ -181,6 +181,10 @@ void main() {
         expect(shared.quote, 'Texto');
         expect(shared.note, 'Nota');
         expect(book.highlights, hasLength(2));
+        await tester.tap(find.byTooltip(strings.redoEdit));
+        await tester.pumpAndSettle();
+        expect(shared.pdfBoxes.single.page, 1);
+        expect(book.markups.single, locked);
       },
     );
   }
@@ -553,6 +557,8 @@ void main() {
         );
         await page.moveTo(const pdfm.PdfPoint(20, 200));
         await page.text('CONFIDENTIAL');
+        await page.moveTo(const pdfm.PdfPoint(20, 150));
+        await page.text('PRIVATE');
         await page.moveTo(const pdfm.PdfPoint(20, 100));
         await page.text('PUBLIC');
       });
@@ -571,6 +577,12 @@ void main() {
           right: 150,
           top: 220,
         ),
+        const pdfm.PdfRect.fromEdges(
+          left: 15,
+          bottom: 140,
+          right: 150,
+          top: 170,
+        ),
       ],
     );
     final verifier = pdfm.Pdf();
@@ -584,6 +596,9 @@ void main() {
       expect(originalText, contains('CONFIDENTIAL'));
       expect(redactedText, isNot(contains('CONFIDENTIAL')));
       expect(redactedText, contains('PUBLIC'));
+      expect(result.report.regionCount, 2);
+      expect(originalText, contains('PRIVATE'));
+      expect(redactedText, isNot(contains('PRIVATE')));
       expect(result.report.glyphsRemoved, greaterThan(0));
     } finally {
       await verifier.dispose();
@@ -1568,6 +1583,10 @@ void main() {
       void expectSelection() {
         expect(reader().appBar == null, hidden);
         expect(reader().bottomNavigationBar, isNotNull);
+        expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+        expect(find.descendant(
+          of: find.byWidget(reader().bottomNavigationBar!), matching: find.byIcon(Icons.copy),
+        ), findsOneWidget);
         expect(tester.getRect(pages), viewport);
         expect(find.byTooltip(strings.dictionaryLookup), findsOneWidget);
         final editable = tester.widget<EditableText>(

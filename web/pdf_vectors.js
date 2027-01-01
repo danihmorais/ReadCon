@@ -2,7 +2,8 @@ globalThis.readconPdfVectors = async (source, payload) => {
   if (!globalThis.PDFLib) await globalThis.readConAssets.pdf()
   const { PDFDocument, StandardFonts, rgb, LineCapStyle } = globalThis.PDFLib
   const pdf = await PDFDocument.load(source, { updateMetadata: false })
-  const { ink, shapes, texts } = JSON.parse(payload)
+  const { ink, shapes, texts, annotations } = JSON.parse(payload)
+  if (annotations) return readconEditablePdf(pdf, annotations)
   const font = texts.length ? await pdf.embedFont(StandardFonts.Helvetica) : null
   const color = n => rgb(((n >>> 16) & 255) / 255, ((n >>> 8) & 255) / 255, (n & 255) / 255)
   const { sheet, finish } = readconPdfSheets(pdf)
@@ -122,4 +123,86 @@ globalThis.readconPdfStamps = async (source, indices) => {
       return pdf.save({ useObjectStreams: false, updateFieldAppearances: false })
     },
   }
+}
+
+async function readconEditablePdf(pdf, annotations) {
+  const { PDFHexString, PDFString } = globalThis.PDFLib
+  const unicode = s => PDFHexString.fromText(s || '')
+  const ctx = pdf.context
+  for (const item of annotations) {
+    const page = pdf.getPage(item.page - 1)
+    const [x, y, w, h, angle] = readconVisibleBox(page)
+    const rotation = (angle % 360 + 360) % 360
+    const width = rotation % 180 ? h : w, height = rotation % 180 ? w : h
+    const point = ([u, v]) => {
+      switch (rotation) {
+        case 90: return [x + w * v, y + h * u]
+        case 180: return [x + w * (1 - u), y + h * v]
+        case 270: return [x + w * (1 - v), y + h * (1 - u)]
+        default: return [x + w * u, y + h * (1 - v)]
+      }
+    }
+    const color = item.color ?? 0xff202020
+    const rgb = [16, 8, 0].map(shift => ((color >>> shift) & 255) / 255)
+    const line = Math.max(0.1, (item.width || 1) * width / 400)
+    const fields = {
+      Type: 'Annot', Subtype: item.subtype, P: page.ref, F: 4 | (item.flags || 0),
+      Contents: unicode(item.contents), T: unicode(item.author),
+      C: rgb, CA: item.opacity ?? 1,
+    }
+    if (item.id) fields.NM = unicode(item.id)
+    let points = (item.points || []).map(point)
+    let pad = 0
+    if (item.png) {
+      if (item.subtype === 'Ink') fields.InkList = [points.flat()]
+      const { left, bottom, rw, rh } = item
+      const image = await pdf.embedPng(item.png)
+      points = [point([left / width, 1 - bottom / height]),
+        point([(left + rw) / width, 1 - (bottom + rh) / height])]
+      const matrix = {
+        0: [rw, 0, 0, rh, 0, 0],
+        90: [0, rw, -rh, 0, rh, 0],
+        180: [-rw, 0, 0, -rh, rw, rh],
+        270: [0, -rw, rh, 0, 0, rw],
+      }[rotation]
+      const form = ctx.flateStream('q ' + matrix.join(' ') + ' cm /Im Do Q', {
+        Type: 'XObject', Subtype: 'Form',
+        BBox: [0, 0, ...(rotation % 180 ? [rh, rw] : [rw, rh])],
+        Resources: { XObject: { Im: image.ref } },
+      })
+      fields.AP = { N: ctx.register(form) }
+      if (item.subtype === 'FreeText') {
+        fields.DA = PDFString.of('/Helv ' + item.fontSize + ' Tf ' + rgb.join(' ') + ' rg')
+        fields.Border = [0, 0, 0]
+      }
+    } else if (item.quads?.length) {
+      points = item.quads.flatMap(q => [q[0], q[1], q[3], q[2]].map(point))
+      fields.QuadPoints = points.flat()
+      pad = 1
+    } else {
+      fields.BS = { W: line, S: 'S' }
+      pad = line / 2
+      if (item.subtype === 'Ink') fields.InkList = [points.flat()]
+      if (item.subtype === 'Line') fields.L = [...points[0], ...points.at(-1)]
+      if (item.subtype === 'PolyLine' || item.subtype === 'Polygon') fields.Vertices = points.flat()
+      if (item.subtype === 'Square' || item.subtype === 'Circle') fields.RD = [pad, pad, pad, pad]
+    }
+    let l = Infinity, b = Infinity, r = -Infinity, t = -Infinity
+    for (const [px, py] of points) {
+      l = Math.min(l, px); b = Math.min(b, py)
+      r = Math.max(r, px); t = Math.max(t, py)
+    }
+    fields.Rect = [l - pad, b - pad, r + pad, t + pad]
+    if (!fields.Rect.every(Number.isFinite)) throw new Error(globalThis.readconText('bridgeInvalidPdfPage'))
+    const parent = ctx.register(ctx.obj(fields))
+    page.node.addAnnot(parent)
+    for (const reply of item.replies || []) {
+      page.node.addAnnot(ctx.register(ctx.obj({
+        Type: 'Annot', Subtype: 'Text', P: page.ref, IRT: parent, RT: 'R',
+        Rect: [l, b, l + 16, b + 16], T: unicode(reply.author),
+        NM: unicode(reply.id), Contents: unicode(reply.contents),
+      })))
+    }
+  }
+  return pdf.save({ useObjectStreams: false, updateFieldAppearances: false })
 }
