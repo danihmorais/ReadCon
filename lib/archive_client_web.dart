@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'reader_archive.dart';
 import 'l10n/storage_failure.dart';
 import 'archive_client.dart' as local;
 
@@ -66,6 +67,16 @@ class ArchiveClient {
     final value = await pending.future;
     if (_closed) throw StateError(StorageFailure.archiveClosed.message);
     return value;
+  }
+
+  Future<EpubBook> epubBook() async {
+    try {
+      final value = await _request('epubBook');
+      if (value != null) return EpubBook.decode((value as JSString).toDart);
+    } catch (_) {
+      if (_closed) rethrow;
+    }
+    return _local.epubBook();
   }
 
   Future<String> epub() async {

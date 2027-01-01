@@ -281,6 +281,58 @@ abstract class AppLocalizations {
 
   String get search;
 
+  String get readerContents;
+
+  String get readerReturn;
+
+  String get readerChapter;
+
+  String get readerAdd;
+
+  String get readerChange;
+
+  String get readerHere;
+
+  String get readerEmpty;
+
+  String get readerComfort;
+
+  String get readerSides;
+
+  String get readerTrim;
+
+  String get readerTrimHint;
+
+  String get readerJustified;
+
+  String get readerHyphens;
+
+  String get readerScroll;
+
+  String get readerStopScroll;
+
+  String get readerSpeed;
+
+  String get readerEta;
+
+  String get readerBookTime;
+
+  String get readerSectionTime;
+
+  String get readerEstimateHint;
+
+  String get readerSaveFailure;
+
+  String get readerPtTerm;
+
+  String get readerWiki;
+
+  String get readerWikiSource;
+
+  String get readerSpreadsHint;
+
+  String get readerScrollHint;
+
   String get dictionaryLookup;
 
   String get settings;

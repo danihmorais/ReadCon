@@ -1037,6 +1037,7 @@ class Book {
     List<InkStroke>? inkStrokes,
     List<BookMarkup>? markups,
     List<int>? bookmarks,
+    Map<String, dynamic>? readingOptions,
     this.drawingLayout,
     Map<int, String>? calibrationUnits,
     Map<int, int>? bookmarkOffsets,
@@ -1049,6 +1050,7 @@ class Book {
        flashcards = flashcards ?? [],
        inkStrokes = inkStrokes ?? [],
        markups = markups ?? [],
+       readingOptions = readingOptions ?? {},
        bookmarks = bookmarks ?? [],
        calibrationUnits = calibrationUnits ?? {},
        bookmarkOffsets = bookmarkOffsets ?? {},
@@ -1096,6 +1098,7 @@ class Book {
   final List<BookFlashcard> flashcards;
   final List<InkStroke> inkStrokes;
   final List<BookMarkup> markups;
+  final Map<String, dynamic> readingOptions;
   final List<int> bookmarks;
   Map<String, dynamic>? drawingLayout;
   static Map<String, dynamic>? _parseLayout(dynamic data) {
@@ -1149,6 +1152,7 @@ class Book {
             markups.isNotEmpty ||
             textAnnotations.isNotEmpty))
       'drawingLayout': drawingLayout,
+    if (readingOptions.isNotEmpty) 'readingOptions': readingOptions,
     'bookmarks': bookmarks,
     'calibrationScales': calibrationScales.map(
       (page, scale) => MapEntry(page.toString(), scale),
@@ -1202,6 +1206,8 @@ class Book {
     bookmarkOffsets: (j['bookmarkOffsets'] as Map?)?.map(
       (k, v) => MapEntry(int.parse(k.toString()), v as int),
     ),
+    readingOptions: j['readingOptions'] is Map
+        ? Map<String, dynamic>.from(j['readingOptions']) : null,
     drawingLayout: _parseLayout(j['drawingLayout']),
     bookmarks: (j['bookmarks'] as List?)
         ?.map((page) => (page as num).toInt())

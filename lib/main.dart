@@ -90,6 +90,7 @@ export 'l10n/app_localizations.dart';
 import 'pdf_markup_operations.dart';
 
 part 'models.dart';
+part 'reader_navigation.dart';
 part 'reading_sync.dart';
 part 'book_pages.dart';
 part 'srs_course.dart';

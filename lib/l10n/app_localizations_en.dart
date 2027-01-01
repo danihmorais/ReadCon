@@ -304,7 +304,85 @@ class AppLocalizationsEn extends AppLocalizations {
   String get search => 'Search';
 
   @override
-  String get dictionaryLookup => 'Look up English term';
+  String get readerContents => 'Contents';
+
+  @override
+  String get readerReturn => 'Return to previous position';
+
+  @override
+  String get readerChapter => 'Chapter title';
+
+  @override
+  String get readerAdd => 'Add chapter here';
+
+  @override
+  String get readerChange => 'Edit chapter';
+
+  @override
+  String get readerHere => 'Use current position';
+
+  @override
+  String get readerEmpty => 'No chapters found';
+
+  @override
+  String get readerComfort => 'Reading comfort';
+
+  @override
+  String get readerSides => 'Side margins';
+
+  @override
+  String get readerTrim => 'PDF side trim';
+
+  @override
+  String get readerTrimHint => 'Zooms into the center without changing the file. Use single-page mode.';
+
+  @override
+  String get readerJustified => 'Justify text';
+
+  @override
+  String get readerHyphens => 'Portuguese hyphenation';
+
+  @override
+  String get readerScroll => 'Auto-scroll';
+
+  @override
+  String get readerStopScroll => 'Stop auto-scroll';
+
+  @override
+  String get readerSpeed => 'Seconds per screen';
+
+  @override
+  String get readerEta => 'Estimated time left';
+
+  @override
+  String get readerBookTime => 'Book';
+
+  @override
+  String get readerSectionTime => 'Chapter';
+
+  @override
+  String get readerEstimateHint => 'Starts at 220 words per minute or 1 minute per page and adapts as you read.';
+
+  @override
+  String get readerSaveFailure => 'Could not save reading changes.';
+
+  @override
+  String get readerPtTerm => 'Term in Portuguese';
+
+  @override
+  String get readerWiki => 'Open in Wiktionary';
+
+  @override
+  String get readerWikiSource => 'Wiktionary · CC BY-SA';
+
+  @override
+  String get readerSpreadsHint => 'Turn off two-page mode to trim margins.';
+
+  @override
+  String get readerScrollHint => 'Tap the content to stop. In paged mode, one screen advances at a time.';
+
+  @override
+  String get dictionaryLookup => 'Look up term';
 
   @override
   String get settings => 'Settings';
