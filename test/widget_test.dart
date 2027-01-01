@@ -1552,6 +1552,27 @@ void main() {
     });
   }
 
+  for (final spread in [false, true]) {
+    testWidgets('volume and paging keys navigate one spread (spread: $spread)', (
+      tester,
+    ) async {
+      final book = await openPagedBook(tester, twoPages: spread);
+      Future<void> press(LogicalKeyboardKey key, int page) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        expect(book.currentPage, page);
+      }
+
+      final next = spread ? 3 : 2;
+      await press(LogicalKeyboardKey.audioVolumeUp, next);
+      await press(LogicalKeyboardKey.audioVolumeDown, 1);
+      await press(LogicalKeyboardKey.audioVolumeDown, 1);
+      await press(LogicalKeyboardKey.pageDown, next);
+      await press(LogicalKeyboardKey.pageUp, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   for (final swipe in [true, false]) {
     testWidgets('turning a page clears the previous selection (swipe: $swipe)', (
       tester,

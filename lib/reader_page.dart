@@ -409,6 +409,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     _readerFontSize = _preferences.readerFontSize;
     _restoringPdfPage = widget.book.ext == 'pdf';
     WidgetsBinding.instance.addObserver(this);
+    keys.HardwareKeyboard.instance.addHandler(_handlePageKey);
     text = '';
     comicPages = [];
     comicController = PageController();
@@ -613,6 +614,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
 
   @override
   void dispose() {
+    keys.HardwareKeyboard.instance.removeHandler(_handlePageKey);
     _setLandscape(false);
     _hideBarsTimer?.cancel();
     _pdfQueues[widget.book]?.flush();
@@ -1020,6 +1022,36 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         .floor()
         .clamp(0, math.max(0, _readingPageCount - 1))
         .toInt();
+  }
+
+  bool _handlePageKey(keys.KeyEvent event) {
+    if (!mounted || !_routeCurrent || event.synthesized ||
+        event is! keys.KeyDownEvent || _documentLoading ||
+        _documentLoadError != null || _readerMenuOpen || _choosingWord ||
+        _readerPointers.isNotEmpty ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        _PaneScope.maybeOf(context, listen: false)?.isActive() == false) {
+      return false;
+    }
+    final key = event.logicalKey;
+    final volume = key == keys.LogicalKeyboardKey.audioVolumeUp ||
+        key == keys.LogicalKeyboardKey.audioVolumeDown;
+    if (volume && (isSpeaking || _playingNote != null || _isRecordingAudio)) {
+      return false;
+    }
+    final step = switch (key) {
+      keys.LogicalKeyboardKey.audioVolumeUp || keys.LogicalKeyboardKey.pageDown => 1,
+      keys.LogicalKeyboardKey.audioVolumeDown || keys.LogicalKeyboardKey.pageUp => -1,
+      _ => 0,
+    };
+    if (step == 0) return false;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    final editable = focus?.findAncestorWidgetOfExactType<EditableText>();
+    if (editable != null && !editable.readOnly) return false;
+    final target = _firstPage(_readingPageIndex) + step * _stride;
+    if (target < 0 || target >= _readingPageCount) return false;
+    unawaited(_navigateToPage(target));
+    return true;
   }
 
   Future<void> _navigateToPage(int index) async {
