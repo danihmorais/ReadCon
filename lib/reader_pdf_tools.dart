@@ -2,6 +2,29 @@
 
 part of 'main.dart';
 
+String editablePdfSubtype(BookMarkup m) {
+  if (m.rotation != 0 || m.fillColor != null) return 'Stamp';
+  if (m.quads.isNotEmpty) {
+    return switch (m.kind) {
+      'textHighlight' => 'Highlight',
+      'textUnderline' => 'Underline',
+      'textStrike' => 'StrikeOut',
+      'textSquiggly' => 'Squiggly',
+      _ => 'Stamp',
+    };
+  }
+  if (m.points.length < 2) return 'Stamp';
+  return switch (m.kind) {
+    'line' => 'Line',
+    'rectangle' => 'Square',
+    'ellipse' => 'Circle',
+    'polyLine' => 'PolyLine',
+    'polygon' => 'Polygon',
+    'ink' => 'Ink',
+    _ => 'Stamp',
+  };
+}
+
 Offset pdfSelectionHandleOffset(
   PdfTextSelectionAnchor anchor,
   PdfTextSelectionRange? selection,
@@ -639,7 +662,7 @@ extension _ReaderPdfTools on _ReaderPageState {
     final wasDirty = book.pdfOutputDirty;
     final generation = ++book.pdfEditGeneration;
     book.pdfOutputDirty = true;
-    final saved = Future<void>.sync(reader.onSave);
+    final saved = _saveAnnotationEdit();
     _schedulePdfOutput(saved);
     try {
       await saved;

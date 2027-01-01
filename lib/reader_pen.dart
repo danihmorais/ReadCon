@@ -290,9 +290,30 @@ class _PenZoom extends StatefulWidget {
   State<_PenZoom> createState() => _PenZoomState();
 }
 
+Offset penZoomTranslation(Offset translation, Offset before, Offset after, double ratio) =>
+    after + (translation - before) * ratio;
+
 class _PenZoomState extends State<_PenZoom> {
   final points = <int, Offset>{};
   double zoom = 1;
+  double _startZoom = 1;
+  double _startDistance = 0;
+  Offset _startCenter = Offset.zero;
+  Offset _startTranslation = Offset.zero;
+
+  void _anchor() {
+    _startDistance = 0;
+    if (points.length != 2) return;
+    _startZoom = zoom;
+    _startTranslation = translation;
+    _startCenter = (points.values.first + points.values.last) / 2;
+    _startDistance = (points.values.first - points.values.last).distance;
+  }
+
+  void _remove(int pointer) {
+    if (points.remove(pointer) != null) _anchor();
+  }
+
   Offset translation = Offset.zero;
 
   @override
@@ -310,13 +331,17 @@ class _PenZoomState extends State<_PenZoom> {
     if (previous == null) return;
     points[event.pointer] = event.localPosition;
     if (points.length != 2) return;
-    final other = points.entries.firstWhere((e) => e.key != event.pointer).value;
-    final distance = (previous - other).distance;
-    if (distance < 1) return;
-    final next = (zoom * (event.localPosition - other).distance / distance)
+    if (_startDistance < 1) {
+      _anchor();
+      return;
+    }
+    final a = points.values.first, b = points.values.last;
+    final next = (_startZoom * (a - b).distance / _startDistance)
         .clamp(1.0, 5.0).toDouble();
     final size = context.size!;
-    final offset = other + (translation - other) * (next / zoom);
+    final offset = penZoomTranslation(
+      _startTranslation, _startCenter, (a + b) / 2, next / _startZoom,
+    );
     setState(() {
       zoom = next;
       translation = Offset(
@@ -331,11 +356,12 @@ class _PenZoomState extends State<_PenZoom> {
     onPointerDown: (event) {
       if (widget.locked && event.kind == PointerDeviceKind.touch && event.radiusMajor < 30) {
         points[event.pointer] = event.localPosition;
+        _anchor();
       }
     },
     onPointerMove: move,
-    onPointerUp: (event) => points.remove(event.pointer),
-    onPointerCancel: (event) => points.remove(event.pointer),
+    onPointerUp: (event) => _remove(event.pointer),
+    onPointerCancel: (event) => _remove(event.pointer),
     child: ClipRect(
       child: Transform.translate(
         offset: translation,

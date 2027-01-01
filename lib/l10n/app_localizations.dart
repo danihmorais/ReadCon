@@ -1397,6 +1397,18 @@ abstract class AppLocalizations {
 
   String movedTo(Object path);
 
+  String get editablePdf;
+
+  String get redoEdit;
+
+  String get addRedaction;
+
+  String get finishVertices;
+
+  String get customHex;
+
+  String get tapVertices;
+
   String get undo;
 
   String get rootFolder;

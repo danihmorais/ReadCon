@@ -336,8 +336,9 @@ extension _ReaderMarkupTools on _ReaderPageState {
     ReaderTool tool,
     List<Offset> points,
     int? pageNumber,
-    Size pageArea,
-  ) async {
+    Size pageArea, {
+    bool precise = false,
+  }) async {
     if (points.isEmpty || !mounted) return;
     if (tool == ReaderTool.lassoSelect &&
         !readerGestureHasExtent(tool, points, pageArea)) {
@@ -407,6 +408,21 @@ extension _ReaderMarkupTools on _ReaderPageState {
       );
       return;
     }
+    final vertexTool = const {
+      ReaderTool.area, ReaderTool.perimeter, ReaderTool.polyLength,
+    }.contains(tool);
+    if (!precise && vertexTool && (_vertices.isNotEmpty ||
+        !readerGestureHasExtent(tool, points, pageArea))) {
+      _setReaderState(() {
+        if (_vertexPage != page) _vertices.clear();
+        _vertexPage = page;
+        _vertexArea = pageArea;
+        if (_vertices.isEmpty || _vertices.last != points.last) {
+          _vertices.add(points.last);
+        }
+      });
+      return;
+    }
     if (!readerGestureHasExtent(tool, points, pageArea)) return;
     if (tool == ReaderTool.calibration) {
       await _calibrateMarkup(page, points, pageArea);
@@ -415,7 +431,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
 
     final kind = tool == ReaderTool.highlighter ? 'highlighter' : tool.name;
     final color = _markupColorFor(tool);
-    if (const {
+    if (!precise && const {
       ReaderTool.polyLine, ReaderTool.polyLength,
       ReaderTool.perimeter, ReaderTool.area,
     }.contains(tool)) {
@@ -518,25 +534,35 @@ extension _ReaderMarkupTools on _ReaderPageState {
         );
         return;
       }
+      _setReaderState(() => _regions.putIfAbsent(page, () => []).add(normalizedBounds));
+      final strings = _appStrings(context);
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text(AppLocalizations.of(context)!.redactPermanently),
-          content: Text(AppLocalizations.of(context)!.redactionWarning),
+          title: Text(strings.redactPermanently),
+          content: SingleChildScrollView(child: Text(
+            '${strings.redactionWarning}\n\n${_regions.entries.map((e) => "${e.key} × ${e.value.length}").join(" · ")}',
+          )),
           actions: [
             TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(strings.cancel),
+            ),
+            OutlinedButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(AppLocalizations.of(context)!.cancel),
+              child: Text(strings.addRedaction),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(AppLocalizations.of(context)!.redactAndExportCopy),
+              child: Text(strings.redactAndExportCopy),
             ),
           ],
         ),
       );
-      if (confirmed != true || !mounted) return;
-      await _applySecureRedactionCopy(page, normalizedBounds);
+      if (!mounted || confirmed == false) return;
+      final pending = Map.of(_regions);
+      _setReaderState(_regions.clear);
+      if (confirmed == true) await _applySecureRedactionCopy(pending);
       return;
     }
     if (_freeStroke(tool) && points.any((p) => p.dy < 0 || p.dy > 1)) {
@@ -1117,6 +1143,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
     var author = markup.author;
     var reply = '';
     var strokeColor = markup.color;
+    var strokeWidth = markup.width;
+    var validColor = true;
     var opacity = markup.opacity.clamp(.1, 1.0);
     var fontSize = markup.fontSize
         .clamp(kMinAnnotationFont, kMaxAnnotationFont)
@@ -1131,6 +1159,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
         text: contents,
         author: author,
         color: strokeColor,
+        width: strokeWidth,
         opacity: opacity,
         fontSize: fontSize,
         rotation: rotation,
@@ -1225,7 +1254,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
                               tooltip: AppLocalizations.of(context)!
                                   .selectColorTooltip,
                               onPressed: () {
-                                setDialogState(() => strokeColor = color);
+                                setDialogState(() { strokeColor = color; validColor = true; });
                                 updatePreview();
                               },
                               icon: Icon(
@@ -1237,6 +1266,32 @@ extension _ReaderMarkupTools on _ReaderPageState {
                             ),
                           )
                           .toList(),
+                ),
+                TextFormField(
+                  key: ValueKey(strokeColor),
+                  initialValue: '#${(strokeColor & 0xffffff).toRadixString(16).padLeft(6, '0')}',
+                  decoration: InputDecoration(
+                    labelText: _appStrings(context).customHex,
+                    errorText: validColor ? null : '#RRGGBB',
+                  ),
+                  onChanged: (value) {
+                    final hex = value.trim().replaceFirst(RegExp(r'^#'), '');
+                    setDialogState(() {
+                      validColor = RegExp(r'^[a-fA-F0-9]{6}$').hasMatch(hex);
+                      if (validColor) strokeColor = 0xff000000 | int.parse(hex, radix: 16);
+                    });
+                    if (validColor) updatePreview();
+                  },
+                ),
+                Text('${_appStrings(context).markupStrokeWidth} · ${strokeWidth.toStringAsFixed(1)}'),
+                Slider(
+                  min: math.min(.5, markup.width),
+                  max: math.max(26.0, markup.width),
+                  value: strokeWidth,
+                  onChanged: (value) {
+                    setDialogState(() => strokeWidth = value);
+                    updatePreview();
+                  },
                 ),
                 Text(AppLocalizations.of(context)!.opacityLabel),
                 Slider(
@@ -1283,6 +1338,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
             ),
             FilledButton(
               onPressed: () {
+                if (!validColor) return;
                 if (markup.kind == 'hyperlink') {
                   final url = normalizeReaderLink(contents);
                   if (url == null) {
@@ -1331,11 +1387,11 @@ extension _ReaderMarkupTools on _ReaderPageState {
     final previous = markup;
     final annotations = widget.book.markups;
     final recolored = <BookMarkup, BookMarkup>{};
-    if ((strokeColor != markup.color || opacity != markup.opacity) && markup.selectionId != null) {
+    if ((strokeColor != markup.color || strokeWidth != markup.width || opacity != markup.opacity) && markup.selectionId != null) {
       for (var i = 0; i < annotations.length; i++) {
         final line = annotations[i];
         if (i == index || !markup.sharesSelectionWith(line)) continue;
-        final next = line.copyWith(color: strokeColor, opacity: opacity);
+        final next = line.copyWith(color: strokeColor, width: strokeWidth, opacity: opacity);
         recolored[next] = line;
         annotations[i] = next;
       }
@@ -1349,7 +1405,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       PdfMarkupAppearance(
         strokeColor: strokeColor,
         fillColor: markup.fillColor,
-        strokeWidth: markup.width,
+        strokeWidth: strokeWidth,
         opacity: opacity,
         fontSize: fontSize,
         rotation: rotation,
@@ -1385,39 +1441,45 @@ extension _ReaderMarkupTools on _ReaderPageState {
     if (widget.book.ext == 'pdf') {
       await _rebuildPdf();
     } else {
-      await widget.onSave();
+      await _saveAnnotationEdit();
     }
   }
 
-  Future<void> _applySecureRedactionCopy(
-    int page,
-    Rect normalizedBounds,
-  ) async {
-    final pageNumber = page.clamp(1, pdfController.pages.length).toInt();
-    final pageSize = pdfController.pages[pageNumber - 1];
+  Future<void> _applySecureRedactionCopy(Map<int, List<Rect>> pending) async {
     try {
       final book = widget.book;
       if (book.pdfOutputDirty) _schedulePdfOutput();
       await _pdfQueues[book]?.finish();
       if (!mounted) return;
       if (book.pdfOutputDirty) throw StateError(appMessages.pendingPdf);
-      final source = await DocumentStorage.readAll(
+      var source = await DocumentStorage.readAll(
         book.pdfOutputStorageId ?? book.storageId,
       );
-      final geometry = kIsWeb ? await pdfPageGeometry(source, pageNumber - 1) : null;
-      final region = pdfRectFromNormalizedBounds(
-        normalizedBounds,
-        pageWidth: geometry?[2] ?? pageSize.width,
-        pageHeight: geometry?[3] ?? pageSize.height,
-        cropX: geometry?[0] ?? 0,
-        cropY: geometry?[1] ?? 0,
-        rotation: geometry?[4] ?? 0,
-      );
-      final result = await const PdfSecureRedactor().apply(
-        source: source,
-        page: pageNumber - 1,
-        regions: [region],
-      );
+      var removed = 0;
+      for (final entry in pending.entries) {
+        if (!mounted) return;
+        final index = entry.key - 1;
+        final pageSize = pdfController.pages[index];
+        final geometry = kIsWeb ? await pdfPageGeometry(source, index) : null;
+        final result = await const PdfSecureRedactor().apply(
+          source: source,
+          page: index,
+          regions: [
+            for (final bounds in entry.value)
+              pdfRectFromNormalizedBounds(
+                bounds,
+                pageWidth: geometry?[2] ?? pageSize.width,
+                pageHeight: geometry?[3] ?? pageSize.height,
+                cropX: geometry?[0] ?? 0,
+                cropY: geometry?[1] ?? 0,
+                rotation: geometry?[4] ?? 0,
+              ),
+          ],
+        );
+        source = result.bytes;
+        removed += result.report.glyphsRemoved + result.report.imagesModified +
+            result.report.imagesRemoved + result.report.pathsPruned;
+      }
       if (!mounted) return;
       final baseName = widget.book.name
           .replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '')
@@ -1427,7 +1489,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
       final saved = await FilePicker.saveFile(
         fileName: fileName,
         mimeType: 'application/pdf',
-        bytes: result.bytes,
+        bytes: source,
       );
       if (!mounted) return;
       if (saved == null && !kIsWeb) {
@@ -1440,11 +1502,6 @@ extension _ReaderMarkupTools on _ReaderPageState {
         );
         return;
       }
-      final removed =
-          result.report.glyphsRemoved +
-          result.report.imagesModified +
-          result.report.imagesRemoved +
-          result.report.pathsPruned;
       ScaffoldMessenger.of(context).showTimedNotice(
         SnackBar(
           content: Text(
@@ -1643,7 +1700,7 @@ extension _ReaderMarkupTools on _ReaderPageState {
                 final old = highlight.note;
                 highlight.note = value.text;
                 try {
-                  await widget.onSave();
+                  await _persistReaderChanges();
                 } catch (e) {
                   highlight.note = old;
                   if (mounted)

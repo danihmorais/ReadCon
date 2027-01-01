@@ -132,6 +132,7 @@ part 'reader_utils.dart';
 part 'reader_page.dart';
 part 'reader_markup_tools.dart';
 part 'reader_pdf_tools.dart';
+part 'reader_history.dart';
 part 'reader_audio_tools.dart';
 part 'study_page.dart';
 part 'flashcards_page.dart';

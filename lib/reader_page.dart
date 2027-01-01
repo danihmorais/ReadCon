@@ -120,6 +120,52 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   String _shownText(int start, int end) =>
       _hyphens ? _breaks.slice(text, start, end) : text.substring(start, end);
   bool _barsHidden = false;
+  bool _selectionNearBottom = false;
+  late ReaderHistory _history;
+  bool _restoringHistory = false;
+  int _pendingEdits = 0;
+  final _regions = <int, List<Rect>>{};
+  final _vertices = <Offset>[];
+  int? _vertexPage;
+  Size _vertexArea = Size.zero;
+
+  Future<void> _saveAnnotationEdit() async {
+    final history = _history;
+    final snapshot = _restoringHistory ? null : _AnnotationSnapshot(widget.book);
+    final revision = history._reserve();
+    _pendingEdits++;
+    try {
+      await widget.onSave();
+      if (snapshot != null) history._insert(revision, snapshot);
+    } finally {
+      _pendingEdits--;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _moveHistory(bool redo) async {
+    if (!mounted || _restoringHistory || _pendingEdits > 0 ||
+        (redo ? !_history.canRedo : !_history.canUndo)) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    setState(() {
+      _restoringHistory = true;
+      _clearObjectSelection();
+      _history.move(widget.book, redo: redo);
+      _inkIndex.invalidate();
+    });
+    try {
+      await _persistReaderChanges();
+    } catch (error) {
+      _history.move(widget.book, redo: !redo);
+      _inkIndex.invalidate();
+      if (mounted) ScaffoldMessenger.of(context).showTimedNotice(
+        SnackBar(content: Text(_appStrings(context).saveMarkupError(errorText(error)))),
+      );
+    } finally {
+      _restoringHistory = false;
+      if (mounted) setState(() {});
+    }
+  }
   bool _readerMenuOpen = false;
   Timer? _hideBarsTimer;
   final _readerPointers = <int>{};
@@ -409,6 +455,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   @override
   void initState() {
     super.initState();
+    _history = ReaderHistory(widget.book);
     penHover = PenHoverButton(
       _canUseHoverButton,
       (ready) => _hoverReady.value = ready,
@@ -588,6 +635,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   @override
   void didUpdateWidget(covariant ReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.book, widget.book)) {
+      _history = ReaderHistory(widget.book);
+      _regions.clear();
+      _vertices.clear();
+    }
     if (oldWidget.preferences == widget.preferences) return;
     final previous = _preferences;
     _preferences = widget.preferences;
@@ -1055,6 +1107,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       return false;
     }
     final key = event.logicalKey;
+    final keyboard = keys.HardwareKeyboard.instance;
+    if ((keyboard.isControlPressed || keyboard.isMetaPressed) && !keyboard.isAltPressed &&
+        (key == keys.LogicalKeyboardKey.keyZ || key == keys.LogicalKeyboardKey.keyY)) {
+      final field = FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<EditableText>();
+      if (field != null && !field.readOnly) return false;
+      final redo = key == keys.LogicalKeyboardKey.keyY || keyboard.isShiftPressed;
+      unawaited(_moveHistory(redo));
+      return true;
+    }
     final volume = key == keys.LogicalKeyboardKey.audioVolumeUp ||
         key == keys.LogicalKeyboardKey.audioVolumeDown;
     if (volume && (isSpeaking || _playingNote != null || _isRecordingAudio)) {
@@ -1133,7 +1195,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   }
 
   bool get _showSelectionActions =>
-      !_choosingWord && _searchSelection.isNotEmpty;
+      _vertices.isNotEmpty || (!_choosingWord && _searchSelection.isNotEmpty);
 
   void _scheduleBarHiding() {
     _hideBarsTimer?.cancel();
@@ -1168,6 +1230,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   }
 
   void _handleReaderPointerDown(PointerDownEvent event) {
+    if (!_showSelectionActions) {
+      final size = context.size;
+      _selectionNearBottom = size != null && event.localPosition.dy > size.height - 120;
+    }
     if (event.position.dy >= MediaQuery.paddingOf(context).top + kToolbarHeight || _barsHidden) {
       _stopScroll();
     }
@@ -1457,6 +1523,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
 
   void _clearTextSelection() {
     _pendingTextMarkup = null;
+    _selectionEditor = null;
     _textSelectionRevision++;
     selectedText = '';
     selectionStart = null;
@@ -1469,6 +1536,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   Future<void> _toggleStylusMode() async {
     penHover.reset();
     setState(() {
+      _vertices.clear();
+      _regions.clear();
       activeTool = stylusMode ? null : _initialPenTool;
       _shortcutInk.clear();
       _activeMarkupPointerId = null;
@@ -1642,7 +1711,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         if (widget.book.ext == 'pdf') {
           await _rebuildPdf();
         } else {
-          await widget.onSave();
+          await _saveAnnotationEdit();
         }
       } catch (error, stackTrace) {
         debugPrint('Saving handwriting failed: $error\n$stackTrace');
@@ -2043,7 +2112,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     widget.book.highlights.add(markup);
     setState(_clearTextSelection);
     try {
-      await widget.onSave();
+      await _saveAnnotationEdit();
     } catch (error) {
       widget.book.highlights.remove(markup);
       if (mounted) {
@@ -2076,6 +2145,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     if (_choosingWord) _cancelPick();
     penHover.reset();
     if (activeTool != tool) {
+      _vertices.clear();
+      _regions.clear();
       _pendingTextMarkup = null;
       _pdfSelectionRequestId++;
     }
@@ -2231,6 +2302,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       selectedMarkupIndex = null;
       _clearTextSelection();
     });
+    if (const {ReaderTool.polyLength, ReaderTool.area, ReaderTool.perimeter}.contains(tool)) {
+      ScaffoldMessenger.of(context).showTimedNotice(
+        SnackBar(content: Text(_appStrings(context).tapVertices)),
+      );
+    }
   }
 
   String get _searchSelection =>
@@ -2637,11 +2713,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
             defaultTargetPlatform == TargetPlatform.iOS);
     _setLandscape(phone);
     final rotate = phone && media.orientation == Orientation.portrait;
-    return RotatedBox(
+    return AbsorbPointer(
+      absorbing: _restoringHistory,
+      child: RotatedBox(
       quarterTurns: rotate ? 1 : 0,
       child: MediaQuery(
         data: rotate ? media.copyWith(size: media.size.flipped) : media,
         child: Builder(builder: _buildReader),
+      ),
       ),
     );
   }
@@ -2695,6 +2774,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     final compact = width < 560;
     final split = _PaneScope.maybeOf(context)?.splitReader;
     final statistics = AppSettingsScope.maybeOf(context)?.onStatistics;
+    final dockTop = _barsHidden && _selectionNearBottom && _searchSelection.isNotEmpty;
+    final actions = _readerActions(context, strings, isPdf, ink, dockTop);
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _handleReaderPointerDown,
@@ -2715,7 +2796,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         resizeToAvoidBottomInset: false,
         backgroundColor: _preferences.readerBackground.color,
         extendBody: _barsHidden,
-        appBar: _barsHidden ? null : AppBar(
+        extendBodyBehindAppBar: dockTop,
+        appBar: dockTop
+            ? PreferredSize(preferredSize: const Size.fromHeight(64), child: actions!)
+            : _barsHidden ? null : AppBar(
           leading: Navigator.of(context).canPop()
               ? _guard(const BackButton())
               : null,
@@ -2926,7 +3010,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                     await _sleepSettings();
                     return;
                   }
-                  if (v == 'note') {
+                  if (v == 'note' && context.mounted) {
                     await _editBookNote(context, widget.book, widget.onSave);
                   }
                 },
@@ -3042,9 +3126,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                       pdfTextSearcher.pageTextMatchPaintCallback,
                     ],
                     pageOverlaysBuilder: (overlayContext, pageRect, page) {
-                      final pageMarkups =
-                          pdfMarkupsByPage[page.pageNumber] ??
-                          const <BookMarkup>[];
+                      final pageMarkups = [
+                        ...?pdfMarkupsByPage[page.pageNumber],
+                        for (final rect in _regions[page.pageNumber] ?? const <Rect>[])
+                          BookMarkup(page: page.pageNumber, kind: 'redaction',
+                              points: [rect.topLeft, rect.bottomRight]),
+                        if (_vertexPage == page.pageNumber && _vertices.isNotEmpty)
+                          BookMarkup(page: page.pageNumber, kind: 'polyLine',
+                              points: _vertices, color: _preferences.readerMarkupColor),
+                      ];
                       final pageInk = _pageInk(page.pageNumber);
                       final pageImages =
                           pdfImagesByPage[page.pageNumber] ??
@@ -3067,6 +3157,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                         return const [];
                       final area = pageRect.size;
                       return [
+                        if (_vertexPage == page.pageNumber)
+                          for (final point in _vertices)
+                            Positioned(
+                              left: point.dx * area.width - 4, top: point.dy * area.height - 4,
+                              child: IgnorePointer(child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Color(_preferences.readerMarkupColor),
+                                  shape: BoxShape.circle, border: Border.all(color: Colors.white)),
+                                child: const SizedBox.square(dimension: 8),
+                              )),
+                            ),
                         Positioned.fill(
                           child: Listener(
                             behavior: HitTestBehavior.translucent,
@@ -3227,6 +3328,23 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                           ),
                         ),
                       ];
+                    },
+                    buildContextMenu: (context, params) {
+                      final delegate = params.textSelectionDelegate;
+                      if (!params.isTextSelectionEnabled || delegate.hasSelectedText ||
+                          delegate.isSelectingAllText) return null;
+                      return Align(
+                        alignment: Alignment.topLeft,
+                        child: AdaptiveTextSelectionToolbar.buttonItems(
+                          anchors: TextSelectionToolbarAnchors(primaryAnchor: params.anchorA),
+                          buttonItems: [
+                            ContextMenuButtonItem(
+                              type: ContextMenuButtonType.selectAll,
+                              onPressed: () => delegate.selectAllText(),
+                            ),
+                          ],
+                        ),
+                      );
                     },
                     textSelectionParams: PdfTextSelectionParams(
                       enabled: !_choosingWord && activeTool != ReaderTool.pan,
@@ -4062,7 +4180,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                 borderRadius: BorderRadius.circular(20),
                 child: _guard(_objectActions()),
               ),
-        bottomNavigationBar: _barsHidden && !_showSelectionActions ? null : ColoredBox(
+        bottomNavigationBar: dockTop ? null : actions,
+      ),
+    );
+  }
+
+  Widget? _readerActions(BuildContext context, AppLocalizations strings,
+      bool isPdf, Color ink, bool dockTop) {
+    if (_barsHidden && !_showSelectionActions) return null;
+    return ColoredBox(
           color: _preferences.readerBackground.color,
           child: Theme(
             data: Theme.of(context).copyWith(
@@ -4083,9 +4209,37 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
               ),
             ),
             child: SafeArea(
+              bottom: !dockTop,
+              top: dockTop,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_vertices.isNotEmpty)
+                    Row(children: [
+                      IconButton(
+                        tooltip: strings.cancel,
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(_vertices.clear),
+                      ),
+                      IconButton(
+                        tooltip: strings.undo,
+                        icon: const Icon(Icons.undo),
+                        onPressed: () => setState(() => _vertices.removeLast()),
+                      ),
+                      Text('${_vertices.length}'),
+                      Expanded(child: TextButton.icon(
+                        icon: const Icon(Icons.check),
+                        label: Text(strings.finishVertices),
+                        onPressed: _vertices.length < (activeTool == ReaderTool.polyLength ? 2 : 3)
+                            ? null : () {
+                          final points = List.of(_vertices);
+                          setState(_vertices.clear);
+                          unawaited(_finishMarkupGesture(
+                            activeTool!, points, _vertexPage, _vertexArea, precise: true,
+                          ));
+                        },
+                      )),
+                    ]),
                   if (_choosingWord)
                     Row(
                       children: [
@@ -4103,23 +4257,44 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                       vertical: 6,
                     ),
                     child: SingleChildScrollView(
+                      key: ValueKey(_showSelectionActions),
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Tooltip(
-                            message: strings.annotationTools,
-                            child: TextButton.icon(
-                              onPressed: _openToolPicker,
-                              icon: Icon(
-                                activeTool?.icon ?? Icons.build_outlined,
-                              ),
-                              label: Text(
-                                activeTool?.localizedLabel(strings) ??
-                                    strings.tools,
-                              ),
+                          if (!isPdf && selectedText.isNotEmpty && !selectedTextIsOcr) ...[
+                            TextButton.icon(
+                              onPressed: () => keys.Clipboard.setData(keys.ClipboardData(text: selectedText)),
+                              icon: const Icon(Icons.copy),
+                              label: Text(MaterialLocalizations.of(context).copyButtonLabel),
                             ),
-                          ),
+                            IconButton(
+                              tooltip: strings.uiSelectAll,
+                              onPressed: () {
+                                final editor = _selectionEditor ?? FocusManager.instance.primaryFocus
+                                    ?.context?.findAncestorStateOfType<EditableTextState>();
+                                if (editor != null && editor.mounted) {
+                                  editor.selectAll(SelectionChangedCause.toolbar);
+                                }
+                              },
+                              icon: const Icon(Icons.select_all),
+                            ),
+                          ],
+                          if (isPdf && selectedText.isNotEmpty && !selectedTextIsOcr &&
+                              pdfController.isReady) ...[
+                            if (pdfController.textSelectionDelegate.isCopyAllowed)
+                              TextButton.icon(
+                                onPressed: () => pdfController.textSelectionDelegate.copyTextSelection(),
+                                icon: const Icon(Icons.copy),
+                                label: Text(MaterialLocalizations.of(context).copyButtonLabel),
+                              ),
+                            if (!pdfController.textSelectionDelegate.isSelectingAllText)
+                              IconButton(
+                                tooltip: strings.uiSelectAll,
+                                onPressed: () => pdfController.textSelectionDelegate.selectAllText(),
+                                icon: const Icon(Icons.select_all),
+                              ),
+                          ],
                           if (_searchSelection.isNotEmpty)
                             _searchMenu(_searchSelection),
                           if (_canHighlightSelection &&
@@ -4160,6 +4335,29 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                 ),
                               ),
                             ),
+                          IconButton(
+                            tooltip: strings.undo,
+                            onPressed: _history.canUndo && _pendingEdits == 0 ? () => _moveHistory(false) : null,
+                            icon: const Icon(Icons.undo),
+                          ),
+                          IconButton(
+                            tooltip: strings.redoEdit,
+                            onPressed: _history.canRedo && _pendingEdits == 0 ? () => _moveHistory(true) : null,
+                            icon: const Icon(Icons.redo),
+                          ),
+                          Tooltip(
+                            message: strings.annotationTools,
+                            child: TextButton.icon(
+                              onPressed: _openToolPicker,
+                              icon: Icon(
+                                activeTool?.icon ?? Icons.build_outlined,
+                              ),
+                              label: Text(
+                                activeTool?.localizedLabel(strings) ??
+                                    strings.tools,
+                              ),
+                            ),
+                          ),
                           for (final tool in ReaderTool.values)
                             if (_available(tool) &&
                                 (!isExternalSearchTool(tool) ||
@@ -4230,8 +4428,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
               ),
             ),
           ),
-        ),
-      ),
     );
   }
 
@@ -4291,7 +4487,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     }, mapOffset: (i) => _sourceOffset(i, range.start) - range.start);
   }
 
+  EditableTextState? _selectionEditor;
+
   Widget _selectableBody(TextRange range) => SelectableText.rich(
+    contextMenuBuilder: (_, editor) {
+      _selectionEditor = editor;
+      return const SizedBox.shrink();
+    },
     key: ValueKey(
       'reader-selectable-${range.start}-${range.end}-$_textSelectionRevision',
     ),
@@ -4548,7 +4750,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       if (widget.book.ext == 'pdf') {
         await _rebuildPdf();
       } else {
-        await widget.onSave();
+        await _saveAnnotationEdit();
       }
     } catch (error) {
       if (index < items.length &&
@@ -5820,6 +6022,96 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     }
   }
 
+  bool _exportingAnnotations = false;
+
+  Future<void> _exportEditablePdf() async {
+    if (_exportingAnnotations || !pdfController.isReady) return;
+    final strings = _appStrings(context);
+    final book = widget.book;
+    final pages = pdfController.pages.map((p) => Size(p.width, p.height)).toList();
+    final annotations = <Map<String, dynamic>>[];
+    _exportingAnnotations = true;
+    try {
+      final ink = List.of(book.inkStrokes);
+      final marks = List.of(book.markups);
+      final images = List.of(book.images);
+      final texts = List.of(book.textAnnotations);
+      for (final h in book.highlights) {
+        final byPage = <int, List<List<List<double>>>>{};
+        for (final box in h.pdfBoxes) {
+          (byPage[box.page] ??= []).add([
+            for (final point in box.normalizedQuad.points) [point.dx, point.dy],
+          ]);
+        }
+        for (final entry in byPage.entries) {
+          annotations.add({
+            'page': entry.key, 'subtype': 'Highlight', 'color': h.color,
+            'contents': h.note, 'quads': entry.value, 'opacity': .34,
+          });
+        }
+      }
+      Map<String, dynamic> appearance(_PdfRaster raster) => {
+        'png': base64Encode(raster.bytes), 'left': raster.bounds.x,
+        'bottom': raster.bounds.y, 'rw': raster.bounds.width, 'rh': raster.bounds.height,
+      };
+      for (final stroke in ink) {
+        if (stroke.points.isEmpty) continue;
+        annotations.add({
+          ...stroke.toJson(), 'subtype': 'Ink', 'opacity': (stroke.color >>> 24) / 255,
+          if (stroke.points.length == 1)
+            ...appearance(await _inkPng(strings, [stroke],
+                pages[stroke.page - 1].width, pages[stroke.page - 1].height)),
+        });
+      }
+      for (final m in marks.where((m) => !m.hidden)) {
+        final size = pages[m.page - 1];
+        final subtype = editablePdfSubtype(m);
+        annotations.add({
+          'page': m.page, 'subtype': subtype, 'id': m.id, 'contents': m.text,
+          'author': m.author, 'replies': m.replies, 'color': m.color,
+          'flags': m.protected ? 192 : 0, 'width': m.width,
+          'opacity': subtype == 'Highlight' ? m.opacity * .3 : m.opacity,
+          'points': [for (final p in m.points) [p.dx, p.dy]],
+          'quads': [
+            for (final q in m.quads) [for (final p in q.points) [p.dx, p.dy]],
+          ],
+          if (subtype == 'Stamp')
+            ...appearance(await _markupPng(strings, [m], m.page, size.width, size.height)),
+        });
+      }
+      for (final image in images) {
+        final size = pages[image.page - 1];
+        annotations.add({
+          'page': image.page, 'subtype': 'Stamp',
+          ...appearance(await _imageOnPagePng(strings, image, base64Decode(image.data),
+              size.width, size.height)),
+        });
+      }
+      for (final text in texts) {
+        final size = pages[text.page - 1];
+        annotations.add({
+          'page': text.page, 'subtype': 'FreeText', 'contents': text.text,
+          'fontSize': text.fontSize, 'color': text.color,
+          ...appearance(await _textAnnotationsPng(strings, [text], size.width, size.height)),
+        });
+      }
+      final result = await addPdfVectors(
+        await book.readPdfSource(), jsonEncode({'annotations': annotations}),
+      );
+      if (!mounted) return;
+      final name = book.name.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '')
+          .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_');
+      await FilePicker.saveFile(fileName: '$name-ReadCon.pdf',
+          mimeType: 'application/pdf', bytes: result);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showTimedNotice(
+        SnackBar(content: Text(strings.saveMarkupPdfError(errorText(error)))),
+      );
+    } finally {
+      _exportingAnnotations = false;
+    }
+  }
+
   Future<void> _showHighlights() async {
     final b = widget.book;
     final strings = AppLocalizations.of(context)!;
@@ -5987,6 +6279,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                     ),
                     Wrap(
                       children: [
+                        if (kIsWeb && b.ext == 'pdf')
+                          TextButton.icon(
+                            label: Text(strings.editablePdf),
+                            icon: const Icon(Icons.picture_as_pdf),
+                            onPressed: () {
+                              Navigator.pop(sheet);
+                              unawaited(_exportEditablePdf());
+                            },
+                          ),
                         IconButton(
                           tooltip: strings.copyCards,
                           icon: const Icon(Icons.copy),
@@ -6198,7 +6499,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                               final previous = item.note;
                                               item.note = result.text;
                                               try {
-                                                await widget.onSave();
+                                                await _persistReaderChanges();
                                               } catch (error) {
                                                 item.note = previous;
                                                 if (mounted)
@@ -6294,6 +6595,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       }
       if (!mounted) return;
     }
+    if (_pendingEdits == 0) _history._captureBeforeErase(b);
     final count = removal.length;
     final undo = <void Function()>[];
     void erase<T>(List<T> list, Set<Object> targets) {
@@ -6380,6 +6682,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     if (removal.any((item) => item is BookAudioNote)) {
       await _stopRemovedAudio(removal);
     }
+    final erased = _history._entries[_history._index];
     var restored = false;
     if (mounted) {
       ScaffoldMessenger.of(context).removeCurrentSnackBar();
@@ -6394,6 +6697,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
             onPressed: () async {
               if (!mounted || restored) return;
               restored = true;
+              if (rebuild && !removal.any((item) => item is int || item is BookAudioNote) &&
+                  identical(erased, _history._entries[_history._index]) && erased.matches(b)) {
+                await _moveHistory(false);
+                return;
+              }
               _inkIndex.invalidate();
               for (final restore in undo.reversed) {
                 restore();
