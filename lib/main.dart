@@ -26,6 +26,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
+        Drag,
         DragStartBehavior,
         EagerGestureRecognizer,
         kLongPressTimeout,

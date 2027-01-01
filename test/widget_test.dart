@@ -1504,6 +1504,127 @@ void main() {
     });
   }
 
+  for (final hidden in [true, false]) {
+    testWidgets('reading mode keeps selection actions available (hidden: $hidden)', (
+      tester,
+    ) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      await openPagedBook(tester);
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.readingMode));
+      await tester.pumpAndSettle();
+      if (hidden) {
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+      }
+
+      Scaffold reader() => tester.widget<Scaffold>(find.byType(Scaffold));
+      expect(reader().bottomNavigationBar == null, hidden);
+      final pages = find.byType(PageView);
+      final viewport = tester.getRect(pages);
+      final body = find.byType(SelectableText).hitTestable().first;
+      final point = tester.getRect(body).topLeft + const Offset(12, 12);
+      await tester.longPressAt(point);
+      await tester.pump();
+
+      void expectSelection() {
+        expect(reader().appBar == null, hidden);
+        expect(reader().bottomNavigationBar, isNotNull);
+        expect(tester.getRect(pages), viewport);
+        expect(find.byTooltip(strings.dictionaryLookup), findsOneWidget);
+        final editable = tester.widget<EditableText>(
+          find.descendant(of: body, matching: find.byType(EditableText)),
+        );
+        final value = editable.controller.value;
+        expect(value.selection.textInside(value.text).trim(), 'texto');
+      }
+
+      expectSelection();
+      await tester.pump(const Duration(seconds: 3));
+      expectSelection();
+      await tester.tapAt(point + const Offset(0, 60));
+      await tester.pump();
+      expect(find.byTooltip(strings.dictionaryLookup), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      expect(reader().bottomNavigationBar, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final spread in [false, true]) {
+    testWidgets('volume and paging keys navigate one spread (spread: $spread)', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final book = await openPagedBook(tester, twoPages: spread);
+      Future<void> press(LogicalKeyboardKey key, int page) async {
+        final handled = await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        expect(book.currentPage, page, reason: '$key handled=$handled');
+      }
+
+      final next = spread ? 3 : 2;
+      await press(LogicalKeyboardKey.audioVolumeUp, next);
+      await press(LogicalKeyboardKey.audioVolumeDown, 1);
+      await press(LogicalKeyboardKey.audioVolumeDown, 1);
+      await press(LogicalKeyboardKey.pageDown, next);
+      await press(LogicalKeyboardKey.pageUp, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final swipe in [true, false]) {
+    testWidgets('turning a page clears the previous selection (swipe: $swipe)', (
+      tester,
+    ) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      final book = await openPagedBook(tester);
+      if (swipe) {
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(strings.readingMode));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+      }
+      final body = find.byType(SelectableText).hitTestable().first;
+      await tester.longPressAt(tester.getRect(body).topLeft + const Offset(12, 12));
+      await tester.pump();
+      final dynamic reader = tester.state(find.byType(ReaderPage));
+      expect(reader.selectedText, 'texto');
+
+      Future<void> turn(int direction) async {
+        if (swipe) {
+          final rect = tester.getRect(find.byType(PageView));
+          await tester.dragFrom(
+            rect.center + Offset(direction * rect.width * .35, 0),
+            Offset(-direction * rect.width * .75, 0),
+          );
+        } else {
+          await tester.tap(find.byTooltip(
+            direction > 0 ? strings.nextPage : strings.previousPage,
+          ));
+        }
+        await tester.pumpAndSettle();
+        expect(reader.selectedText, isEmpty);
+        expect(reader.selectionStart, isNull);
+        expect(reader.selectionEnd, isNull);
+        expect(find.byTooltip(strings.dictionaryLookup), findsNothing);
+      }
+
+      await turn(1);
+      expect(book.currentPage, 2);
+      await turn(-1);
+      expect(book.currentPage, 1);
+      final editable = tester.widget<EditableText>(
+        find.descendant(of: body, matching: find.byType(EditableText)),
+      );
+      expect(editable.controller.selection.isCollapsed, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('reading mode turns pages without revealing the bars on drag', (
     tester,
   ) async {

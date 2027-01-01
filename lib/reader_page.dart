@@ -111,6 +111,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   Timer? _hideBarsTimer;
   final _readerPointers = <int>{};
   static const _pageDragThreshold = 12.0;
+  Drag? _pageDrag;
   Offset? _barTapOrigin;
   Duration _barTapStart = Duration.zero;
 
@@ -408,6 +409,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     _readerFontSize = _preferences.readerFontSize;
     _restoringPdfPage = widget.book.ext == 'pdf';
     WidgetsBinding.instance.addObserver(this);
+    keys.HardwareKeyboard.instance.addHandler(_handlePageKey);
     text = '';
     comicPages = [];
     comicController = PageController();
@@ -612,6 +614,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
 
   @override
   void dispose() {
+    keys.HardwareKeyboard.instance.removeHandler(_handlePageKey);
     _setLandscape(false);
     _hideBarsTimer?.cancel();
     _pdfQueues[widget.book]?.flush();
@@ -700,9 +703,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   void _handlePdfPageChanged(int? pageNumber) {
     if (!mounted || pageNumber == null || _restoringPdfPage ||
         pageNumber == _pdfPage.value) return;
-    final selected = _selectedIndex != null;
-    if (_firstPage((widget.book.currentPage ?? 1) - 1) != _firstPage(pageNumber - 1)) {
+    final selected = _selectedIndex != null || selectedText.isNotEmpty;
+    final previous = _pdfPage.value > 0
+        ? _pdfPage.value
+        : widget.book.currentPage ?? 1;
+    if (_firstPage(previous - 1) != _firstPage(pageNumber - 1)) {
       _clearObjectSelection();
+      _pdfSelectionRequestId++;
+      final selection = pdfController.textSelectionDelegate;
+      if (selection.hasSelectedText || selection.textSelectionPointRange != null) {
+        unawaited(selection.clearTextSelection());
+      }
+      if (selectedText.isNotEmpty || selectedPdfBoxes.isNotEmpty ||
+          _pendingTextMarkup != null) {
+        _clearTextSelection();
+      }
     }
     widget.book.currentPage = pageNumber;
     if (pdfController.pageCount > 0) {
@@ -1009,6 +1024,37 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         .toInt();
   }
 
+  bool _handlePageKey(keys.KeyEvent event) {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!mounted || !_routeCurrent || event.synthesized ||
+        event is! keys.KeyDownEvent || _documentLoading ||
+        _documentLoadError != null || _readerMenuOpen || _choosingWord ||
+        _readerPointers.isNotEmpty ||
+        (state != null && state != AppLifecycleState.resumed) ||
+        _PaneScope.maybeOf(context, listen: false)?.isActive() == false) {
+      return false;
+    }
+    final key = event.logicalKey;
+    final volume = key == keys.LogicalKeyboardKey.audioVolumeUp ||
+        key == keys.LogicalKeyboardKey.audioVolumeDown;
+    if (volume && (isSpeaking || _playingNote != null || _isRecordingAudio)) {
+      return false;
+    }
+    final step = switch (key) {
+      keys.LogicalKeyboardKey.audioVolumeUp || keys.LogicalKeyboardKey.pageDown => 1,
+      keys.LogicalKeyboardKey.audioVolumeDown || keys.LogicalKeyboardKey.pageUp => -1,
+      _ => 0,
+    };
+    if (step == 0) return false;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    final editable = focus?.findAncestorWidgetOfExactType<EditableText>();
+    if (editable != null && !editable.readOnly) return false;
+    final target = _firstPage(_readingPageIndex) + step * _stride;
+    if (target < 0 || target >= _readingPageCount) return false;
+    unawaited(_navigateToPage(target));
+    return true;
+  }
+
   Future<void> _navigateToPage(int index) async {
     final lastPage = _readingPageCount - 1;
     if (lastPage < 0) return;
@@ -1065,11 +1111,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     _scheduleBarHiding();
   }
 
+  bool get _showSelectionActions =>
+      !_choosingWord && _searchSelection.isNotEmpty;
+
   void _scheduleBarHiding() {
     _hideBarsTimer?.cancel();
     if (!mounted || !_readingMode || _barsHidden || _readerMenuOpen ||
         _readerPointers.isNotEmpty) return;
     _hideBarsTimer = Timer(const Duration(seconds: 2), () {
+      if (_showSelectionActions) return;
       setState(() => _barsHidden = true);
     });
   }
@@ -1090,14 +1140,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     _barTapOrigin = null;
     if (!_readingMode) return;
     if (_barsHidden) {
-      if (!reveal) return;
+      if (!reveal || _showSelectionActions) return;
       setState(() => _barsHidden = false);
     }
     _scheduleBarHiding();
   }
 
   void _handleReaderPointerDown(PointerDownEvent event) {
-    _barTapOrigin = _barsHidden && _readerPointers.isEmpty ? event.position : null;
+    _barTapOrigin = _barsHidden && !_showSelectionActions && _readerPointers.isEmpty
+        ? event.position
+        : null;
     _barTapStart = event.timeStamp;
     _readerPointers.add(event.pointer);
     _hideBarsTimer?.cancel();
@@ -1366,6 +1418,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   void _handleTextPageChanged(int page, int pageCount) {
     if (_isRestoringTextPage || pageCount == 0) return;
     _clearObjectSelection();
+    if (_firstPage(page) != _firstPage(comicPageIndex) &&
+        (selectionStart != null || selectedText.isNotEmpty)) {
+      _clearTextSelection();
+    }
     comicPageIndex = page;
     widget.book.textOffset = _textPageRanges[page].start;
     widget.book.currentPage = page + 1;
@@ -1382,6 +1438,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     selectionEnd = null;
     selectedPdfBoxes = [];
     selectedTextIsOcr = false;
+    _scheduleBarHiding();
   }
 
   Future<void> _toggleStylusMode() async {
@@ -2632,6 +2689,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: _preferences.readerBackground.color,
+        extendBody: _barsHidden,
         appBar: _barsHidden ? null : AppBar(
           leading: Navigator.of(context).canPop()
               ? _guard(const BackButton())
@@ -3144,6 +3202,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                               selectedPdfBoxes = [];
                               selectedTextIsOcr = false;
                             });
+                            _scheduleBarHiding();
                           }
                           return;
                         }
@@ -3506,11 +3565,32 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                 children: [
                                   IgnorePointer(
                                     ignoring: acceptsPointerInput ||
-                                        activeTool == ReaderTool.pan ||
-                                        (_barsHidden && activeTool == null &&
-                                            selectedText.isEmpty),
+                                        activeTool == ReaderTool.pan,
                                     child: pageReader,
                                   ),
+                                  if (_barsHidden &&
+                                      activeTool == null &&
+                                      !_touchLocked &&
+                                      selectedTextAnnotationIndex == null &&
+                                      _pageAxis == Axis.horizontal)
+                                    Positioned.fill(
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.translucent,
+                                        excludeFromSemantics: true,
+                                        onHorizontalDragStart: (details) {
+                                          _pageDrag = comicController.position.drag(
+                                            details,
+                                            () => _pageDrag = null,
+                                          );
+                                        },
+                                        onHorizontalDragUpdate: (details) =>
+                                            _pageDrag?.update(details),
+                                        onHorizontalDragEnd: (details) =>
+                                            _pageDrag?.end(details),
+                                        onHorizontalDragCancel: () =>
+                                            _pageDrag?.cancel(),
+                                      ),
+                                    ),
                                   Positioned.fill(
                                     child: IgnorePointer(
                                       child: _DrawingLayers(
@@ -3941,7 +4021,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                 borderRadius: BorderRadius.circular(20),
                 child: _guard(_objectActions()),
               ),
-        bottomNavigationBar: _barsHidden ? null : ColoredBox(
+        bottomNavigationBar: _barsHidden && !_showSelectionActions ? null : ColoredBox(
           color: _preferences.readerBackground.color,
           child: Theme(
             data: Theme.of(context).copyWith(
@@ -3973,8 +4053,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                         _guard(TextButton(onPressed: _cancelPick, child: Text(strings.cancel))),
                       ],
                     ),
-                  _pageNavigationBar(strings),
-                  if (activeSearchQuery.isNotEmpty) _guard(_searchStatusBar(isPdf)),
+                  if (!_barsHidden) _pageNavigationBar(strings),
+                  if (!_barsHidden && activeSearchQuery.isNotEmpty)
+                    _guard(_searchStatusBar(isPdf)),
                   _guard(Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
