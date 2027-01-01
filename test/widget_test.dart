@@ -1552,6 +1552,57 @@ void main() {
     });
   }
 
+  for (final swipe in [true, false]) {
+    testWidgets('turning a page clears the previous selection (swipe: $swipe)', (
+      tester,
+    ) async {
+      final strings = lookupAppLocalizations(const Locale('pt'));
+      final book = await openPagedBook(tester);
+      if (swipe) {
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(strings.readingMode));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+      }
+      final body = find.byType(SelectableText).hitTestable().first;
+      await tester.longPressAt(tester.getRect(body).topLeft + const Offset(12, 12));
+      await tester.pump();
+      final dynamic reader = tester.state(find.byType(ReaderPage));
+      expect(reader.selectedText, 'texto');
+
+      Future<void> turn(int direction) async {
+        if (swipe) {
+          final rect = tester.getRect(find.byType(PageView));
+          await tester.dragFrom(
+            rect.center + Offset(direction * rect.width * .35, 0),
+            Offset(-direction * rect.width * .75, 0),
+          );
+        } else {
+          await tester.tap(find.byTooltip(
+            direction > 0 ? strings.nextPage : strings.previousPage,
+          ));
+        }
+        await tester.pumpAndSettle();
+        expect(reader.selectedText, isEmpty);
+        expect(reader.selectionStart, isNull);
+        expect(reader.selectionEnd, isNull);
+        expect(find.byTooltip(strings.dictionaryLookup), findsNothing);
+      }
+
+      await turn(1);
+      expect(book.currentPage, 2);
+      await turn(-1);
+      expect(book.currentPage, 1);
+      final editable = tester.widget<EditableText>(
+        find.descendant(of: body, matching: find.byType(EditableText)),
+      );
+      expect(editable.controller.selection.isCollapsed, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('reading mode turns pages without revealing the bars on drag', (
     tester,
   ) async {

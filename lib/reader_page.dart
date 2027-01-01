@@ -701,9 +701,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   void _handlePdfPageChanged(int? pageNumber) {
     if (!mounted || pageNumber == null || _restoringPdfPage ||
         pageNumber == _pdfPage.value) return;
-    final selected = _selectedIndex != null;
-    if (_firstPage((widget.book.currentPage ?? 1) - 1) != _firstPage(pageNumber - 1)) {
+    final selected = _selectedIndex != null || selectedText.isNotEmpty;
+    final previous = _pdfPage.value > 0
+        ? _pdfPage.value
+        : widget.book.currentPage ?? 1;
+    if (_firstPage(previous - 1) != _firstPage(pageNumber - 1)) {
       _clearObjectSelection();
+      _pdfSelectionRequestId++;
+      final selection = pdfController.textSelectionDelegate;
+      if (selection.hasSelectedText || selection.textSelectionPointRange != null) {
+        unawaited(selection.clearTextSelection());
+      }
+      if (selectedText.isNotEmpty || selectedPdfBoxes.isNotEmpty ||
+          _pendingTextMarkup != null) {
+        _clearTextSelection();
+      }
     }
     widget.book.currentPage = pageNumber;
     if (pdfController.pageCount > 0) {
@@ -1373,6 +1385,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   void _handleTextPageChanged(int page, int pageCount) {
     if (_isRestoringTextPage || pageCount == 0) return;
     _clearObjectSelection();
+    if (_firstPage(page) != _firstPage(comicPageIndex) &&
+        (selectionStart != null || selectedText.isNotEmpty)) {
+      _clearTextSelection();
+    }
     comicPageIndex = page;
     widget.book.textOffset = _textPageRanges[page].start;
     widget.book.currentPage = page + 1;
@@ -3521,7 +3537,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                   ),
                                   if (_barsHidden &&
                                       activeTool == null &&
-                                      selectedText.isEmpty &&
                                       !_touchLocked &&
                                       selectedTextAnnotationIndex == null &&
                                       _pageAxis == Axis.horizontal)
