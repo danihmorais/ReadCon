@@ -25,13 +25,20 @@ class StudyFilter {
     final due = <StudyTarget>[], fresh = <StudyTarget>[];
     for (final deck in decks) {
       if (deck.archived || deck.folder || !ids.contains(deck.id)) continue;
+      var remaining = deck.remainingNew(now);
       for (final c in deck.cards) {
         if (!c.isDue(now) ||
             wanted.isNotEmpty &&
                 !c.tags.any((t) => wanted.contains(t.toLowerCase()))) {
           continue;
         }
-        (c.isNew ? fresh : due).add(StudyTarget(deck, c.id));
+        if (c.isNew) {
+          if (remaining == 0) continue;
+          remaining--;
+          fresh.add(StudyTarget(deck, c.id));
+        } else {
+          due.add(StudyTarget(deck, c.id));
+        }
       }
     }
     if (limit > 0) {

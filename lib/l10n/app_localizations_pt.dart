@@ -2418,6 +2418,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get queueLabel => 'Fila';
 
   @override
+  String get maxIntervalDays => 'Intervalo máximo em dias (1 a 36500)';
+
+  @override
   String get scheduleLabel => 'Agendamento';
 
   @override
@@ -2427,7 +2430,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get resetOptions => 'Restaurar padrão';
 
   @override
-  String get defaultQueue => 'Vencidos e até 20 novos';
+  String get defaultQueue => 'Vencidos e até 20 novos por dia';
 
   @override
   String get sessionLimit => 'Limite por sessão';

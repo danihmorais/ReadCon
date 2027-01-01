@@ -30,6 +30,7 @@ class StudyRun {
     }
   }
   final List<StudyTarget> queue;
+  final againCounts = <StudyTarget, int>{};
   List<int> grades = List.filled(4, 0);
   int completedMs = 0, elapsedMs = 0;
   bool paused = false, revealed = false;
@@ -45,6 +46,10 @@ class StudyRun {
       ],
       'content': _content(queue.firstOrNull?.card),
       'version': queue.firstOrNull?.card?.reviewCount,
+      'again': [
+        for (final e in againCounts.entries)
+          [e.key.deck.id, e.key.cardId, e.key.card?.reviewCount, e.value],
+      ],
       'grades': grades,
       'total': completedMs,
       'elapsed': elapsedMs,
@@ -90,6 +95,19 @@ class StudyRun {
       final run = StudyRun(targets)
         ..grades = grades
         ..completedMs = m['total'];
+      if (m['again'] is List) {
+        final byId = {for (final t in targets) (t.deck.id, t.cardId): t};
+        for (final row in m['again'] as List) {
+          if (row is! List || row.length != 4 || row[0] is! String ||
+              row[1] is! String || row[2] is! int || row[3] is! int ||
+              row[3] <= 0 || versions[row[0]]?[row[1]] != row[2]) {
+            continue;
+          }
+          final target = byId[(row[0], row[1])] ??
+              StudyTarget(index[row[0]]!, row[1]);
+          run.againCounts[target] = row[3];
+        }
+      }
       if (same && targets.first == first && m['content'] == _content(first.card)) {
         run
           ..elapsedMs = m['elapsed'] is int && m['elapsed'] >= 0 ? m['elapsed'] : 0

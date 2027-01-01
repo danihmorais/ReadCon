@@ -3109,7 +3109,11 @@ String exportAnkiText(FlashcardDeck deck, {bool csv = false}) {
     '#html:true',
     '#tags column:3',
     for (final card in deck.cards)
-      [card.front, card.back, card.tags.map(_encodeAnkiTag).join(' ')].map(quote).join(separator),
+      [
+        _ankiFieldHtml(card.front),
+        _ankiFieldHtml(card.back),
+        card.tags.map(_encodeAnkiTag).join(' '),
+      ].map(quote).join(separator),
   ].join('\n');
 }
 
@@ -3161,7 +3165,7 @@ class DeckSummary {
       } else if (card.isDue(at)) {
         due++;
       } else {
-        final date = card.dueAt!;
+        final date = card.availableAt!;
         futureDue.add(date.millisecondsSinceEpoch);
         if (next == null || date.isBefore(next!)) next = date;
       }

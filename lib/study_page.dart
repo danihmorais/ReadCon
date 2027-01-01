@@ -151,8 +151,8 @@ class _StudyPageState extends State<StudyPage> {
     _editTimer = Timer(const Duration(milliseconds: 400), () => _persist());
   }
   final List<Future<void> Function()> _undoHistory = [];
-  final List<StudyTarget> _againTargets = [];
-  final Map<StudyTarget, int> _againCounts = {};
+  Map<StudyTarget, int> get _againCounts => run.againCounts;
+  Iterable<StudyTarget> get _againTargets => _againCounts.keys;
   bool _invite = false;
   bool get _revealed => run.revealed;
   int get _index => run.grades.fold(0, (a, b) => a + b);
@@ -209,7 +209,7 @@ class _StudyPageState extends State<StudyPage> {
     );
     if (!run.paused) _timer.start();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || run.paused || _saving || _currentCard == null) return;
+      if (!mounted || !_timer.isRunning || _currentCard == null) return;
       if (_deck.settings['timer'] == true) _seconds.value = elapsed.inSeconds;
       if (_timer.elapsed.inSeconds % 5 == 0) _persist(tick: true);
     });
@@ -256,6 +256,18 @@ class _StudyPageState extends State<StudyPage> {
       }
     });
     _persist();
+  }
+
+  Future<void> _visit(Future<void> Function() open) async {
+    final resume = _timer.isRunning;
+    _timer.stop();
+    try {
+      await open();
+    } finally {
+      if (mounted && resume && !run.paused && !_saving && _currentCard != null) {
+        _timer.start();
+      }
+    }
   }
 
   void _pause() {
@@ -350,7 +362,6 @@ class _StudyPageState extends State<StudyPage> {
         if (rating == FlashcardRating.again) {
           final count = (_againCounts[target] ?? 0) + 1;
           _againCounts[target] = count;
-          if (count == 1) _againTargets.add(target);
         }
         if (repeat) {
           run.queue.add(target);
@@ -398,7 +409,6 @@ class _StudyPageState extends State<StudyPage> {
                     final count = _againCounts[target] ?? 0;
                     if (count <= 1) {
                       _againCounts.remove(target);
-                      _againTargets.remove(target);
                     } else {
                       _againCounts[target] = count - 1;
                     }
@@ -624,7 +634,7 @@ class _StudyPageState extends State<StudyPage> {
         : IconButton(
             tooltip: strings.cardDetails,
             icon: const Icon(Icons.info_outline),
-            onPressed: () => showMemory(context, _deck, card),
+            onPressed: _saving ? null : () => _visit(() => showMemory(context, _deck, card)),
           );
     final total = _index + run.queue.length;
     final progress = strings.progressCounter(math.min(_index + 1, total), total);
@@ -637,7 +647,7 @@ class _StudyPageState extends State<StudyPage> {
             IconButton(
               tooltip: strings.statistics,
               icon: const Icon(Icons.insights_outlined, size: 20),
-              onPressed: () => Navigator.push(
+              onPressed: _saving ? null : () => _visit(() => Navigator.push<void>(
                 context,
                 MaterialPageRoute(
                   builder: (_) => StudyDashboard(
@@ -645,7 +655,7 @@ class _StudyPageState extends State<StudyPage> {
                     title: _deck._displayName(context),
                   ),
                 ),
-              ),
+              )),
             ),
             ..._infoActions(context, includeStatistics: false, includeEditorInfo: false),
           ],

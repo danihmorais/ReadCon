@@ -272,8 +272,15 @@ class BookFlashcard {
   bool get isNew => reviewCount == 0 && dueAt == null;
   bool get isCloze => type == 'cloze';
 
+  DateTime? get availableAt {
+    final due = dueAt;
+    if (due == null || intervalDays <= 0) return due;
+    final local = due.toLocal();
+    return DateTime(local.year, local.month, local.day);
+  }
+
   bool isDue(DateTime now) =>
-      !suspended && (dueAt == null || !dueAt!.isAfter(now));
+      !suspended && !(availableAt?.isAfter(now) ?? false);
 
   String displayFront({required bool reveal}) {
     if (!isCloze) return front;
@@ -311,6 +318,7 @@ class BookFlashcard {
     DateTime now, {
     Duration duration = Duration.zero,
     fs.Scheduler? scheduler,
+    int maxIntervalDays = 365,
   }) {
     final before = _reviewState();
     final wasNew = isNew;
@@ -367,7 +375,13 @@ class BookFlashcard {
           delay = Duration(days: intervalDays);
       }
     }
-    if (scheduler == null) fsrsState = null;
+    if (scheduler == null) {
+      fsrsState = null;
+      if (intervalDays > 0) {
+        intervalDays = intervalDays.clamp(1, maxIntervalDays.clamp(1, 36500));
+        delay = Duration(days: intervalDays);
+      }
+    }
     dueAt = now.add(delay);
     reviewCount++;
     lastReviewedAt = now;
@@ -600,7 +614,7 @@ class FlashcardDeck {
         next = 0;
         break;
       }
-      final due = card.dueAt!.millisecondsSinceEpoch;
+      final due = card.availableAt!.millisecondsSinceEpoch;
       if (next == null || due < next) next = due;
     }
     _reviewRevision = _statsRevision;

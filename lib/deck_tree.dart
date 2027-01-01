@@ -630,11 +630,11 @@ List<FlashcardDeck> studyScope(
 List<StudyTarget> scopeQueue(List<FlashcardDeck> decks, DateTime now) {
   final due = <StudyTarget>[], fresh = <StudyTarget>[];
   for (final deck in decks) {
-    final ids = deck.session(now).toSet();
-    for (final card in deck.cards) {
-      if (ids.contains(card.id)) {
-        (card.isNew ? fresh : due).add(StudyTarget(deck, card.id));
-      }
+    final ids = deck.session(now);
+    if (ids.isEmpty) continue;
+    final newIds = {for (final card in deck.cards) if (card.isNew) card.id};
+    for (final id in ids) {
+      (newIds.contains(id) ? fresh : due).add(StudyTarget(deck, id));
     }
   }
   return [...due, ...fresh];

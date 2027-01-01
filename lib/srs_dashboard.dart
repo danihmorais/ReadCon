@@ -237,7 +237,7 @@ class StudyDashboard extends StatelessWidget {
   }
 }
 
-void showMemory(BuildContext context, FlashcardDeck deck, BookFlashcard card) {
+Future<void> showMemory(BuildContext context, FlashcardDeck deck, BookFlashcard card) {
   final now = DateTime.now();
   final s = _appStrings(context);
   final state = memoryFor(card, now);
@@ -245,7 +245,7 @@ void showMemory(BuildContext context, FlashcardDeck deck, BookFlashcard card) {
     state,
     currentDateTime: now.toUtc(),
   );
-  showDialog<void>(
+  return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
       scrollable: true,
