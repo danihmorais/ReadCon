@@ -111,6 +111,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   Timer? _hideBarsTimer;
   final _readerPointers = <int>{};
   static const _pageDragThreshold = 12.0;
+  Drag? _pageDrag;
   Offset? _barTapOrigin;
   Duration _barTapStart = Duration.zero;
 
@@ -3518,6 +3519,30 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                         activeTool == ReaderTool.pan,
                                     child: pageReader,
                                   ),
+                                  if (_barsHidden &&
+                                      activeTool == null &&
+                                      selectedText.isEmpty &&
+                                      !_touchLocked &&
+                                      selectedTextAnnotationIndex == null &&
+                                      _pageAxis == Axis.horizontal)
+                                    Positioned.fill(
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.translucent,
+                                        excludeFromSemantics: true,
+                                        onHorizontalDragStart: (details) {
+                                          _pageDrag = comicController.position.drag(
+                                            details,
+                                            () => _pageDrag = null,
+                                          );
+                                        },
+                                        onHorizontalDragUpdate: (details) =>
+                                            _pageDrag?.update(details),
+                                        onHorizontalDragEnd: (details) =>
+                                            _pageDrag?.end(details),
+                                        onHorizontalDragCancel: () =>
+                                            _pageDrag?.cancel(),
+                                      ),
+                                    ),
                                   Positioned.fill(
                                     child: IgnorePointer(
                                       child: _DrawingLayers(
