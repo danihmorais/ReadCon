@@ -961,8 +961,8 @@ extension _ReaderMarkupTools on _ReaderPageState {
           final end = math.min(range.end, highlight.end);
           if (end <= start) continue;
           final boxes = editable.getBoxesForSelection(TextSelection(
-            baseOffset: start - range.start,
-            extentOffset: end - range.start,
+            baseOffset: _displayOffset(start) - _displayOffset(range.start),
+            extentOffset: _displayOffset(end) - _displayOffset(range.start),
           ));
           if (boxes.any((box) => touchesRect(Rect.fromPoints(
             normalizedPoint(box.toRect().topLeft),

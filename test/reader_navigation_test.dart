@@ -1,10 +1,36 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfrx/pdfrx.dart' show PdfDest, PdfDestCommand, PdfOutlineNode;
 import 'package:readcon/main.dart';
 import 'package:readcon/reader_archive.dart' show readEpubBook, EpubBook;
 
 void main() {
+  test(
+    'PDF groups inherit a valid child and skip unavailable destinations',
+    () {
+      const target = PdfDest(3, PdfDestCommand.fit, null);
+      final chapters = ReaderChapter.fromOutline(const [
+        PdfOutlineNode(
+          title: 'Parte',
+          dest: null,
+          children: [
+            PdfOutlineNode(
+              title: 'Inválido',
+              dest: PdfDest(9, PdfDestCommand.fit, null),
+              children: [],
+            ),
+            PdfOutlineNode(title: 'Válido', dest: target, children: []),
+          ],
+        ),
+      ], 4);
+      expect(chapters.map((c) => c.title), ['Parte', 'Válido']);
+      expect(chapters.map((c) => c.depth), [0, 1]);
+      expect(chapters.map((c) => c.position), [2, 2]);
+      expect(chapters.last.dest, target);
+    },
+  );
+
   for (final nav in [true, false]) {
     test(
       'EPUB ${nav ? 3 : 2} links point into original text after worker transfer',

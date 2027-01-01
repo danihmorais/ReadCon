@@ -111,7 +111,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   Timer? _autoTimer;
   int? _previousPlace;
   int _paceStart = 0, _paceSeconds = 0;
-  List<_Chapter> _chapters = [];
+  List<ReaderChapter> _chapters = [];
   Future<void>? _outlineReady;
   late final _breaks = ReaderHyphens(text);
   int _displayOffset(int pos) => _hyphens ? _breaks.display(pos) : pos;
@@ -503,7 +503,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           final book = await _archive!.epubBook();
           loadedText = book.text;
           _chapters = [
-            for (final c in book.sections) _Chapter(c.title, c.offset, c.depth),
+            for (final c in book.sections) ReaderChapter(c.title, c.offset, c.depth),
           ];
         } finally {
           _archive?.dispose();
@@ -1168,7 +1168,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   }
 
   void _handleReaderPointerDown(PointerDownEvent event) {
-    _stopScroll();
+    if (event.position.dy >= MediaQuery.paddingOf(context).top + kToolbarHeight || _barsHidden) {
+      _stopScroll();
+    }
     _barTapOrigin = _barsHidden && !_showSelectionActions && _readerPointers.isEmpty
         ? event.position
         : null;
@@ -2877,7 +2879,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                   _onReaderMenuClosed();
                   if (v == 'contents') return _contents();
                   if (v == 'comfort') return _comfort();
-                  if (v == 'eta') return _estimate();
+                  if (v == 'eta') return _showReadingEstimate();
                   if (v == 'auto') return _autoScroll();
                   if (v == 'return' && _previousPlace != null) {
                     final target = _previousPlace!;

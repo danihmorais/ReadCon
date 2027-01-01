@@ -1,7 +1,7 @@
 part of 'main.dart';
 
-class _Chapter {
-  _Chapter(
+class ReaderChapter {
+  ReaderChapter(
     this.title,
     this.position,
     this.depth, {
@@ -12,6 +12,43 @@ class _Chapter {
   final int position, depth;
   final PdfDest? dest;
   final bool manual;
+
+  static List<ReaderChapter> fromOutline(
+    List<PdfOutlineNode> roots,
+    int pageCount,
+  ) {
+    final result = <ReaderChapter>[];
+    int? visit(PdfOutlineNode node, int depth) {
+      if (depth > 64) return null;
+      final index = result.length;
+      final page = node.dest?.pageNumber;
+      int? target = page != null && page > 0 && page <= pageCount
+          ? page - 1
+          : null;
+      final direct = target != null;
+      for (final child in node.children) {
+        final first = visit(child, depth + 1);
+        target ??= first;
+      }
+      if (target != null && node.title.trim().isNotEmpty) {
+        result.insert(
+          index,
+          ReaderChapter(
+            node.title.trim(),
+            target,
+            depth,
+            dest: direct ? node.dest : null,
+          ),
+        );
+      }
+      return target;
+    }
+
+    for (final node in roots) {
+      visit(node, 0);
+    }
+    return result;
+  }
 }
 
 int readerMinutes(
@@ -45,37 +82,12 @@ extension _ReaderNavigation on _ReaderPageState {
   int get _length => _flowing ? text.length : _readingPageCount;
 
   Future<void> _readOutline(PdfDocument document) async {
-    final result = <_Chapter>[];
-    int? visit(PdfOutlineNode node, int depth) {
-      if (depth > 64) return null;
-      final index = result.length;
-      final page = node.dest?.pageNumber;
-      int? target = page != null && page > 0 && page <= document.pages.length
-          ? page - 1
-          : null;
-      final direct = target != null;
-      for (final child in node.children) {
-        final first = visit(child, depth + 1);
-        target ??= first;
-      }
-      if (target != null && node.title.trim().isNotEmpty) {
-        result.insert(
-          index,
-          _Chapter(
-            node.title.trim(),
-            target,
-            depth,
-            dest: direct ? node.dest : null,
-          ),
-        );
-      }
-      return target;
-    }
-
+    late final List<ReaderChapter> result;
     try {
-      for (final node in await document.loadOutline()) {
-        visit(node, 0);
-      }
+      result = ReaderChapter.fromOutline(
+        await document.loadOutline(),
+        document.pages.length,
+      );
     } catch (_) {
       return;
     }
@@ -86,14 +98,14 @@ extension _ReaderNavigation on _ReaderPageState {
     }
   }
 
-  List<_Chapter> get _allChapters {
+  List<ReaderChapter> get _allChapters {
     final raw = _options['chapters'];
     final entries = [..._chapters];
     if (raw is List) {
       for (final item in raw.whereType<Map>()) {
         final title = item['title'], at = item['at'];
         if (title is String && at is int && at >= 0 && at < _length) {
-          entries.add(_Chapter(title, at, 0, manual: true));
+          entries.add(ReaderChapter(title, at, 0, manual: true));
         }
       }
     }
@@ -126,6 +138,7 @@ extension _ReaderNavigation on _ReaderPageState {
 
   Future<void> _jumpChapter(int target, {PdfDest? dest}) async {
     _clearObjectSelection();
+    _clearTextSelection();
     if (_flowing) {
       await _goToOffset(target);
     } else if (dest == null || !await pdfController.goToDest(dest)) {
@@ -138,9 +151,9 @@ extension _ReaderNavigation on _ReaderPageState {
   }
 
   Future<bool> _editChapter(
-    List<_Chapter> entries,
+    List<ReaderChapter> entries,
     int current, [
-    _Chapter? old,
+    ReaderChapter? old,
   ]) async {
     final s = _appStrings(context);
     var title = old?.title ?? '';
@@ -208,19 +221,21 @@ extension _ReaderNavigation on _ReaderPageState {
     final current = _place;
     var entries = _allChapters;
     var query = '';
-    final hidden = <_Chapter>{};
-    final choice = await showModalBottomSheet<_Chapter>(
+    final hidden = <ReaderChapter>{};
+    final choice = await showModalBottomSheet<ReaderChapter>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (sheet) => StatefulBuilder(
         builder: (ctx, update) {
           final active = entries.where((e) => e.position <= current).lastOrNull;
-          final rows = <(_Chapter, bool)>[];
+          final rows = <(ReaderChapter, bool)>[];
           int? collapsed;
           for (final (i, c) in entries.indexed) {
             if (query.isNotEmpty) {
-              if (c.title.toLowerCase().contains(query)) rows.add((c, false));
+              if (foldReaderSearch(c.title).contains(query)) {
+                rows.add((c, false));
+              }
               continue;
             }
             if (collapsed != null && c.depth > collapsed) continue;
@@ -230,7 +245,7 @@ extension _ReaderNavigation on _ReaderPageState {
               (entries.elementAtOrNull(i + 1)?.depth ?? 0) > c.depth,
             ));
           }
-          Future<void> edit([_Chapter? c]) async {
+          Future<void> edit([ReaderChapter? c]) async {
             if (await _editChapter(entries, current, c) && ctx.mounted) {
               update(() => entries = _allChapters);
             }
@@ -263,7 +278,7 @@ extension _ReaderNavigation on _ReaderPageState {
                         hintText: s.search,
                       ),
                       onChanged: (v) =>
-                          update(() => query = v.trim().toLowerCase()),
+                          update(() => query = foldReaderSearch(v.trim())),
                     ),
                   ),
                   if (rows.isEmpty)
@@ -327,8 +342,13 @@ extension _ReaderNavigation on _ReaderPageState {
         _spread ||
         page < 1 ||
         page > pdfController.pageCount ||
-        (_trim == 0 && !reset))
+        (_trim == 0 && !reset)) {
       return;
+    }
+    if (reset && _trim == 0) {
+      await pdfController.goToPage(pageNumber: page, duration: Duration.zero);
+      return;
+    }
     final rect = pdfController.layout.pageLayouts[page - 1];
     final view = pdfController.viewSize;
     final zoom = (view.width / (rect.width * (1 - _trim / 50)))
@@ -428,7 +448,7 @@ extension _ReaderNavigation on _ReaderPageState {
     });
   }
 
-  Future<void> _estimate() async {
+  Future<void> _showReadingEstimate() async {
     await _outlineReady;
     if (!mounted) return;
     final s = _appStrings(context);
@@ -528,8 +548,9 @@ extension _ReaderNavigation on _ReaderPageState {
     if (!mounted ||
         start != true ||
         !await _saveOptions({'seconds': seconds}) ||
-        !mounted)
+        !mounted) {
       return;
+    }
     final continuous = _flowing && !_usesPaginatedText;
     final pdf =
         widget.book.ext == 'pdf' && _pageAxis == Axis.vertical && !_spread;
@@ -559,8 +580,9 @@ extension _ReaderNavigation on _ReaderPageState {
       } else if (pdf) {
         if (!pdfController.isReady) return _stopScroll();
         final view = pdfController.visibleRect;
-        if (view.bottom >= pdfController.documentSize.height - .1)
+        if (view.bottom >= pdfController.documentSize.height - .1) {
           return _stopScroll();
+        }
         pdfController.value = pdfController.calcMatrixFor(
           view.center.translate(0, step * view.height),
         );
@@ -688,10 +710,11 @@ extension _ReaderDictionary on _ReaderPageState {
             child: FutureBuilder<List<String>>(
               future: result,
               builder: (_, snapshot) {
-                if (snapshot.hasError)
+                if (snapshot.hasError) {
                   return Text(
                     s.dictionaryLookupError(errorText(snapshot.error!)),
                   );
+                }
                 if (!snapshot.hasData) return const LinearProgressIndicator();
                 final lines = snapshot.data!;
                 return Column(
