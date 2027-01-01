@@ -1556,11 +1556,12 @@ void main() {
     testWidgets('volume and paging keys navigate one spread (spread: $spread)', (
       tester,
     ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final book = await openPagedBook(tester, twoPages: spread);
       Future<void> press(LogicalKeyboardKey key, int page) async {
-        await tester.sendKeyEvent(key);
+        final handled = await tester.sendKeyEvent(key);
         await tester.pumpAndSettle();
-        expect(book.currentPage, page);
+        expect(book.currentPage, page, reason: '$key handled=$handled');
       }
 
       final next = spread ? 3 : 2;

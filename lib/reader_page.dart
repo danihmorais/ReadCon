@@ -1025,11 +1025,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   }
 
   bool _handlePageKey(keys.KeyEvent event) {
+    final state = WidgetsBinding.instance.lifecycleState;
     if (!mounted || !_routeCurrent || event.synthesized ||
         event is! keys.KeyDownEvent || _documentLoading ||
         _documentLoadError != null || _readerMenuOpen || _choosingWord ||
         _readerPointers.isNotEmpty ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        (state != null && state != AppLifecycleState.resumed) ||
         _PaneScope.maybeOf(context, listen: false)?.isActive() == false) {
       return false;
     }
