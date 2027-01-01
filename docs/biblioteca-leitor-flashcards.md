@@ -38,7 +38,7 @@ Em HTTPS, dispositivos com autenticador de plataforma e suporte à extensão PRF
 
 A senha é verificada localmente com PBKDF2-HMAC-SHA-256, 600.000 iterações e salt aleatório de 16 bytes. O app guarda apenas os verificadores, os salts e o identificador da credencial. A proteção serve para evitar acesso casual à interface. Quem controla o navegador ou altera seu armazenamento pode removê-la.
 
-No **Modo leitura**, as barras somem após dois segundos sem contato. Com as barras ocultas, arraste para avançar, voltar ou rolar o documento sem reduzir a área de leitura. Um toque simples volta a exibir os controles. Manter o dedo pressionado para selecionar texto preserva a área de leitura, mesmo ao soltar o dedo sem arrastar.
+No **Modo leitura**, as barras somem após dois segundos sem contato. Com as barras ocultas, arraste para avançar, voltar ou rolar o documento sem reduzir a área de leitura. Um toque simples volta a exibir os controles. Ao selecionar texto em um PDF ou livro, a barra inferior de ações aparece automaticamente e fica disponível enquanto houver seleção. Se as barras estavam ocultas, as ações aparecem sobre a página, sem mudar o tamanho do conteúdo. Toque fora da seleção para dispensá-la.
 
 Em PDFs, as duas alças de seleção acompanham o trecho quando as barras somem ou reaparecem. Para conferir em uma tela sensível ao toque, selecione uma palavra com as barras visíveis e aguarde dois segundos. Repita com as barras ocultas e toque para mostrar os controles. Nos dois casos, arraste cada alça e confira se a seleção começa e termina nos caracteres indicados. Repita com zoom e com duas páginas.
 

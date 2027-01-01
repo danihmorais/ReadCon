@@ -1065,11 +1065,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     _scheduleBarHiding();
   }
 
+  bool get _showSelectionActions =>
+      !_choosingWord && _searchSelection.isNotEmpty;
+
   void _scheduleBarHiding() {
     _hideBarsTimer?.cancel();
     if (!mounted || !_readingMode || _barsHidden || _readerMenuOpen ||
         _readerPointers.isNotEmpty) return;
     _hideBarsTimer = Timer(const Duration(seconds: 2), () {
+      if (_showSelectionActions) return;
       setState(() => _barsHidden = true);
     });
   }
@@ -1090,14 +1094,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     _barTapOrigin = null;
     if (!_readingMode) return;
     if (_barsHidden) {
-      if (!reveal) return;
+      if (!reveal || _showSelectionActions) return;
       setState(() => _barsHidden = false);
     }
     _scheduleBarHiding();
   }
 
   void _handleReaderPointerDown(PointerDownEvent event) {
-    _barTapOrigin = _barsHidden && _readerPointers.isEmpty ? event.position : null;
+    _barTapOrigin = _barsHidden && !_showSelectionActions && _readerPointers.isEmpty
+        ? event.position
+        : null;
     _barTapStart = event.timeStamp;
     _readerPointers.add(event.pointer);
     _hideBarsTimer?.cancel();
@@ -1382,6 +1388,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     selectionEnd = null;
     selectedPdfBoxes = [];
     selectedTextIsOcr = false;
+    _scheduleBarHiding();
   }
 
   Future<void> _toggleStylusMode() async {
@@ -2632,6 +2639,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: _preferences.readerBackground.color,
+        extendBody: _barsHidden,
         appBar: _barsHidden ? null : AppBar(
           leading: Navigator.of(context).canPop()
               ? _guard(const BackButton())
@@ -3144,6 +3152,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                               selectedPdfBoxes = [];
                               selectedTextIsOcr = false;
                             });
+                            _scheduleBarHiding();
                           }
                           return;
                         }
@@ -3506,9 +3515,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                 children: [
                                   IgnorePointer(
                                     ignoring: acceptsPointerInput ||
-                                        activeTool == ReaderTool.pan ||
-                                        (_barsHidden && activeTool == null &&
-                                            selectedText.isEmpty),
+                                        activeTool == ReaderTool.pan,
                                     child: pageReader,
                                   ),
                                   Positioned.fill(
@@ -3941,7 +3948,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                 borderRadius: BorderRadius.circular(20),
                 child: _guard(_objectActions()),
               ),
-        bottomNavigationBar: _barsHidden ? null : ColoredBox(
+        bottomNavigationBar: _barsHidden && !_showSelectionActions ? null : ColoredBox(
           color: _preferences.readerBackground.color,
           child: Theme(
             data: Theme.of(context).copyWith(
@@ -3973,8 +3980,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                         _guard(TextButton(onPressed: _cancelPick, child: Text(strings.cancel))),
                       ],
                     ),
-                  _pageNavigationBar(strings),
-                  if (activeSearchQuery.isNotEmpty) _guard(_searchStatusBar(isPdf)),
+                  if (!_barsHidden) _pageNavigationBar(strings),
+                  if (!_barsHidden && activeSearchQuery.isNotEmpty)
+                    _guard(_searchStatusBar(isPdf)),
                   _guard(Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
