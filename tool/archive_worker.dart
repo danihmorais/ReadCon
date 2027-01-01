@@ -23,6 +23,7 @@ void main() {
     () async {
       try {
         final JSAny value = switch (request[2].toDart) {
+          'epubBook' => (await client!.epubBook()).encode().toJS,
           'epub' => (await client!.epub()).toJS,
           'cbz' => (await client!.comics()).map((s) => s.toJS).toList().toJS,
           _ => (await client!.bytes(request[3].toDart)).toJS,

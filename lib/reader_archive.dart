@@ -26,25 +26,52 @@ int compareComicPaths(String a, String b) {
 String readerHtmlText(String source) {
   final body = html.parse(source).body;
   if (body == null) return '';
+  return _bodyText(body);
+}
+
+String _bodyText(dom.Element body, [void Function(dom.Element, int)? mark]) {
   for (final node in body.querySelectorAll('style,script')) {
     node.remove();
   }
-  var boundary = '\uE000';
-  final original = body.text;
-  while (original.contains(boundary)) {
-    boundary += boundary;
+  const blocks = {
+    'p',
+    'div',
+    'li',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'br',
+    'tr',
+  };
+  final result = StringBuffer();
+  var separator = '';
+  final tokens = RegExp(r'\s+|\S+');
+  void visit(dom.Node node) {
+    if (node is dom.Text) {
+      for (final m in tokens.allMatches(node.data)) {
+        final value = m[0]!;
+        if (value.trim().isEmpty) {
+          if (separator.isEmpty) separator = ' ';
+        } else {
+          if (result.isNotEmpty) result.write(separator);
+          separator = '';
+          result.write(value);
+        }
+      }
+    } else if (node is dom.Element) {
+      mark?.call(node, result.length + (result.isEmpty ? 0 : separator.length));
+      for (final child in node.nodes) {
+        visit(child);
+      }
+      if (blocks.contains(node.localName)) separator = '\n';
+    }
   }
-  for (final node in body.querySelectorAll(
-    'p,div,li,h1,h2,h3,h4,h5,h6,br,tr',
-  )) {
-    node.append(dom.Text(boundary));
-  }
-  return body.text
-      .replaceAllMapped(
-        RegExp('(?:\\s|$boundary)+'),
-        (m) => m[0]!.contains(boundary) ? '\n' : ' ',
-      )
-      .trim();
+
+  visit(body);
+  return result.toString();
 }
 
 String epubReadingText(Archive archive) {
@@ -108,8 +135,11 @@ class ReaderArchive {
   Iterable<String> get names =>
       _full?.files.where((f) => f.isFile).map((f) => f.name) ?? _headers.keys;
 
-  Future<Uint8List> _range(int start, int size,
-      Future<int> Function(Uint8List, int, int) read) async {
+  Future<Uint8List> _range(
+    int start,
+    int size,
+    Future<int> Function(Uint8List, int, int) read,
+  ) async {
     if (start < 0 || size < 0 || start > _length - size) {
       throw const FormatException('ZIP: invalid range');
     }
@@ -132,10 +162,13 @@ class ReaderArchive {
 
   Future<bool> _index(Future<int> Function(Uint8List, int, int) read) async {
     final start = math.max(0, _length - 65557);
-    final tail = ByteData.sublistView(await _range(start, _length - start, read));
+    final tail = ByteData.sublistView(
+      await _range(start, _length - start, read),
+    );
     for (var i = tail.lengthInBytes - 22; i >= 0; i--) {
       if (tail.getUint32(i, Endian.little) != ZipDirectory.eocdSignature ||
-          i + 22 + tail.getUint16(i + 20, Endian.little) != tail.lengthInBytes) {
+          i + 22 + tail.getUint16(i + 20, Endian.little) !=
+              tail.lengthInBytes) {
         continue;
       }
       final count = tail.getUint16(i + 10, Endian.little);
@@ -185,7 +218,9 @@ class ReaderArchive {
           .toList()
         ..sort(compareComicPaths);
 
-  Future<String> epub() async {
+  Future<String> epub() async => (await epubBook()).text;
+
+  Future<EpubBook> epubBook() async {
     Future<String> read(String path) async =>
         utf8.decode(await bytes(path), allowMalformed: true);
     const container = 'META-INF/container.xml';
@@ -199,11 +234,166 @@ class ReaderArchive {
       metadata[path] = await read(path);
     }
     final chapters = epubChapters(names, (path) => metadata[path]!);
-    final result = StringBuffer();
-    for (var i = 0; i < chapters.length; i++) {
-      if (i > 0) result.writeln();
-      result.write(readerHtmlText(await read(chapters[i])));
-    }
-    return result.toString();
+    return readEpubBook(chapters, metadata, read);
   }
+}
+
+typedef EpubSection = ({String title, int offset, int depth});
+
+class EpubBook {
+  EpubBook(this.text, this.sections);
+  final String text;
+  final List<EpubSection> sections;
+
+  String encode() => jsonEncode([
+    text,
+    for (final c in sections) [c.title, c.offset, c.depth],
+  ]);
+
+  factory EpubBook.decode(String source) {
+    final rows = jsonDecode(source) as List;
+    return EpubBook(rows.first, [
+      for (final row in rows.skip(1))
+        (title: row[0] as String, offset: row[1] as int, depth: row[2] as int),
+    ]);
+  }
+}
+
+typedef _Link = ({String title, String path, String fragment, int depth});
+
+Future<List<_Link>> _epubLinks(
+  Map<String, String> metadata,
+  Future<String> Function(String) read,
+) async {
+  final links = <_Link>[];
+  if (metadata.isEmpty) return links;
+  final package = metadata.keys.last;
+  final items = xml.XmlDocument.parse(metadata[package]!).descendants
+      .whereType<xml.XmlElement>()
+      .where((e) => e.name.local == 'item');
+  final nav = items
+      .where(
+        (e) =>
+            e
+                .getAttribute('properties')
+                ?.split(RegExp(r'\s+'))
+                .contains('nav') ==
+            true,
+      )
+      .firstOrNull;
+  final ncx = items
+      .where((e) => e.getAttribute('media-type') == 'application/x-dtbncx+xml')
+      .firstOrNull;
+  for (final item in [nav, ncx]) {
+    if (item == null) continue;
+    try {
+      final base = Uri(path: package).resolve(item.getAttribute('href')!);
+      final source = await read(base.pathSegments.join('/'));
+      void add(String title, String? href, int depth) {
+        if (href == null || title.trim().isEmpty) return;
+        final uri = base.resolve(href);
+        if (uri.hasScheme || uri.hasAuthority) return;
+        links.add((
+          title: title.trim(),
+          path: uri.pathSegments.join('/'),
+          fragment: Uri.decodeComponent(uri.fragment),
+          depth: depth,
+        ));
+      }
+
+      if (item == nav) {
+        final menus = html.parse(source).querySelectorAll('nav');
+        final toc =
+            menus
+                .where(
+                  (e) =>
+                      e.attributes['epub:type'] == 'toc' ||
+                      e.attributes['role'] == 'doc-toc',
+                )
+                .firstOrNull ??
+            menus.firstOrNull;
+        if (toc == null) continue;
+        for (final a in toc.querySelectorAll('a[href]')) {
+          var depth = 0;
+          for (var p = a.parent; p != null && p != toc; p = p.parent) {
+            if (p.localName == 'li') depth++;
+          }
+          add(a.text, a.attributes['href'], math.max(0, depth - 1));
+        }
+      } else {
+        for (final point
+            in xml.XmlDocument.parse(source).descendants
+                .whereType<xml.XmlElement>()
+                .where((e) => e.name.local == 'navPoint')) {
+          final label = point.childElements
+              .where((e) => e.name.local == 'navLabel')
+              .firstOrNull;
+          final dest = point.childElements
+              .where((e) => e.name.local == 'content')
+              .firstOrNull;
+          final depth = point.ancestors
+              .whereType<xml.XmlElement>()
+              .where((e) => e.name.local == 'navPoint')
+              .length;
+          add(label?.innerText ?? '', dest?.getAttribute('src'), depth);
+        }
+      }
+      if (links.isNotEmpty) break;
+    } catch (_) {
+      continue;
+    }
+  }
+  return links;
+}
+
+Future<EpubBook> readEpubBook(
+  List<String> paths,
+  Map<String, String> metadata,
+  Future<String> Function(String) read,
+) async {
+  final links = await _epubLinks(metadata, read);
+  final sections = <EpubSection>[];
+  final result = StringBuffer();
+  for (var i = 0; i < paths.length; i++) {
+    final path = paths[i];
+    final source = await read(path);
+    if (i > 0) result.writeln();
+    final start = result.length;
+    final body = html.parse(source).body;
+    if (body == null) continue;
+    final offsets = <String, int>{};
+    final headings = <EpubSection>[];
+    final content = _bodyText(body, (node, offset) {
+      if (node.id.isNotEmpty) offsets[node.id] = offset;
+      final tag = node.localName ?? '';
+      if (RegExp(r'^h[1-6]$').hasMatch(tag) && node.text.trim().isNotEmpty) {
+        headings.add((
+          title: node.text.trim(),
+          offset: start + offset,
+          depth: int.parse(tag[1]) - 1,
+        ));
+      }
+    });
+    result.write(content);
+    if (content.isEmpty) continue;
+    final entries = links.where(
+      (link) =>
+          link.path == path &&
+          (link.fragment.isEmpty || offsets.containsKey(link.fragment)),
+    );
+    if (entries.isNotEmpty) {
+      for (final link in entries) {
+        sections.add((
+          title: link.title,
+          offset: start + (offsets[link.fragment] ?? 0),
+          depth: link.depth,
+        ));
+      }
+    } else if (headings.isNotEmpty) {
+      sections.addAll(headings);
+    } else if (links.isEmpty) {
+      sections.add((title: path.split('/').last, offset: start, depth: 0));
+    }
+  }
+  return EpubBook(result.toString(), sections);
 }

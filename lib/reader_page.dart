@@ -38,17 +38,19 @@ int? pdfSpeechOffset(String source, List<PdfRect> rects, Offset point) {
   return null;
 }
 
-int? speechTapOffset(RenderEditable editable, String source, Offset global) {
+int? speechTapOffset(RenderEditable editable, String source, Offset global,
+    {int Function(int)? mapOffset}) {
   final point = editable.globalToLocal(global);
   final index = editable.getPositionForPoint(global).offset;
   // A tap on the right half of a glyph places the caret after it.
   for (final i in [index, index - 1]) {
-    if (i < 0 || i >= source.length) continue;
+    final original = mapOffset?.call(i) ?? i;
+    if (i < 0 || original >= source.length) continue;
     final boxes = editable.getBoxesForSelection(
       TextSelection(baseOffset: i, extentOffset: i + 1),
     );
     if (boxes.any((box) => box.toRect().contains(point))) {
-      return speechWordStart(source, i);
+      return speechWordStart(source, original);
     }
   }
   return null;
@@ -106,6 +108,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   bool get _touchLocked => stylusMode;
   bool _touchMenu = false;
   bool _readingMode = false;
+  Timer? _autoTimer;
+  int? _previousPlace;
+  int _paceStart = 0, _paceSeconds = 0;
+  List<_Chapter> _chapters = [];
+  Future<void>? _outlineReady;
+  late final _breaks = ReaderHyphens(text);
+  int _displayOffset(int pos) => _hyphens ? _breaks.display(pos) : pos;
+  int _sourceOffset(int pos, [int start = 0]) =>
+      _hyphens ? _breaks.original(_breaks.display(start) + pos) : start + pos;
+  String _shownText(int start, int end) =>
+      _hyphens ? _breaks.slice(text, start, end) : text.substring(start, end);
   bool _barsHidden = false;
   bool _readerMenuOpen = false;
   Timer? _hideBarsTimer;
@@ -193,10 +206,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     final editable = _editable;
     if (editable == null) return 0;
     final viewport = RenderAbstractViewport.of(editable) as RenderBox;
-    return editable
-        .getPositionForPoint(viewport.localToGlobal(const Offset(28, 2)))
-        .offset
-        .clamp(0, text.length);
+    final shown = editable.getPositionForPoint(viewport.localToGlobal(Offset(_sides + 2, 2))).offset;
+    return _sourceOffset(shown).clamp(0, text.length);
   }
 
   Future<void> _goToOffset(int offset) async {
@@ -212,7 +223,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     final scrollPosition = _readerScrollPosition;
     final editable = _editable;
     if (scrollPosition == null || editable == null) return;
-    final caret = editable.getLocalRectForCaret(TextPosition(offset: offset));
+    final caret = editable.getLocalRectForCaret(TextPosition(offset: _displayOffset(offset)));
     final top = RenderAbstractViewport.of(editable)
         .getOffsetToReveal(editable, 0, rect: caret)
         .offset;
@@ -445,6 +456,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   void _trackReading(AppLifecycleState? state) {
     readingTimer?.cancel();
     _readingClock.stop();
+    if (state != null && state != AppLifecycleState.resumed) _stopScroll();
     if (!_routeCurrent || _documentLoading || _documentLoadError != null ||
         (state != null && state != AppLifecycleState.resumed)) return;
     _readingClock.start();
@@ -488,7 +500,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         loadedComicPages = await _archive!.comics();
       } else if (ext == 'epub') {
         try {
-          loadedText = await _archive!.epub();
+          final book = await _archive!.epubBook();
+          loadedText = book.text;
+          _chapters = [
+            for (final c in book.sections) _Chapter(c.title, c.offset, c.depth),
+          ];
         } finally {
           _archive?.dispose();
           _archive = null;
@@ -516,6 +532,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       if (!mounted) return;
       setState(() {
         text = loadedText;
+        _paceStart = _flowing ? widget.book.textOffset ?? 0 : (widget.book.currentPage ?? 1) - 1;
         _measuredPages.clear();
         comicPages = loadedComicPages;
         comicPageIndex = loadedComicPageIndex;
@@ -614,6 +631,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
 
   @override
   void dispose() {
+    _stopScroll();
     keys.HardwareKeyboard.instance.removeHandler(_handlePageKey);
     _setLandscape(false);
     _hideBarsTimer?.cancel();
@@ -780,6 +798,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       }
       if (!mounted) return;
       _pdfPage.value = targetPage;
+      _paceStart = targetPage - 1;
+      await _applyTrim(targetPage);
       // Opening a PDF is not a reading edit, even for an unread first page.
       if (targetPage != savedPage) {
         widget.book.currentPage = targetPage;
@@ -1063,6 +1083,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     setState(() => _pageNavigationPreview = null);
     if (widget.book.ext == 'pdf') {
       await pdfController.goToPage(pageNumber: page + 1);
+      await _applyTrim(page + 1);
       return;
     }
     if (widget.book.ext == 'cbz' || _usesPaginatedText) {
@@ -1147,6 +1168,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   }
 
   void _handleReaderPointerDown(PointerDownEvent event) {
+    _stopScroll();
     _barTapOrigin = _barsHidden && !_showSelectionActions && _readerPointers.isEmpty
         ? event.position
         : null;
@@ -1318,14 +1340,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     final pages = <TextRange>[];
     final painter = TextPainter(
       textDirection: TextDirection.ltr,
+      textAlign: _justify ? TextAlign.justify : TextAlign.start,
       textScaler: TextScaler.linear(scale),
     );
     try {
       var start = 0;
       while (start < text.length) {
         final limit = math.min(start + 8192, text.length);
-        painter.text = TextSpan(text: text.substring(start, limit), style: style);
-        painter.layout(maxWidth: math.max(1.0, area.width - 54));
+        painter.text = TextSpan(text: _shownText(start, limit), style: style);
+        painter.layout(maxWidth: math.max(1.0, area.width - _sides * 2 - 2));
         final base = start;
         var height = 0.0;
         for (final line in painter.computeLineMetrics()) {
@@ -1333,7 +1356,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
             final offset = painter.getPositionForOffset(
               Offset(0, line.baseline - line.ascent / 2),
             ).offset;
-            final end = base + offset;
+            final end = _sourceOffset(offset, base);
             if (end > start) {
               pages.add(TextRange(start: start, end: end));
               start = end;
@@ -1359,10 +1382,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
 
   List<TextRange> _paginateText(Size area) {
     if (text.isNotEmpty && (_layout?['measured'] == true ||
-        (_layout == null && _spread))) {
+        (_layout == null && _spread) || _hyphens || _justify || _sides != 26)) {
       return _bookPages(area);
     }
-    final contentWidth = (area.width - 52).clamp(1.0, double.infinity);
+    final contentWidth = (area.width - _sides * 2).clamp(1.0, double.infinity);
     final contentHeight = (area.height - 56).clamp(1.0, double.infinity);
     final averageCharacterWidth = _readerFontSize * .52;
     final lineHeight = _readerFontSize * _lineSpacing;
@@ -2588,7 +2611,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           1,
           pdfController.pageCount,
         );
-        pdfController.goToPage(pageNumber: next);
+        unawaited(_navigateToPage(next - 1));
       } catch (_) {}
       return;
     }
@@ -2776,6 +2799,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                 itemBuilder: (_) => [
                   _modeItem('readingMode', strings.readingMode, _readingMode),
                   _modeItem('stylus', _modeLabel, stylusMode),
+                  if (!_documentLoading && _documentLoadError == null && (!stylusMode || !_touchMenu)) ...[
+                    PopupMenuItem(value: 'contents', child: Text(strings.readerContents)),
+                    if (_previousPlace != null)
+                      PopupMenuItem(value: 'return', child: Text(strings.readerReturn)),
+                    if (_flowing || isPdf)
+                      PopupMenuItem(value: 'comfort', child: Text(strings.readerComfort)),
+                    PopupMenuItem(value: 'eta', child: Text(strings.readerEta)),
+                    if (!stylusMode && !_capturesMarkupPointers)
+                      PopupMenuItem(value: 'auto', child: Text(_autoTimer == null
+                          ? strings.readerScroll : strings.readerStopScroll)),
+                  ],
                   if (!stylusMode || !_touchMenu) ...[
                     if (compact) ...[
                       PopupMenuItem(
@@ -2841,6 +2875,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                     unawaited(_saveReaderPreference(_readingModeKey, _readingMode));
                   }
                   _onReaderMenuClosed();
+                  if (v == 'contents') return _contents();
+                  if (v == 'comfort') return _comfort();
+                  if (v == 'eta') return _estimate();
+                  if (v == 'auto') return _autoScroll();
+                  if (v == 'return' && _previousPlace != null) {
+                    final target = _previousPlace!;
+                    setState(() => _previousPlace = null);
+                    return _jumpChapter(target);
+                  }
                   if (v == 'appearance') await _openReaderAppearanceSettings();
                   if (v == 'split') split?.call();
                   if (v == 'stats') statistics?.call();
@@ -2915,7 +2958,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                         'spacing': _preferences.readerLineSpacing,
                         'family': _preferences.readerFontFamily,
                         'horizontal': _usesPaginatedText,
-                        'measured': _spread,
+                        'measured': _spread || _hyphens || _justify || _sides != 26,
                         'scale':
                             MediaQuery.textScalerOf(context).scale(16) / 16,
                       };
@@ -2987,6 +3030,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                         : null,
                     onPageChanged: _handlePdfPageChanged,
                     onViewerReady: (document, controller) {
+                      _outlineReady = _readOutline(document);
                       if (mounted && widget.book.pdfOutputDirty) _schedulePdfOutput();
                       unawaited(
                         _restorePdfReadingPosition(document, controller),
@@ -3546,12 +3590,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                                 widget.book.textAnnotations,
                               ).where((annotation) => annotation.page == index);
                               final pageReader = Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  26,
-                                  28,
-                                  26,
-                                  28,
-                                ),
+                                padding: EdgeInsets.fromLTRB(_sides, 28, _sides, 28),
                                 child: Align(
                                   alignment: Alignment.topLeft,
                                   child: _selectableTextRange(range),
@@ -3718,7 +3757,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
                             physics: _touchLocked || _capturesMarkupPointers
                                 ? const NeverScrollableScrollPhysics()
                                 : null,
-                            padding: const EdgeInsets.fromLTRB(26, 28, 26, 100),
+                            padding: EdgeInsets.fromLTRB(_sides, 28, _sides, 100),
                             children: [
                               Text(
                                 widget.book.name.replaceAll(
@@ -4247,7 +4286,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     if (!_choosingWord) return body;
     return _wordTarget(body, range.textInside(text), (offset) {
       _beginAt(range.start + offset);
-    });
+    }, mapOffset: (i) => _sourceOffset(i, range.start) - range.start);
   }
 
   Widget _selectableBody(TextRange range) => SelectableText.rich(
@@ -4263,6 +4302,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       ),
       children: _textSpans(range),
     ),
+    textAlign: _justify ? TextAlign.justify : TextAlign.start,
     selectionColor: isTextMarkupTool(activeTool)
         ? Color(_preferences.readerMarkupColor).withValues(
             alpha: activeTool == ReaderTool.textHighlight ? .45 : .25,
@@ -4270,8 +4310,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         : Theme.of(context).colorScheme.primary.withValues(alpha: .22),
     onSelectionChanged: (selection, cause) {
       if (!selection.isValid) return;
-      final start = range.start + selection.start;
-      final end = range.start + selection.end;
+      final start = _sourceOffset(selection.start, range.start);
+      final end = _sourceOffset(selection.end, range.start);
       if (!selection.isCollapsed &&
           start >= range.start &&
           end <= range.end &&
@@ -4408,7 +4448,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
           : const Color(0xffffe082);
       spans.add(
         TextSpan(
-          text: text.substring(start, end),
+          text: _shownText(start, end),
           style: TextStyle(
             backgroundColor: isSearchMatch
                 ? searchColor
@@ -4430,7 +4470,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       );
     }
     if (spans.isEmpty)
-      spans.add(TextSpan(text: text.substring(pageStart, pageEnd)));
+      spans.add(TextSpan(text: _shownText(pageStart, pageEnd)));
     if (_spanPages.length >= 4) _spanPages.remove(_spanPages.keys.first);
     return _spanPages[key] = spans;
   }
@@ -5512,31 +5552,46 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
   Future<void> _lookupTerm() async {
     final strings = _appStrings(context);
     final selectedWord =
-        RegExp(r"[A-Za-z][A-Za-z'-]*").firstMatch(selectedText)?.group(0) ??
+        RegExp(r"[\p{L}][\p{L}\p{M}'-]*", unicode: true).firstMatch(selectedText)?.group(0) ??
         selectedText.trim();
-    final controller = TextEditingController(text: selectedWord);
+    var portuguese = strings.localeName.startsWith('pt');
+    var entered = selectedWord;
     final term = await showDialog<String>(
       barrierDismissible: false,
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(strings.lookupTerm),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.none,
-          decoration: InputDecoration(
-            labelText: strings.englishTerm,
-            hintText: strings.termHint,
-          ),
-          onSubmitted: (value) => Navigator.pop(dialogContext, value),
-        ),
+        content: StatefulBuilder(builder: (ctx, update) => SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            _AppSelect<bool>(
+              initialValue: portuguese,
+              items: [
+                DropdownMenuItem(value: true, child: Text(strings.portuguese)),
+                DropdownMenuItem(value: false, child: Text(strings.english)),
+              ],
+              onChanged: (v) => update(() => portuguese = v == true),
+            ),
+            TextFormField(
+              initialValue: selectedWord,
+              autofocus: true,
+              textCapitalization: TextCapitalization.none,
+              decoration: InputDecoration(
+                labelText: portuguese ? strings.readerPtTerm : strings.englishTerm,
+                hintText: portuguese ? null : strings.termHint,
+              ),
+              onChanged: (v) => entered = v,
+              onFieldSubmitted: (value) => Navigator.pop(dialogContext, value),
+            ),
+            if (portuguese) Text(strings.readerWikiSource),
+          ]),
+        )),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: Text(strings.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            onPressed: () => Navigator.pop(dialogContext, entered),
             child: Text(strings.search),
           ),
         ],
@@ -5552,6 +5607,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
       return;
     }
 
+    if (!mounted) return;
+    if (portuguese) {
+      if (!RegExp(r"^[\p{L}][\p{L}\p{M}' -]*$", unicode: true).hasMatch(query)) {
+        ScaffoldMessenger.of(context).showTimedNotice(
+          SnackBar(content: Text(strings.dictionarySearchPrompt)),
+        );
+        return;
+      }
+      return _portugueseLookup(query.toLowerCase());
+    }
     if (!RegExp(r"^[A-Za-z][A-Za-z' -]*$").hasMatch(query)) {
       if (mounted)
         ScaffoldMessenger.of(context).showTimedNotice(
@@ -6376,7 +6441,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
         text.isEmpty)
       return 0;
     final caret = editable.getLocalRectForCaret(
-      TextPosition(offset: offset.clamp(0, text.length)),
+      TextPosition(offset: _displayOffset(offset.clamp(0, text.length))),
     );
     final top = RenderAbstractViewport.of(editable)
         .getOffsetToReveal(editable, 0, rect: caret)
@@ -6466,7 +6531,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
     );
   }
 
-  Widget _wordTarget(Widget body, String source, ValueChanged<int> pick) =>
+  Widget _wordTarget(Widget body, String source, ValueChanged<int> pick, {int Function(int)? mapOffset}) =>
       Builder(builder: (scope) => Stack(
         children: [
           IgnorePointer(child: body),
@@ -6476,7 +6541,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver, _U
               onTapUp: (tap) {
                 final editable = _findEditable(scope);
                 if (editable == null) return;
-                final offset = speechTapOffset(editable, source, tap.globalPosition);
+                final offset = speechTapOffset(editable, source, tap.globalPosition,
+                    mapOffset: mapOffset);
                 if (offset != null) {
                   pick(offset);
                   return;

@@ -6,6 +6,11 @@ class ArchiveClient {
   ArchiveClient(String id) : source = ReaderArchive(id);
   final ReaderArchive source;
   late final _ready = source.open();
+  Future<EpubBook> epubBook() async {
+    await _ready;
+    return source.epubBook();
+  }
+
   Future<String> epub() async {
     await _ready;
     return source.epub();

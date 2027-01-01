@@ -303,7 +303,85 @@ class AppLocalizationsPt extends AppLocalizations {
   String get search => 'Buscar';
 
   @override
-  String get dictionaryLookup => 'Pesquisar termo no dicionário inglês';
+  String get readerContents => 'Sumário';
+
+  @override
+  String get readerReturn => 'Voltar à posição anterior';
+
+  @override
+  String get readerChapter => 'Título do capítulo';
+
+  @override
+  String get readerAdd => 'Criar capítulo aqui';
+
+  @override
+  String get readerChange => 'Editar capítulo';
+
+  @override
+  String get readerHere => 'Usar a posição atual';
+
+  @override
+  String get readerEmpty => 'Nenhum capítulo encontrado';
+
+  @override
+  String get readerComfort => 'Conforto de leitura';
+
+  @override
+  String get readerSides => 'Margens laterais';
+
+  @override
+  String get readerTrim => 'Recorte lateral do PDF';
+
+  @override
+  String get readerTrimHint => 'Amplia a área central sem alterar o arquivo. Use uma página por vez.';
+
+  @override
+  String get readerJustified => 'Justificar texto';
+
+  @override
+  String get readerHyphens => 'Hifenização em português';
+
+  @override
+  String get readerScroll => 'Rolagem automática';
+
+  @override
+  String get readerStopScroll => 'Parar rolagem automática';
+
+  @override
+  String get readerSpeed => 'Segundos por tela';
+
+  @override
+  String get readerEta => 'Tempo restante estimado';
+
+  @override
+  String get readerBookTime => 'Livro';
+
+  @override
+  String get readerSectionTime => 'Capítulo';
+
+  @override
+  String get readerEstimateHint => 'Estimativa inicial de 220 palavras por minuto ou 1 minuto por página. O ritmo se ajusta durante a leitura.';
+
+  @override
+  String get readerSaveFailure => 'Não foi possível salvar as alterações de leitura.';
+
+  @override
+  String get readerPtTerm => 'Termo em português';
+
+  @override
+  String get readerWiki => 'Consultar no Wikcionário';
+
+  @override
+  String get readerWikiSource => 'Wikcionário · CC BY-SA';
+
+  @override
+  String get readerSpreadsHint => 'Para recortar, desative Duas páginas.';
+
+  @override
+  String get readerScrollHint => 'Toque no conteúdo para parar. Em modo paginado, o avanço ocorre por tela.';
+
+  @override
+  String get dictionaryLookup => 'Pesquisar termo no dicionário';
 
   @override
   String get settings => 'Configurações';

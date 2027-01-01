@@ -54,6 +54,43 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   DocumentStorage.useFactoryForTesting(newIdbFactoryMemory());
 
+  testWidgets('reader adds a chapter and applies per-book text preferences', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final s = lookupAppLocalizations(const Locale('pt'));
+    final book = Book(name: 'Texto', ext: 'txt',
+      storageId: await storeTestDocument(tester, utf8.encode('Administração pública.')));
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('pt'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: ReaderPage(book: book, onSave: () async {}, onMinute: () {}),
+    ));
+    await waitForReaderDocument(tester, book);
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+    await tap(find.byType(PopupMenuButton<String>));
+    await tap(find.text(s.readerContents));
+    await tap(find.byTooltip(s.readerAdd));
+    await tester.enterText(find.byType(TextFormField), 'Introdução');
+    await tester.pumpAndSettle();
+    await tap(find.text(s.saveButton));
+    expect(find.text('Introdução'), findsOneWidget);
+    await tap(find.text('Introdução'));
+    await tap(find.byType(PopupMenuButton<String>));
+    expect(find.text(s.readerReturn), findsOneWidget);
+    await tap(find.text(s.readerComfort));
+    await tap(find.text(s.readerJustified));
+    await tap(find.text(s.readerHyphens));
+    await tap(find.text(s.saveButton));
+    expect(book.readingOptions['justify'], isTrue);
+    expect(book.readingOptions['hyphens'], isTrue);
+    expect(tester.widget<SelectableText>(find.byType(SelectableText).first).textAlign,
+        TextAlign.justify);
+  });
+
   test('Audio numbers ignore gaps, custom names and language changes', () {
     expect(
       nextAudioNumber([
@@ -652,7 +689,7 @@ void main() {
 
     expect(strings.appearanceSettings, 'Reading customization');
     expect(strings.searchInBook, 'Search in book');
-    expect(strings.dictionaryLookup, 'Look up English term');
+    expect(strings.dictionaryLookup, 'Look up term');
     expect(strings.readerPageIndicator(2, 8), 'Page 2 of 8');
     expect(ReaderTool.ink.localizedLabel(strings), 'Pen');
   });
