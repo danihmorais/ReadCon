@@ -83,7 +83,12 @@ for (const lang of ['pt', 'en']) {
     gate.form = {querySelector: gate.querySelector}
     const document = {documentElement:{}, querySelector: () => gate}
     const html = source('cloudflare/app-teste/login.html')
-    runInNewContext(html.split('<script>')[1].split('</script>')[0], {document, localStorage, window:{}})
+    runInNewContext(html.split('<script>')[1].split('</script>')[0], {
+      document, localStorage, window:{}, URL,
+      location:{href:'https://example.org/ReadCon/app-teste/?rcRefresh=1'}
+    })
+    assert.equal(gate['#refresh-preview'].textContent, arb.bridgePreviewRefresh)
+    assert.equal(gate.output.textContent, arb.bridgePreviewRefreshed)
     assert.equal(gate.p.textContent, arb.bridgePreviewWarning)
     assert.equal(gate.label.textContent, arb.bridgePreviewPassword)
     gate.input.value = 'too short'
