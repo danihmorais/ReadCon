@@ -140,6 +140,7 @@
       else localStorage.removeItem(key)
       close()
     }
+    let update, checking = false
     async function perform(action) {
       if (busy || active !== dialog) return
       if (action === 'cancel') return close()
@@ -192,6 +193,7 @@
       } finally {
         busy = false
         form.querySelectorAll('button, input').forEach(el => { el.disabled = false })
+        if (update) update.disabled = checking
       }
     }
     form.onsubmit = event => {
@@ -201,6 +203,45 @@
     if (unlock) {
       button(t('bridgeLockUnlock'), null, true)
       if (record.device) button(t('bridgeLockDevice'), 'device')
+      if (!globalThis.readConPreview && globalThis.readConCheckForUpdates) {
+        update = button(t('bridgeLockCheckUpdate'))
+        const status = add('output')
+        status.setAttribute('role', 'status')
+        let ready = false
+        update.onclick = async () => {
+          if (busy || checking || active !== dialog) return
+          checking = update.disabled = true
+          try {
+            if (ready) {
+              if (!await globalThis.readConActivatePwaUpdate()) throw Error()
+              // controllerchange reloads the locked app. Allow retry if it stalls.
+              await new Promise(resolve => setTimeout(resolve, 10000))
+              throw Error()
+            }
+            status.textContent = t('bridgeLockChecking')
+            let result = await globalThis.readConCheckForUpdates()
+            if (result === 'downloading') {
+              status.textContent = t('bridgeLockDownloading')
+              for (let i = 0; i < 120; i++) {
+                await new Promise(resolve => setTimeout(resolve, 500))
+                if (active !== dialog) return
+                result = globalThis.readConUpdateProgress()
+                if (['available', 'error', 'current'].includes(result)) break
+              }
+            }
+            if (result !== 'available' && result !== 'current') throw Error()
+            ready = result === 'available'
+            status.textContent = ready ? '' : t('bridgeLockUpToDate')
+          } catch {
+            ready = false
+            status.textContent = t('bridgeLockUpdateError')
+          } finally {
+            checking = false
+            update.disabled = busy
+            update.textContent = ready ? t('bridgeLockApply') : t('bridgeLockCheckUpdate')
+          }
+        }
+      }
     } else {
       if (next) button(create ? t('bridgeLockCreate') : t('bridgeLockChange'), null, true)
       else {

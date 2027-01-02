@@ -17,7 +17,8 @@
     <p></p>
     <label for="password"></label>
     <input id="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password">
-    <button></button>
+    <button type="submit"></button>
+    <button type="button" id="refresh-preview"></button>
     <output role="status"></output>
   </form>
 </main>
@@ -39,6 +40,8 @@
     "bridgePreviewOffline": "Não foi possível abrir a versão de teste. Confira a conexão e tente de novo.",
     "bridgePreviewPassword": "Senha de teste",
     "bridgePreviewPasswordFormat": "Use de 12 a 128 caracteres ASCII visíveis, sem espaços.",
+    "bridgePreviewRefresh": "Atualizar página",
+    "bridgePreviewRefreshed": "Página recarregada. Digite a senha novamente.",
     "bridgePreviewTitle": "ReadCon Teste",
     "bridgePreviewWarning": "Esta versão usa a mesma biblioteca do ReadCon. Alterações e exclusões valem nas duas versões.",
     "bridgePreviewWrongPassword": "Senha incorreta. Tente novamente."
@@ -51,6 +54,8 @@
     "bridgePreviewOffline": "Could not open the test version. Check your connection and try again.",
     "bridgePreviewPassword": "Test password",
     "bridgePreviewPasswordFormat": "Use 12 to 128 visible ASCII characters without spaces.",
+    "bridgePreviewRefresh": "Refresh page",
+    "bridgePreviewRefreshed": "Page reloaded. Enter your password again.",
     "bridgePreviewTitle": "ReadCon Test",
     "bridgePreviewWarning": "This version shares your ReadCon library. Changes and deletions affect both versions.",
     "bridgePreviewWrongPassword": "Incorrect password. Try again."
@@ -66,6 +71,22 @@
   gate.querySelector('p').textContent = t('bridgePreviewWarning')
   gate.querySelector('label').textContent = t('bridgePreviewPassword')
   button.textContent = t('bridgePreviewEnter')
+  const refresh = form.querySelector('#refresh-preview')
+  const url = new URL(location.href)
+  // Carry the retry limit across navigation even if session storage is disabled.
+  const retried = url.searchParams.has('rcRefresh')
+  if (retried) status.textContent = t('bridgePreviewRefreshed')
+  function reloadPage() {
+    if (navigator.onLine === false) {
+      status.textContent = t('bridgePreviewOffline')
+      return
+    }
+    input.value = ''
+    url.searchParams.set('rcRefresh', Date.now())
+    location.replace(url.href)
+  }
+  refresh.textContent = t('bridgePreviewRefresh')
+  refresh.onclick = reloadPage
   form.onsubmit = async event => {
     event.preventDefault()
     if (button.disabled) return
@@ -73,7 +94,7 @@
       status.textContent = t('bridgePreviewPasswordFormat')
       return
     }
-    button.disabled = true
+    refresh.disabled = button.disabled = true
     button.textContent = t('bridgePreviewChecking')
     status.textContent = ''
     try {
@@ -92,8 +113,13 @@
       const bytes = await response.arrayBuffer()
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
       if (btoa(String.fromCharCode(...digest)) !== '__DIGEST__') {
+        if (!retried) return reloadPage()
         status.textContent = t('bridgePreviewMismatch')
         return
+      }
+      if (retried) {
+        url.searchParams.delete('rcRefresh')
+        history.replaceState(history.state, '', url.href)
       }
       const bridge = document.createElement('script')
       bridge.textContent = new TextDecoder().decode(bytes)
@@ -111,7 +137,7 @@
     } catch {
       status.textContent = t('bridgePreviewOffline')
     } finally {
-      button.disabled = false
+      refresh.disabled = button.disabled = false
       button.textContent = t('bridgePreviewEnter')
     }
   }

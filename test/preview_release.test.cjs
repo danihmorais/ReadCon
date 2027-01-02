@@ -61,14 +61,22 @@ test('login do app-teste e dados da mesma origem nos dois sentidos', {timeout:12
   await page.goto(preview)
   const submit = async pass => {
     await page.fill('#password',pass)
-    await page.click('#gate button')
+    await page.click('#gate button[type=submit]')
   }
   await submit('incorrect-pass')
   await page.getByText('Senha incorreta.',{exact:false}).waitFor()
+  assert.equal(page.url(),preview)
+  await submit(secret)
+  await page.waitForURL(preview+'?rcRefresh=*')
+  assert.equal(await page.inputValue('#password'),'')
+  const refreshed = page.url()
   await submit(secret)
   await page.getByText('Versões diferentes.',{exact:false}).waitFor()
   assert.equal(await page.evaluate(() => !!window.invalidCodeExecuted),false)
   assert.ok(!requests.some(url => url.includes('flutter_bootstrap.js')))
+  assert.equal(page.url(),refreshed)
+  await page.click('#refresh-preview')
+  await page.waitForURL(url => url.href !== refreshed)
   tamper = false
   await submit(secret)
   await page.waitForFunction(() => document.querySelector('#loading')?.hidden && window.readconDevice && !document.getElementById('gate'),null,{timeout:60000})
